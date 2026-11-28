@@ -3,9 +3,9 @@
 通用工具已成为独立产品 Koma Rig。两仓库同级检出时，可直接查阅[通用功能规格](../../layer-rig/docs/implementation-plan.md)。本页保留露缇侧的素材交付、观察舱接入和原始设计讨论。
 
 - **美术交付。** 以现有透明立绘为外观基准，准备一对可分别校准的眼睛及闭眼线、一处可补画的凝胶接缝、垂手与贴窗手差分，并从分层源稿独立导出参考 PNG。[透明立绘](../characters/lutie/extra/portrait-transparent.png)
-- **角色验收。** 人工确认共同视线下双眼对齐、深海暗底接缝无重影、贴窗手打断时平顺收回。观察舱人类视角接入已验收的 `idle → tap_response → idle`，现有 PNG 继续承担回退与感官视角剪影。
+- **角色验收。** 人工确认共同视线下双眼对齐、深海暗底接缝无重影、贴窗手打断时平顺收回。在人类视角检查从待机到敲窗回应再回到待机的完整动作。
 
-**观察舱接入。** 美术验收通过后，将 Koma Rig 通过 `npm run build:runtime` 构建的整个 `packages/rig-renderer/dist/runtime/` 复制为 `prototype/js/rig-runtime/`。将角色发布 ZIP 解开到静态资源目录，在人类视角原有的 `img.lutie__sprite` 上设置 `data-rig-package` 为该目录相对网页的 URL。敲玻璃会触发响应，结束后回到持续推进的待机相位。移除该属性可退回静态立绘；资源校验或 WebGL 加载失败时亦回到 PNG。感官剪影继续取自原图。当前正式立绘保留 PNG，待美术提供已验收的发布包。[观察舱适配器](../prototype/js/rig-host.js)
+观察舱从 `prototype/vendor/koma-live/` 加载播放器，角色挂载点的 `data-rig-work` 指向 `works/lutie/koma-work.json`。加载时先显示舱景与 HUD，角色在播放器绘出首帧后出现。开启减少动态效果时，播放器停在首帧。感官视角首次打开时才单独加载透明原图绘制剪影。[观察舱适配器](../prototype/js/rig-host.js)
 
 <details>
 <summary>迁移前的工具讨论稿与露缇验收细节</summary>

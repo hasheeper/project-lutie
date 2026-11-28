@@ -93,7 +93,6 @@
   transition: translate 1.7s var(--ease-soft), scale 1.7s var(--ease-soft);
 }
 
-.lutie__sprite,
 .lutie__rig {
   transition: filter 1.2s var(--ease), opacity 1.2s var(--ease);
 }
@@ -107,26 +106,8 @@
   scale: var(--sys-back, 0.93);
 }
 
-/* Behind the concept web, as behind the map, she is only her light. */
-.stage[data-mode="system"] .lutie__sprite {
-  filter:
-    drop-shadow(0 0 12px rgba(var(--mint-rgb), 0.36))
-    drop-shadow(0 0 44px rgba(var(--mint-rgb), 0.2))
-    brightness(0.86);
-}
-
 .stage[data-mode="system"] .lutie__rig {
   filter: brightness(0.86);
-}
-
-.stage[data-mode="map"] .lutie__sprite,
-.stage[data-mode="web"] .lutie__sprite {
-  filter:
-    drop-shadow(0 0 12px rgba(var(--mint-rgb), 0.36))
-    drop-shadow(0 0 44px rgba(var(--mint-rgb), 0.2))
-    brightness(0.5)
-    blur(24px);
-  opacity: 0;
 }
 
 .stage[data-mode="map"] .lutie__rig,

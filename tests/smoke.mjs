@@ -14,6 +14,11 @@ async function checkSite(base) {
   const url = `http://127.0.0.1:${server.httpServer.address().port}${base}`;
   const page = await browser.newPage({ viewport: { width: 1536, height: 1024 } });
   const errors = [];
+  const workGate = Promise.withResolvers();
+  const portraitRequests = [];
+  page.on('request', request => {
+    if (request.url().includes('portrait-transparent')) portraitRequests.push(request.url());
+  });
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
     if (message.type() === 'error') errors.push(message.text());
@@ -36,9 +41,20 @@ async function checkSite(base) {
     if (base !== '/') {
       await page.evaluate(() => localStorage.setItem('lutie.game.progress', '{broken'));
     }
-    await page.goto(url);
+    const workManifest = '**/works/lutie/koma-work.json';
+    await page.route(workManifest, async route => {
+      await workGate.promise;
+      await route.continue();
+    }, { times: 1 });
+    await Promise.all([page.waitForRequest(workManifest), page.goto(url)]);
     await page.waitForURL(url + 'prototype/');
+    assert.equal(await page.locator('.lutie img').count(), 0);
+    assert.equal(await page.locator('.lutie').isVisible(), false);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.curtain')).opacity === '0');
+    await capture('loading');
+    workGate.resolve();
     await waitForRig();
+    assert.deepEqual(portraitRequests, []);
     assert.equal(await page.locator('#webEntry.has-news, .web__node[aria-label^="鼓点"]').count(), 0);
     await capture('observation');
     await page.mouse.click(810, 470);
@@ -97,12 +113,21 @@ async function checkSite(base) {
     await capture('map');
     await page.locator('#mapEntry').click({ force: true });
 
+    assert.deepEqual(portraitRequests, []);
+    await page.keyboard.press('v');
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector('#senseSelf');
+      return canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0;
+    });
+    assert.equal(portraitRequests.length, 1);
+    await page.keyboard.press('v');
     assert.deepEqual(errors, []);
-    console.log(`PASS ${base} · live rig, knock, WEB, pending/seen reload, map, studio · 0 errors`);
+    console.log(`PASS ${base} · loading, live rig, knock, WEB, pending/seen reload, map, studio, sense · 0 errors`);
   } catch (error) {
     console.error(base, page.url(), errors);
     throw error;
   } finally {
+    workGate.resolve();
     await page.close();
     await server.close();
   }

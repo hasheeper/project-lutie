@@ -1,16 +1,12 @@
-/* Decoupled Koma Live display adapter for the human-view portrait.
-   Declaratively enabled via `data-rig-work` on `img.lutie__sprite`; removing
-   the attribute or encountering any runtime/WebGL failure falls back cleanly
-   to the static PNG. Keeps the original <img> in DOM for sense.js silhouettes. */
+/* Reveal the human-view character after Koma Live draws its first frame. */
 (function (L) {
   'use strict';
 
-  const image = document.querySelector('img.lutie__sprite');
-  const workPath = image?.dataset.rigWork;
-  if (!image || !workPath || L.reducedMotion) return;
+  const slot = document.querySelector('.lutie__rig[data-rig-work]');
+  if (!slot) return;
 
-  const runtimeUrl = new URL(image.dataset.rigRuntime || 'vendor/koma-live/player.js', document.baseURI).href;
-  const lutieEl = image.closest('.lutie');
+  const runtimeUrl = new URL(slot.dataset.rigRuntime || 'vendor/koma-live/player.js', document.baseURI).href;
+  const lutieEl = slot.closest('.lutie');
   const MOOD_STATE = {
     calm: 'drift',
     curious: 'bloom',
@@ -22,12 +18,6 @@
   let disposed = false;
   let pauseTimer = 0;
   let feedTimer = 0;
-
-  const slot = document.createElement('div');
-  slot.className = 'lutie__rig';
-  slot.setAttribute('role', 'img');
-  slot.setAttribute('aria-label', image.alt || '露缇');
-  slot.style.visibility = 'hidden';
 
   function moodToState(mood) {
     return MOOD_STATE[mood] || 'drift';
@@ -97,7 +87,7 @@
 
   const careButtons = Array.from(document.querySelectorAll('.w-actions .bubble[data-action="water"], .w-actions .bubble[data-action="feed"]'));
 
-  function restore() {
+  function dispose() {
     if (disposed) return;
     disposed = true;
     clearTimeout(pauseTimer);
@@ -108,15 +98,14 @@
     document.removeEventListener('visibilitychange', onVisibilityChange);
     careButtons.forEach((btn) => btn.removeEventListener('click', onCareClick));
     if (L.tapRig === tapRig) delete L.tapRig;
+    lutieEl.classList.remove('lutie--live');
     try {
       live?.destroy();
     } catch (_) {
-      // Ignore teardown errors during fallback.
+      // The renderer may already have lost its context.
     }
     live = null;
-    slot.remove();
-    lutieEl?.classList.remove('lutie--live');
-    image.style.display = '';
+    slot.replaceChildren();
   }
 
   function tapRig(event) {
@@ -126,18 +115,15 @@
       live.trigger('tap', pt ? { x: pt.x, y: pt.y, ripple: false } : { ripple: false });
     } catch (error) {
       console.warn('Koma Live', error);
-      restore();
+      dispose();
     }
   }
 
-  L.tapRig = tapRig;
-  window.addEventListener('pagehide', (e) => { if (!e.persisted) restore(); }, { once: true });
+  window.addEventListener('pagehide', (e) => { if (!e.persisted) dispose(); });
 
   (async () => {
-    // Attach slot invisibly first so ResizeObserver measures exact CSS layout before first frame.
-    image.after(slot);
     const { mountPerformance } = await import(/* @vite-ignore */ runtimeUrl);
-    const workUrl = new URL(workPath, document.baseURI);
+    const workUrl = new URL(slot.dataset.rigWork, document.baseURI);
     const loaded = await mountPerformance(slot, {
       work: workUrl,
       viewport: { fit: 'contain', anchor: [0.5, 0.5], paddingPx: 0 },
@@ -148,7 +134,7 @@
       errorPolicy: 'pause',
       onError: (error) => {
         console.warn('Koma Live', error);
-        restore();
+        dispose();
       },
     });
     if (disposed) {
@@ -158,14 +144,15 @@
 
     live = loaded;
     // Hand ambient room glow, motes, bubbles & glass ripples to the native observation chamber.
-    live.trigger('fx', { ambient: false, tapRipple: false });
-    live.setState(moodToState(L.store.get('mood')));
+    loaded.trigger('fx', { ambient: false, tapRipple: false });
+    loaded.setState(moodToState(L.store.get('mood')));
+    if (disposed) return;
 
-    // Atomic visual swap: keep <img> in DOM (display:none) so sense.js can still read naturalWidth.
-    slot.style.visibility = '';
-    image.style.display = 'none';
-    lutieEl?.classList.add('lutie--live');
+    // mountPerformance has rendered its first pose with autoplay off.
+    lutieEl.classList.add('lutie--live');
+    if (L.reducedMotion) return;
 
+    L.tapRig = tapRig;
     L.store.on('mood', (mood) => {
       if (disposed || !live) return;
       live.setState(moodToState(mood));
@@ -182,6 +169,6 @@
     syncPlayback(true);
   })().catch((error) => {
     console.warn('Koma Live', error);
-    restore();
+    dispose();
   });
 })(window.Lutie);

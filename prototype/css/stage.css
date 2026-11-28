@@ -112,6 +112,7 @@ body {
 /* ── Lutie ────────────────────────────────────────────── */
 
 .lutie {
+  visibility: hidden;
   position: absolute;
   left: 50%;
   top: 50px;
@@ -140,27 +141,10 @@ body {
   transition: opacity 0.9s var(--ease);
 }
 
-.lutie__float {
-  animation: float 9s ease-in-out infinite;
+.lutie--live {
+  visibility: visible;
 }
 
-.lutie--live .lutie__float {
-  animation: none;
-}
-
-.lutie__sprite {
-  display: block;
-  width: 100%;
-  height: auto;
-  -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent 71%);
-          mask-image: linear-gradient(180deg, #000 60%, transparent 71%);
-  filter:
-    drop-shadow(0 0 12px rgba(var(--mint-rgb), 0.36))
-    drop-shadow(0 0 44px rgba(var(--mint-rgb), 0.2));
-}
-
-/* Decoupled Koma Live display host: wider than the cropped PNG to leave room
-   for the expanding bell canopy and flowing hair wings without clipping. */
 .lutie__rig {
   position: absolute;
   left: 50%;
@@ -399,7 +383,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .rays i,
   .lutie__aura,
-  .lutie__float,
   .lutie__pool i,
   .pane__scan,
   .lamp {

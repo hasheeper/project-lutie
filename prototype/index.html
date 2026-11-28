@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>光与水的孩子 · 生态观察舱</title>
+  <link vite-ignore rel="modulepreload" href="vendor/koma-live/player.js">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/stage.css">
   <link rel="stylesheet" href="css/hud.css">
@@ -95,9 +96,7 @@
     </div>
     <div class="lutie" data-depth="-6">
       <div class="lutie__aura"></div>
-      <div class="lutie__float">
-        <img class="lutie__sprite" src="../characters/lutie/extra/portrait-transparent.png" alt="露缇" draggable="false" data-rig-work="works/lutie/koma-work.json">
-      </div>
+      <div class="lutie__rig" data-rig-work="works/lutie/koma-work.json" role="img" aria-label="露缇"></div>
       <div class="lutie__pool"><i></i><i></i></div>
     </div>
     <canvas class="caustics" aria-hidden="true"></canvas>

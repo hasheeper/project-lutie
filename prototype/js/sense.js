@@ -156,9 +156,8 @@
     g.filter = 'none';
   }
 
-  function renderStills() {
+  function renderField() {
     const room = L.$('.scene__bg', stage);
-    const body = L.$('.lutie__sprite', stage);
 
     if (room.complete && room.naturalWidth) {
       const target = L.$('#senseField', stage);
@@ -172,17 +171,24 @@
         g.drawImage(room, (target.width - w) / 2, (target.height - h) * 0.44, w, h);
       });
     } else {
-      room.addEventListener('load', renderStills, { once: true });
+      room.addEventListener('load', renderField, { once: true });
     }
+  }
 
-    if (body.complete && body.naturalWidth) {
+  let selfRequested = false;
+
+  function loadSelf() {
+    if (selfRequested) return;
+    selfRequested = true;
+    const body = new Image();
+    body.onload = () => {
       const target = L.$('#senseSelf', stage);
       target.width = SELF.w + SELF.pad * 2;
       target.height = SELF.h + SELF.pad * 2;
       paint(target, 'fx-self', (g) => g.drawImage(body, SELF.pad, SELF.pad, SELF.w, SELF.h));
-    } else {
-      body.addEventListener('load', renderStills, { once: true });
-    }
+    };
+    body.onerror = () => { selfRequested = false; };
+    body.src = new URL('../../characters/lutie/extra/portrait-transparent.png', import.meta.url).href;
   }
 
   /** The view opens out of the crystal, so anchor the reveal to its centre. */
@@ -202,6 +208,7 @@
     ctx = canvas.getContext('2d');
 
     L.store.on('view', (view) => {
+      if (view === 'sense') loadSelf();
       anchor();
       stage.dataset.view = view;
       switchEl.setAttribute('aria-pressed', String(view === 'sense'));
@@ -221,7 +228,7 @@
     if (changed) {
       seed();
       traceArms();
-      renderStills();
+      renderField();
     }
     anchor();
   }
