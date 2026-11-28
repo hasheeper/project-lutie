@@ -36,6 +36,20 @@
 
 原有主立绘、蓝光参考与根目录两张旧图已从当前资料中移除，归档于 `_archive/lutie-art-20261116/`。完整人设原文与绘图 TAG 保持现有内容。
 
+## 运行网页游戏
+
+在仓库根目录执行 `npm ci` 和 `npm run dev`，打开开发服务器显示的地址即可进入观察舱。空间工作台位于同一地址的 `/design-studio/`。执行 `npm run build` 可生成供静态托管的 `dist/`。玩法测试、浏览器冒烟检查和截图位置见[网页游戏重构计划](docs/web-game-refactor-plan.md)。
+
+## 实机截图
+
+以下是 2026 年 11 月 18 日从可运行的 [网页原型](prototype/)（`225c908`）直接截取的画面，统一放在 `refs/in-game/`。AI 概念稿与场景素材仍保留在 `references/game-hud/`。
+
+| 界面 | 截图 |
+| --- | --- |
+| MAP · 设施空间视图 | [map.png](refs/in-game/map.png) |
+| 设置 · 默认音频页 | [settings.png](refs/in-game/settings.png) |
+| 生态观察舱 · 主界面 | [observation-chamber.png](refs/in-game/observation-chamber.png) |
+
 ## 画面应传达什么
 
 观察舱是一个温柔、通透、可以长时间停留的空间。参考《深海迷航》的水下基地与沉浸式观察感，同时保留露缇带来的治愈、安静与生命温度。

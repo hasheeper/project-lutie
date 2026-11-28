@@ -9,3 +9,7 @@ slates/
 # 本机文件
 .DS_Store
 .claude/settings.local.json
+
+node_modules/
+dist/
+test-results/

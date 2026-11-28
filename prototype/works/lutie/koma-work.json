@@ -1,0 +1,16 @@
+{
+  "format": "koma-rig.work.v1",
+  "id": "lutie-live",
+  "title": "Lutie · 水母浮游活立绘",
+  "rig": "./slices/",
+  "performance": "./motion/lutie-live.js",
+  "viewport": {
+    "fit": "contain",
+    "anchor": [
+      0.5,
+      0.52
+    ],
+    "paddingPx": 24
+  },
+  "defaultState": "drift"
+}

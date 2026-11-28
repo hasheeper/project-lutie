@@ -1,3 +1,5 @@
+import { knock } from './runtime/game/observation.js';
+
 /* Boot: fit the stage, build the port, start the loop, route input. */
 (function (L) {
   'use strict';
@@ -44,6 +46,7 @@
         L.Hud.attach(port);
         L.System.attach(port);
         L.Map.fit(port);
+        L.Web.fit(port);
         built = w;
       } else {
         settle = setTimeout(() => layout(true), 140);
@@ -52,6 +55,7 @@
     L.Water.resize(w, HEIGHT, scale);
     L.Sense.resize(w, HEIGHT, scale);
     L.Map.resize(w, HEIGHT, scale);
+    L.Web.resize(w, HEIGHT, scale);
     width = w;
   }
 
@@ -87,8 +91,11 @@
   });
 
   // A knock on the glass. Not while the pane is the map: she is not behind it then, and it is the model being touched.
+  // Nor while it is the concept web, where a touch draws threads. The first knock she hears is noted there: a beat.
   stage.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.w') || L.store.get('mode') === 'map') return;
+    const reaction = knock(L.store.get('mode'), !!e.target.closest('.w'));
+    if (!reaction) return;
+    L.Web.light(reaction.discovery);
     const p = toStage(e);
     const tap = document.createElement('div');
     tap.className = 'tap';
@@ -97,8 +104,9 @@
     tap.innerHTML = '<i></i><i></i><i></i>';
     tap.lastChild.addEventListener('animationend', () => tap.remove());
     taps.appendChild(tap);
-    L.Hud.stir('curious', 4);
-    L.Hud.say('tap');
+    L.Hud.stir(reaction.mood, reaction.seconds);
+    L.Hud.say(reaction.line);
+    L.tapRig?.(e);
   });
 
   window.addEventListener('keydown', (e) => {
@@ -115,6 +123,7 @@
   L.Hud.init(stage);
   L.System.init(stage);
   L.Map.init(stage);
+  L.Web.init(stage);
   layout(true);
   window.addEventListener('resize', () => layout(false));
   L.loop.start();

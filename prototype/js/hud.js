@@ -13,6 +13,10 @@
     bright: ['……亮了。像，早上。'],
     overload: ['……太亮了。头，嗡嗡的。'],
     feed: ['……软软的。甜的？', '……果冻。喜欢。'],
+    // After the concept web has been looked at and nothing has emerged yet: what she says leans toward the link waiting there.
+    web: ['……碰到玻璃，会痛一下。', '……玻璃那边，是你。这边，是……？'],
+    // A mind has emerged (web.js); she says this when the web is closed. The line is named for it.
+    boundary: ['……玻璃，是“边”。这边，是我。'],
   };
   const cursor = {};
   const PAUSE = { '…': 110, '，': 260, '。': 200, '？': 200 };
@@ -251,6 +255,7 @@
     const actions = {
       water() {
         L.Water.surge();
+        L.Web.light('cold');
         stir('curious', 4);
         say('water');
       },

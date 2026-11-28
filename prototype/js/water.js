@@ -234,13 +234,26 @@
     }
   }
 
+  let skip = 0;
+
   function step(t, dt) {
     flow += (1 - flow) * Math.min(1, dt * 0.9);
     waterTime += dt * flow;
 
-    if (gl) {
+    // Under the map or the concept web the room is far back, blurred and dim: its light is redrawn every other
+    // frame, and the motes and bubbles, all but gone there, are not drawn at all.
+    const back = L.store.get('mode') === 'map' || L.store.get('mode') === 'web';
+    skip = back ? skip + 1 : 0;
+    if (gl && skip % 2 === 0) {
       gl.uniform1f(uTime, waterTime);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    if (back) {
+      if (skip === 1) {
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+      }
+      return;
     }
 
     for (let i = 0; i < COLUMNS.length; i++) {

@@ -277,7 +277,8 @@
   }
 
   function step(t, dt) {
-    if (document.hidden) return;
+    // Not while the pane is used for something else: the switch has left, and its stone is not seen.
+    if (document.hidden || L.store.get('mode') !== 'observe') return;
     const ease = Math.min(1, dt * 4);
     pose.lift += ((hover ? 1 : 0) - pose.lift) * ease;
     pose.ether += ((L.store.get('view') === 'sense' ? 1 : 0) - pose.ether) * Math.min(1, dt * 2.2);

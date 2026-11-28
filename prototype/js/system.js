@@ -115,7 +115,9 @@
       zh: '存档', en: 'SAVE',
       sections: [
         { zh: '记忆晶核', en: 'MEMORY CORE', rows: [
-          { kind: 'choice', zh: '自动记录', mark: 'drop', options: ['开启', '关闭'], value: 0 },
+          { kind: 'choice', zh: '自动记录', mark: 'drop', options: ['开启', '关闭'],
+            get value() { return L.Web.autoRecord ? 0 : 1; },
+            apply: i => L.Web.setAutoRecord(i === 0) },
           { kind: 'level', zh: '记录间隔', mark: 'clock', value: 0.2, read: (v) => [Math.round(5 + v * 25), 'MIN'] },
         ] },
         { zh: '当前记录', en: 'LAST WRITTEN', rows: [

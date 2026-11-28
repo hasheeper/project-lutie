@@ -1,0 +1,798 @@
+{
+  "format": "koma-rig.slices.v2",
+  "sourceId": "lutie",
+  "canvas": {
+    "width": 1696,
+    "height": 2528
+  },
+  "reference": "reference.png",
+  "layers": [
+    {
+      "layerId": "bell_ribs",
+      "name": "内腔发光肋条底盘",
+      "groups": [
+        "水母头"
+      ],
+      "texture": "textures/0.png",
+      "sourceIndex": 1,
+      "rect": [
+        237,
+        25,
+        1193,
+        895
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_bell"
+    },
+    {
+      "layerId": "bell_drip_inner",
+      "name": "伞盖内檐水滴",
+      "groups": [
+        "水母头"
+      ],
+      "texture": "textures/1_inner.png",
+      "sourceIndex": 2,
+      "rect": [
+        413,
+        311,
+        49,
+        133
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_bell"
+    },
+    {
+      "layerId": "bell_drip_r",
+      "name": "右伞檐垂落水滴",
+      "groups": [
+        "水母头"
+      ],
+      "texture": "textures/1_r.png",
+      "sourceIndex": 2,
+      "rect": [
+        370,
+        788,
+        73,
+        81
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_bell"
+    },
+    {
+      "layerId": "bell_drip_r_bead",
+      "name": "右伞檐悬浮水珠",
+      "groups": [
+        "水母头"
+      ],
+      "texture": "textures/1_r_bead.png",
+      "sourceIndex": 2,
+      "rect": [
+        371,
+        896,
+        24,
+        24
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_bell"
+    },
+    {
+      "layerId": "bell_drip_l",
+      "name": "左伞檐垂落水滴",
+      "groups": [
+        "水母头"
+      ],
+      "texture": "textures/1_l.png",
+      "sourceIndex": 2,
+      "rect": [
+        1305,
+        751,
+        70,
+        154
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_bell"
+    },
+    {
+      "layerId": "bell_rim",
+      "name": "外层水母伞冠厚檐",
+      "groups": [
+        "水母头"
+      ],
+      "texture": "textures/2.png",
+      "sourceIndex": 3,
+      "rect": [
+        237,
+        0,
+        1200,
+        905
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_bell"
+    },
+    {
+      "layerId": "hair_back",
+      "name": "中央后脑与背部底发",
+      "groups": [
+        "后发"
+      ],
+      "texture": "textures/3.png",
+      "sourceIndex": 1,
+      "rect": [
+        574,
+        305,
+        543,
+        1428
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_hair_back"
+    },
+    {
+      "layerId": "wing_r",
+      "name": "左侧外展长发翼",
+      "groups": [
+        "后发"
+      ],
+      "texture": "textures/4.png",
+      "sourceIndex": 2,
+      "rect": [
+        153,
+        308,
+        682,
+        1947
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_hair_back"
+    },
+    {
+      "layerId": "wing_l",
+      "name": "右侧外展长发翼",
+      "groups": [
+        "后发"
+      ],
+      "texture": "textures/5.png",
+      "sourceIndex": 3,
+      "rect": [
+        927,
+        322,
+        610,
+        1933
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_hair_back"
+    },
+    {
+      "layerId": "arm_r",
+      "name": "手臂",
+      "groups": [],
+      "texture": "textures/6.png",
+      "sourceIndex": 3,
+      "rect": [
+        300,
+        790,
+        501,
+        772
+      ],
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "layerId": "arm_l",
+      "name": "手臂",
+      "groups": [],
+      "texture": "textures/7.png",
+      "sourceIndex": 4,
+      "rect": [
+        923,
+        805,
+        444,
+        722
+      ],
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "layerId": "leg_r",
+      "name": "角色右腿与右脚",
+      "groups": [],
+      "texture": "textures/8.png",
+      "sourceIndex": 5,
+      "rect": [
+        630,
+        1483,
+        217,
+        1042
+      ],
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "layerId": "leg_l",
+      "name": "角色左腿与左脚",
+      "groups": [],
+      "texture": "textures/9.png",
+      "sourceIndex": 6,
+      "rect": [
+        841,
+        1499,
+        212,
+        1025
+      ],
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "layerId": "waist",
+      "name": "身体中部衔接",
+      "groups": [
+        "身体"
+      ],
+      "texture": "textures/10.png",
+      "sourceIndex": 1,
+      "rect": [
+        696,
+        968,
+        297,
+        149
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_body"
+    },
+    {
+      "layerId": "skirt_lining",
+      "name": "裙底后侧内衬边",
+      "groups": [
+        "身体"
+      ],
+      "texture": "textures/11.png",
+      "sourceIndex": 2,
+      "rect": [
+        369,
+        1572,
+        950,
+        108
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_body"
+    },
+    {
+      "layerId": "skirt",
+      "name": "前层青色果冻裙摆",
+      "groups": [
+        "身体"
+      ],
+      "texture": "textures/12.png",
+      "sourceIndex": 3,
+      "rect": [
+        359,
+        1036,
+        963,
+        649
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_body"
+    },
+    {
+      "layerId": "torso",
+      "name": "上半身躯干与颈部",
+      "groups": [
+        "身体"
+      ],
+      "texture": "textures/13.png",
+      "sourceIndex": 4,
+      "rect": [
+        695,
+        758,
+        295,
+        296
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_body"
+    },
+    {
+      "layerId": "face",
+      "name": "无五官光洁脸壳",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/14.png",
+      "sourceIndex": 1,
+      "rect": [
+        672,
+        436,
+        352,
+        342
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "lid_low_l",
+      "name": "右眼皮",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/15.png",
+      "sourceIndex": 2,
+      "rect": [
+        895,
+        653,
+        63,
+        26
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "lid_low_r",
+      "name": "左眼皮",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/16.png",
+      "sourceIndex": 3,
+      "rect": [
+        723,
+        652,
+        71,
+        29
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "mouth",
+      "name": "微笑嘴巴",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/17.png",
+      "sourceIndex": 4,
+      "rect": [
+        823,
+        699,
+        47,
+        10
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "nose",
+      "name": "鼻子与鼻头高光",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/18.png",
+      "sourceIndex": 5,
+      "rect": [
+        824,
+        631,
+        42,
+        32
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "brow_r",
+      "name": "右眉毛",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/19.png",
+      "sourceIndex": 6,
+      "rect": [
+        710,
+        570,
+        80,
+        24
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "brow_l",
+      "name": "左眉毛",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/20.png",
+      "sourceIndex": 7,
+      "rect": [
+        893,
+        564,
+        80,
+        23
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "eye_white_r",
+      "name": "右眼白",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/21.png",
+      "sourceIndex": 8,
+      "rect": [
+        702,
+        588,
+        88,
+        75
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "eye_white_l",
+      "name": "左眼白",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/22.png",
+      "sourceIndex": 9,
+      "rect": [
+        892,
+        582,
+        92,
+        74
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "iris_r",
+      "name": "右瞳孔与虹膜",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/23.png",
+      "sourceIndex": 10,
+      "rect": [
+        731,
+        591,
+        65,
+        70
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "iris_l",
+      "name": "左瞳孔与虹膜",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/24.png",
+      "sourceIndex": 11,
+      "rect": [
+        890,
+        585,
+        66,
+        71
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "lash_low_r",
+      "name": "右下睫毛与下眼线",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/25.png",
+      "sourceIndex": 12,
+      "rect": [
+        728,
+        654,
+        67,
+        10
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "lash_low_l",
+      "name": "左下睫毛与下眼线",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/26.png",
+      "sourceIndex": 13,
+      "rect": [
+        899,
+        654,
+        56,
+        6
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "lash_up_r",
+      "name": "右上睫毛与上眼线",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/27.png",
+      "sourceIndex": 14,
+      "rect": [
+        669,
+        577,
+        125,
+        66
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "lash_up_l",
+      "name": "左上睫毛与上眼线",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/28.png",
+      "sourceIndex": 15,
+      "rect": [
+        891,
+        572,
+        128,
+        71
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "highlight_r",
+      "name": "右眼高光",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/29.png",
+      "sourceIndex": 16,
+      "rect": [
+        765,
+        599,
+        10,
+        9
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "highlight_l",
+      "name": "左眼高光",
+      "groups": [
+        "头部主体"
+      ],
+      "texture": "textures/30.png",
+      "sourceIndex": 17,
+      "rect": [
+        917,
+        593,
+        11,
+        10
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_head"
+    },
+    {
+      "layerId": "sidelock_l",
+      "name": "左侧鬓发上段",
+      "groups": [
+        "前发"
+      ],
+      "texture": "textures/31.png",
+      "sourceIndex": 1,
+      "rect": [
+        978,
+        515,
+        85,
+        381
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_hair_front"
+    },
+    {
+      "layerId": "sidelock_r",
+      "name": "右侧鬓发上段",
+      "groups": [
+        "前发"
+      ],
+      "texture": "textures/32.png",
+      "sourceIndex": 2,
+      "rect": [
+        630,
+        513,
+        86,
+        364
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_hair_front"
+    },
+    {
+      "layerId": "hair_cap",
+      "name": "头顶发盖本体",
+      "groups": [
+        "前发"
+      ],
+      "texture": "textures/33.png",
+      "sourceIndex": 3,
+      "rect": [
+        605,
+        311,
+        486,
+        325
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_hair_front"
+    },
+    {
+      "layerId": "bang_c",
+      "name": "中片齐刘海",
+      "groups": [
+        "前发"
+      ],
+      "texture": "textures/34.png",
+      "sourceIndex": 4,
+      "rect": [
+        768,
+        426,
+        142,
+        152
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_hair_front"
+    },
+    {
+      "layerId": "bang_r",
+      "name": "右侧刘海片",
+      "groups": [
+        "前发"
+      ],
+      "texture": "textures/35.png",
+      "sourceIndex": 5,
+      "rect": [
+        686,
+        442,
+        83,
+        163
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_hair_front"
+    },
+    {
+      "layerId": "bang_l",
+      "name": "左侧刘海片",
+      "groups": [
+        "前发"
+      ],
+      "texture": "textures/36.png",
+      "sourceIndex": 6,
+      "rect": [
+        906,
+        426,
+        81,
+        166
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_hair_front"
+    },
+    {
+      "layerId": "sidelock_tip_r",
+      "name": "右侧鬓发发梢",
+      "groups": [
+        "前发"
+      ],
+      "texture": "textures/37.png",
+      "sourceIndex": 7,
+      "rect": [
+        640,
+        857,
+        77,
+        136
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_hair_front"
+    },
+    {
+      "layerId": "sidelock_tip_l",
+      "name": "左侧鬓发发梢",
+      "groups": [
+        "前发"
+      ],
+      "texture": "textures/38.png",
+      "sourceIndex": 8,
+      "rect": [
+        978,
+        851,
+        78,
+        142
+      ],
+      "visible": true,
+      "opacity": 1,
+      "groupId": "grp_hair_front"
+    }
+  ],
+  "groupTree": [
+    {
+      "groupId": "grp_bell",
+      "parentGroupId": null,
+      "name": "水母头",
+      "visible": true,
+      "index": 1,
+      "idSource": "mapped"
+    },
+    {
+      "groupId": "grp_hair_back",
+      "parentGroupId": null,
+      "name": "后发",
+      "visible": true,
+      "index": 2,
+      "idSource": "mapped"
+    },
+    {
+      "groupId": "grp_body",
+      "parentGroupId": null,
+      "name": "身体",
+      "visible": true,
+      "index": 7,
+      "idSource": "mapped"
+    },
+    {
+      "groupId": "grp_head",
+      "parentGroupId": null,
+      "name": "头部主体",
+      "visible": true,
+      "index": 8,
+      "idSource": "mapped"
+    },
+    {
+      "groupId": "grp_hair_front",
+      "parentGroupId": null,
+      "name": "前发",
+      "visible": true,
+      "index": 9,
+      "idSource": "mapped"
+    }
+  ],
+  "blendSpace": "srgb"
+}

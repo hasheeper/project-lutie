@@ -144,6 +144,10 @@ body {
   animation: float 9s ease-in-out infinite;
 }
 
+.lutie--live .lutie__float {
+  animation: none;
+}
+
 .lutie__sprite {
   display: block;
   width: 100%;
@@ -153,6 +157,20 @@ body {
   filter:
     drop-shadow(0 0 12px rgba(var(--mint-rgb), 0.36))
     drop-shadow(0 0 44px rgba(var(--mint-rgb), 0.2));
+}
+
+/* Decoupled Koma Live display host: wider than the cropped PNG to leave room
+   for the expanding bell canopy and flowing hair wings without clipping. */
+.lutie__rig {
+  position: absolute;
+  left: 50%;
+  top: -30px;
+  width: 920px;
+  height: 1348px;
+  margin-left: -460px;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent 71%);
+          mask-image: linear-gradient(180deg, #000 60%, transparent 71%);
 }
 
 /* Where she meets the water: a pool of her own light and two slow rings. */

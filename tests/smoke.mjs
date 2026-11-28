@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+
+const output = 'test-results/smoke';
+await mkdir(output, { recursive: true });
+const browser = await chromium.launch({
+  args: process.platform === 'darwin' ? ['--use-gl=angle', '--use-angle=metal', '--enable-gpu'] : [],
+});
+
+async function checkSite(base) {
+  const server = await preview({ base, logLevel: 'error', preview: { host: '127.0.0.1', port: 0 } });
+  const url = `http://127.0.0.1:${server.httpServer.address().port}${base}`;
+  const page = await browser.newPage({ viewport: { width: 1536, height: 1024 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  page.on('response', response => {
+    if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
+  });
+  page.on('requestfailed', request => errors.push(`${request.failure()?.errorText} ${request.url()}`));
+  const capture = async name => {
+    if (base === '/') await page.screenshot({ path: `${output}/${name}.png` });
+  };
+  const waitForRig = () => page.locator('.lutie--live .lutie__rig canvas').first()
+    .waitFor({ state: 'visible', timeout: 60_000 });
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('lutie.game.progress')));
+  try {
+    await page.goto(url + 'design-studio/');
+    await page.getByText('3D 模型就绪', { exact: true }).waitFor();
+    assert.ok(await page.locator('#canvas-host canvas').evaluate(canvas => canvas.getContext('webgl2')?.drawingBufferWidth > 0));
+    await capture('studio');
+    if (base !== '/') {
+      await page.evaluate(() => localStorage.setItem('lutie.game.progress', '{broken'));
+    }
+    await page.goto(url);
+    await page.waitForURL(url + 'prototype/');
+    await waitForRig();
+    assert.equal(await page.locator('#webEntry.has-news, .web__node[aria-label^="鼓点"]').count(), 0);
+    await capture('observation');
+    await page.mouse.click(810, 470);
+    await page.locator('#webEntry.has-news').waitFor();
+    assert.equal(await page.locator('.tap').last().locator('i').count(), 3);
+    await page.locator('#stage[data-mood="curious"]').waitFor();
+    const pulse = page.getByRole('button', { name: /^鼓点 Pulse/, includeHidden: true });
+    const number = await pulse.locator('.web__cap').textContent();
+    await capture('knock');
+    await page.mouse.click(810, 470);
+    assert.equal(await pulse.locator('.web__cap').textContent(), number);
+    assert.deepEqual(await saved(), {
+      version: 1, discoveries: ['pulse'], pending: ['pulse'], connections: [], emergences: [],
+    });
+    await page.reload();
+    await waitForRig();
+    assert.equal(await page.locator('#webEntry.has-news').count(), 1);
+    assert.equal(await page.locator('.tap').count(), 0);
+    assert.equal(await page.locator('#stage').getAttribute('data-mood'), 'calm');
+    await page.locator('#webEntry').click({ force: true });
+    await page.locator('#web[aria-hidden="false"]').waitFor();
+    await page.waitForFunction(() => {
+      const node = document.querySelector('.web__node[aria-label^="鼓点"]');
+      return node?.style.transform && !node.classList.contains('is-pending');
+    });
+    assert.equal(await page.locator('#webEntry.has-news').count(), 0);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.web__canvas')).opacity === '1');
+    await capture('web');
+    assert.deepEqual((await saved()).pending, []);
+
+    // The existing keyboard controls let a player connect two moving nodes.
+    for (const name of [/^水 Water,/, /^玻璃 Glass,/, /^痛 Pain,/, /^玻璃 Glass,/]) {
+      await page.getByRole('button', { name }).press('Enter');
+    }
+    await page.locator('.web__recent.is-on').waitFor();
+    const before = await saved();
+    assert.deepEqual(before.connections, [['water', 'glass']]);
+    assert.deepEqual(before.emergences, ['boundary']);
+    const counts = await page.locator('[data-count]').allTextContents();
+    await page.reload();
+    await waitForRig();
+    assert.equal(await page.locator('#webEntry.has-news, .tap').count(), 0);
+    assert.equal(await pulse.locator('.web__cap').textContent(), number);
+    assert.deepEqual(await page.locator('[data-count]').allTextContents(), counts);
+    assert.deepEqual(await saved(), before);
+    await page.locator('#webEntry').click({ force: true });
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.web__canvas')).opacity === '1');
+    assert.equal(await page.locator('.web__recent b').textContent(), '边界');
+    await capture('restored');
+    await page.locator('#webEntry').click({ force: true });
+    await page.locator('#mapEntry').click({ force: true });
+    const map = page.locator('#map.has-model[aria-hidden="false"] .map__canvas');
+    await map.waitFor({ state: 'visible' });
+    assert.ok(await map.evaluate(canvas => canvas.getContext('webgl2')?.drawingBufferWidth > 0));
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.map__lines')).opacity === '1');
+    await capture('map');
+    await page.locator('#mapEntry').click({ force: true });
+
+    assert.deepEqual(errors, []);
+    console.log(`PASS ${base} · live rig, knock, WEB, pending/seen reload, map, studio · 0 errors`);
+  } catch (error) {
+    console.error(base, page.url(), errors);
+    throw error;
+  } finally {
+    await page.close();
+    await server.close();
+  }
+}
+
+try {
+  for (const base of ['/', '/project-lutie/']) await checkSite(base);
+} finally {
+  await browser.close();
+}

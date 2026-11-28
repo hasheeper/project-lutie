@@ -1,0 +1,20 @@
+// Keep the observation chamber’s original initialization order.
+import './core.js';
+import './geometry.js';
+import './frame.js';
+import './blob.js';
+import './shapes.js';
+import './glass.js';
+import './gem.js';
+import './crystal.js';
+import './liquid.js';
+import './water.js';
+import './sense.js';
+import './hud.js';
+import './lobes.js';
+import './system.js';
+import './map.js';
+import './web-data.js';
+import './web.js';
+import './rig-host.js';
+import './main.js';

@@ -1,10 +1,11 @@
 /* The pane's other uses.
 
-   Besides watching her, the pane can be given over to two things: the system
-   sheet (system.css) and the map of the facility (map.css). Neither is a
-   panel laid over the port. The observation steps back, what the hand
-   reaches for leaves, and for a while the glass itself carries something
-   else. `data-mode` on the stage says which: observe | system | map.
+   Besides watching her, the pane can be given over to three things: the
+   system sheet (system.css), the map of the facility (map.css) and the
+   concept web (web.css). None is a panel laid over the port. The observation
+   steps back, what the hand reaches for leaves, and for a while the glass
+   itself carries something else. `data-mode` on the stage says which:
+   observe | system | map | web.
 
    This file is what the two have in common: how far the room recedes, what
    leaves, the bubbles in the upper-right corner that open and close them,
@@ -34,6 +35,11 @@
   --dust: 0.14;
 }
 
+.stage[data-mode="web"] {
+  --recede: 0.3;
+  --dust: 0.14;
+}
+
 /* The eye has refocused on the glass: the room behind goes soft and dim —
    a little for the sheet, which leaves her in view; a great deal for the
    map, which is drawn across the whole pane. */
@@ -47,6 +53,11 @@
 
 .stage[data-mode="map"] .scene {
   filter: blur(8px) brightness(0.36) saturate(1);
+}
+
+/* The web, like the map, is drawn across the whole pane. */
+.stage[data-mode="web"] .scene {
+  filter: blur(8px) brightness(0.36) saturate(0.95);
 }
 
 .rays {
@@ -82,7 +93,8 @@
   transition: translate 1.7s var(--ease-soft), scale 1.7s var(--ease-soft);
 }
 
-.lutie__sprite {
+.lutie__sprite,
+.lutie__rig {
   transition: filter 1.2s var(--ease), opacity 1.2s var(--ease);
 }
 
@@ -95,6 +107,7 @@
   scale: var(--sys-back, 0.93);
 }
 
+/* Behind the concept web, as behind the map, she is only her light. */
 .stage[data-mode="system"] .lutie__sprite {
   filter:
     drop-shadow(0 0 12px rgba(var(--mint-rgb), 0.36))
@@ -102,7 +115,12 @@
     brightness(0.86);
 }
 
-.stage[data-mode="map"] .lutie__sprite {
+.stage[data-mode="system"] .lutie__rig {
+  filter: brightness(0.86);
+}
+
+.stage[data-mode="map"] .lutie__sprite,
+.stage[data-mode="web"] .lutie__sprite {
   filter:
     drop-shadow(0 0 12px rgba(var(--mint-rgb), 0.36))
     drop-shadow(0 0 44px rgba(var(--mint-rgb), 0.2))
@@ -111,15 +129,24 @@
   opacity: 0;
 }
 
-.stage[data-mode="map"] .lutie__aura {
+.stage[data-mode="map"] .lutie__rig,
+.stage[data-mode="web"] .lutie__rig {
+  filter: brightness(0.5) blur(24px);
+  opacity: 0;
+}
+
+.stage[data-mode="map"] .lutie__aura,
+.stage[data-mode="web"] .lutie__aura {
   opacity: 0.22;
 }
 
-.stage[data-mode="map"] .lutie__pool {
+.stage[data-mode="map"] .lutie__pool,
+.stage[data-mode="web"] .lutie__pool {
   opacity: 0.2;
 }
 
 /* What the hand reaches for leaves: glass as body and light, the rest as itself. */
+
 .w-view__dial,
 .w-view__gem,
 .w-view__label,
@@ -182,7 +209,7 @@
 
 /* ── The ways in and out ──────────────────────────────── */
 
-/* Two small bubbles follow the curve of the port's upper-right corner, one
+/* Three small bubbles follow the curve of the port's upper-right corner, one
    for each use. Each shows its own mark at rest and a cross while its use is
    open; touching the other goes straight across. They never leave. */
 .entry {
@@ -211,7 +238,16 @@
   stroke-width: 1.8;
 }
 
-.entry--map .bubble__icon {
+.entry--web {
+  right: 232px;
+  top: 4px;
+  --cx: 30px;
+  --cy: 30px;
+  --bob: -3s;
+}
+
+.entry--map .bubble__icon,
+.entry--web .bubble__icon {
   width: 40px;
   height: 40px;
   margin: -20px;

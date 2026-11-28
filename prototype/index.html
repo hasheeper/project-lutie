@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="css/modes.css">
   <link rel="stylesheet" href="css/system.css">
   <link rel="stylesheet" href="css/map.css">
+  <link rel="stylesheet" href="css/web.css">
 </head>
 <body>
 
@@ -95,7 +96,7 @@
     <div class="lutie" data-depth="-6">
       <div class="lutie__aura"></div>
       <div class="lutie__float">
-        <img class="lutie__sprite" src="../characters/lutie/extra/portrait-transparent.png" alt="露缇" draggable="false">
+        <img class="lutie__sprite" src="../characters/lutie/extra/portrait-transparent.png" alt="露缇" draggable="false" data-rig-work="works/lutie/koma-work.json">
       </div>
       <div class="lutie__pool"><i></i><i></i></div>
     </div>
@@ -161,6 +162,13 @@
          back, with no surface of its own. Drawn and built by map.js. -->
     <div class="hud__layer" data-depth="2">
       <section class="map" id="map" aria-label="Facility map" aria-hidden="true"></section>
+    </div>
+
+    <!-- The concept web: the researcher's notes on what she has come to know,
+         printed across the pane while the observation steps back. Drawn and
+         built by web.js. -->
+    <div class="hud__layer" data-depth="3">
+      <section class="web" id="web" aria-label="Concept web" aria-hidden="true"></section>
     </div>
 
     <!-- Vesicles: liquid gathered in the corners of the port, each one body holding several organs. -->
@@ -290,11 +298,23 @@
       </section>
     </div>
 
-    <!-- The ways into the pane's other uses, and out of them again: two bubbles
-         along the upper-right corner of the port, the map's and the system
-         sheet's. They never leave. Below, on the port's lower rim, under the model while
+    <!-- The ways into the pane's other uses, and out of them again: three bubbles
+         along the upper-right corner of the port, the concept web's, the map's
+         and the system sheet's. They never leave. Below, on the port's lower rim, under the model while
          she is being watched, the cell the map's views are chosen in (map.js). -->
     <div class="hud__layer" data-depth="9">
+      <button class="w bubble entry entry--web glass" type="button" id="webEntry" data-glass="entryMap" aria-label="Concept web" aria-expanded="false">
+        <svg class="bubble__icon" viewBox="0 0 40 40" aria-hidden="true" data-human>
+          <g class="entry__mark">
+            <path d="M12.6 25.4 Q14.8 18.2 18.4 15.8 M23 15.6 Q27 18 28.6 23.6 M14.4 28.4 Q20.6 31 26.4 27.6"/>
+            <circle class="fill" cx="11.6" cy="27.4" r="2.3"/>
+            <circle class="fill" cx="29.2" cy="26" r="1.9"/>
+            <path class="fill" d="M20.7 9.2 L23.9 13.4 L20.7 17.6 L17.5 13.4 Z"/>
+          </g>
+          <path class="entry__cross" d="M13.6 13.6 Q20.7 19.3 26.4 26.4 M26.4 13.6 Q19.3 20.7 13.6 26.4"/>
+        </svg>
+        <span class="bubble__label" data-human id="webEntryLabel">WEB</span>
+      </button>
       <button class="w bubble entry entry--map glass" type="button" id="mapEntry" data-glass="entryMap" aria-label="Map" aria-expanded="false">
         <svg class="bubble__icon" viewBox="0 0 40 40" aria-hidden="true" data-human>
           <g class="entry__mark">
@@ -316,28 +336,14 @@
         <span class="bubble__label" data-human id="sysEntryLabel">SYSTEM</span>
       </button>
       <div class="map__views" id="mapViews"></div>
+      <div class="web__views" id="webViews"></div>
     </div>
   </div>
 
   <div class="curtain" aria-hidden="true"></div>
 </main>
 
-<script src="js/core.js"></script>
-<script src="js/geometry.js"></script>
-<script src="js/frame.js"></script>
-<script src="js/blob.js"></script>
-<script src="js/shapes.js"></script>
-<script src="js/glass.js"></script>
-<script src="js/gem.js"></script>
-<script src="js/crystal.js"></script>
-<script src="js/liquid.js"></script>
-<script src="js/water.js"></script>
-<script src="js/sense.js"></script>
-<script src="js/hud.js"></script>
-<script src="js/lobes.js"></script>
-<script src="js/system.js"></script>
-<script src="js/map.js"></script>
-<script src="js/main.js"></script>
+<script type="module" src="js/entry.js"></script>
 <script type="module" src="js/map-model.js"></script>
 </body>
 </html>
