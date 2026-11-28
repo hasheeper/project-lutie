@@ -4,14 +4,19 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "vue-tsc && tsc -p tsconfig.runtime.json && vite build --mode static-panel && vite build",
     "preview": "vite preview",
     "smoke": "node tests/smoke.mjs",
     "test": "node --test tests/game.test.mjs"
   },
   "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.11",
     "playwright": "1.62.1",
+    "typescript": "5.9.3",
     "vite": "7.3.6",
-    "typescript": "5.9.3"
+    "vue-tsc": "^3.3.14"
+  },
+  "dependencies": {
+    "vue": "^3.5.45"
   }
 }

@@ -1,3 +1,5 @@
+import { care, clampLight, lightFeedback } from './runtime/game/care.js';
+
 /* HUD behaviour. Each instrument is a small function that binds one widget to the store. */
 (function (L) {
   'use strict';
@@ -66,15 +68,10 @@
   let moodTimer = 0;
 
   /** Mood follows the light, except for a short while after something catches her attention. */
-  function restingMood() {
-    const light = L.store.get('light');
-    return light > 0.9 ? 'overload' : light < 0.2 ? 'drowsy' : 'calm';
-  }
-
   function stir(mood, seconds) {
     clearTimeout(moodTimer);
     L.store.set('mood', mood);
-    moodTimer = setTimeout(() => L.store.set('mood', restingMood()), seconds * 1000);
+    moodTimer = setTimeout(() => L.store.set('mood', lightFeedback(L.store.get('light')).mood), seconds * 1000);
   }
 
   /* ── Ether light dial ─────────────────────────────────── */
@@ -103,15 +100,14 @@
       const rel = ((Math.atan2(dy, dx) * 180) / Math.PI - DIAL.from + 720) % 360;
       // The gap at the bottom of the arc belongs to whichever end is nearer.
       const v = rel <= DIAL.sweep ? rel / DIAL.sweep : rel > (360 + DIAL.sweep) / 2 ? 0 : 1;
-      L.store.set('light', L.clamp(v, 0.04, 1));
+      L.store.set('light', clampLight(v));
     }
 
     function settle() {
-      const mood = restingMood();
+      const { mood, line } = lightFeedback(L.store.get('light'));
       clearTimeout(moodTimer);
       L.store.set('mood', mood);
-      const light = L.store.get('light');
-      say(mood === 'overload' ? 'overload' : mood === 'drowsy' ? 'dim' : light > 0.72 ? 'bright' : 'soft');
+      say(line);
     }
 
     dial.addEventListener('pointerdown', (e) => {
@@ -126,7 +122,7 @@
       const step = { ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05 }[e.key];
       if (!step) return;
       e.preventDefault();
-      L.store.set('light', L.clamp(L.store.get('light') + step, 0.04, 1));
+      L.store.set('light', clampLight(L.store.get('light') + step));
       settle();
     });
 
@@ -249,38 +245,39 @@
 
   /* ── Care bubbles ─────────────────────────────────────── */
 
-  const LIGHT_PRESETS = [0.28, 0.62, 0.96];
-
   function initBubbles(dial) {
-    const actions = {
-      water() {
-        L.Water.surge();
-        L.Web.light('cold');
-        stir('curious', 4);
-        say('water');
-      },
-      light() {
-        const light = L.store.get('light');
-        const next = LIGHT_PRESETS.find((p) => p > light + 0.02) || LIGHT_PRESETS[0];
-        L.store.set('light', next);
-        dial.settle();
-      },
-      feed() {
-        const jelly = document.createElement('i');
-        jelly.className = 'jelly';
-        jelly.addEventListener('animationend', () => jelly.remove());
-        L.$('.offerings').appendChild(jelly);
-        stir('curious', 6);
-        setTimeout(() => say('feed'), 2600);
-      },
-    };
+    function apply(action) {
+      const reaction = care(action, L.store.get('light'));
+      switch (reaction.kind) {
+        case 'light':
+          L.store.set('light', reaction.light);
+          dial.settle();
+          return;
+        case 'water':
+          L.Water.surge();
+          L.Web.light(reaction.discovery);
+          stir(reaction.mood, reaction.seconds);
+          say(reaction.line);
+          break;
+        case 'feed': {
+          const jelly = document.createElement('i');
+          jelly.className = 'jelly';
+          jelly.addEventListener('animationend', () => jelly.remove());
+          L.$('.offerings').appendChild(jelly);
+          stir(reaction.mood, reaction.seconds);
+          setTimeout(() => say(reaction.line), reaction.lineDelay);
+          break;
+        }
+      }
+      L.pulseRig?.(reaction.pulseDelay);
+    }
 
     L.$$('.w-actions .bubble').forEach((btn) => {
       btn.addEventListener('click', () => {
         btn.classList.remove('is-popped');
         void btn.offsetWidth;                 // restart the wobble
         btn.classList.add('is-popped');
-        actions[btn.dataset.action]();
+        apply(btn.dataset.action);
       });
     });
   }

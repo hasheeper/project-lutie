@@ -1,3 +1,5 @@
+import * as catalog from './runtime/game/catalog.js';
+import { associationFor, resolveConnection } from './runtime/game/connections.js';
 import { discover, viewDiscoveries } from './runtime/game/progress.js';
 import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime/browser/save.js';
 
@@ -15,7 +17,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
    and does not yet answer.
 
    The net has three scales:
-     concepts  the ten nodes the demo is about (web-data.js): a drop with one
+     concepts  the ten nodes the demo is about (catalog.ts): a drop with one
                bright core in two thin rings; a mind is a crystal in its drop.
                Only these are named, and only with their name and number
      traces    the fragments each concept is made of, hung round it
@@ -49,7 +51,8 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
 (function (L) {
   'use strict';
 
-  const { TIERS, NODES, LINKS, RECIPES, ASSOCIATIONS } = L.WebData;
+  const { TIERS, NODES, LINKS, RECIPES } = catalog;
+  L.WebData = catalog;
 
   const TAU = Math.PI * 2;
   const SPAN = { w: 1700, h: 780 };       // the composition, in world px: where `at` 0‥1 is laid out
@@ -270,8 +273,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
    * faint. `quiet` puts it all in place at once, for the links the
    * afternoon starts with.
    */
-  function associate(l, quiet) {
-    const as = ASSOCIATIONS.find((x) => x.pair.includes(l.a.id) && x.pair.includes(l.b.id) && l.a !== l.b);
+  function associate(l, as, quiet) {
     if (!as) {
       l.faint = true;
       return false;
@@ -293,7 +295,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     return true;
   }
 
-  links.forEach((l) => associate(l, true));
+  links.forEach((l) => associate(l, associationFor(l.a.id, l.b.id), true));
 
   /* ── Physics ──────────────────────────────────────────── */
 
@@ -1740,39 +1742,41 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     });
   }
 
-  function attachConnection(from, to, quiet) {
+  function attachConnection(from, to, association, quiet) {
     const link = {
       a: from, b: to, born: quiet ? -10 : t, seed: 7 + links.length * 1.3,
       pulse: quiet ? -10 : t + 0.2, rest: restOf(from, to),
     };
     links.push(link);
-    associate(link, quiet);
+    associate(link, association, quiet);
   }
 
   /** A thread let go of: notes a link, has a mind emerge, or runs back into its concept. */
   function resolve(from, to) {
-    if (!to || to === from || !shown(to) || emerging) {
+    const result = resolveConnection(progress, from.id, to?.id ?? null, {
+      targetShown: !!to && shown(to), emerging: !!emerging,
+    });
+    if (result.kind === 'retract') {
       retract = { from, x: drag ? drag.qx : from.x, y: drag ? drag.qy : from.y, t0: t };
-      drag = null;
-      return;
     }
     drag = null;
-    const recipe = RECIPES.find((r) => r.from.includes(from.id) && r.from.includes(to.id) && from.id !== to.id);
-    const result = recipe && byId[recipe.to];
-    if (result && !result.lit && !result.sealed) {
-      const [a, b] = recipe.from.map((id) => byId[id]);
-      emerge(a, b, result);
-      return;
+    switch (result.kind) {
+      case 'emerge': {
+        const [a, b] = result.recipe.from;
+        emerge(byId[a], byId[b], byId[result.recipe.to]);
+        break;
+      }
+      case 'pulse': {
+        const link = linked(from, to);
+        if (link) link.pulse = t;
+        break;
+      }
+      case 'connect':
+        attachConnection(from, to, result.association, false);
+        updateProgress(result.progress);
+        tally();
+        break;
     }
-    const known = linked(from, to);
-    if (known) {
-      known.pulse = t;
-      return;
-    }
-    // A new link: its two ends are drawn together, and the net makes way.
-    attachConnection(from, to, false);
-    updateProgress({ ...progress, connections: [...progress.connections, [from.id, to.id]] });
-    tally();
   }
 
   /* ── Frame ────────────────────────────────────────────── */
@@ -2238,7 +2242,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       if (recipe) attachEmergence(byId[recipe.from[0]], byId[recipe.from[1]], byId[id], true);
     }
     for (const [from, to] of progress.connections) {
-      if (!linked(byId[from], byId[to])) attachConnection(byId[from], byId[to], true);
+      if (!linked(byId[from], byId[to])) attachConnection(byId[from], byId[to], associationFor(from, to), true);
     }
     if (progress.emergences.length) showRecent(byId[progress.emergences.at(-1)]);
     entry.classList.toggle('has-news', progress.pending.length > 0);

@@ -113,6 +113,80 @@ async function checkSite(base) {
     await capture('map');
     await page.locator('#mapEntry').click({ force: true });
 
+    const settings = page.locator('#sysEntry');
+    const sheet = page.locator('#sheet');
+    const tab = name => sheet.getByRole('tab', { name });
+    const slider = name => sheet.getByRole('slider', { name });
+    const radio = (group, name) => sheet.getByRole('radiogroup', { name: group }).getByRole('radio', { name });
+    await settings.click({ force: true });
+    await sheet.locator('.page.is-on[aria-label="音频"]').waitFor();
+    assert.equal(await tab('音频 AUDIO').getAttribute('aria-selected'), 'true');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.sheet__pages')).opacity === '1');
+    await capture('system-audio');
+    await slider('主音量').press('ArrowLeft');
+    assert.equal(await slider('主音量').getAttribute('aria-valuetext'), '75 %');
+
+    await tab('显示 DISPLAY').press('Enter');
+    const caustics = slider('水面焦散');
+    await caustics.press('Home');
+    assert.equal(await caustics.getAttribute('aria-valuenow'), '0');
+    assert.equal(await page.locator('#stage').evaluate(el => el.style.getPropertyValue('--fx-caustics')), '0.000');
+    // Press the water channel itself to move the drop to its midpoint.
+    await caustics.click({ position: { x: 186, y: 15 } });
+    assert.ok(Math.abs(Number(await caustics.getAttribute('aria-valuenow')) - 50) <= 2);
+    await radio('扫描光栅', '关闭').click();
+    assert.equal(await page.locator('#stage').getAttribute('data-raster'), 'off');
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector('.page.is-on .level__liquid');
+      return canvas?.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((v, i) => i % 4 === 3 && v > 0);
+    });
+    const bead = sheet.getByRole('radiogroup', { name: '扫描光栅' }).locator('.lobes__bead');
+    await bead.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+    await capture('system-display');
+
+    await tab('文本 TEXT').press('Enter');
+    await slider('停留时长').press('End');
+    assert.equal(await slider('停留时长').getAttribute('aria-valuetext'), '6.0 S');
+    await tab('音频 AUDIO').press('Enter');
+    assert.equal(await slider('主音量').getAttribute('aria-valuenow'), '75');
+    await tab('存档 SAVE').press('Enter');
+    assert.equal(await slider('记录间隔').getAttribute('aria-valuetext'), '10 MIN');
+    await radio('自动记录', '关闭').click();
+    await page.keyboard.press('Escape');
+    assert.equal(await settings.getAttribute('aria-expanded'), 'false');
+
+    const care = action => page.locator(`.w-actions [data-action="${action}"]`).click({ force: true });
+    await care('water');
+    await page.locator('#stage[data-mood="curious"]').waitFor();
+    await page.locator('#webEntry.has-news').waitFor();
+    const cold = page.locator('.web__node[aria-label^="冰凉 Cold"]');
+    const coldNumber = await cold.locator('.web__cap').textContent();
+    await care('water');
+    assert.equal(await cold.locator('.web__cap').textContent(), coldNumber);
+    assert.deepEqual(await saved(), before);
+    await care('light');
+    const dial = page.locator('#dial');
+    assert.equal(await dial.getAttribute('aria-valuenow'), '96');
+    await dial.press('ArrowLeft');
+    assert.equal(await dial.getAttribute('aria-valuenow'), '91');
+    await care('feed');
+    await page.locator('.offerings .jelly').waitFor({ state: 'attached' });
+    await page.locator('#stage[data-mood="curious"]').waitFor();
+    await page.waitForFunction(() => document.querySelector('#line').textContent.includes('甜的'));
+    await page.locator('#stage[data-mood="overload"]').waitFor();
+
+    await settings.click({ force: true });
+    assert.equal(await tab('存档 SAVE').getAttribute('aria-selected'), 'true');
+    assert.equal(await radio('自动记录', '关闭').getAttribute('aria-checked'), 'true');
+    await radio('自动记录', '开启').click();
+    const remembered = await saved();
+    assert.deepEqual(remembered, { ...before, discoveries: [...before.discoveries, 'cold'], pending: ['cold'] });
+    await page.reload();
+    await waitForRig();
+    assert.equal(await cold.locator('.web__cap').textContent(), coldNumber);
+    assert.deepEqual(await saved(), remembered);
+    assert.equal(await page.locator('#webEntry.has-news').count(), 1);
+
     assert.deepEqual(portraitRequests, []);
     await page.keyboard.press('v');
     await page.waitForFunction(() => {
@@ -122,7 +196,7 @@ async function checkSite(base) {
     assert.equal(portraitRequests.length, 1);
     await page.keyboard.press('v');
     assert.deepEqual(errors, []);
-    console.log(`PASS ${base} · loading, live rig, knock, WEB, pending/seen reload, map, studio, sense · 0 errors`);
+    console.log(`PASS ${base} · loading, live rig, knock/care, WEB, pending/seen reload, system controls and save toggle, map, studio, sense · 0 errors`);
   } catch (error) {
     console.error(base, page.url(), errors);
     throw error;

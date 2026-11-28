@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { care, clampLight, lightFeedback } from '../src/game/care.ts';
+import { resolveConnection } from '../src/game/connections.ts';
 import { knock } from '../src/game/observation.ts';
 import { discover, initialProgress, readProgress, viewDiscoveries } from '../src/game/progress.ts';
 
@@ -52,4 +54,71 @@ test('malformed, unknown or inconsistent progress starts a fresh game', () => {
     { ...fresh, discoveries: ['pulse', 'pulse'] }, { ...fresh, discoveries: ['boundary'] },
     { ...fresh, connections: [['pulse', 'glass']] }, { ...fresh, connections: [null] },
   ]) assert.deepEqual(readProgress(bad, catalog), fresh);
+});
+
+test('water and feeding retain their distinct discovery, mood, speech and pulse timing', () => {
+  assert.deepEqual(care('water', 0.62), {
+    kind: 'water', discovery: 'cold', mood: 'curious', seconds: 4, line: 'water', pulseDelay: 0,
+  });
+  assert.deepEqual(care('feed', 0.96), {
+    kind: 'feed', mood: 'curious', seconds: 6, line: 'feed', lineDelay: 2600, pulseDelay: 2100,
+  });
+});
+
+test('light presets wrap and dial feedback respects the original thresholds', () => {
+  assert.deepEqual([-0.01, 0.04, 0.62, 1.05].map(clampLight), [0.04, 0.04, 0.62, 1]);
+  for (const [light, next] of [[0.04, 0.28], [0.26, 0.62], [0.28, 0.62], [0.62, 0.96], [0.96, 0.28]]) {
+    assert.equal(care('light', light).light, next);
+  }
+  for (const [light, mood, line] of [
+    [0.19, 'drowsy', 'dim'], [0.2, 'calm', 'soft'], [0.72, 'calm', 'soft'],
+    [0.73, 'calm', 'bright'], [0.9, 'calm', 'bright'], [0.91, 'overload', 'overload'],
+  ]) assert.deepEqual(lightFeedback(light), { mood, line });
+});
+
+const shown = { targetShown: true, emerging: false };
+
+test('a thread retracts on an empty, self, unknown, hidden or busy target', () => {
+  const start = initialProgress();
+  for (const [to, state] of [
+    [null, shown], ['pain', shown], ['cold', shown], ['glass', { ...shown, targetShown: false }],
+    ['glass', { ...shown, emerging: true }],
+  ]) assert.equal(resolveConnection(start, 'pain', to, state).kind, 'retract');
+});
+
+test('ordinary threads record player order once, with bridge words or a faint connection', () => {
+  const start = initialProgress();
+  const linked = resolveConnection(start, 'glass', 'water', shown);
+  assert.deepEqual(linked.progress.connections, [['glass', 'water']]);
+  assert.deepEqual(linked.association.wake, ['chill']);
+  assert.deepEqual(linked.association.bridge, [['droplet', '水珠']]);
+  assert.equal(resolveConnection(linked.progress, 'water', 'glass', shown).kind, 'pulse');
+  assert.equal(resolveConnection(start, 'light', 'water', shown).kind, 'pulse');
+  const faint = resolveConnection(start, 'light', 'name', shown);
+  assert.deepEqual(faint.progress.connections, [['light', 'name']]);
+  assert.equal(faint.association, undefined);
+  assert.deepEqual(start.connections, []);
+});
+
+test('emergence uses recipe order, waits to commit and restores both implicit threads', () => {
+  const start = initialProgress();
+  const outcome = resolveConnection(start, 'glass', 'pain', shown);
+  assert.deepEqual(outcome, { kind: 'emerge', recipe: { from: ['pain', 'glass'], to: 'boundary' } });
+  assert.deepEqual(start.emergences, []);
+  const formed = discover(start, outcome.recipe.to, { pending: false, emerged: true });
+  for (const id of outcome.recipe.from) {
+    assert.equal(resolveConnection(formed, 'boundary', id, shown).kind, 'pulse');
+  }
+  assert.deepEqual(resolveConnection(formed, 'pain', 'glass', shown).progress.connections, [['pain', 'glass']]);
+});
+
+test('sealed minds leave the ordinary association or unresolved link available', () => {
+  const start = initialProgress();
+  const home = resolveConnection(start, 'name', 'touch', shown);
+  assert.equal(home.kind, 'connect');
+  assert.deepEqual(home.association.bridge, [['that hand', '那只手']]);
+  const progress = { ...start, discoveries: ['years', 'pulse'] };
+  const finite = resolveConnection(progress, 'pulse', 'years', shown);
+  assert.equal(finite.kind, 'connect');
+  assert.equal(finite.association, undefined);
 });

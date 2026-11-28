@@ -14,7 +14,6 @@ import './hud.js';
 import './lobes.js';
 import './system.js';
 import './map.js';
-import './web-data.js';
 import './web.js';
 import './rig-host.js';
 import './main.js';

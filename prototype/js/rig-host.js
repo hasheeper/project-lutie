@@ -72,20 +72,17 @@
     syncPlayback(document.hidden);
   }
 
-  function onCareClick(e) {
+  function pulseRig(delay) {
     if (disposed || !live || !isVisible()) return;
-    const action = e.currentTarget?.dataset.action;
-    if (action === 'water') {
+    if (delay === 0) {
       live.trigger('pulse');
-    } else if (action === 'feed') {
-      clearTimeout(feedTimer);
-      feedTimer = setTimeout(() => {
-        if (!disposed && live && isVisible()) live.trigger('pulse');
-      }, 2100);
+      return;
     }
+    clearTimeout(feedTimer);
+    feedTimer = setTimeout(() => {
+      if (!disposed && live && isVisible()) live.trigger('pulse');
+    }, delay);
   }
-
-  const careButtons = Array.from(document.querySelectorAll('.w-actions .bubble[data-action="water"], .w-actions .bubble[data-action="feed"]'));
 
   function dispose() {
     if (disposed) return;
@@ -96,7 +93,7 @@
     window.removeEventListener('blur', clearPointer);
     document.removeEventListener('pointerleave', clearPointer);
     document.removeEventListener('visibilitychange', onVisibilityChange);
-    careButtons.forEach((btn) => btn.removeEventListener('click', onCareClick));
+    if (L.pulseRig === pulseRig) delete L.pulseRig;
     if (L.tapRig === tapRig) delete L.tapRig;
     lutieEl.classList.remove('lutie--live');
     try {
@@ -164,7 +161,7 @@
     window.addEventListener('blur', clearPointer);
     document.addEventListener('pointerleave', clearPointer);
     document.addEventListener('visibilitychange', onVisibilityChange);
-    careButtons.forEach((btn) => btn.addEventListener('click', onCareClick));
+    L.pulseRig = pulseRig;
 
     syncPlayback(true);
   })().catch((error) => {

@@ -208,7 +208,8 @@
      A channel's spine runs from where the water starts. `front` is how far
      along it the water reaches, in px; `at(s)` is the point that far along.   */
 
-  const channels = [];
+  const channels = new Set();
+  let stopDrawing;
   const shared = { gl: null, canvas: null, programs: new Map(), failed: false };
   const RATIO = 2;
 
@@ -285,8 +286,11 @@
         return { x: L.lerp(line[i - 1][0], line[i][0], t), y: L.lerp(line[i - 1][1], line[i][1], t) };
       },
     };
-    channels.push(ch);
-    if (channels.length === 1) L.loop.add(drawChannels);
+    ch.dispose = () => {
+      if (channels.delete(ch) && channels.size === 0) stopDrawing();
+    };
+    channels.add(ch);
+    if (channels.size === 1) stopDrawing = L.loop.add(drawChannels);
     return ch;
   }
 

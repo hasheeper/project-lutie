@@ -48,6 +48,11 @@
       if (!listeners.has(key)) listeners.set(key, []);
       listeners.get(key).push(fn);
       if (!lazy) fn(state[key], state[key]);
+      return () => {
+        const subscribers = listeners.get(key);
+        const index = subscribers.indexOf(fn);
+        if (index >= 0) subscribers.splice(index, 1);
+      };
     },
   };
 
