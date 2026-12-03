@@ -1,0 +1,1014 @@
+/* A slice of a season, observed.
+
+   Two things are added to the observation, and neither adds an object to it:
+
+   · what her body can hold — hydration and pressure, each against a limit,
+     read inside the life-support vesicle that was already in the corner,
+     with the chamber's three conditions in one cell under it (vitals.js);
+   · the short play a slice turns into — Yuma's notes, her few words, and in
+     one act two or three things the hand may do (theatre.js).
+
+   The picture is a triptych. To her left, what Yuma sees: print on the pane.
+   To her right, what Yuma's hand may do: drops within reach. Under her, what
+   she says: the speech cell that was already there. Nothing is laid over her.
+
+   Print here has to be read over bright water, and it is not given boxes to
+   stand on. It keeps to a floor instead — nothing to be read under 11px or
+   lighter than regular, a hard dark shadow on every glyph — and it is helped
+   by light, not by surfaces: figures go inside glass that is already dark,
+   and while a slice is played the room is turned down and the sides of the
+   picture fall into shade, the way the wings of a stage do. She stays lit.
+
+   `data-scene` on the stage says where a slice has got to:
+   idle | prelude | act | choice | settle. `data-slice` is set from the
+   prelude on, `data-play` once the play itself has begun.                    */
+
+.stage {
+  --ink: #f4fcff;                         /* print that has to be read over bright water */
+  --ink-2: rgba(232, 250, 255, 0.88);
+  --ink-amber: #ffdfae;                   /* the same, for what pressure says */
+  --ink-shadow: 0 0 2px rgba(2, 10, 18, 0.95), 0 1px 5px rgba(2, 10, 18, 0.9), 0 0 14px rgba(2, 10, 18, 0.75);
+  --pad: 2, 12, 22;                       /* the shade the sides of the picture fall into */
+
+  --air-caustics: 1;    /* what the chosen condition does to the light in the water */
+  --air-rays: 1;
+  --wane: 0;            /* how far her limits have ebbed, 0‥1 */
+  --play: 1;            /* how much of the room's light is left while a play is on */
+}
+
+/* ── The room: its air, the ebb, the house lights ─────── */
+
+.stage[data-air="still"] { --air-caustics: 0.8; --air-rays: 1.08; }
+.stage[data-air="mist"]  { --air-caustics: 0.5; --air-rays: 0.6; }
+.stage[data-air="tide"]  { --air-caustics: 1.5; --air-rays: 1.24; }
+
+/* When the play begins the room behind her is turned down by a third, as a
+   house is; she is not. */
+.stage[data-mode="observe"][data-play] {
+  --play: 0.6;
+}
+
+.stage[data-mode="observe"][data-play] .scene {
+  filter: brightness(0.72) saturate(1.16) contrast(1.04);
+}
+
+/* The same sums as modes.css, with the air, the ebb and the house lights in them. */
+.rays {
+  opacity: calc((0.18 + var(--light) * 0.82) * var(--recede) * var(--air-rays) * var(--play) * (1 - var(--wane) * 0.4));
+  transition: opacity 1.6s var(--ease);
+}
+
+.caustics {
+  opacity: calc((0.3 + var(--light) * 0.6) * var(--fx-caustics) * var(--recede) * var(--air-caustics) * var(--play) * (1 - var(--wane) * 0.35));
+  transition: opacity 1.6s var(--ease);
+}
+
+.motes {
+  opacity: calc(var(--fx-motes) * var(--dust) * var(--play));
+  transition: opacity 1.2s var(--ease);
+}
+
+.lutie__aura {
+  opacity: calc((0.4 + var(--light) * 0.6) * (1 - var(--wane) * 0.45));
+}
+
+/* The sides of the picture, and its foot: in shade while there is print to
+   read against them, and at no other time. Not a surface: there is no edge
+   to find, only that the light falls off toward the frame. */
+.shade,
+.shade i {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.shade i {
+  opacity: 0;
+  transition: opacity 1.4s var(--ease);
+}
+
+.shade__left {
+  background: linear-gradient(90deg, rgba(var(--pad), 0.72), rgba(var(--pad), 0.5) 16%, rgba(var(--pad), 0.16) 32%, transparent 43%);
+}
+
+.shade__right {
+  background: linear-gradient(270deg, rgba(var(--pad), 0.72), rgba(var(--pad), 0.5) 16%, rgba(var(--pad), 0.16) 32%, transparent 43%);
+}
+
+.shade__foot {
+  background: linear-gradient(0deg, rgba(var(--pad), 0.82), rgba(var(--pad), 0.46) 15%, transparent 33%);
+}
+
+.stage[data-mode="observe"][data-scene="settle"] .shade__left,
+.stage[data-mode="observe"][data-scene="choice"] .shade__right {
+  opacity: 1;
+}
+
+.stage[data-view="sense"] .shade {
+  visibility: hidden;
+}
+
+/* Mist over the pool, or ether coming through in bands: drawn small and
+   scaled up, so nothing in it has an edge. */
+.airs {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: calc(var(--recede) * var(--play));
+  transition: opacity 1.2s var(--ease);
+}
+
+/* As her limits ebb the room gives up its colour. She is in front of this,
+   and keeps hers. */
+.ebb {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #5f7078;
+  mix-blend-mode: saturation;
+  opacity: calc(var(--wane) * 0.74);
+  transition: opacity 2.4s var(--ease-soft);
+}
+
+/* Mist reaches the pane as breath does: from its edges, and from the sill. */
+.pane > .pane__mist {
+  background:
+    radial-gradient(88% 82% at 50% 46%, transparent 38%, rgba(196, 228, 236, 0.09) 70%, rgba(208, 236, 242, 0.24) 100%),
+    linear-gradient(0deg, rgba(200, 232, 238, 0.16), transparent 34%);
+  opacity: 0;
+  transition: opacity 2.4s var(--ease-soft);
+}
+
+.stage[data-air="mist"] .pane__mist {
+  opacity: 1;
+}
+
+.stage[data-air="mist"][data-play] .pane__mist {
+  opacity: 0.4;
+}
+
+/* Each time a limit is lost, a waterline goes down the pane once. */
+.pane > .pane__tideline {
+  inset: -140px 0 auto;
+  height: 140px;
+  border-bottom: 1px solid rgba(236, 252, 255, 0.46);
+  background: linear-gradient(180deg, transparent, rgba(214, 240, 246, 0.07));
+  opacity: 0;
+}
+
+.stage.is-ebbing .pane__tideline {
+  animation: tideline 3.2s var(--ease-soft);
+}
+
+@keyframes tideline {
+  0%   { translate: 0 80px; opacity: 0; }
+  14%  { opacity: 1; }
+  70%  { opacity: 0.75; }
+  100% { translate: 0 800px; opacity: 0; }
+}
+
+/* Her fluorescence, as the play calls for it: steady | pulse | flicker | ebb. */
+.lutie__flare {
+  position: absolute;
+  left: 50%;
+  top: 300px;
+  width: 560px;
+  height: 560px;
+  margin: -280px 0 0 -280px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side,
+    rgba(var(--mood-rgb), 0.36),
+    rgba(var(--mint-rgb), 0.1) 46%,
+    transparent 72%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage[data-glow="pulse"] .lutie__flare   { animation: flare-pulse 2.6s ease-in-out infinite; }
+.stage[data-glow="flicker"] .lutie__flare { animation: flare-flicker 3.4s linear infinite; }
+.stage[data-glow="ebb"] .lutie__flare     { animation: flare-ebb 6s ease-in-out infinite; }
+
+@keyframes flare-pulse {
+  0%, 100% { opacity: 0.12; scale: 0.94; }
+  50%      { opacity: 0.78; scale: 1.05; }
+}
+
+@keyframes flare-flicker {
+  0%, 100% { opacity: 0.1; }
+  5%   { opacity: 0.72; }
+  8%   { opacity: 0.14; }
+  13%  { opacity: 0.6; }
+  21%  { opacity: 0.18; }
+  47%  { opacity: 0.24; }
+  51%  { opacity: 0.82; }
+  54%  { opacity: 0.12; }
+  79%  { opacity: 0.3; }
+}
+
+@keyframes flare-ebb {
+  0%, 100% { opacity: 0.05; scale: 0.9; }
+  50%      { opacity: 0.34; scale: 0.98; }
+}
+
+/* ── Her two readings, inside the vesicle ─────────────── */
+
+/* The figure by the drop is her water now, against the most she can hold.
+   (hud.css placed and sized it as the temperature; only what differs is here.) */
+.w-env__temp {
+  height: 32px;
+  gap: 0;
+  font-size: 24px;
+  letter-spacing: 0.04em;
+}
+
+.w-env__temp .num,
+.w-env__press .num {
+  font-weight: 400;
+}
+
+.w-env .den {
+  margin-left: 4px;
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--ice-2);
+}
+
+/* Under it, pressure: a ring no bigger than the drop above it, and its figure
+   in pressure's colour. The water's temperature stands small beside them. */
+.w-env__press {
+  position: absolute;
+  left: 110px;
+  top: 75px;
+  height: 19px;
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: var(--ink-amber);
+  text-shadow: 0 0 12px rgba(var(--amber-rgb), 0.35);
+}
+
+.w-env__press .den {
+  font-size: 11.5px;
+  color: rgba(255, 223, 174, 0.8);
+}
+
+.w-env__deg {
+  margin-left: 16px;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  color: var(--ice-2);
+  text-shadow: none;
+}
+
+.w-env__ring {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  margin-right: 10px;
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+}
+
+.ring__cap {
+  stroke: var(--ice-2);
+  stroke-width: 1;
+}
+
+.ring__lost {
+  stroke: var(--ice-3);
+  stroke-width: 1;
+  stroke-dasharray: 0.4 2.2;
+}
+
+/* What the nodes she keeps cost her before anything happens. */
+.ring__base {
+  stroke: rgba(var(--amber-rgb), 0.5);
+  stroke-width: 2.4;
+  stroke-linecap: butt;
+}
+
+.ring__value {
+  stroke: var(--amber);
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0 3px rgba(var(--amber-rgb), 0.85));
+}
+
+.ring__jaw {
+  stroke: #fff;
+  stroke-width: 1.1;
+}
+
+.ring__core {
+  fill: var(--amber);
+  stroke: none;
+}
+
+.w-env__temp.is-low .num {
+  animation: parch 2.4s ease-in-out infinite;
+}
+
+.w-env__press.is-over .num {
+  color: var(--amber);
+  text-shadow: 0 0 14px rgba(var(--amber-rgb), 0.85);
+}
+
+.w-env__press.is-over .ring__value,
+.w-env__press.is-over .ring__core {
+  animation: pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes parch {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.45; }
+}
+
+/* The vein's scale: a rail along its outer side as far as her limit, a rung
+   at each height the limit can stand at, a gate across the channel where it
+   stands now. Rungs the gate has passed stay as dotted ghosts; the channel
+   beyond it is dry glass, and crazed. Lines only. */
+.vein__etch {
+  position: absolute;
+  left: 18px;
+  top: 92px;
+  width: 228px;
+  height: 88px;
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.vein__rail {
+  stroke: var(--ice-2);
+  stroke-width: 0.9;
+}
+
+.vein__ticks {
+  stroke: var(--ice);
+  stroke-width: 1;
+}
+
+.vein__lost,
+.vein__ghost {
+  stroke: var(--ice-3);
+  stroke-width: 1;
+  stroke-dasharray: 0.6 2.8;
+}
+
+.vein__frost {
+  stroke: rgba(226, 244, 250, 0.34);
+  stroke-width: 0.7;
+}
+
+.vein__jaw {
+  stroke: #fff;
+  stroke-width: 1.3;
+  filter: drop-shadow(0 0 3px rgba(var(--cyan-rgb), 0.9));
+}
+
+.vein__next {
+  stroke: var(--mint);
+  stroke-width: 1.3;
+}
+
+.vein__etch.is-ebbing .vein__jaw {
+  animation: struck 1.8s var(--ease);
+}
+
+.w-env__ring.is-ebbing .ring__jaw {
+  animation: struck-small 1.8s var(--ease);
+}
+
+@keyframes struck {
+  0%   { stroke-width: 3.6; filter: drop-shadow(0 0 9px rgba(255, 255, 255, 1)); }
+  100% { stroke-width: 1.3; filter: drop-shadow(0 0 3px rgba(var(--cyan-rgb), 0.9)); }
+}
+
+@keyframes struck-small {
+  0%   { stroke-width: 2.8; }
+  100% { stroke-width: 1.1; }
+}
+
+/* ── The three conditions ─────────────────────────────── */
+
+/* One cell, tucked under the vesicle's belly beside its tail. */
+.w-air {
+  left: 112px;
+  top: 158px;
+  width: 340px;
+  height: 46px;
+}
+
+.w-air .lobes {
+  left: 0;
+  top: 0;
+}
+
+/* Deep and clear, like the speech cell: what is printed in it has to be read over bright water. */
+.w-air .lobes > .glass__body,
+.choice > .glass__body {
+  -webkit-backdrop-filter: blur(5px) saturate(1.2) brightness(0.78);
+          backdrop-filter: blur(5px) saturate(1.2) brightness(0.78);
+  background:
+    linear-gradient(180deg, rgba(120, 200, 230, 0.06), transparent 30%),
+    linear-gradient(180deg, rgba(4, 26, 46, 0.7), rgba(2, 14, 28, 0.84));
+}
+
+.w-air .lobes button {
+  font-family: var(--font-label);
+  font-size: 13.5px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-indent: 0.14em;
+  color: rgba(226, 248, 255, 0.72);
+  transition: color 0.45s var(--ease), opacity 0.8s var(--ease), filter 0.8s var(--ease);
+}
+
+.w-air .lobes button:hover {
+  color: var(--ink-2);
+}
+
+.w-air .lobes button[aria-checked="true"] {
+  color: #fff;
+  text-shadow: 0 0 12px rgba(var(--cyan-rgb), 0.55);
+}
+
+.w-air .lobes__bead {
+  transition: translate 0.6s var(--ease-soft), box-shadow 0.6s var(--ease), opacity 0.8s var(--ease);
+}
+
+/* The bead takes the colour of what the condition is made of: water, or ether. */
+.stage[data-air="still"] .w-air .lobes__bead { --bead-rgb: var(--mint-rgb); }
+.stage[data-air="tide"] .w-air .lobes__bead  { --bead-rgb: var(--amber-rgb); }
+
+/* The condition is chosen before a slice is entered, and holds until it is over. */
+.stage:not([data-scene="idle"]) .w-air .glass__body,
+.stage:not([data-scene="idle"]) .w-air .glass__light,
+.stage:not([data-scene="idle"]) .w-air .lobes button,
+.stage:not([data-scene="idle"]) .w-air .lobes__bead,
+.stage:not([data-mode="observe"]) .w-air .lobes__bead,
+.stage[data-view="sense"] .w-air .lobes__bead {
+  opacity: 0;
+}
+
+.stage:not([data-scene="idle"]) .w-air,
+.stage:not([data-scene="idle"]) .w-air .lobes button,
+.stage:not([data-mode="observe"]) .w-air .lobes button {
+  pointer-events: none;
+}
+
+/* The one line there is for words while she is only being watched: what a
+   condition does, a limit lost, an overload. Said under the cell, and gone. */
+.air-note {
+  position: absolute;
+  left: 136px;
+  top: 214px;
+  margin: 0;
+  font-family: var(--font-label);
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  color: var(--ink);
+  text-shadow: var(--ink-shadow);
+  opacity: 0;
+  translate: 0 -4px;
+  transition: opacity 0.9s var(--ease), translate 0.9s var(--ease), filter 0.8s var(--ease);
+}
+
+.stage[data-mode="observe"][data-view="human"][data-scene="idle"] .air-note.is-told {
+  opacity: 1;
+  translate: 0 0;
+  transition: opacity 0.5s var(--ease), translate 0.5s var(--ease);
+}
+
+/* ── Post-scene observation journal (left wing, settle only) ── */
+
+/* Printed directly on the left wing beside her — never a boxed modal, never
+   covering her, and never shown while the live scene is playing. Only when
+   the slice settles does the left wing fall into soft shade (.shade__left)
+   to hold Yuma's brief diary entry, her saved line, and the quarter's tally. */
+.notes {
+  left: 124px;
+  top: 204px;
+  width: 368px;
+  font-family: var(--font-label);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.7s var(--ease), visibility 0s linear 0.7s;
+}
+
+.stage[data-mode="observe"][data-scene="settle"] .notes {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.9s var(--ease) 0.2s, visibility 0s;
+}
+
+.notes__head {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  padding-top: 13px;
+  white-space: nowrap;
+  text-shadow: var(--ink-shadow);
+}
+
+.notes__head::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(90deg, var(--ice-2), var(--ice-3) 48%, transparent);
+}
+
+.notes__head .label {
+  font-family: var(--font-speaker);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  color: var(--ink-2);
+}
+
+.notes__where {
+  margin-left: 14px;
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: var(--ink);
+}
+
+.notes__body {
+  position: relative;
+  min-height: 140px;
+  margin-top: 16px;
+}
+
+/* Each line condenses gently onto the glass beside her. */
+.notes__body p {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.85;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  text-shadow: var(--ink-shadow);
+  opacity: 0;
+  filter: blur(5px);
+  translate: 0 6px;
+  transition: opacity 0.95s var(--ease), filter 1s var(--ease), translate 1s var(--ease);
+}
+
+.notes__body p.is-in {
+  opacity: 1;
+  filter: none;
+  translate: 0 0;
+}
+
+.notes__body p.notes__diary {
+  margin-bottom: 16px;
+  font-family: var(--font-journal);
+  font-size: 16.5px;
+  line-height: 1.9;
+  letter-spacing: 0.06em;
+}
+
+.notes__body p.notes__kept {
+  margin-bottom: 4px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: var(--ink-2);
+}
+
+.notes__kept .label {
+  margin-right: 12px;
+  font-family: var(--font-speaker);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: var(--ink-2);
+}
+
+.notes__body p.notes__quote {
+  margin-bottom: 14px;
+  font-family: var(--font-speech);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.6;
+  letter-spacing: 0.12em;
+  color: #fff;
+  text-shadow: var(--ink-shadow), 0 0 18px rgba(var(--mint-rgb), 0.45);
+}
+
+.notes__body p.notes__gain {
+  margin-bottom: 3px;
+  font-size: 13.5px;
+  line-height: 1.8;
+  letter-spacing: 0.09em;
+}
+
+.notes__body p.notes__sum {
+  margin-top: 8px;
+  color: var(--ink-amber);
+}
+
+.notes__body p.notes__go {
+  margin: 14px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: #fff;
+}
+
+.notes__foot {
+  display: flex;
+  align-items: center;
+  height: 16px;
+  margin-top: 6px;
+}
+
+.notes__cue {
+  width: 13px;
+  height: 13px;
+  fill: #fff;
+  filter: drop-shadow(0 0 5px rgba(var(--cyan-rgb), 0.9));
+  opacity: 0;
+  transition: opacity 0.5s var(--ease);
+}
+
+.notes.is-ready .notes__cue {
+  opacity: 1;
+  animation: twinkle 2.2s ease-in-out infinite;
+}
+
+/* ── Unified main AVG dialogue box (window liquid glass / shore filigree SVG) ── */
+
+.shore-frame {
+  display: none;
+}
+
+/* Both Yuma (first-person inner & speech) and Lutie speak here, beat by beat. */
+.w-dialog__whisper {
+  visibility: hidden;
+  inset: 30px 68px 22px 72px;
+  display: block;
+  padding: 0;
+  box-sizing: border-box;
+  text-align: left;
+  text-wrap: normal;
+  text-indent: 0;
+  font-family: var(--font-dialog);
+  font-size: 21px;
+  font-weight: var(--font-dialog-weight);
+  line-height: 1.62;
+  letter-spacing: 0.08em;
+}
+
+.stage[data-slice] .w-dialog__whisper {
+  visibility: visible;
+}
+
+.stage[data-slice] #line {
+  visibility: hidden;
+}
+
+/* Unified dialogue font & 21px scale across all speakers (no jarring font jumps) */
+.w-dialog[data-speaker="lutie"] .w-dialog__whisper {
+  color: #f8fbff;
+  text-shadow: 0 1px 4px rgba(6, 10, 20, 0.88), 0 0 14px rgba(214, 230, 255, 0.35);
+}
+
+.w-dialog[data-speaker="yuma"] .w-dialog__whisper,
+.w-dialog[data-speaker="inner"] .w-dialog__whisper {
+  color: #f5f7fb;
+  text-shadow: 0 1px 4px rgba(6, 10, 20, 0.88);
+}
+
+.w-dialog[data-speaker="inner"] .w-dialog__whisper {
+  color: rgba(235, 240, 248, 0.92);
+}
+
+/* Hide nametag contents smoothly on inner thoughts (never opacity on .glass root!) */
+.stage[data-slice] .w-dialog[data-speaker="inner"] .w-dialog__tag > .glass__body,
+.stage[data-slice] .w-dialog[data-speaker="inner"] .w-dialog__tag > .glass__light,
+.stage[data-slice] .w-dialog[data-speaker="inner"] .w-dialog__tag .w-dialog__drop,
+.stage[data-slice] .w-dialog[data-speaker="inner"] .w-dialog__tag .label {
+  opacity: 0;
+  transition: opacity 0.35s var(--ease);
+}
+
+.w-dialog[data-speaker="yuma"] .w-dialog__drop {
+  fill: #f7dfc0;
+  filter: drop-shadow(0 0 6px rgba(247, 214, 170, 0.8));
+}
+
+.w-dialog[data-speaker="yuma"] .w-dialog__drop circle {
+  fill: #fff8ee;
+}
+
+.w-dialog__dots {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  translate: -50% 0;
+  display: flex;
+  gap: 11px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s var(--ease);
+}
+
+.stage[data-scene="prelude"] .w-dialog__dots {
+  opacity: 1;
+}
+
+.stage[data-scene="prelude"] .w-dialog__whisper {
+  inset: 26px 68px 34px 72px;
+}
+
+.w-dialog__dots i {
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--ink-2);
+  border-radius: 50%;
+  transition: background 0.45s var(--ease), box-shadow 0.45s var(--ease), border-color 0.45s var(--ease);
+}
+
+.w-dialog__dots i.is-heard {
+  border-color: #fff;
+  background: #fff;
+  box-shadow: 0 0 8px rgba(var(--cyan-rgb), 0.95);
+}
+
+.stage[data-slice] .w-dialog .w-dialog__next {
+  right: 44px;
+  bottom: 26px;
+  opacity: 0;
+  animation: none;
+}
+
+.stage[data-slice] .w-dialog.is-ready .w-dialog__next {
+  opacity: 1;
+  animation: twinkle 2.2s ease-in-out infinite;
+}
+
+/* While the left-wing settle journal is open, put the main dialogue box away cleanly */
+.stage[data-scene="settle"] .w-dialog {
+  pointer-events: none;
+}
+
+.stage[data-scene="settle"] .w-dialog > .glass__body,
+.stage[data-scene="settle"] .w-dialog > .glass__light,
+.stage[data-scene="settle"] .w-dialog > .shore-frame,
+.stage[data-scene="settle"] .w-dialog__tag > .glass__body,
+.stage[data-scene="settle"] .w-dialog__tag > .glass__light,
+.stage[data-scene="settle"] .w-dialog__tag .w-dialog__drop,
+.stage[data-scene="settle"] .w-dialog__tag .label,
+.stage[data-scene="settle"] .w-dialog__whisper,
+.stage[data-scene="settle"] .w-dialog__next {
+  opacity: 0 !important;
+}
+
+/* Care is for watching. When the play begins the three bubbles leave
+   altogether — body, light and mark — and the side of the hand is clear for
+   what the play will ask of it. The crystal stays, for a look through her eyes. */
+.stage[data-play] .w-actions .bubble {
+  pointer-events: none;
+  visibility: hidden;
+  transition: transform 0.45s var(--ease), visibility 0s linear 0.9s;
+}
+
+.stage[data-play] .w-actions .bubble > .glass__body,
+.stage[data-play] .w-actions .bubble > .glass__light,
+.stage[data-play] .w-actions [data-human] {
+  opacity: 0;
+}
+
+/* Two or three drops come up on the side of the hand, one after another.
+   That side is in shade while they are there (.shade__right). */
+.choices {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.choice {
+  right: var(--r);
+  top: var(--t);
+  cursor: pointer;
+  pointer-events: none;
+  visibility: hidden;
+  translate: 0 26px;
+  transform-origin: 150px 35px;
+  transition: translate 0.9s var(--ease), transform 0.45s var(--ease), visibility 0s linear 0.9s;
+}
+
+.choice:nth-of-type(1) { --r: 176px; --t: 322px; --d: 0s; }
+.choice:nth-of-type(2) { --r: 150px; --t: 408px; --d: 0.14s; }
+.choice:nth-of-type(3) { --r: 186px; --t: 494px; --d: 0.28s; }
+
+.choice > .glass__body,
+.choice > .glass__light {
+  opacity: 0;
+}
+
+.choice__text,
+.choice__hint {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  font-family: var(--font-label);
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 0 2px rgba(2, 10, 18, 0.9), 0 1px 5px rgba(2, 10, 18, 0.8);
+  opacity: 0;
+  transition: opacity 0.8s var(--ease), filter 0.8s var(--ease), color 0.45s var(--ease), text-shadow 0.45s var(--ease);
+}
+
+.choice__text {
+  top: 12px;
+  font-family: var(--font-choice);
+  font-size: 16.5px;
+  font-weight: 500;
+  line-height: 22px;
+  letter-spacing: 0.1em;
+  text-indent: 0.1em;
+  color: var(--ink);
+}
+
+/* What it leads to and what it costs: pressure's line, so pressure's colour. */
+.choice__hint {
+  top: 36px;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 14px;
+  letter-spacing: 0.12em;
+  text-indent: 0.12em;
+  color: var(--ink-amber);
+}
+
+.stage[data-mode="observe"] .choices.is-open .choice {
+  visibility: visible;
+  pointer-events: auto;
+  translate: 0 0;
+  animation: film 7s ease-in-out var(--d) infinite;
+  transition: translate 1.1s var(--ease) var(--d), transform 0.45s var(--ease), visibility 0s;
+}
+
+.stage[data-mode="observe"] .choices.is-open .choice > .glass__body,
+.stage[data-mode="observe"][data-view="human"] .choices.is-open .choice > .glass__light {
+  opacity: 1;
+  transition-delay: var(--d);
+}
+
+.stage[data-view="human"] .choices.is-open .choice__text,
+.stage[data-view="human"] .choices.is-open .choice__hint {
+  opacity: 1;
+  transition-delay: calc(var(--d) + 0.2s), 0s, 0s, 0s;
+}
+
+/* Nothing is tinted to say it is under the hand: the drop swells, and its print brightens. */
+.choices.is-open .choice:hover,
+.choices.is-open .choice:focus-visible {
+  transform: scale(1.05);
+}
+
+.choices.is-open .choice:active {
+  transform: scale(0.97);
+}
+
+.choice:hover .choice__text,
+.choice:focus-visible .choice__text,
+.choice.is-picked .choice__text {
+  color: #fff;
+  text-shadow: 0 0 2px rgba(2, 10, 18, 0.9), 0 0 14px rgba(var(--cyan-rgb), 0.7);
+}
+
+/* The one taken swells toward her; the others sink back. */
+.stage[data-mode="observe"] .choices.is-open .choice.is-picked {
+  pointer-events: none;
+  transform: scale(1.08);
+}
+
+.stage[data-mode="observe"] .choices.is-open .choice.is-passed {
+  pointer-events: none;
+  translate: 0 18px;
+  transition-delay: 0s;
+}
+
+.stage[data-mode="observe"] .choices.is-open .choice.is-passed > .glass__body,
+.stage[data-mode="observe"] .choices.is-open .choice.is-passed > .glass__light,
+.stage[data-view="human"] .choices.is-open .choice.is-passed .choice__text,
+.stage[data-view="human"] .choices.is-open .choice.is-passed .choice__hint {
+  opacity: 0;
+  transition-delay: 0s;
+}
+
+/* Asked to turn the page while a choice is waiting, the drops stir instead. */
+.stage[data-mode="observe"] .choices.is-open.is-nudge .choice {
+  animation:
+    film 7s ease-in-out var(--d) infinite,
+    wobble 0.7s var(--ease);
+}
+
+/* ── The life-cycle vesicle follows the slice ─────────── */
+
+.w-cycle__track::after {
+  width: calc((100% - 8px) * var(--lived, 3) / 7);
+  transition: width 1.2s var(--ease);
+}
+
+/* ── The prototype's switch ───────────────────────────── */
+
+/* Not part of the game: a row of print along the top of the pane that puts
+   the picture into each state worth looking at (demo.js). It says where the
+   picture is, not what was pressed last — so several can be lit at once: the
+   years, the place, the act, the map. */
+.demo {
+  left: 50%;
+  top: 10px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  font-family: var(--font-label);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  text-shadow: var(--ink-shadow);
+  transition: opacity 0.8s var(--ease);
+}
+
+.demo[hidden] {
+  display: none;
+}
+
+.demo .label {
+  margin-right: 10px;
+  font-size: 10.5px;
+  color: var(--ink-2);
+}
+
+.demo button {
+  position: relative;
+  padding: 6px 8px;
+  color: rgba(226, 248, 255, 0.7);
+  transition: color 0.4s var(--ease), text-shadow 0.4s var(--ease);
+}
+
+.demo button:hover,
+.demo button:focus-visible {
+  color: var(--ink);
+}
+
+.demo button[aria-pressed="true"] {
+  color: #fff;
+  text-shadow: var(--ink-shadow), 0 0 10px rgba(var(--cyan-rgb), 0.9);
+}
+
+.demo button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 10px;
+  bottom: 1px;
+  height: 1px;
+  background: #fff;
+  box-shadow: 0 0 6px rgba(var(--cyan-rgb), 0.9);
+}
+
+.demo i {
+  width: 1px;
+  height: 10px;
+  margin: 0 6px;
+  background: var(--ice-3);
+}
+
+.stage[data-mode="system"] .demo,
+.stage[data-mode="web"] .demo,
+.stage[data-view="sense"] .demo {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lutie__flare,
+  .stage.is-ebbing .pane__tideline,
+  .vein__etch.is-ebbing .vein__jaw,
+  .w-env__ring.is-ebbing .ring__jaw,
+  .w-env__temp.is-low .num {
+    animation: none;
+  }
+}

@@ -1,0 +1,662 @@
+/* Ashore.
+
+   Everything else in this prototype is seen through something: a port in a
+   hull, a pane of glass, water. That is what the instruments are made of —
+   liquid gathered in the corners, print on the pane.
+
+   When she is asked into a room ashore (rooms.js: 03, 04) none of that is
+   between them any more, and so none of it is drawn. `data-place` on the
+   stage says which: window | shore.
+
+     window                          shore
+     a port in a dark hull           the whole picture, edge to edge
+     cool, bright water behind her   a dim warm room, and she its only cool light
+     she floats, at a distance       she sits across a table, nearer
+     readings in glass vesicles      one line of print under her, and the
+                                     water she leaves on the table
+     her words in a cell of glass    her words bare, on the table's dark
+     the hand's choices as drops     the hand's choices as plain lines
+
+   The room is a stand-in, painted here in gradients and put out of focus. A
+   drawn room goes in .shore__art (shore.js: setArt); when one is there the
+   stand-in, and the table painted in front of her, step aside.                */
+
+.stage[data-place="shore"] {
+  --ink: #fff7ea;
+  --ink-2: rgba(252, 240, 222, 0.88);
+  --ink-shadow: 0 0 2px rgba(14, 8, 5, 0.95), 0 1px 5px rgba(14, 8, 5, 0.9), 0 0 14px rgba(14, 8, 5, 0.72);
+  --pad: 24, 19, 19;
+  --room-light: 244, 221, 188;
+  --room-ink: #393030;
+  --room-deep: #201c20;
+  --lamp-x: 28%;
+}
+
+.stage[data-room="dining"] {
+  --room-light: 251, 213, 168;
+  --room-ink: #48342c;
+  --room-deep: #241d20;
+  --lamp-x: 54%;
+}
+.stage[data-room="support"] {
+  --room-light: 190, 228, 235;
+  --room-ink: #263c46;
+  --room-deep: #151d2a;
+  --pad: 12, 22, 31;
+  --lamp-x: 79%;
+}
+
+/* ── What is not there ────────────────────────────────── */
+
+/* The water and its light, the pane and what is printed on it, the hull and
+   its lamps; and every instrument made of glass. (Only ever switched while
+   the lock is dark.) */
+.stage[data-place="shore"] .scene,
+.stage[data-place="shore"] .rays,
+.stage[data-place="shore"] .caustics,
+.stage[data-place="shore"] .motes,
+.stage[data-place="shore"] .airs,
+.stage[data-place="shore"] .offerings,
+.stage[data-place="shore"] .pane,
+.stage[data-place="shore"] .bevel,
+.stage[data-place="shore"] .taps,
+.stage[data-place="shore"] .imprint,
+.stage[data-place="shore"] .hull,
+.stage[data-place="shore"] .lamps,
+.stage[data-place="shore"] .lutie__pool,
+.stage[data-place="shore"] .w-env,
+.stage[data-place="shore"] .w-cycle,
+.stage[data-place="shore"] .organelle,
+.stage[data-place="shore"] .w-actions,
+.stage[data-place="shore"] .w-view,
+.stage[data-place="shore"] .entry,
+.stage[data-place="shore"] .w-air,
+.stage[data-place="shore"] .air-note,
+.stage[data-place="shore"] #line {
+  visibility: hidden;
+}
+
+/* ── The room ─────────────────────────────────────────── */
+
+.shore,
+.shore-near {
+  position: absolute;
+  inset: -3%;
+  visibility: hidden;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.stage[data-place="shore"] .shore,
+.stage[data-place="shore"] .shore-near {
+  visibility: visible;
+}
+
+.shore__room,
+.shore__art,
+.shore__light {
+  position: absolute;
+  inset: 0;
+}
+
+/* Behind her, out of focus. */
+.shore__room {
+  filter: blur(7px) brightness(calc(0.82 + var(--light) * 0.24));
+}
+
+/* 04 · the living quarters, in the evening. A lamp to one side; behind her
+   other shoulder the door to the deck, with the pool's light coming through. */
+.stage[data-room="living"] .shore__room {
+  background:
+    radial-gradient(34% 46% at 77% 31%, rgba(255, 206, 140, 0.44), rgba(255, 176, 104, 0.15) 46%, transparent 72%),
+    radial-gradient(3.2% 4.6% at 77% 30%, rgba(255, 236, 200, 0.9), transparent 100%),
+    linear-gradient(180deg, rgba(126, 232, 216, 0.28), rgba(60, 150, 160, 0.17)) 14% 32% / 12% 42% no-repeat,
+    radial-gradient(28% 11% at 21% 72%, rgba(110, 220, 205, 0.17), transparent 72%),
+    linear-gradient(180deg, transparent 63.5%, rgba(255, 224, 180, 0.1) 63.5%, rgba(255, 224, 180, 0.1) 64%, transparent 64%),
+    linear-gradient(180deg, #2a201a 0%, #3a2b21 40%, #2f231b 63.7%, #1b140f 63.7%, #120d0a 100%);
+}
+
+/* 03 · life support and cultivation. Cold strip light; to one side the
+   sample tanks, each with something in it that is alive and no one. */
+.stage[data-room="support"] .shore__room {
+  background:
+    radial-gradient(5% 27% at 79% 41%, rgba(126, 246, 228, 0.56), rgba(60, 170, 180, 0.18) 62%, transparent 100%),
+    radial-gradient(4% 22% at 90% 43%, rgba(120, 236, 230, 0.36), rgba(60, 170, 180, 0.1) 62%, transparent 100%),
+    radial-gradient(36% 34% at 84% 46%, rgba(70, 190, 200, 0.15), transparent 70%),
+    radial-gradient(0.9% 1.3% at 14% 41%, rgba(255, 190, 110, 0.95), transparent 100%),
+    linear-gradient(180deg, rgba(196, 232, 250, 0.22), transparent 9%),
+    linear-gradient(180deg, transparent 63.5%, rgba(190, 230, 244, 0.1) 63.5%, rgba(190, 230, 244, 0.1) 64%, transparent 64%),
+    linear-gradient(180deg, #131c22 0%, #1c2b33 40%, #17232a 63.7%, #0d1418 63.7%, #090e11 100%);
+}
+
+/* The slot a drawn room goes in. */
+.shore__art {
+  background: center / cover no-repeat;
+  filter: brightness(calc(0.78 + var(--light) * 0.26));
+  opacity: 0;
+}
+
+.stage[data-art] .shore__art {
+  opacity: 1;
+}
+
+.stage[data-art] .shore__room {
+  opacity: 0;
+}
+
+/* The room's light runs out before the picture does. */
+.shore__light {
+  background: radial-gradient(118% 96% at 50% 40%, transparent 42%, rgba(8, 5, 3, 0.66) 100%);
+}
+
+/* Said by the stand-in, in a corner, until there is a drawing. */
+.shore__slot {
+  position: absolute;
+  right: 6.4%;
+  top: 7%;
+  font-family: var(--font-label);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+  color: rgba(252, 240, 222, 0.46);
+}
+
+.stage[data-art] .shore__slot {
+  display: none;
+}
+
+/* Between them, where the glass used to be: a table, near and dark, with the
+   lamp caught along its far edge. Her words are said over it. On it, under
+   her, the water she is still shedding — less of it as she dries (--damp). */
+.shore-near {
+  background:
+    radial-gradient(34% 1.5% at 61% 80.9%, rgba(255, 214, 160, 0.34), transparent 100%),
+    linear-gradient(0deg, #0e0906 0%, #19100a 58%, #2a1b11 100%) 0 100% / 100% 19.4% no-repeat;
+}
+
+.stage[data-room="support"] .shore-near {
+  background:
+    radial-gradient(30% 1.5% at 66% 80.9%, rgba(150, 240, 232, 0.3), transparent 100%),
+    linear-gradient(0deg, #070b0d 0%, #0c1317 58%, #152027 100%) 0 100% / 100% 19.4% no-repeat;
+}
+
+.shore-near::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 12.6%;
+  width: calc(180px + 400px * var(--damp, 1));
+  height: 44px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(var(--mint-rgb), 0.3), rgba(var(--mint-rgb), 0.09) 58%, transparent);
+  mix-blend-mode: screen;
+  transition: width 1.6s var(--ease-soft);
+}
+
+.stage[data-art] .shore-near {
+  visibility: hidden;
+}
+
+/* Leave the furniture visible below the dialogue. */
+.stage[data-place="shore"][data-art][data-mode="observe"] .shade__foot {
+  opacity: 0;
+}
+
+/* ── Her ──────────────────────────────────────────────── */
+
+/* Nearer: across a table, not across a room. And she is the only cool light in it. */
+.stage[data-place="shore"] .lutie {
+  scale: 1.045;
+  translate: 0 15px;
+  transition: none;
+}
+
+.stage.is-passing .lutie {
+  transition: none;
+}
+
+.stage[data-place="shore"] .lutie__aura {
+  background: radial-gradient(ellipse at var(--lamp-x) 52%, rgba(var(--room-light), .14), transparent 58%);
+  opacity: calc(.38 + var(--light) * .28);
+}
+
+/* Feather the dress into the foreground in an arc, keeping the skirt's painted scallops. */
+.stage[data-place="shore"] .lutie__rig {
+  mask-image: radial-gradient(ellipse 83% 77% at 50% 0%, black 69%, rgba(0,0,0,.93) 75%, rgba(0,0,0,.40) 83%, transparent 91%);
+}
+
+/* A low reading sill in the room's reflected light. */
+.stage[data-place="shore"] .w-dialog {
+  width: 856px !important;
+  height: 164px !important;
+  margin-left: -428px;
+  top: 750px;
+}
+.stage[data-place="shore"][data-scene="idle"] .w-dialog { visibility: hidden; }
+
+/* Hide the underwater liquid-glass layers ashore without touching .glass root */
+.stage[data-place="shore"] .w-dialog > .glass__body,
+.stage[data-place="shore"] .w-dialog > .glass__light,
+.stage[data-place="shore"] .w-dialog__tag > .glass__body,
+.stage[data-place="shore"] .w-dialog__tag > .glass__light {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage[data-place="shore"] .shore-frame {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transition: opacity .4s var(--ease);
+}
+
+.sf-ink-near { stop-color: var(--room-ink); }
+.sf-ink-deep { stop-color: var(--room-deep); }
+.sf-light { stop-color: rgb(var(--room-light)); }
+.sf-reflection { stroke-width: 1.8; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .stage[data-place="shore"][data-play] .sf-reflection {
+    animation: sill-reflection 6.4s ease-in-out infinite alternate;
+  }
+}
+@keyframes sill-reflection {
+  from { opacity: .26; transform: translateX(-4px); }
+  to { opacity: .84; transform: translateX(11px); }
+}
+
+.stage[data-place="shore"] .w-dialog__tag {
+  left: 59px;
+  top: 23px;
+  width: auto !important;
+  height: 27px !important;
+  gap: 9px;
+}
+.stage[data-place="shore"] .w-dialog__drop {
+  width: 10px;
+  height: 14px;
+  margin: 0;
+  fill: #e0f5ef;
+  filter: none;
+}
+.stage[data-place="shore"] .w-dialog__drop circle { fill: #85acab; }
+.stage[data-place="shore"] .w-dialog[data-speaker="yuma"] .w-dialog__drop { fill: #f3dec5; }
+.stage[data-place="shore"] .w-dialog__tag .label {
+  margin: 0;
+  color: #e2f2ef;
+  font: 600 var(--font-speaker-size)/1 var(--font-speaker);
+  letter-spacing: .16em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+}
+.stage[data-place="shore"] .w-dialog[data-speaker="yuma"] .label { color: #f5decb; }
+
+/* Top-left anchored AVG dialogue aligned cleanly to the speaker axis (zero vertical jump on wrap) */
+.stage[data-place="shore"] .w-dialog__whisper {
+  inset: 55px 64px 15px 59px;
+  display: block;
+  text-align: left;
+  text-wrap: normal;
+  font-family: var(--font-dialog);
+  font-size: 21px;
+  font-weight: var(--font-dialog-weight);
+  line-height: 1.62;
+  letter-spacing: 0.08em;
+}
+
+.stage[data-place="shore"][data-scene="prelude"] .w-dialog__whisper {
+  inset: 42px 64px 34px 59px;
+}
+
+.stage[data-place="shore"] .w-dialog[data-speaker="lutie"] .w-dialog__whisper {
+  color: #fffdf9;
+  text-shadow: 0 1px 4px rgba(10, 9, 8, 0.88), 0 0 14px rgba(255, 250, 240, 0.22);
+}
+
+.stage[data-place="shore"] .w-dialog[data-speaker="yuma"] .w-dialog__whisper,
+.stage[data-place="shore"] .w-dialog[data-speaker="inner"] .w-dialog__whisper {
+  color: #fcf9f4;
+  text-shadow: 0 1px 3px rgba(10, 9, 8, 0.85);
+}
+
+.stage[data-place="shore"] .w-dialog[data-speaker="inner"] .w-dialog__whisper {
+  top: 42px;
+  color: rgba(246, 242, 236, 0.92);
+}
+
+.stage[data-place="shore"] .w-dialog__next {
+  right: 40px;
+  bottom: 26px;
+  width: 14px;
+  height: 14px;
+  fill: #fff8ec;
+  filter: drop-shadow(0 0 6px rgba(255, 244, 224, 0.65));
+}
+
+.stage[data-place="shore"][data-room="support"] .w-dialog__next {
+  fill: #f0f5ff;
+  filter: drop-shadow(0 0 6px rgba(210, 226, 255, 0.65));
+}
+
+.stage[data-place="shore"] .w-dialog__dots {
+  left: 59px;
+  bottom: 28px;
+  translate: none;
+}
+
+/* Left-wing settle journal ashore: same print-on-the-room layout */
+.stage[data-place="shore"] .notes {
+  left: 112px;
+  top: 184px;
+  width: 372px;
+}
+
+.stage[data-place="shore"] .notes__head::before {
+  background: linear-gradient(90deg, rgba(255, 252, 246, 0.62), rgba(255, 252, 246, 0.2) 50%, transparent);
+}
+
+.stage[data-place="shore"][data-room="support"] .notes__head::before {
+  background: linear-gradient(90deg, rgba(240, 245, 255, 0.62), rgba(240, 245, 255, 0.2) 50%, transparent);
+}
+
+.stage[data-place="shore"] .notes__cue {
+  fill: #fff8ec;
+  filter: drop-shadow(0 0 6px rgba(255, 244, 224, 0.65));
+}
+
+/* No glass drops ashore: two or three refined hairline choices on the right wing,
+   backed by a subtle invisible-edged dark halo so sublines stay crisp over bright tanks. */
+.stage[data-place="shore"] .choice:nth-of-type(1) { --r: 112px; --t: 318px; }
+.stage[data-place="shore"] .choice:nth-of-type(2) { --r: 112px; --t: 410px; }
+.stage[data-place="shore"] .choice:nth-of-type(3) { --r: 112px; --t: 502px; }
+
+.stage[data-place="shore"][data-mode="observe"][data-view] .choices.is-open .choice > .glass__body,
+.stage[data-place="shore"][data-mode="observe"][data-view] .choices.is-open .choice > .glass__light {
+  opacity: 0;
+}
+
+.stage[data-place="shore"] .choices.is-open .choice {
+  animation: none;
+}
+
+.stage[data-place="shore"] .choice {
+  transform-origin: 280px 35px;
+  isolation: isolate;
+}
+
+.stage[data-place="shore"] .choice::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -14px -26px -12px -34px;
+  background: radial-gradient(closest-side, rgba(var(--pad), 0.76), rgba(var(--pad), 0.42) 64%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s var(--ease);
+}
+
+.stage[data-place="shore"] .choices.is-open .choice::before {
+  opacity: 1;
+}
+
+.stage[data-place="shore"] .choices.is-open .choice.is-passed::before {
+  opacity: 0;
+}
+
+.stage[data-place="shore"] .choice__text,
+.stage[data-place="shore"] .choice__hint {
+  left: 0;
+  right: 16px;
+  text-align: right;
+  text-indent: 0;
+  text-shadow: var(--ink-shadow);
+}
+
+.stage[data-place="shore"] .choice__text {
+  top: 8px;
+  font-size: 18px;
+}
+
+.stage[data-place="shore"] .choice__hint {
+  top: 36px;
+  font-size: 12px;
+  color: rgb(var(--room-light));
+}
+
+.stage[data-place="shore"] .choice__hint::after {
+  content: "";
+  position: absolute;
+  left: 18%;
+  right: -16px;
+  top: 25px;
+  height: 1px;
+  background: linear-gradient(270deg, rgba(var(--room-light), .78), rgba(252, 240, 222, 0.28) 64%, transparent);
+  transition: background 0.45s var(--ease);
+}
+
+.stage[data-place="shore"] .choice:hover .choice__hint::after,
+.stage[data-place="shore"] .choice:focus-visible .choice__hint::after,
+.stage[data-place="shore"] .choice.is-picked .choice__hint::after {
+  background: linear-gradient(270deg, #fff, rgba(255, 255, 255, 0.5) 64%, transparent);
+}
+
+.stage[data-place="shore"] .choice:hover .choice__text,
+.stage[data-place="shore"] .choice:focus-visible .choice__text,
+.stage[data-place="shore"] .choice.is-picked .choice__text {
+  text-shadow: var(--ink-shadow), 0 0 14px rgba(var(--room-light), .5);
+}
+
+/* A bead at the end of each answer fills on hover, keyboard focus or selection. */
+.stage[data-place="shore"] .choice::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: 57px;
+  width: 6px;
+  height: 6px;
+  border: 1px solid rgba(var(--room-light), .75);
+  border-radius: 50%;
+}
+.stage[data-place="shore"] .choice:is(:hover, :focus-visible, .is-picked)::after {
+  background: rgb(var(--room-light));
+  box-shadow: 0 0 8px rgba(var(--room-light), .55);
+}
+
+/* ── What she has left (moved to quiet top-left corner ashore) ── */
+
+/* Frees the bottom completely for the single main AVG dialogue box. */
+.damp {
+  position: absolute;
+  left: 48px;
+  top: 38px;
+  width: auto;
+  margin-left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 5px 18px 8px 0;
+  font-family: var(--font-label);
+  white-space: nowrap;
+  text-shadow: var(--ink-shadow);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.6s var(--ease), filter 0.8s var(--ease);
+}
+
+.stage[data-place="shore"][data-mode="observe"][data-view="human"] .damp {
+  opacity: 1;
+  visibility: visible;
+}
+
+.damp__read {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  width: auto;
+  font-size: 13px;
+  letter-spacing: 0.10em;
+  color: var(--ink-2);
+}
+
+.damp__room {
+  margin-bottom: 3px;
+  padding-left: 10px;
+  border-left: 2px solid rgba(var(--room-light), .85);
+  color: rgb(var(--room-light));
+  font-size: 13px;
+  letter-spacing: .12em;
+}
+
+.damp__read .num {
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.damp__read--press,
+.damp__read--press .num {
+  color: var(--ink-amber);
+}
+
+.damp__read.is-warn .num {
+  animation: parch 2.4s ease-in-out infinite;
+}
+
+.damp__line {
+  position: relative;
+  width: 136px;
+  height: 7px;
+}
+
+.damp__line i {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  height: 1px;
+  translate: none;
+  transition: width 1.2s var(--ease-soft);
+}
+
+/* All she could ever hold; then what she can hold now; then what she has. */
+.damp__all {
+  width: 100%;
+  background: repeating-linear-gradient(90deg, rgba(252, 240, 222, 0.34) 0 1px, transparent 1px 5px);
+}
+
+.damp__cap {
+  width: calc(var(--cap, 1) * 100%);
+  background: rgba(252, 240, 222, 0.5);
+}
+
+.damp__line .damp__now {
+  top: 3px;
+  height: 3px;
+  width: calc(var(--damp, 1) * 100%);
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(var(--mint-rgb), 0.5), #eafffa 50%, rgba(var(--mint-rgb), 0.5));
+  box-shadow: 0 0 5px rgba(var(--mint-rgb), .45);
+}
+
+/* The destination supplies the light while the camera crosses the threshold. */
+.passage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  --pass-light: 127, 188, 199;
+}
+.stage.is-passing .passage { pointer-events: auto; }
+.passage[data-tone="living"] { --pass-light: 230, 200, 162; }
+.passage[data-tone="dining"] { --pass-light: 244, 188, 137; }
+.passage[data-tone="support"] { --pass-light: 160, 212, 213; }
+.passage__veil, .passage__wash {
+  position: absolute;
+  inset: -5%;
+  opacity: 0;
+  pointer-events: none;
+}
+.passage__veil {
+  background:
+    radial-gradient(ellipse 66% 10% at 50% 61%, rgba(var(--pass-light), .40), transparent 72%),
+    linear-gradient(174deg, #142a34, #314851 50%, #122632 76%, #0c1b29);
+}
+.passage:is([data-travel="surface"],[data-travel="room"]) .passage__veil {
+  background:
+    radial-gradient(ellipse 15% 92% at 67% 53%, rgba(var(--pass-light), .44), transparent 80%),
+    linear-gradient(103deg, #172932 2%, #343539 42%, #474045 67%, #22262d);
+}
+.passage[data-travel="map"] .passage__veil {
+  inset: 0;
+  transform-origin: var(--from-x) var(--from-y);
+  background:
+    radial-gradient(ellipse at var(--from-x) var(--from-y), rgba(var(--pass-light), .68), transparent 22%),
+    radial-gradient(ellipse at var(--from-x) var(--from-y), #435760, #202e39 47%, #10212d);
+}
+/* A thin band of the surface seen from above or below. The bow of each
+   reflection stays inside the veil, away from the readable parts of a shot. */
+.passage:is([data-travel="surface"], [data-travel="dive"]) .passage__veil::after {
+  content: "";
+  position: absolute;
+  left: -10%;
+  top: 43%;
+  width: 120%;
+  height: 19%;
+  border-bottom: 2px solid rgba(var(--pass-light), .46);
+  border-radius: 50%;
+  box-shadow: 0 5px 0 -4px rgba(var(--pass-light), .30), 0 17px 10px -17px rgba(var(--pass-light), .64);
+}
+.passage[data-travel="surface"] .passage__veil::after { transform: rotate(-4deg); }
+.passage[data-travel="map"] .passage__veil::after {
+  content: "";
+  position: absolute;
+  left: var(--from-x);
+  top: var(--from-y);
+  width: 18%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 1px solid rgba(var(--pass-light), .25);
+  border-radius: 50%;
+  box-shadow: 0 0 0 7px rgba(var(--pass-light), .06);
+}
+.passage[data-travel="slice"] .passage__veil {
+  background: radial-gradient(ellipse at 40% 78%, #45616a, #1c3542 56%, #122431);
+}
+.passage__wash {
+  background: radial-gradient(ellipse at 50% 73%, transparent 28%, rgba(13, 31, 43, .38));
+}
+.passage__wash[data-cue="focus"] {
+  background: linear-gradient(160deg, transparent 32%, rgba(177, 224, 218, .12) 50%, transparent 65%);
+}
+.passage__wash[data-cue="journal"] {
+  background: radial-gradient(ellipse at 20% 56%, rgba(var(--room-light, 215, 224, 218), .16), transparent 57%);
+}
+.passage__wash[data-cue="slice"] {
+  background: radial-gradient(ellipse at 52% 91%, rgba(181, 215, 209, .22), transparent 63%);
+}
+.passage__wash[data-cue="ebb"] {
+  background: linear-gradient(176deg, transparent 22%, rgba(154, 189, 199, .23) 47%, rgba(26, 39, 53, .31) 56%, transparent 80%);
+}
+.passage__wash[data-cue="return"] {
+  background: radial-gradient(ellipse at 50% 37%, rgba(200, 220, 225, .17), rgba(24, 34, 52, .58) 77%);
+}
+.stage[data-cycle="8"] .ebb {
+  mix-blend-mode: normal;
+  background: radial-gradient(ellipse at 50% 40%, rgba(61, 77, 86, .36), rgba(22, 30, 47, .88) 95%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .passage { display: none; }
+  .damp__read.is-warn .num, .stage[data-place="shore"] .w-dialog.is-ready .w-dialog__next { animation: none; }
+  .stage[data-place="shore"][data-view="human"] .choices.is-open .choice,
+  .stage[data-place="shore"] :is(.choice, .shore-frame, .damp__line i),
+  .stage[data-place="shore"][data-view="human"] .choices.is-open :is(.choice__text, .choice__hint) {
+    transition: none;
+    animation: none;
+  }
+  .curtain { animation: none; opacity: 0; }
+}

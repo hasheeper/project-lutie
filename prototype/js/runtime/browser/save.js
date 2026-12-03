@@ -1,4 +1,5 @@
-import { initialProgress, readProgress } from "../game/progress.js";
+import { restoreRun } from "../game/restore.js";
+import { startNewRun } from "../game/state.js";
 const SAVE_KEY = 'lutie.game.progress';
 const AUTO_KEY = 'lutie.game.autoRecord';
 function read(key) {
@@ -12,25 +13,30 @@ function read(key) {
 function write(key, value) {
     try {
         localStorage.setItem(key, value);
-    }
-    catch { /* The session can continue in memory. */ }
-}
-export let autoRecord = read(AUTO_KEY) !== 'off';
-export function loadProgress(concepts) {
-    try {
-        return readProgress(JSON.parse(read(SAVE_KEY) ?? 'null'), concepts);
+        return true;
     }
     catch {
-        return initialProgress();
+        return false;
     }
 }
-export function saveProgress(progress) {
-    if (autoRecord)
-        write(SAVE_KEY, JSON.stringify(progress));
+export const readAutoRecord = () => read(AUTO_KEY) !== 'off';
+export const writeAutoRecord = (on) => write(AUTO_KEY, on ? 'on' : 'off');
+export function loadRun() {
+    let raw = null;
+    try {
+        raw = JSON.parse(read(SAVE_KEY) ?? 'null');
+    }
+    catch {
+        /* Start fresh for broken JSON. */
+    }
+    const fresh = startNewRun();
+    const state = restoreRun(raw, fresh);
+    const savedAt = raw?.version === 2 && state !== fresh && Number.isFinite(raw.savedAt)
+        ? Number(raw.savedAt)
+        : null;
+    return { state, savedAt, needsMigration: raw?.version === 1 };
 }
-export function setAutoRecord(enabled, progress) {
-    autoRecord = enabled;
-    write(AUTO_KEY, enabled ? 'on' : 'off');
-    if (enabled)
-        saveProgress(progress);
+export function saveRun(run) {
+    const savedAt = Date.now();
+    return write(SAVE_KEY, JSON.stringify({ ...run, savedAt })) ? savedAt : null;
 }

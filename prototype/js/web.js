@@ -1,66 +1,24 @@
 import * as catalog from './runtime/game/catalog.js';
-import { associationFor, resolveConnection } from './runtime/game/connections.js';
-import { discover, viewDiscoveries } from './runtime/game/progress.js';
-import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime/browser/save.js';
+import { associationFor } from './runtime/game/connections.js';
+import { addLink, contextFor, finishWebStep, lightNode, revealWeb } from './runtime/game/state.js';
+import { game, provider } from './runtime/browser/run.js';
 
-/* The concept web: the researcher's notes on what Lutie has come to know.
-
-   Like the map and the system sheet it is not a panel laid over the port.
-   The pane is given over to it, the whole width of it: the room steps back,
-   what the hand reaches for leaves, Lutie is only her light, and the web is
-   printed across the glass between the corner vesicles. modes.css has what
-   opening it does to the stage; web.css dresses the print. What she makes of
-   what emerged she says when the pane is hers again.
-
-   This is the human reading (VIEW: YUMA). Lutie's own reading, with the
-   words gone, is a later piece of work; its half of the view switch is there
-   and does not yet answer.
-
-   The net has three scales:
-     concepts  the ten nodes the demo is about (catalog.ts): a drop with one
-               bright core in two thin rings; a mind is a crystal in its drop.
-               Only these are named, and only with their name and number
-     traces    the fragments each concept is made of, hung round it
-     latent    what is not yet charted: small grey rings and specks over a
-               field wider than the pane, at several depths
-
-   It is not drawn in place; it settles. Every concept is held by a soft
-   spring to where the composition wants it (the body's tier on the left,
-   the human one on the right, minds between), every trace by a spring to
-   what it hangs from, and everything — concepts, traces, the names under
-   the concepts — pushes away whatever comes too close. A new link pulls its
-   two ends together and the rest makes way. The anchors drift a little, so
-   the whole net breathes as a thing hung in water does.
-
-   This is the researcher's chart, so its lines are a chart's: smooth, fine,
-   coloured from end to end, with a spark of signal along them now and then
-   — the fibrous, living line is kept for Lutie's own reading. A link bends
-   only to go round what is in its way, other concepts and the names under
-   them. What glows is drawn again on a buffer at half the resolution and
-   laid back over the rest softened, so no edge is ruled.
-
-   The net is seen through a camera. Drag the water to move it, the wheel to
-   come closer or go back; touching a concept glides it to the middle, and
-   touching the water again lets it go. At rest the view leans a little after
-   the pointer, and the field, being further off, moves less than the net.
-
-   Drawing a thread from one lit concept to another notes a link. If the two
-   are a recipe, a mind emerges between them: light runs in from both ends, a
-   drop swells where they meet and crystallises, everything round it is
-   pushed aside, and its own traces open out of it.                          */
+/* The Yuma chart projects the saved graph onto the observation window.
+   Positions, ongoing gestures, and reveal animations belong to the renderer. */
 (function (L) {
   'use strict';
 
-  const { TIERS, NODES, LINKS, RECIPES } = catalog;
+  const { TIERS, NODES } = catalog;
   L.WebData = catalog;
 
   const TAU = Math.PI * 2;
-  const SPAN = { w: 1700, h: 780 };       // the composition, in world px: where `at` 0‥1 is laid out
-  const WORLD = { w: 2900, h: 1600 };     // how far the uncharted field runs
-  const HOME_Y = 500;                     // where the world's origin sits on the stage, vertically
+  const SPAN = { w: 1640, h: 668 };       // the composition, in world px: fits cleanly inside console backplane bevel
+  const WORLD = { w: 4800, h: 2600 };     // how far the uncharted field runs (covers 40-node panorama + pan)
+  const HOME_Y = 548;                     // clears symmetric wave-crest + YUMA/LUTIE cleanly on fixed 16:9 stage
   const SHARP = 1.5;                      // the most canvas pixels drawn for one of the stage's
   const GLOW = 0.25;                      // the soft buffer's resolution, as a share of the canvas's
-  const SIZE = { perception: 18, knowledge: 18, mind: 26 };   // radius of a lit drop
+  const RANK_SIZE = { mind: 28, major: 20.5, minor: 14 };     // restrained 3-tier astronomical star magnitudes
+  const LOOP_PARENTS = new Set(catalog.THEMES.flatMap((th) => th.loopNodeIds));
   const RING = 1.8;                       // its inner ring, as a multiple of that
   const ORBIT = 2.7;                      // and its outer one
   const TRACE = 5.6;                      // a trace: a ring this wide round a core
@@ -80,6 +38,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
   const PHYS = {
     anchor: 3.0,          // a concept toward its place in the composition
     hang: 16,             // a trace toward its rest distance from what it hangs from
+    orbit: 3.2,           // gentle tangential guidance keeping a cluster's crown evenly fanned
     link: 1.6,            // two linked concepts toward each other
     weave: 4,             // an emerged mind's traces toward the traces they were tied to
     push: 1100,           // anything overlapping anything
@@ -98,6 +57,8 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     const k = L.clamp((v - lo) / (hi - lo), 0, 1);
     return k * k * (3 - 2 * k);
   };
+  const turnOf = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const around = (a) => ((a % TAU) + TAU) % TAU;
   const pad2 = (n) => String(n).padStart(2, '0');
 
   /** A small seeded generator, so the net is the same every time. */
@@ -129,16 +90,17 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
   let t = 0;
   let awake = 0;                 // seconds left to keep drawing after the web closes
   let hovered = null;
-  let progress = loadProgress(NODES);
+  let finishButton;
   let drag = null;               // a thread being drawn (world coordinates)
   let retract = null;            // one let go of: it runs back into its concept
-  let emerging = null;
-  let hinted = false;            // her hint toward the waiting link has been said
-  let owed = null;               // a line she owes once the pane is hers again
+  let buds = [];
+  let decay = null;              // the last settled loss and its positions on this chart
+  let decayNote;
   let field = [];                // latent points: { x, y, hx, hy, vx, vy, r, ring, a, p, seed }
   let dust = [];                 // specks: { x, y, r, a, p, seed }
-  let mesh = [];                 // hairlines among the latent points and the outer traces: [p, q]
   let orbits = [];
+  let chartKey = '';
+  let extent = 1;
   let shownZ = 0;                // the zoom the touch targets were last sized for
 
   /* ── The camera ───────────────────────────────────────── */
@@ -160,77 +122,88 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     return { x: cam.x + lean.x + (sx - width / 2) / cam.z, y: cam.y + lean.y + (sy - HOME_Y) / cam.z };
   }
 
-  const zRange = () => [cam.fit * 0.78, cam.fit * 1.9];
+  const zRange = () => [cam.fit * 0.82, Math.max(1.65, cam.fit * 2.5)];
 
   function clampCam() {
     const k = cam.tz / cam.fit;
-    const bx = 640 + 300 * (k - 1);
-    const by = 330 + 220 * (k - 1);
+    const bx = (640 + 340 * (k - 1)) * extent;
+    const by = (330 + 240 * (k - 1)) * extent;
     cam.tx = L.clamp(cam.tx, -bx, bx);
     cam.ty = L.clamp(cam.ty, -by, by);
   }
 
   /* ── Concepts and traces ──────────────────────────────── */
 
-  const nodes = NODES.map((d, i) => ({
+  const chartOrder = [...NODES.filter(n => n.originalAnchor), ...NODES.filter(n => !n.originalAnchor)];
+  const nodes = chartOrder.map((d, i) => ({
     ...d,
     i,
-    lit: !!d.lit,
+    lit: false,
     n: 0,
     seed: 1.7 + i * 2.39,
     ax: (d.at[0] - 0.5) * SPAN.w,          // its place in the composition
     ay: (d.at[1] - 0.5) * SPAN.h,
     x: 0, y: 0, vx: 0, vy: 0, fx: 0, fy: 0,
     m: 6,
-    litAt: d.lit ? -10 : null,             // when it was lit: it condenses for a moment after
+    litAt: null,             // when it was lit: it condenses for a moment after
     sats: [],
     el: null,
   }));
   nodes.forEach((n) => { n.x = n.ax; n.y = n.ay; });
   const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
-  const initialNodes = nodes.filter((n) => n.lit);
-  initialNodes.forEach((n, index) => { n.n = index + 1; });
-
-  progress.discoveries.forEach((id, index) => {
-    const n = byId[id];
-    n.lit = true;
-    n.n = initialNodes.length + index + 1;
-    n.litAt = progress.pending.includes(id) ? null : -10;
-  });
-
   const restOf = (a, b) => Math.hypot(a.ax - b.ax, a.ay - b.ay) * 0.8;
-  const links = LINKS.map(([a, b], i) => ({ a: byId[a], b: byId[b], born: -10, seed: 0.6 + i * 1.9, pulse: -10, rest: restOf(byId[a], byId[b]) }));
-  const weave = [];              // an emerged mind's traces tied into the clusters it came from: { a, b, born, rest }
+  const links = [];
+  let weave = [];
 
   const linked = (a, b) => links.find((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a));
   const neighbours = (n) => links.filter((l) => l.a === n || l.b === n).map((l) => (l.a === n ? l.b : l.a));
   // Lit, and done waiting to be seen: a concept lit while the web was closed stays a slot until it condenses.
   const shown = (n) => n.lit && n.litAt !== null && t >= n.litAt;
 
-  /** How far a concept keeps everything else off: its rings, or its slot's. */
-  const keep = (n) => (n.lit ? SIZE[n.tier] * ORBIT + 8 : n.tier === 'mind' ? 54 : 34);
+  // Mind crystals receive a gentle zoom-compensated boost in macro panorama so
+  // they hold clear sovereignty (~54px inner ring) without ballooning in close-up.
+  const mindBoost = () => L.lerp(1.24, 1.0, smooth(0.42, 0.78, cam.z));
+  const baseRadiusOf = (n) => RANK_SIZE[n.rank || (n.tier === 'mind' ? 'mind' : LOOP_PARENTS.has(n.id) ? 'major' : 'minor')];
+  const radiusOf = (n) => (n.tier === 'mind' ? RANK_SIZE.mind * mindBoost() : baseRadiusOf(n));
 
-  /**
-   * The traces round a concept: one per fragment, spread round it, each hung
-   * from the concept or from a trace nearer in; and two or three strays
-   * further out, hung off one of them. Where they come to rest is the
-   * physics' business; this is only where they start and how long their
-   * threads are.
-   */
-  function grow(n) {
+  function refreshRanks() {
+    const deg = new Map();
+    for (const l of links) {
+      deg.set(l.a.id, (deg.get(l.a.id) || 0) + 1);
+      deg.set(l.b.id, (deg.get(l.b.id) || 0) + 1);
+    }
+    for (const n of nodes) {
+      const rank = n.tier === 'mind' ? 'mind' : (LOOP_PARENTS.has(n.id) || (deg.get(n.id) || 0) >= 3 ? 'major' : 'minor');
+      if (n.rank !== rank) {
+        n.rank = rank;
+        if (n.el) n.el.dataset.rank = rank;
+        shownZ = 0;
+      }
+    }
+  }
+
+  /** How far a concept keeps everything else off: its rings, or its slot's. */
+  const keep = (n) => (n.lit ? (n.tier === 'mind' ? 32 : baseRadiusOf(n)) * ORBIT + 8 : n.tier === 'mind' ? 56 : 30);
+
+  let sats = [];
+  let bodies = [...nodes];
+  const hangOf = s => s.to >= 0 ? s.of.sats[s.to] : s.of;
+
+  function grow(n, traces, latent) {
     const rnd = random(1009 + n.i * 7919);
     // What it is known to hold, and the facets not yet met, mixed round it.
-    const words = (n.traces || []).map((w) => [...w, false]);
-    (n.latent || []).forEach((w, i, all) => {
+    const words = traces.map((w) => [...w, false]);
+    latent.forEach((w, i, all) => {
       words.splice(Math.round(((i + 0.5) * (words.length + 1)) / all.length), 0, [...w, true]);
     });
     const N = words.length;
     const turn = rnd() * TAU;
+    const minorScale = n.tier !== 'mind' && !LOOP_PARENTS.has(n.id) ? 0.82 : 1;
     const sats = words.map(([word, zh, asleep], k) => {
       const ang = turn + (k / N) * TAU + (rnd() - 0.5) * 0.8;
-      const rest = 80 + rnd() * 54;
+      const rest = (80 + rnd() * 54) * minorScale;
       // A trace keeps room for its word beside it as well as for itself.
-      return { word, zh, asleep, wokeAt: null, ang, rest, r: TRACE + (rnd() - 0.5) * 0.6, seed: rnd() * 10, to: -1, of: n, k, m: 1, cr: TRACE + 20 };
+      return { word, zh, asleep, wokeAt: null, ang, baseAng: around(ang), relAng: 0, rest, r: TRACE + (rnd() - 0.5) * 0.6, seed: rnd() * 10, to: -1, of: n, k, m: 1, cr: TRACE + 20 };
     });
     sats.forEach((s, k) => {
       if (k === 0 || rnd() > 0.38) return;
@@ -241,13 +214,18 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
         const d = Math.hypot(Math.cos(s.ang) * s.rest - Math.cos(o.ang) * o.rest, Math.sin(s.ang) * s.rest - Math.sin(o.ang) * o.rest);
         if (d < bd && o.rest < s.rest) { bd = d; best = j; }
       }
-      if (best >= 0 && bd < 84) { s.to = best; s.rest = Math.max(46, bd); }
+      if (best >= 0 && bd < 84) {
+        s.to = best;
+        s.rest = Math.max(46, bd);
+        s.relAng = L.clamp(turnOf(s.ang - sats[best].ang), -0.58, 0.58);
+      }
     });
     const strays = N ? 2 + Math.floor(rnd() * 2.2) : 0;
     for (let e = 0; e < strays; e++) {
       const host = Math.floor(rnd() * sats.length);
       const h = sats[host];
-      sats.push({ word: null, ang: h.ang + (rnd() - 0.5) * 0.9, rest: 30 + rnd() * 26, r: TWIG + (rnd() - 0.5) * 0.4, seed: rnd() * 10, to: host, of: n, k: sats.length, m: 0.6, cr: TWIG + 9 });
+      const relAng = (rnd() - 0.5) * 0.9;
+      sats.push({ word: null, ang: h.ang + relAng, baseAng: around(h.ang + relAng), relAng, rest: 30 + rnd() * 26, r: TWIG + (rnd() - 0.5) * 0.4, seed: rnd() * 10, to: host, of: n, k: sats.length, m: 0.6, cr: TWIG + 9 });
     }
     // Where each starts: out along its angle from what it hangs from.
     sats.forEach((s) => {
@@ -260,10 +238,151 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     return sats;
   }
 
-  nodes.forEach((n) => { n.sats = grow(n); });
-  const sats = nodes.flatMap((n) => n.sats);
-  const bodies = [...nodes, ...sats];
-  const hangOf = (s) => (s.to >= 0 ? s.of.sats[s.to] : s.of);
+  /**
+   * Fan each star's primary satellites evenly across the open angular sectors
+   * outside its Chinese label and live link ports, so a cluster never goes bald
+   * on one side after re-layout or link addition.
+   */
+  function spreadSatellites(snap = false) {
+    for (const n of nodes) {
+      if (!n.onChart || !n.sats.length) continue;
+      const roots = n.sats.filter((s) => s.to < 0);
+      if (!roots.length) continue;
+      const intervals = [];
+      const addBlocked = (centre, half) => {
+        const a0 = around(centre - half);
+        const a1 = a0 + half * 2;
+        if (a1 <= TAU) intervals.push([a0, a1]);
+        else {
+          intervals.push([a0, TAU], [0, a1 - TAU]);
+        }
+      };
+      if (n.lit) addBlocked(Math.PI / 2, 0.5);
+      for (const l of links) {
+        if (l.a !== n && l.b !== n) continue;
+        const o = l.a === n ? l.b : l.a;
+        const ang = Math.atan2(o.ay - n.ay, o.ax - n.ax);
+        addBlocked(ang, 0.24);
+      }
+      intervals.sort((a, b) => a[0] - b[0]);
+      const merged = [];
+      for (const iv of intervals) {
+        if (!merged.length || iv[0] > merged[merged.length - 1][1]) merged.push([iv[0], iv[1]]);
+        else merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], iv[1]);
+      }
+      let open = [];
+      if (!merged.length) {
+        open.push({ start: 0, span: TAU });
+      } else {
+        for (let i = 0; i < merged.length - 1; i++) {
+          const span = merged[i + 1][0] - merged[i][1];
+          if (span > 0.01) open.push({ start: merged[i][1], span });
+        }
+        const wrap = TAU - merged[merged.length - 1][1] + merged[0][0];
+        if (wrap > 0.01) open.push({ start: merged[merged.length - 1][1], span: wrap });
+      }
+      const wide = open.filter((a) => a.span >= 0.26);
+      if (wide.length) open = wide;
+      const totalSpan = open.reduce((sum, a) => sum + a.span, 0);
+      if (totalSpan < 0.4) open = [{ start: Math.PI / 2 + 0.5, span: TAU - 1.0 }];
+
+      // Largest-remainder allocation across open arcs proportional to span.
+      const total = open.reduce((sum, a) => sum + a.span, 0);
+      const raw = open.map((a) => (a.span / total) * roots.length);
+      const counts = raw.map((v) => Math.floor(v));
+      let rem = roots.length - counts.reduce((s, c) => s + c, 0);
+      const order = raw.map((v, i) => [v - counts[i], i]).sort((a, b) => b[0] - a[0]);
+      for (let k = 0; k < rem; k++) counts[order[k][1]]++;
+
+      const targets = [];
+      open.forEach((arc, idx) => {
+        const c = counts[idx];
+        if (!c) return;
+        const step = arc.span / c;
+        for (let k = 0; k < c; k++) targets.push(around(arc.start + (k + 0.5) * step));
+      });
+      targets.sort((a, b) => a - b);
+      const ordered = [...roots].sort((a, b) => a.baseAng - b.baseAng);
+      ordered.forEach((s, i) => {
+        const wobble = Math.sin(s.seed * 2.1) * 0.09;
+        s.ang = around(targets[i] + wobble);
+      });
+      if (snap) {
+        n.sats.forEach((s) => {
+          if (s.to < 0) {
+            s.x = n.x + Math.cos(s.ang) * s.rest;
+            s.y = n.y + Math.sin(s.ang) * s.rest;
+          } else {
+            const p = n.sats[s.to];
+            const pa = Math.atan2(p.y - n.y, p.x - n.x);
+            const ca = pa + (s.relAng || 0);
+            s.x = p.x + Math.cos(ca) * s.rest;
+            s.y = p.y + Math.sin(ca) * s.rest;
+          }
+          s.vx = 0;
+          s.vy = 0;
+        });
+      }
+    }
+  }
+
+  // Catalogue fragments and saved satellites go through the same original
+  // cluster renderer. A recorded word replaces its catalogue fragment.
+  function syncSatellites(web) {
+    for (const seed of web.seedSats) {
+      if (!seed.promoted || !web.pendingReveal.includes(seed.targetKnowledgeId)) continue;
+      const target = byId[seed.targetKnowledgeId], host = byId[seed.hostId];
+      const origin = host.sats.find(s => s.id === seed.id) ?? host;
+      if (!target.birth) target.birth = { x: origin.x, y: origin.y, kind: 'seed' };
+    }
+    for (const n of nodes) {
+      if (!n.onChart || n.extinguished) { n.sats = []; n.clusterKey = null; continue; }
+      const ambient = web.ambientSats.filter(s => s.hostId === n.id);
+      const seeds = web.seedSats.filter(s => s.hostId === n.id && !s.promoted);
+      const key = JSON.stringify([ambient.map(s => [s.id, s.lost]), seeds.map(s => s.id)]);
+      if (key === n.clusterKey) continue;
+      const recorded = new Set([...ambient, ...seeds].map(s => s.zh));
+      const traces = n.traces.filter(([, zh]) => !recorded.has(zh));
+      const latent = (n.latent || []).filter(([, zh]) => !recorded.has(zh));
+      const saved = new Map();
+      for (const sat of ambient) if (!sat.lost) {
+        traces.push([sat.en, sat.zh]);
+        saved.set(sat.en + '/' + sat.zh, sat);
+      }
+      for (const seed of seeds) {
+        traces.push([seed.targetKnowledgeId, seed.zh]);
+        saved.set(seed.targetKnowledgeId + '/' + seed.zh, seed);
+      }
+      const previous = new Map(n.sats.map(s => [s.id, s]));
+      n.sats = grow(n, traces, latent).map(s => {
+        const record = !s.asleep && saved.get(s.word + '/' + s.zh);
+        s.id = record?.id ?? n.id + '/' + (s.word || 'twig/' + s.k);
+        s.kind = record ? (record.targetKnowledgeId ? 'seed' : 'ambient') : 'trace';
+        if (s.kind === 'seed') { s.r = 6.5; s.to = -1; }
+        const prior = previous.get(s.id);
+        if (prior) Object.assign(s, { x: prior.x, y: prior.y, vx: prior.vx, vy: prior.vy, wokeAt: prior.wokeAt, bornAt: prior.bornAt });
+        return s;
+      });
+      n.clusterKey = key;
+    }
+    sats = nodes.flatMap(n => n.sats);
+    bodies = [...nodes, ...sats];
+    weave = [];
+    for (const mind of nodes.filter(n => n.lit && n.tier === 'mind')) {
+      const parents = (web.starBuds.find(b => b.hatched && b.targetMindId === mind.id)?.loopNodeIds
+        ?? catalog.RECIPES.find(r => r.to === mind.id)?.from ?? []).map(id => byId[id]).filter(n => n?.lit);
+      if (!parents.length) continue;
+      mind.sats.forEach((s, i) => {
+        if (!s.word) return;
+        let best = null, distance = 320;
+        for (const neighbour of parents[i % parents.length].sats) {
+          const d = Math.hypot(neighbour.x - s.x, neighbour.y - s.y);
+          if (d < distance) { best = neighbour; distance = d; }
+        }
+        if (best) weave.push({ a: s, b: best, rest: Math.max(90, distance * .7) });
+      });
+    }
+  }
 
   /**
    * What linking two concepts calls up, when they are not a recipe: the
@@ -294,8 +413,6 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     }));
     return true;
   }
-
-  links.forEach((l) => associate(l, associationFor(l.a.id, l.b.id), true));
 
   /* ── Physics ──────────────────────────────────────────── */
 
@@ -336,8 +453,8 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
   function names() {
     const out = [];
     nodes.forEach((n) => {
-      if (n.sealed) return;
-      const y = n.y + SIZE[n.tier] * RING + 34;
+      if (!n.lit) return;
+      const y = n.y + radiusOf(n) * RING + 34;
       out.push({ x: n.x - 28, y, of: n, cr: 34 }, { x: n.x + 28, y, of: n, cr: 34 });
     });
     return out;
@@ -355,6 +472,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     grid.clear();
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i];
+      if (!b.of && !b.onChart) continue;
       const key = cellKey(Math.floor(b.x / CELL), Math.floor(b.y / CELL));
       let cell = grid.get(key);
       if (!cell) grid.set(key, (cell = []));
@@ -387,13 +505,31 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       n.fx += (ax - n.x) * PHYS.anchor * n.m;
       n.fy += (ay - n.y) * PHYS.anchor * n.m;
     });
-    sats.forEach((s2) => spring(hangOf(s2), s2, s2.rest, PHYS.hang));
+    sats.forEach((s2) => {
+      const host = hangOf(s2);
+      spring(host, s2, s2.rest, PHYS.hang);
+      // Gentle pure-tangential orbital guidance keeps each star's crown naturally fanned across open sectors.
+      const dx = s2.x - host.x;
+      const dy = s2.y - host.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const curAng = Math.atan2(dy, dx);
+      const targetAng = s2.to < 0
+        ? s2.ang
+        : Math.atan2(host.y - s2.of.y, host.x - s2.of.x) + (s2.relAng || 0);
+      const diff = turnOf(targetAng - curAng);
+      const kOrb = s2.to < 0 ? PHYS.orbit : PHYS.orbit * 0.72;
+      const tf = diff * d * kOrb * s2.m;
+      s2.fx += (-dy / d) * tf;
+      s2.fy += (dx / d) * tf;
+    });
     links.forEach((l) => spring(l.a, l.b, l.rest, PHYS.link * l.a.m));
-    weave.forEach((w) => { if (t >= w.born) spring(w.a, w.b, w.rest, PHYS.weave); });
+    weave.forEach(w => { if (shown(w.a.of)) spring(w.a, w.b, w.rest, PHYS.weave); });
+
 
     // Overlaps, among everything that takes room: concepts with each other directly, the rest through the grid.
     for (let i = 0; i < nodes.length; i++) {
-      for (let j = i + 1; j < nodes.length; j++) shove(nodes[i], nodes[j], nodes[i].rm + nodes[j].rm);
+      if (!nodes[i].onChart) continue;
+      for (let j = i + 1; j < nodes.length; j++) if (nodes[j].onChart) shove(nodes[i], nodes[j], nodes[i].rm + nodes[j].rm);
     }
     bucket();
     for (let i = nodes.length; i < bodies.length; i++) {
@@ -432,11 +568,21 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     }));
 
     const damp = Math.exp(-PHYS.damp * dt);
-    for (const b of bodies) {
-      b.vx = (b.vx + (b.fx / b.m) * dt) * damp;
-      b.vy = (b.vy + (b.fy / b.m) * dt) * damp;
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
+    for (const n of nodes) {
+      n.vx = (n.vx + (n.fx / n.m) * dt) * damp;
+      n.vy = (n.vy + (n.fy / n.m) * dt) * damp;
+      n._dx = n.vx * dt;
+      n._dy = n.vy * dt;
+      n.x += n._dx;
+      n.y += n._dy;
+    }
+    // Co-move satellites with 82% of their host's displacement so layout glides carry
+    // the full 360° crown intact with only a whisper of underwater trailing inertia.
+    for (const s2 of sats) {
+      s2.vx = (s2.vx + (s2.fx / s2.m) * dt) * damp;
+      s2.vy = (s2.vy + (s2.fy / s2.m) * dt) * damp;
+      s2.x += s2.vx * dt + (s2.of._dx || 0) * 0.82;
+      s2.y += s2.vy * dt + (s2.of._dy || 0) * 0.82;
     }
 
     // The field gives way to the net and drifts back.
@@ -501,22 +647,40 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
    * name — pushes it aside, a little more each pass, until it is clear; that
    * push eases in too.
    */
-  const PORT_GAP = 0.62;
-  const TWIST = 0.3;             // every port turns a little the same way, so two that face each other draw a gentle S, not a ruler line
-  const UNDER = 1.0;             // half the width of the sector under a lit concept's name
+  const PORT_GAP = 0.54;
+  const TWIST = 0.23;            // lush ~13° water-current S-curve matching the reference aesthetic
+  const UNDER = 0.62;            // ±35° clear sector under a lit concept's name (avoids harsh 8-o'clock kinks)
   let blockers = [];             // what the links keep clear of this frame: { x, y, r, of, name }
   let frameDt = 1 / 60;
   let frameNo = 0;
 
-  const turnOf = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-  const around = (a) => ((a % TAU) + TAU) % TAU;
+  // Map any theme loop edge to its theme object so loop triangles bow gracefully outward around their heart.
+  const LOOP_THEME_BY_EDGE = new Map();
+  for (const th of catalog.THEMES) {
+    th.loopNodeIds.forEach((u, i, ring) => {
+      const v = ring[(i + 1) % ring.length];
+      LOOP_THEME_BY_EDGE.set(u < v ? `${u}/${v}` : `${v}/${u}`, th);
+    });
+  }
+  function loopCentreOf(l) {
+    const key = l.a.id < l.b.id ? `${l.a.id}/${l.b.id}` : `${l.b.id}/${l.a.id}`;
+    const th = LOOP_THEME_BY_EDGE.get(key);
+    if (!th) return null;
+    const pts = th.loopNodeIds.map((id) => byId[id]).filter(Boolean);
+    if (pts.length < 3) return null;
+    return {
+      x: pts.reduce((s, p) => s + p.x, 0) / pts.length,
+      y: pts.reduce((s, p) => s + p.y, 0) / pts.length,
+    };
+  }
 
   function blocking() {
     const out = [];
     nodes.forEach((n) => {
+      if (!n.onChart) return;
       out.push({ x: n.x, y: n.y, r: keep(n) + 14, of: n, name: false });
       if (n.lit) {
-        const y = n.y + SIZE[n.tier] * RING + 30;
+        const y = n.y + radiusOf(n) * RING + 30;
         out.push({ x: n.x - 26, y, r: 30, of: n, name: true }, { x: n.x + 26, y, r: 30, of: n, name: true });
       }
     });
@@ -526,9 +690,21 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
   function ports(dt) {
     const held = new Map();
     links.forEach((l) => {
+      const lc = loopCentreOf(l);
       [['A', l.a, l.b], ['B', l.b, l.a]].forEach(([end, n, o]) => {
         if (!held.has(n)) held.set(n, []);
-        held.get(n).push({ l, end, ang: Math.atan2(o.y - n.y, o.x - n.x) + TWIST });
+        const dx = o.x - n.x;
+        const dy = o.y - n.y;
+        const dir = Math.atan2(dy, dx);
+        let bias = TWIST;
+        if (lc) {
+          // Bow theme triangle edges gracefully outward like liquid petals cradling their StarBud / Mind crystal.
+          const mx = (n.x + o.x) * 0.5 - lc.x;
+          const my = (n.y + o.y) * 0.5 - lc.y;
+          const outDot = mx * -dy + my * dx;
+          bias = (outDot >= 0 ? 1 : -1) * 0.28;
+        }
+        held.get(n).push({ l, end, ang: dir + bias });
       });
     });
     held.forEach((list, n) => {
@@ -565,8 +741,8 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     const b = l.b;
     if (l.portA === undefined) l.portA = Math.atan2(b.y - a.y, b.x - a.x);
     if (l.portB === undefined) l.portB = Math.atan2(a.y - b.y, a.x - b.x);
-    const ra = SIZE[a.tier] * RING;
-    const rb = SIZE[b.tier] * RING;
+    const ra = radiusOf(a) * RING;
+    const rb = radiusOf(b) * RING;
     const ua = { x: Math.cos(l.portA), y: Math.sin(l.portA) };
     const ub = { x: Math.cos(l.portB), y: Math.sin(l.portB) };
     const p0 = { x: a.x + ua.x * ra, y: a.y + ua.y * ra };
@@ -576,9 +752,25 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     const len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len;
     const ny = dx / len;
-    const reach = L.clamp(len * 0.42, 30, 320);
-    const c1 = { x: p0.x + ua.x * reach, y: p0.y + ua.y * reach };
-    const c2 = { x: p3.x + ub.x * reach, y: p3.y + ub.y * reach };
+    const baseReach = L.clamp(len * 0.37, 28, 280);
+    // Keep normal links lush and sinuous; only shorten a handle when its port was forced
+    // steeply off-axis by a label or neighbour, eliminating sharp kinked elbows.
+    const devA = Math.abs(turnOf(l.portA - Math.atan2(dy, dx)));
+    const devB = Math.abs(turnOf(l.portB - Math.atan2(-dy, -dx)));
+    const reachA = baseReach * L.lerp(1, 0.56, smooth(0.38, 0.95, devA));
+    const reachB = baseReach * L.lerp(1, 0.56, smooth(0.38, 0.95, devB));
+    // Lightweight control-point bundling: long cross-island links gently bend
+    // toward the central ocean strait so parallel jumps flow as a coherent current.
+    const crossIsland = a.quadrant && b.quadrant && a.quadrant !== b.quadrant && len > 680;
+    const bundleK = crossIsland ? 0.14 * smooth(680, 1280, len) : 0;
+    const c1 = {
+      x: L.lerp(p0.x + ua.x * reachA, 0, bundleK),
+      y: L.lerp(p0.y + ua.y * reachA, 0, bundleK),
+    };
+    const c2 = {
+      x: L.lerp(p3.x + ub.x * reachB, 0, bundleK),
+      y: L.lerp(p3.y + ub.y * reachB, 0, bundleK),
+    };
 
     let e1 = l.te1 || 0;
     let e2 = l.te2 || 0;
@@ -591,19 +783,20 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       e2 = 0;
     }
     // Only what lies near the curve's reach can be in its way.
-    const x0 = Math.min(p0.x, p3.x, c1.x, c2.x) - len * 0.8 - 120;
-    const x1 = Math.max(p0.x, p3.x, c1.x, c2.x) + len * 0.8 + 120;
-    const y0 = Math.min(p0.y, p3.y, c1.y, c2.y) - len * 0.8 - 120;
-    const y1 = Math.max(p0.y, p3.y, c1.y, c2.y) + len * 0.8 + 120;
+    const pad = Math.min(len * 0.35, 160) + 100;
+    const x0 = Math.min(p0.x, p3.x, c1.x, c2.x) - pad;
+    const x1 = Math.max(p0.x, p3.x, c1.x, c2.x) + pad;
+    const y0 = Math.min(p0.y, p3.y, c1.y, c2.y) - pad;
+    const y1 = Math.max(p0.y, p3.y, c1.y, c2.y) + pad;
     const nearBy = fresh ? blockers.filter((o) => o.of !== a && o.of !== b && o.x > x0 && o.x < x1 && o.y > y0 && o.y < y1) : [];
     for (let pass = 0; pass < 10 && fresh; pass++) {
       let pen = 0;
       let ws = 0.5;
       let sign = lean;
-      for (const o of nearBy) {
-        for (let k = 2; k <= 26; k++) {
-          const s2 = k / 28;
-          const p = at(s2);
+      for (let k = 2; k <= 26; k++) {
+        const s2 = k / 28;
+        const p = at(s2);
+        for (const o of nearBy) {
           const d = Math.hypot(p.x - o.x, p.y - o.y);
           if (o.r - d > pen) {
             pen = o.r - d;
@@ -620,7 +813,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       e1 += (sign * (pen + 5) * w1) / q;
       e2 += (sign * (pen + 5) * w2) / q;
     }
-    const cap = len * 0.8;
+    const cap = Math.min(len * 0.28, 125);
     e1 = L.clamp(e1, -cap, cap);
     e2 = L.clamp(e2, -cap, cap);
     l.te1 = e1;
@@ -976,16 +1169,40 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
    * leaves each node along the radius, from a short bright socket at the
    * ring. No waver, no strands: the living, fibrous line is Lutie's.
    */
-  function link(l, alpha, upto) {
+  function link(l, alpha, upto, opts = {}) {
     const pa = l.a;
     const pb = l.b;
     const kind = l.faint ? 'faint' : pa.tier === 'mind' || pb.tier === 'mind' ? 'mind' : 'plain';
+    const dense = opts.dense || 0;
+    const highlight = !!opts.highlight;
+    const budEdge = !!opts.budEdge;
+    const quiet = dense > 0 && kind === 'plain' && !highlight && !budEdge;
+    const calmMind = dense > 0 && kind === 'mind' && !highlight;
+    const lineScale = quiet
+      ? L.lerp(1, 0.5, dense)
+      : calmMind
+        ? L.lerp(1, 0.68, dense)
+        : (budEdge && dense > 0 && !highlight ? 0.85 : 1);
+    const glowScale = quiet
+      ? L.lerp(1, 0.14, dense)
+      : calmMind
+        ? L.lerp(1, 0.28, dense)
+        : (budEdge && dense > 0 && !highlight ? 0.58 : 1);
+    const coreScale = quiet
+      ? L.lerp(1, 0.22, dense)
+      : calmMind
+        ? L.lerp(1, 0.34, dense)
+        : 1;
     const { pts, ua, ub } = curve(l);
     const ca = RGB[pa.tier];
     const cb = RGB[pb.tier];
     const n = pts.length - 1;
     const last = Math.max(1, Math.round(n * upto));
     const zs = 1 / Math.sqrt(cam.z);
+    const spanLen = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+    // Industrial distance attenuation + mid-span fade for long cross-island links when unfocused.
+    const longK = !highlight && kind !== 'mind' ? smooth(680, 1320, spanLen) : 0;
+    const distScale = L.lerp(1, 0.62, longK);
     const mindAtB = pb.tier === 'mind';
     const colourAt = (s2) => {
       const base = mix(ca, cb, s2);
@@ -995,31 +1212,46 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     };
 
     // Its glow.
-    if (kind !== 'faint') {
+    if (kind !== 'faint' && glowScale * distScale * alpha > 0.02) {
       trace(gtx, pts, upto);
       const g = gtx.createLinearGradient(pts[0].x, pts[0].y, pts[last].x, pts[last].y);
-      const ga = (kind === 'mind' ? 0.6 : 0.38) * alpha;
+      const ga = (kind === 'mind' ? 0.4 : 0.38) * alpha * glowScale * L.lerp(1, 0.38, longK);
       g.addColorStop(0, rgba(colourAt(0), ga));
-      g.addColorStop(0.5, rgba(colourAt(0.5), ga));
+      g.addColorStop(0.5, rgba(colourAt(0.5), ga * L.lerp(1, 0.28, longK)));
       g.addColorStop(1, rgba(colourAt(1), ga));
       gtx.strokeStyle = g;
-      gtx.lineWidth = (kind === 'mind' ? 11 : 6) * zs;
+      gtx.lineWidth = (kind === 'mind' ? (calmMind ? L.lerp(7.5, 5.5, dense) : 7.5) : quiet ? 4 : 6) * zs;
       gtx.stroke();
     }
 
-    // The line: one stroke along it, coloured end to end, and a second, heavier, over each end.
-    const W = { mind: [1.5, 1.1, 0.95], plain: [0.95, 0.7, 0.8], faint: [0.6, 0, 0.24] }[kind];
+    // The line: one stroke along it, coloured end to end, with mid-span fade on long cross-atlas jumps.
+    const W = { mind: [1.12, 0.72, 0.86], plain: [0.95, 0.7, 0.8], faint: [0.6, 0, 0.24] }[kind];
+    const effAlpha = alpha * lineScale * distScale;
     ctx.lineCap = 'round';
     const along = ctx.createLinearGradient(pts[0].x, pts[0].y, pts[last].x, pts[last].y);
-    (kind === 'mind' ? [0, 0.25, 0.5, 0.75, 1] : [0, 1]).forEach((k) => along.addColorStop(k, rgba(colourAt(k * upto), 1)));
+    if (longK > 0.02) {
+      const midA = L.lerp(1, 0.24, longK);
+      const shA = L.lerp(1, 0.72, longK);
+      [
+        [0, 1],
+        [0.2, shA],
+        [0.5, midA],
+        [0.8, shA],
+        [1, 1],
+      ].forEach(([k, a]) => along.addColorStop(k, rgba(colourAt(k * upto), a)));
+    } else {
+      (kind === 'mind' ? [0, 0.25, 0.5, 0.75, 1] : [0, 1]).forEach((k) => along.addColorStop(k, rgba(colourAt(k * upto), 1)));
+    }
     ctx.strokeStyle = along;
-    ctx.globalAlpha = Math.min(1, W[2] * alpha);
+    ctx.globalAlpha = Math.min(1, W[2] * effAlpha);
     trace(ctx, pts, upto);
-    ctx.lineWidth = W[0] * zs;
+    const widthScale = quiet ? L.lerp(1, 0.82, dense) : calmMind ? L.lerp(1, 0.86, dense) : 1;
+    ctx.lineWidth = W[0] * widthScale * zs;
     ctx.stroke();
-    if (W[1] > 0) {
+    if (W[1] > 0 && (!quiet || dense < 0.75)) {
       const tip = Math.round(n * 0.14);
-      ctx.lineWidth = (W[0] + W[1] * 0.7) * zs;
+      const tipK = quiet || calmMind ? 0.35 : 0.7;
+      ctx.lineWidth = (W[0] * widthScale + W[1] * tipK) * zs;
       ctx.beginPath();
       ctx.moveTo(pts[0].x, pts[0].y);
       for (let i = 1; i <= Math.min(tip, last); i++) ctx.lineTo(pts[i].x, pts[i].y);
@@ -1030,45 +1262,52 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    if (kind !== 'faint') {
+    if (kind !== 'faint' && coreScale * effAlpha > 0.04) {
       trace(ctx, pts, upto);
-      ctx.strokeStyle = `rgba(255,255,255,${Math.min(1, (kind === 'mind' ? 0.5 : 0.3) * alpha).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(255,255,255,${Math.min(1, (kind === 'mind' ? 0.34 : 0.3) * effAlpha * coreScale).toFixed(3)})`;
       ctx.lineWidth = 0.45 * zs;
       ctx.stroke();
     }
 
-    // A signal: a short spark every few seconds (more often into a mind); at once, and brighter, when the link is touched again.
-    if (upto >= 1 && !L.reducedMotion && kind !== 'faint') {
-      const struck = t - l.pulse < 1.3;
-      const at = struck ? (t - l.pulse) / 1.2 : ((t * (kind === 'mind' ? 0.32 : 0.16) + l.seed * 0.37) % 1.6) - 0.3;
+    // A signal: a short spark every few seconds (more often into a mind); in dense panoramas reserve gentle sparks for mind spines and highlighted threads.
+    const struck = t - l.pulse < 1.3;
+    const allowSpark = kind === 'mind' || highlight || struck || dense < 0.35;
+    if (upto >= 1 && !L.reducedMotion && kind !== 'faint' && allowSpark) {
+      const rate = kind === 'mind' ? (calmMind ? 0.2 : 0.28) : 0.16;
+      const at = struck ? (t - l.pulse) / 1.2 : ((t * rate + l.seed * 0.37) % 1.6) - 0.3;
       if (at > 0 && at < 1) {
         const head = Math.round(at * n);
-        const tail = Math.max(0, head - Math.round(n * (kind === 'mind' ? 0.18 : 0.12)));
+        const tail = Math.max(0, head - Math.round(n * (kind === 'mind' ? 0.15 : 0.12)));
         const h = pts[head];
         const tl = pts[tail];
         ctx.beginPath();
         ctx.moveTo(tl.x, tl.y);
         for (let i = tail + 1; i <= head; i++) ctx.lineTo(pts[i].x, pts[i].y);
         const spark = ctx.createLinearGradient(tl.x, tl.y, h.x, h.y);
-        const k = Math.sin(at * Math.PI) * (struck ? 1 : 0.75);
+        const softSpark = calmMind ? L.lerp(1, 0.58, dense) : 1;
+        const k = Math.sin(at * Math.PI) * (struck ? 1 : 0.72) * softSpark;
         spark.addColorStop(0, 'rgba(255,255,255,0)');
-        spark.addColorStop(1, `rgba(255,255,255,${Math.min(1, 0.9 * k * alpha).toFixed(3)})`);
+        spark.addColorStop(1, `rgba(255,255,255,${Math.min(1, 0.85 * k * alpha).toFixed(3)})`);
         ctx.strokeStyle = spark;
-        ctx.lineWidth = (kind === 'mind' ? 2.2 : 1.6) * zs;
+        ctx.lineWidth = (kind === 'mind' ? (calmMind ? 1.45 : 1.8) : 1.6) * zs;
         ctx.globalCompositeOperation = 'lighter';
         ctx.stroke();
-        halo(h.x, h.y, colourAt(at), kind === 'mind' ? 12 : 9, k * alpha * 1.4);
+        halo(h.x, h.y, colourAt(at), kind === 'mind' ? (calmMind ? 8 : 10) : 9, k * alpha * 1.15);
         ctx.globalCompositeOperation = 'source-over';
       }
     }
 
     // What grew on it: each word a small lozenge on a short stem off the line,
     // in the colour of both its ends — bright as it forms, then quieter.
-    // Before one forms, light runs in from both ends to where it will be.
+    // In dense panoramas, background lozenges recede until hovered or zoomed in.
     const bridged = mix(mix(ca, cb, 0.5), [240, 250, 255], 0.25);
+    const bridgeClose = smooth(0.68, 0.86, cam.z);
     (l.bridges || []).forEach((br) => {
       br.shown = 0;
       if (upto < 1) return;
+      const age = t - br.bornAt;
+      const vis = dense <= 0.01 ? 1 : Math.max(bridgeClose, highlight ? 1 : 0, age < 4.5 ? 1 - smooth(3.0, 4.5, age) : 0);
+      if (vis <= 0.02) return;
       const i = Math.round(br.s * n);
       const p = pts[i];
       const fore = pts[Math.min(n, i + 1)];
@@ -1076,9 +1315,32 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       const tx = fore.x - back.x;
       const ty = fore.y - back.y;
       const tl = Math.hypot(tx, ty) || 1;
-      const nx = (-ty / tl) * br.side;
-      const ny = (tx / tl) * br.side;
-      const age = t - br.bornAt;
+      const nx0 = -ty / tl;
+      const ny0 = tx / tl;
+      // Direct bridge stems outward away from any loop heart, StarBud, or nearby Mind crystal.
+      let side = br.side;
+      let repel = loopCentreOf(l);
+      if (!repel) {
+        let bestD = 240;
+        for (const bud of buds) {
+          if (bud.hatched) continue;
+          const bc = budCentre(bud);
+          if (!bc) continue;
+          const d = Math.hypot(p.x - bc.x, p.y - bc.y);
+          if (d < bestD) { bestD = d; repel = bc; }
+        }
+        for (const m of nodes) {
+          if (m.tier !== 'mind' || !shown(m)) continue;
+          const d = Math.hypot(p.x - m.x, p.y - m.y);
+          if (d < bestD) { bestD = d; repel = m; }
+        }
+      }
+      if (repel) {
+        const dot = (p.x - repel.x) * nx0 + (p.y - repel.y) * ny0;
+        side = dot >= 0 ? 1 : -1;
+      }
+      const nx = nx0 * side;
+      const ny = ny0 * side;
       if (age < 0) {
         const run = 1 + age;
         if (run > 0 && !L.reducedMotion) {
@@ -1092,12 +1354,12 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       }
       const grown = ease(age / 0.7);
       const fresh = 1 - smooth(1.5, 3.5, age);
-      const glow = alpha * grown * (0.55 + 0.45 * fresh);
+      const glow = alpha * grown * vis * (0.55 + 0.45 * fresh);
       const stem = 16 * grown;
       const x = p.x + nx * stem;
       const y = p.y + ny * stem;
       const r = TRACE * (0.4 + 0.6 * grown);
-      Object.assign(br, { x, y, nx, ny, r, shown: grown });
+      Object.assign(br, { x, y, nx, ny, r, shown: grown * vis });
 
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
@@ -1139,15 +1401,15 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     // Where it leaves each node: a short bright socket along the radius, at the ring.
     const sockets = upto < 1 ? [[pa, ua]] : [[pa, ua], [pb, ub]];
     sockets.forEach(([node, u]) => {
-      const r = SIZE[node.tier] * RING;
+      const r = radiusOf(node) * RING;
       const c = mix(RGB[node.tier], [255, 255, 255], 0.5);
       ctx.beginPath();
       ctx.moveTo(node.x + u.x * (r - 2), node.y + u.y * (r - 2));
       ctx.lineTo(node.x + u.x * (r + 5), node.y + u.y * (r + 5));
-      ctx.strokeStyle = rgba(c, (kind === 'faint' ? 0.3 : 0.95) * alpha);
-      ctx.lineWidth = (kind === 'faint' ? 1 : kind === 'mind' ? 2.6 : 2) * zs;
+      ctx.strokeStyle = rgba(c, (kind === 'faint' ? 0.3 : 0.95) * effAlpha);
+      ctx.lineWidth = (kind === 'faint' ? 1 : kind === 'mind' ? (calmMind ? 1.8 : 2.1) : quiet ? 1.5 : 2) * zs;
       ctx.stroke();
-      if (kind !== 'faint') halo(node.x + u.x * r, node.y + u.y * r, RGB[node.tier], 8, Math.min(1, alpha));
+      if (kind !== 'faint' && (!quiet || dense < 0.5)) halo(node.x + u.x * r, node.y + u.y * r, RGB[node.tier], 8, Math.min(1, effAlpha * (calmMind ? 0.55 : 1)));
     });
   }
 
@@ -1200,26 +1462,111 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
 
   /* ── Drawing: the field ───────────────────────────────── */
 
+  const REGION_META = [
+    { id: 'water', title: 'I · 水域本能', tint: [110, 194, 245] },
+    { id: 'human', title: 'II · 人间烟火', tint: [242, 192, 118] },
+    { id: 'world', title: 'III · 外界与时间', tint: [176, 206, 232] },
+    { id: 'boundary', title: 'IV · 边界与自我', tint: [168, 188, 242] },
+  ];
+
+  /** Subtle deep-sea nebula halos and dynamically positioned astronomical headers for the 4 cognitive islands. */
+  function drawRegions() {
+    const atlas = smooth(1.2, 1.55, extent);
+    if (atlas <= 0.01) return;
+    const z = cam.z;
+    const labelFade = atlas * (1 - smooth(0.85, 1.25, z) * 0.45);
+    const liveNodes = nodes.filter(n => n.onChart && shown(n));
+    ctx.save();
+    for (const region of REGION_META) {
+      const members = liveNodes.filter(n => n.quadrant === region.id);
+      if (members.length < 2) continue;
+      let cx = 0;
+      let cy = 0;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const m of members) {
+        cx += m.x;
+        cy += m.y;
+        if (m.y < minY) minY = m.y;
+        if (m.y > maxY) maxY = m.y;
+      }
+      cx /= members.length;
+      cy /= members.length;
+      let rad = 180;
+      for (const m of members) rad = Math.max(rad, Math.hypot(m.x - cx, m.y - cy) + 130);
+      const sc = toScreen(cx, cy);
+      const sr = rad * z;
+      const neb = ctx.createRadialGradient(sc.x, sc.y, 0, sc.x, sc.y, sr);
+      neb.addColorStop(0, rgba(region.tint, 0.048 * atlas));
+      neb.addColorStop(0.55, rgba(region.tint, 0.02 * atlas));
+      neb.addColorStop(1, rgba(region.tint, 0));
+      ctx.fillStyle = neb;
+      ctx.beginPath();
+      ctx.arc(sc.x, sc.y, sr, 0, TAU);
+      ctx.fill();
+
+      // Anchor each region's quiet title just outside its live cluster edge (away from HUDs & nodes).
+      const topScreen = toScreen(cx, minY);
+      const botScreen = toScreen(cx, maxY);
+      const isBottomArc = cy > 260 && Math.abs(cx) < 420;
+      let hx = sc.x;
+      let hy = isBottomArc ? topScreen.y - 44 : topScreen.y - 46;
+      if (hy < 138) hy = isBottomArc ? topScreen.y - 34 : Math.min(840, botScreen.y + 52);
+      // Avoid top-left / top-right corner HUD vesicles
+      if (hx < 370 && hy < 225) hy = Math.max(hy, 230);
+      if (hx > width - 340 && hy < 165) hy = 170;
+      // Nudge away if any live node sits too close
+      for (let tries = 0; tries < 3; tries++) {
+        const hit = liveNodes.find(m => {
+          const mp = toScreen(m.x, m.y);
+          return Math.abs(mp.x - hx) < 62 && Math.abs(mp.y - hy) < 42;
+        });
+        if (!hit) break;
+        const mp = toScreen(hit.x, hit.y);
+        hy += hy <= mp.y ? -26 : 26;
+      }
+      ctx.font = `400 10px ${WORD_FONT}`;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '3.2px';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = rgba(mix(region.tint, [215, 238, 250], 0.55), 0.34 * labelFade);
+      ctx.fillText(region.title, hx, hy);
+      const tw = ctx.measureText(region.title).width;
+      const rule = ctx.createLinearGradient(hx - tw * 0.72, hy + 10, hx + tw * 0.72, hy + 10);
+      rule.addColorStop(0, rgba(region.tint, 0));
+      rule.addColorStop(0.5, rgba(region.tint, 0.18 * labelFade));
+      rule.addColorStop(1, rgba(region.tint, 0));
+      ctx.strokeStyle = rule;
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(hx - tw * 0.72, hy + 10);
+      ctx.lineTo(hx + tw * 0.72, hy + 10);
+      ctx.stroke();
+    }
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.restore();
+  }
+
   /**
    * What is not yet charted, drawn in stage px, each point at its own depth:
-   * two long arcs fading in and out, hairlines between near neighbours that
-   * fade at both ends, small grey rings, specks. All of it fainter and
-   * smaller than anything lit.
+   * two long arcs fading in and out, small grey rings, and specks. All of it
+   * fainter and smaller than anything lit.
    */
   function drawField() {
+    drawRegions();
     const z = cam.z;
     const W = width;
     const vis = (p) => p.x > -60 && p.x < W + 60 && p.y > -60 && p.y < 1084;
 
     ctx.lineWidth = 0.7;
     orbits.forEach((o) => {
-      const c = toScreen(o.x, o.y, o.p);
+      const c = toScreen(o.x * extent, o.y * extent, o.p);
       const N = 12;
       for (let k = 0; k < N; k++) {
         const a = o.a0 + ((o.a1 - o.a0) * k) / N;
         const b = o.a0 + ((o.a1 - o.a0) * (k + 1)) / N;
         ctx.beginPath();
-        ctx.ellipse(c.x, c.y, o.rx * z, o.ry * z, o.rot, a, b + 0.002);
+        ctx.ellipse(c.x, c.y, o.rx * extent * z, o.ry * extent * z, o.rot, a, b + 0.002);
         ctx.strokeStyle = rgba(GREY, o.a * Math.sin(((k + 0.5) / N) * Math.PI));
         ctx.stroke();
       }
@@ -1240,23 +1587,6 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       ctx.fillStyle = rgba(GREY, 0.08 + k * 0.08);
       ctx.fill(path);
     });
-
-    // The hairlines, all in one stroke, each held back from its ends so it seems to fade into them.
-    const lines = new Path2D();
-    mesh.forEach(([p, q]) => {
-      const a = p.of ? toScreen(p.x, p.y) : toScreen(p.x, p.y, p.p);
-      const b = q.of ? toScreen(q.x, q.y) : toScreen(q.x, q.y, q.p);
-      if (!vis(a) && !vis(b)) return;
-      const c = bow(a, b, (p.seed || 0) + (q.seed || 0), 0.06);
-      const s0 = qpoint(a, c, b, 0.16);
-      const s1 = qpoint(a, c, b, 0.84);
-      const cm = qpoint(a, c, b, 0.5);
-      lines.moveTo(s0.x, s0.y);
-      lines.quadraticCurveTo(2 * cm.x - (s0.x + s1.x) / 2, 2 * cm.y - (s0.y + s1.y) / 2, s1.x, s1.y);
-    });
-    ctx.lineWidth = 0.6;
-    ctx.strokeStyle = rgba(GREY, 0.13);
-    ctx.stroke(lines);
 
     // The small grey rings, near and far, one stroke each; the few specks among them, one fill.
     const nearRings = new Path2D();
@@ -1292,13 +1622,14 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     return ease((t - Math.max(s.bornAt, s.of.litAt + 0.15)) / 0.6);
   }
 
-  function drawCluster(n, alpha) {
+  function drawCluster(n, alpha, dense = 0) {
     const c = RGB[n.tier];
     const lit = shown(n);
-    const open = Math.max(n.reveal || 0, smooth(cam.fit * 1.15, cam.fit * 1.45, cam.z));
-    const quiet = 0.72 + 0.28 * open;      // a cluster not looked at is a little quieter
+    const open = Math.max(n.reveal || 0, smooth(Math.max(cam.fit * 1.15, 0.82), Math.max(cam.fit * 1.45, 1.05), cam.z));
+    const baseQuiet = L.lerp(0.72, 0.54, dense);
+    const quiet = baseQuiet + (1 - baseQuiet) * open;      // a cluster not looked at is a little quieter
     alpha *= quiet;
-    const rIn = lit ? SIZE[n.tier] * RING : n.tier === 'mind' ? 32 : 11;
+    const rIn = lit ? radiusOf(n) * RING : n.tier === 'mind' ? 32 : 11;
 
     // The threads, gathered by kind into four strokes; a thread still growing is drawn on its own.
     const paths = { spoke: new Path2D(), twig: new Path2D(), greySpoke: new Path2D(), greyTwig: new Path2D() };
@@ -1351,14 +1682,19 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
         return;
       }
       const r = s.r * (0.4 + 0.6 * k);
+      if (s.kind === 'seed') {
+        rim(s.x, s.y, r, RGB.knowledge, alpha * k, 1.3, .5);
+        rim(s.x, s.y, r + 3, RGB.knowledge, alpha * k * .48, .8, .4);
+        return;
+      }
       if (s.asleep && t - s.wokeAt < 1.3) ring(s.x, s.y, r * (1.2 + (t - s.wokeAt) * 2.6), rgba(c, 0.36 * (1 - (t - s.wokeAt) / 1.3)), 1);
       if (twig) {
         core(s.x, s.y, c, r * 0.5, alpha * k * (0.45 + 0.4 * open));
         return;
       }
-      halo(s.x, s.y, c, r * 3.4, alpha * k * 0.8);
+      halo(s.x, s.y, c, r * 3.4, alpha * k * L.lerp(0.8, 0.45, dense * (1 - open)));
       rim(s.x, s.y, r, c, 0.9 * alpha * k, 0.9, 0.25);
-      ring(s.x, s.y, r, rgba(c, 0.45 * alpha * k), 1.6, 0, TAU, gtx);
+      if (dense < 0.5 || open > 0.2) ring(s.x, s.y, r, rgba(c, 0.45 * alpha * k), 1.6, 0, TAU, gtx);
       core(s.x, s.y, c, r * 0.3, alpha * k * 0.85);
     });
     mark('cluster beads');
@@ -1384,12 +1720,12 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
   const TRIES = [0, 0.55, -0.55, 1.1, -1.1, 1.65, -1.65, 2.3, -2.3, Math.PI];
   const widths = new Map();      // measured word widths, by word and size
 
-  function drawWords(dim) {
+  function drawWords(dim, anchor) {
     const show = smooth(cam.fit * 0.86, cam.fit * 1.0, cam.z);
     if (show <= 0.01) return;
-    const close = smooth(cam.fit * 1.15, cam.fit * 1.45, cam.z);
+    const close = smooth(Math.max(cam.fit * 1.15, 0.82), Math.max(cam.fit * 1.45, 1.05), cam.z);
     const z = cam.z;
-    const size = 10.5 * Math.min(1.25, Math.sqrt(z / cam.fit));
+    const size = 10.5 * Math.min(1.25, Math.sqrt(z / Math.max(cam.fit, 0.72)));
     ctx.font = `400 ${size.toFixed(1)}px ${WORD_FONT}`;
     if ('letterSpacing' in ctx) ctx.letterSpacing = '1px';
 
@@ -1398,10 +1734,14 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     const disc = (p, r) => taken.push({ x0: p.x - r, y0: p.y - r, x1: p.x + r, y1: p.y + r });
     nodes.forEach((n) => {
       const p = toScreen(n.x, n.y);
-      disc(p, (shown(n) ? SIZE[n.tier] * RING : 14) * z + 2);
+      if (!n.onChart) return;
+      const nr = radiusOf(n);
+      disc(p, (shown(n) ? nr * RING : 14) * z + 2);
       if (n.lit) {
-        const below = (n.tier === 'mind' ? 44 : 34) * z;
-        taken.push({ x0: p.x - 66, y0: p.y + below, x1: p.x + 66, y1: p.y + below + 34 });
+        const below = nr * RING * z;
+        const hw = z < 0.65 ? (n.rank === 'minor' ? 34 : 44) : 66;
+        const hh = z < 0.65 && n.tier !== 'mind' ? 22 : 34;
+        taken.push({ x0: p.x - hw, y0: p.y + below, x1: p.x + hw, y1: p.y + below + hh });
       }
     });
     sats.forEach((s2) => {
@@ -1410,9 +1750,16 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     links.forEach((l) => (l.bridges || []).forEach((br) => {
       if (br.shown > 0) disc(toScreen(br.x, br.y), br.r * 1.3 * z + 2);
     }));
+    // Keep words completely clear of active unhatched StarBud crystals.
+    buds.forEach((bud) => {
+      if (bud.hatched || !bud.loopNodeIds.every((id) => byId[id]?.lit)) return;
+      const bc = budCentre(bud);
+      if (bc) disc(toScreen(bc.x, bc.y), 32 * mindBoost() * z + 8);
+    });
     const free = (b) => !taken.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
 
-    const put = (text, at, dx, dy, r, colour) => {
+    const put = (text, at, dx, dy, r, c, alpha) => {
+      if (alpha <= 0.04) return;
       const wkey = `${text}@${size.toFixed(1)}`;
       let w = widths.get(wkey);
       if (w === undefined) {
@@ -1429,8 +1776,9 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
         const box = { x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 };
         if (!free(box)) continue;
         taken.push(box);
-        ctx.strokeText(text, cx, cy);         // a dark edge keeps it legible over lines, cheaper than a shadow
-        ctx.fillStyle = colour;
+        ctx.strokeStyle = `rgba(2, 12, 22, ${(0.75 * Math.min(1, alpha)).toFixed(3)})`;
+        ctx.strokeText(text, cx, cy);         // dark edge scales with alpha so dimmed words never leave charcoal smudges
+        ctx.fillStyle = rgba(c, alpha);
         ctx.fillText(text, cx, cy);
         return;
       }
@@ -1440,30 +1788,35 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(2, 12, 22, 0.75)';
 
+    const denseGraph = links.length > 12;
+    const bridgeClose = smooth(0.68, 0.86, z);
     links.forEach((l) => {
+      const hi = !!anchor && (l.a === anchor || l.b === anchor);
       (l.bridges || []).forEach((br) => {
         if (br.shown <= 0) return;
+        const fresh = t - br.bornAt < 4.5 ? 1 - smooth(3.0, 4.5, t - br.bornAt) : 0;
+        const vis = denseGraph ? Math.max(bridgeClose, hi ? 1 : 0, fresh) : show;
+        if (vis <= 0.02) return;
         const c = mix(mix(RGB[l.a.tier], RGB[l.b.tier], 0.5), [244, 252, 255], 0.6);
-        const a = 0.86 * br.shown * show * Math.max(dim(l.a), dim(l.b));
-        put(br.zh, toScreen(br.x, br.y), br.nx, br.ny, br.r * 1.3 * z, rgba(c, a));
+        const a = 0.86 * br.shown * vis * Math.max(dim(l.a), dim(l.b));
+        put(br.zh, toScreen(br.x, br.y), br.nx, br.ny, br.r * 1.3 * z, c, a);
       });
     });
 
-    // Clusters most looked at first, so theirs get the room.
+    // Clusters most looked at first, so theirs get the room; while inspecting one concept, keep distant background trace words tucked away.
     nodes
-      .filter((n) => shown(n) && Math.max(n.reveal || 0, close) > 0.02)
+      .filter((n) => shown(n) && Math.max(n.reveal || 0, anchor && n !== anchor ? 0 : close) > 0.02)
       .sort((a, b) => (b.reveal || 0) - (a.reveal || 0))
       .forEach((n) => {
-        const open = Math.max(n.reveal || 0, close);
+        const open = Math.max(n.reveal || 0, anchor && n !== anchor ? 0 : close);
         n.sats.forEach((s2) => {
           if (!s2.zh) return;
           const k = satShown(s2);
           if (k <= 0) return;
           const host = hangOf(s2);
           const c = mix(RGB[n.tier], [236, 248, 255], 0.55);
-          put(s2.zh, toScreen(s2.x, s2.y), s2.x - host.x, s2.y - host.y, s2.r * z, rgba(c, 0.7 * k * open * show * dim(n)));
+          put(s2.zh, toScreen(s2.x, s2.y), s2.x - host.x, s2.y - host.y, s2.r * z, c, 0.7 * k * open * show * dim(n));
         });
       });
 
@@ -1473,6 +1826,12 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
   /** A concept not yet lit: a hollow mark in its rings, grey; a mind's slot is the stone's outline. */
   function slot(n, alpha) {
     const p = n;
+    if (n.extinguished) {
+      const radius = n.tier === 'mind' ? 17 : 11;
+      ring(n.x, n.y, radius, rgba([158, 160, 162], .50 * alpha), 1);
+      ring(n.x, n.y, radius + 8, rgba([158, 160, 162], .16 * alpha), .8, .2, 4.6);
+      return;
+    }
     if (n.tier === 'mind') {
       crystal(p.x, p.y, 17, 0.4 + n.seed, (n.sealed ? 0.16 : 0.32) * alpha, true);
       rim(p.x, p.y, 32, GREY, (n.sealed ? 0.18 : 0.32) * alpha, 0.8, 0.25);
@@ -1493,15 +1852,17 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
    * round them. For a moment after it is lit it condenses: it swells into
    * place and a ring runs out through the water.
    */
-  function concept(n, alpha, focus) {
+  function concept(n, alpha, focus, dense = 0) {
     const p = n;
     const c = RGB[n.tier];
     const age = t - n.litAt;
     const swell = n.tier === 'mind' && age < 0.7 ? 1 + 0.14 * Math.sin((age / 0.7) * Math.PI) : 1;
     const scale = (0.35 + 0.65 * ease(age / 0.55)) * swell;
-    const r = SIZE[n.tier] * scale;
+    const r = radiusOf(n) * scale;
+    const minor = n.rank === 'minor';
     const breath = n.tier === 'perception' && !L.reducedMotion ? 0.86 + 0.14 * Math.sin(t * 1.9 + n.seed) : 1;
     const lift = focus ? 1.35 : 1;
+    const calm = dense > 0 && n.tier !== 'mind' && !focus ? L.lerp(1, minor ? 0.66 : 0.82, dense) : 1;
     const spin = L.reducedMotion ? 0 : t * 0.16 + n.seed;
 
     if (age < 1.6) {
@@ -1509,17 +1870,21 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       ring(p.x, p.y, r * (1.2 + k * 3.2), n.tier === 'mind' ? `rgba(236,244,255,${(0.34 * (1 - k)).toFixed(3)})` : rgba(c, 0.32 * (1 - k)), 1);
     }
 
-    halo(p.x, p.y, c, r * 3.1, alpha * breath * lift);
-    // The inner ring a lit rim, the outer one fading to nothing on the far side.
-    rim(p.x, p.y, r * RING, c, 0.66 * alpha * lift, 0.9, 0.2);
-    rim(p.x, p.y, r * RING, c, 0.5 * alpha * lift, 2.4 / Math.sqrt(cam.z), 0.15, gtx);
-    rim(p.x, p.y, r * ORBIT, c, 0.26 * alpha, 0.7, 0.02);
-    for (let k = 0; k < 2; k++) {
+    halo(p.x, p.y, c, r * (n.tier === 'mind' ? 3.6 : minor ? 2.7 : 3.1), alpha * breath * lift * calm);
+    // The inner ring a lit rim; minor stars shed their outer orbit in dense panoramas so 3 tiers read effortlessly.
+    rim(p.x, p.y, r * RING, c, (minor ? 0.56 : 0.68) * alpha * lift, minor ? 0.8 : 0.92, 0.2);
+    rim(p.x, p.y, r * RING, c, (minor ? 0.36 : 0.52) * alpha * lift * calm, (minor ? 1.9 : 2.4) / Math.sqrt(cam.z), 0.15, gtx);
+    const orbitVis = minor && !focus ? 1 - smooth(0.25, 0.55, dense) : 1;
+    if (orbitVis > 0.02) {
+      rim(p.x, p.y, r * ORBIT, c, 0.26 * alpha * calm * orbitVis, 0.7, 0.02);
+    }
+    const beads = minor && !focus && dense > 0.4 ? 1 : 2;
+    for (let k = 0; k < beads; k++) {
       const a = spin * (k ? -0.7 : 1) + k * 2.4;
       const rr = k ? r * ORBIT : r * RING;
       ctx.beginPath();
-      ctx.arc(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr, k ? 1.3 : 1.6, 0, TAU);
-      ctx.fillStyle = rgba(c, 0.8 * alpha);
+      ctx.arc(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr, k ? 1.3 : (minor ? 1.25 : 1.6), 0, TAU);
+      ctx.fillStyle = rgba(c, (minor ? 0.68 : 0.82) * alpha);
       ctx.fill();
     }
 
@@ -1592,96 +1957,30 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     }
   }
 
-  /* ── The emergence ────────────────────────────────────
-     t0       the bridge holds; both cores brighten
-     +0.45    light runs in from both ends
-     +1.15    where it meets, a drop swells
-     +1.65    the drop sets as a crystal: the concept is lit, its two links
-              are noted, everything round it is pushed aside, and its own
-              traces open out of it, tied into the clusters it came from
-     +2.2     the record at the foot of the web; her line is owed           */
-
-  const BEAT = { run: 0.45, swell: 1.15, set: 1.65, say: 2.2, done: 2.9 };
-
-  function emerge(a, b, to) {
-    emerging = { a, b, to, t0: t, set: false, said: false };
-    drag = null;
-    stage.classList.add('is-emerging');
-    focused = null;
-    cam.tx = to.x;
-    cam.ty = to.y;
-    clampCam();
+  function budCentre(bud) {
+    const points = bud.loopNodeIds.map(id => byId[id]).filter(Boolean);
+    if (!points.length) return null;
+    return { x: points.reduce((x, p) => x + p.x, 0) / points.length,
+      y: points.reduce((y, p) => y + p.y, 0) / points.length };
   }
 
-  function attachEmergence(a, b, to, quiet) {
-    links.push({ a, b: to, born: quiet ? -10 : t, seed: 4.2, pulse: -10, rest: restOf(a, to) });
-    links.push({ a: to, b, born: quiet ? -10 : t, seed: 5.7, pulse: -10, rest: restOf(to, b) });
-    to.sats.forEach((s, i) => { s.bornAt = quiet ? -10 : t + 0.35 + i * 0.16; });
-    // Each of its traces is tied to the nearest trace of one of the two it came from.
-    to.sats.forEach((s, i) => {
-      if (!s.word) return;
-      const from = i % 2 ? b : a;
-      let best = null;
-      let bd = Infinity;
-      from.sats.forEach((o) => {
-        const d = Math.hypot(o.x - s.x, o.y - s.y);
-        if (d < bd) { bd = d; best = o; }
-      });
-      if (best && bd < 320) weave.push({ a: s, b: best, born: quiet ? -10 : t + 0.6 + i * 0.16, rest: Math.max(90, bd * 0.7) });
-    });
-  }
-
-  function showRecent(node) {
-    recentEl.innerHTML = `<i class="web__gem"></i><b>${node.zh}</b><small>${node.en.toUpperCase()}</small>`;
-    recentEl.classList.add('is-on');
-  }
-
-  function drawEmergence() {
-    const e = emerging;
-    const k = t - e.t0;
-    const pa = e.a;
-    const pb = e.b;
-    const ps = e.to;
-    const ca = RGB[e.a.tier];
-    const cb = RGB[e.b.tier];
-
-    if (k < BEAT.set + 0.25) {
-      const fade = 1 - smooth(BEAT.set - 0.1, BEAT.set + 0.25, k);
-      const swell = smooth(BEAT.swell, BEAT.set, k);
-      const c = filament(pa, ca, pb, cb, 6, 6, true, fade, ps);
-      if (k > BEAT.run) {
-        const s = ease((k - BEAT.run) / (BEAT.swell - BEAT.run)) * 0.5;
-        [[s, ca], [1 - s, cb]].forEach(([q, col]) => {
-          const p = qpoint(pa, c, pb, q);
-          core(p.x, p.y, col, 2.2, fade * (1 - swell * 0.6));
-        });
-      }
-      if (swell > 0) {
-        const r = SIZE.mind * 0.85 * swell;
-        drop(ps.x, ps.y, r, [222, 236, 255], fade, e.to.seed);
-        core(ps.x, ps.y, [255, 255, 255], r * 0.3, fade);
-      }
-    }
-
-    if (!e.set && k >= BEAT.set) {
-      e.set = true;
-      light(e.to, true);
-      attachEmergence(e.a, e.b, e.to, false);
-      nudge(e.to);
-      tally();
-    }
-    if (!e.said && k >= BEAT.say) {
-      e.said = true;
-      showRecent(e.to);
-      owed = e.to.id;
-    }
-    if (k >= BEAT.done) {
-      emerging = null;
-      stage.classList.remove('is-emerging');
+  function drawBuds() {
+    const mb = mindBoost();
+    for (const bud of buds) {
+      if (bud.hatched || !bud.loopNodeIds.every(id => byId[id]?.lit)) continue;
+      const at = budCentre(bud);
+      if (!at) continue;
+      const pulse = L.reducedMotion ? 1 : 1 + .12 * Math.sin(2 * t);
+      const c = [216, 187, 248];
+      const ready = bud.charge >= bud.required;
+      halo(at.x, at.y, c, (ready ? 64 : 44) * pulse * mb, ready ? .95 : .58);
+      crystal(at.x, at.y, (ready ? 19 : 12) * pulse * mb, .4, .98, false);
+      rim(at.x, at.y, 23 * mb, c, .52);
+      if (bud.charge) ring(at.x, at.y, 23 * mb, rgba(RGB.knowledge, .95), 2,
+        -Math.PI / 2, -Math.PI / 2 + TAU * bud.charge / bud.required);
     }
   }
 
-  /** Everything round a concept that has just set is pushed away from it; the springs bring it back to rest. */
   function nudge(from) {
     bodies.forEach((b) => {
       if (b === from || b.of === from) return;
@@ -1694,31 +1993,249 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     });
   }
 
-  /* ── State ────────────────────────────────────────────── */
+  const BEAT = { run: .45, swell: 1.15, set: 1.65, done: 2.9 };
 
-  function updateProgress(next) {
-    if (next === progress) return;
-    progress = next;
-    saveProgress(progress);
+  function drawBirth(n) {
+    if (!n.birth || n.litAt === null) return;
+    const age = t - n.litAt, origin = n.birth;
+    if (L.reducedMotion) { n.birth = null; return; }
+    if (origin.kind === 'mind') {
+      const k = age + BEAT.set;
+      if (k < 0) return;
+      const [pa, pb] = origin.parents.map(id => byId[id]);
+      const ps = n, ca = RGB[pa.tier], cb = RGB[pb.tier];
+      if (k < BEAT.set + 0.25) {
+        const fade = 1 - smooth(BEAT.set - 0.1, BEAT.set + 0.25, k);
+        const swell = smooth(BEAT.swell, BEAT.set, k);
+        const c = filament(pa, ca, pb, cb, 6, 6, true, fade, ps);
+        if (k > BEAT.run) {
+          const s = ease((k - BEAT.run) / (BEAT.swell - BEAT.run)) * 0.5;
+          [[s, ca], [1 - s, cb]].forEach(([q, col]) => {
+            const p = qpoint(pa, c, pb, q);
+            core(p.x, p.y, col, 2.2, fade * (1 - swell * 0.6));
+          });
+        }
+        if (swell > 0) {
+          const r = radiusOf(n) * 0.85 * swell;
+          drop(ps.x, ps.y, r, [222, 236, 255], fade, n.seed);
+          core(ps.x, ps.y, [255, 255, 255], r * 0.3, fade);
+        }
+      }
+
+      if (age >= 0 && !origin.pushed) { nudge(n); origin.pushed = true; }
+      if (k >= BEAT.done) n.birth = null;
+      return;
+    }
+    if (age < -1.1) return;
+    if (age > .45) { n.birth = null; return; }
+    const k = smooth(-1.1, 0, age);
+    const x = L.lerp(origin.x, n.x, k), y = L.lerp(origin.y, n.y, k);
+    rim(x, y, 6 + 15 * k, RGB.knowledge, 1 - smooth(0, .45, age), 1.8);
+    halo(x, y, RGB.knowledge, 16 + 30 * k, .8);
   }
 
-  /** Light a concept: it takes the next number, and its name appears. `now` has it condense on the spot; otherwise it does when the web is next opened. */
-  function light(n, now) {
-    if (typeof n === 'string') n = byId[n];
-    if (!n || n.lit || n.sealed) return false;
-    n.lit = true;
-    updateProgress(discover(progress, n.id, { pending: !now, emerged: n.tier === 'mind' }));
-    n.n = initialNodes.length + progress.discoveries.length;
-    n.litAt = now ? t : null;
-    label(n);
+  function showRecent(node) {
+    recentEl.innerHTML = `<i class="web__gem"></i><b>${node.zh}</b><small>${node.en.toUpperCase()}</small>`;
+    recentEl.classList.add('is-on');
+  }
+
+  /* ── State ────────────────────────────────────────────── */
+
+  // Keep the detached bodies out of the live physics graph. Their last offsets
+  // follow the host until the player opens WEB. A saved event can reconstruct
+  // the same cluster from the host and its persisted satellites after a reload.
+  function syncDecay(web) {
+    const event = web.lastDecay;
+    if (!event) {
+      decay = null;
+      delete webEl.dataset.decaySlice;
+      delete webEl.dataset.decayState;
+      decayNote.hidden = true;
+      return;
+    }
+    if (decay?.slice === event.slice) return;
+    const stars = web.extinguishedThisSlice.map(id => byId[id]);
+    const detached = new Set(event.lostAmbientIds);
+    const old = new Map(sats.map(s => [s.id, s]));
+    const leaves = web.ambientSats.filter(s => detached.has(s.id)).map((sat, i) => {
+      const host = byId[sat.hostId], body = old.get(sat.id);
+      const angle = host.seed + 2.4 * i;
+      return { host, angle, dx: body ? body.x - host.x : 56 * Math.cos(angle),
+        dy: body ? body.y - host.y : 56 * Math.sin(angle) };
+    });
+    const threads = event.brokenLinks.map(({from, to}, i) => {
+      const a = byId[from], b = byId[to];
+      return curve(linked(a, b) || { a, b, seed: 7 + i * 1.3 }).pts;
+    });
+    decay = { slice: event.slice, stars, leaves, threads, started: null, seen: event.revealed };
+    webEl.dataset.decaySlice = String(event.slice);
+    webEl.dataset.decayState = event.revealed ? 'seen' : 'pending';
+    const lost = stars.map(n => n.zh).join('、');
+    const details = [leaves.length && (leaves.length + ' 颗伴星飘散'), lost && (lost + '熄灭')].filter(Boolean);
+    decayNote.hidden = !details.length;
+    decayNote.textContent = details.length ? '切面 ' + pad2(event.slice) + '　' + details.join(' · ') : '';
+  }
+
+  function startDecay() {
+    if (!decay || decay.seen || decay.started !== null) return;
+    decay.started = performance.now() / 1000;
+    webEl.dataset.decayState = 'playing';
+  }
+
+  function drawDecay() {
+    if (!decay || decay.started === null || decay.seen) return;
+    const age = t - decay.started;
+    // Give the chart time to come into view before the first shield peels off.
+    const k = L.clamp((age - .65) / (L.reducedMotion ? 1.35 : 3.35), 0, 1);
+    const fading = 1 - smooth(.23, .93, k);
+    const amber = [227, 192, 146];
+    for (const points of decay.threads) {
+      const last = points.length - 1;
+      const end = Math.round(last * .5 * (1 - smooth(.32, .9, k)));
+      ctx.beginPath();
+      for (const step of [1, -1]) {
+        const start = step === 1 ? 0 : last;
+        ctx.moveTo(points[start].x, points[start].y);
+        for (let i = 1; i <= end; i++) {
+          const p = points[start + step * i];
+          ctx.lineTo(p.x, p.y);
+        }
+      }
+      ctx.strokeStyle = rgba(amber, .7 * fading);
+      ctx.lineWidth = 1.45;
+      ctx.stroke();
+    }
+    decay.stars.forEach((n, i) => {
+      const life = 1 - smooth(.24 + i * .04, .85 + i * .04, k);
+      const r = radiusOf(n) * (.52 + life * .48), c = RGB[n.tier];
+      halo(n.x, n.y, c, r * 3, life);
+      rim(n.x, n.y, r * RING, c, life * .7);
+      if (n.tier === 'mind') crystal(n.x, n.y, r, .4, life, false);
+      else drop(n.x, n.y, r, c, life, n.seed);
+      core(n.x, n.y, c, r * .42, life);
+    });
+    for (const leaf of decay.leaves) {
+      const {host, angle} = leaf;
+      const drift = L.reducedMotion ? 0 : k;
+      const x = host.x + leaf.dx + Math.sin(angle + drift * 4) * 38 * drift;
+      const y = host.y + leaf.dy + (65 + 18 * Math.cos(angle)) * drift * drift;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle + drift * 2.1);
+      ctx.beginPath();
+      ctx.moveTo(-6, 0);
+      ctx.quadraticCurveTo(-1, -5, 6, 0);
+      ctx.quadraticCurveTo(1, 4, -6, 0);
+      ctx.fillStyle = rgba(amber, .88 * (1 - smooth(.35, .95, k)));
+      ctx.fill();
+      ctx.restore();
+    }
+    if (k === 1) {
+      decay.seen = true;
+      webEl.dataset.decayState = 'seen';
+    }
+  }
+
+  function focalMindsOf(web) {
+    // Hatched minds stay locked as focal anchors even during late S33–42 decay so the dying chart never jumps.
+    const hatched = web.starBuds.filter(b => b.hatched).map(b => b.targetMindId);
+    const litMinds = web.litNodes.filter(id => byId[id]?.tier === 'mind');
+    const activeBuds = web.starBuds
+      .filter(b => !b.hatched && b.loopNodeIds.every(id => web.litNodes.includes(id)))
+      .map(b => b.targetMindId);
+    const focal = [...new Set([...hatched, ...litMinds, ...activeBuds])].slice(0, 2);
+    return focal.length ? focal : ['boundary'];
+  }
+
+  function arrange(web, visible) {
+    const ids = [...web.litNodes, ...web.extinguishedNodes];
+    const focalMinds = focalMindsOf(web);
+    const key = focalMinds.join(',') + '|' + ids.join('/');
+    if (key === chartKey) return;
+    const positions = catalog.chartAnchors(ids, web.links, { focalMinds });
+    const baseCount = NODES.filter(n => n.originalAnchor).length;
+    const scale = positions.size <= baseCount ? 1 : Math.max(1, Math.sqrt(positions.size / 12));
+    const ySpread = 1 + 0.16 * smooth(baseCount, 36, positions.size);
+    const ratio = extent / scale;
+    extent = scale;
+    cam.fit *= ratio; cam.tz *= ratio; cam.z *= ratio;
+    for (const n of nodes) {
+      const at = positions.get(n.id);
+      const wasPresent = n.onChart;
+      n.onChart = !!at;
+      if (!at) continue;
+      n.ax = (at[0] - .5) * SPAN.w * scale;
+      n.ay = (at[1] - .5) * SPAN.h * ySpread * scale;
+      if (!chartKey || !wasPresent || !visible) {
+        for (const sat of n.sats) { sat.x += n.ax - n.x; sat.y += n.ay - n.y; }
+        n.x = n.ax; n.y = n.ay; n.vx = n.vy = 0;
+      }
+    }
+    for (const l of links) l.rest = restOf(l.a, l.b);
+    chartKey = key;
+  }
+
+  function syncRun(state, previous) {
+    finishButton.hidden = state.phase !== 'web_step';
+    finishButton.textContent = state.slice === 42 ? '结束本季 · 查看本轮汇总' : '结束本季 · 进入下一切面';
+    if (previous && previous.web === state.web) return;
+    const web = state.web;
+    const visible = L.store.get('mode') === 'web';
+    arrange(web, visible && !!previous);
+    syncDecay(web);
+    buds = web.starBuds;
+    for (const n of nodes) {
+      const index = web.litNodes.indexOf(n.id);
+      const lit = index !== -1;
+      if (lit && !n.lit) n.litAt = web.pendingReveal.includes(n.id) ? (visible ? t : null) : -10;
+      if (!lit) { n.litAt = null; n.birth = null; }
+      if (lit && !n.lit && n.tier === 'mind' && web.pendingReveal.includes(n.id)) {
+        const bud = buds.find(b => b.hatched && b.targetMindId === n.id);
+        if (bud) {
+          const parents = catalog.RECIPES.find(r => r.to === n.id)?.from ?? bud.loopNodeIds;
+          n.birth = { kind: 'mind', parents, pushed: false };
+          if (visible) n.litAt = L.reducedMotion ? t : t + 2.35;
+        }
+      }
+      n.extinguished = web.extinguishedNodes.includes(n.id);
+      n.lit = lit;
+      n.n = index + 1;
+      label(n);
+      n.el.dataset.quadrant = n.quadrant;
+      n.el.tabIndex = lit ? 0 : -1;
+    }
+    syncSatellites(web);
+    const liveLinks = web.links.filter(edge => !edge.broken);
+    const key = (a, b) => [a,b].sort().join('/');
+    const retained = new Set(liveLinks.map(edge => key(edge.from, edge.to)));
+    for (let i = links.length - 1; i >= 0; --i) {
+      if (!retained.has(key(links[i].a.id, links[i].b.id))) links.splice(i, 1);
+    }
+    for (const edge of liveLinks) {
+      const a = byId[edge.from], b = byId[edge.to];
+      if (!a?.lit || !b?.lit || linked(a, b)) continue;
+      const association = associationFor(a.id, b.id);
+      const info = edge.bridgeZh ? { ...association, bridge: [[edge.bridgeEn || '', edge.bridgeZh]] } : association;
+      attachConnection(a, b, info, !previous || !visible);
+    }
+    refreshRanks();
+    spreadSatellites(!previous || !visible);
+    const recent = web.litNodes.map(id => byId[id]).filter(n => n?.tier === 'mind').at(-1);
+    if (recent) showRecent(recent);
+    else { recentEl.classList.remove('is-on'); recentEl.textContent = '—'; }
+    entry.classList.toggle('has-news', !visible && (web.pendingReveal.length > 0 || !!(web.lastDecay && !web.lastDecay.revealed)));
     tally();
-    if (!now && L.store.get('mode') !== 'web') entry.classList.add('has-news');
-    return true;
+  }
+
+  function light(id) {
+    const before = game.get();
+    game.update(state => lightNode(state, id));
+    return before !== game.get();
   }
 
   /** What is printed under a concept: its name and its number, and nothing for one not yet lit. */
   function label(n) {
-    n.el.dataset.state = n.lit ? 'lit' : n.sealed ? 'sealed' : 'slot';
+    n.el.dataset.state = n.lit ? 'lit' : n.extinguished ? 'extinguished' : n.sealed ? 'sealed' : 'slot';
     const name = n.el.querySelector('.web__zh');
     const cap = n.el.querySelector('.web__cap');
     if (n.lit) {
@@ -1728,16 +2245,14 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     } else {
       name.textContent = '';
       cap.textContent = '';
-      n.el.setAttribute('aria-label', `${n.sealed ? '封存' : '未点亮'}的${TIERS[n.tier].zh}节点`);
+      n.el.setAttribute('aria-label', n.extinguished ? n.zh + '，已熄灭' : `${n.sealed ? '封存' : '未点亮'}的${TIERS[n.tier].zh}节点`);
     }
   }
 
   /** The counts at the foot: every lit node of each tier, its traces with it. */
   function tally() {
     Object.keys(TIERS).forEach((tier) => {
-      const sum = nodes
-        .filter((n) => n.lit && n.tier === tier)
-        .reduce((a, n) => a + 1 + n.sats.filter((s) => s.word && (!s.asleep || s.wokeAt !== null)).length, 0);
+      const sum = nodes.filter(n => n.lit && n.tier === tier).length;
       countEls[tier].textContent = pad2(sum);
     });
   }
@@ -1748,34 +2263,31 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       pulse: quiet ? -10 : t + 0.2, rest: restOf(from, to),
     };
     links.push(link);
-    associate(link, association, quiet);
+    if (association || (from.tier !== 'mind' && to.tier !== 'mind')) associate(link, association, quiet);
   }
 
-  /** A thread let go of: notes a link, has a mind emerge, or runs back into its concept. */
-  function resolve(from, to) {
-    const result = resolveConnection(progress, from.id, to?.id ?? null, {
-      targetShown: !!to && shown(to), emerging: !!emerging,
-    });
-    if (result.kind === 'retract') {
-      retract = { from, x: drag ? drag.qx : from.x, y: drag ? drag.qy : from.y, t0: t };
+  /** Resolve the bridge asynchronously, then commit it to the current run. */
+  async function resolve(from, to) {
+    if (!to || to === from || !shown(from) || !shown(to)) {
+      retract = { from, x: drag?.qx ?? from.x, y: drag?.qy ?? from.y, t0: t };
+      drag = null;
+      return;
     }
     drag = null;
-    switch (result.kind) {
-      case 'emerge': {
-        const [a, b] = result.recipe.from;
-        emerge(byId[a], byId[b], byId[result.recipe.to]);
-        break;
-      }
-      case 'pulse': {
-        const link = linked(from, to);
-        if (link) link.pulse = t;
-        break;
-      }
-      case 'connect':
-        attachConnection(from, to, result.association, false);
-        updateProgress(result.progress);
-        tally();
-        break;
+    const existing = linked(from, to);
+    if (existing) { existing.pulse = t; return; }
+    const before = game.get();
+    if (before.inspiration <= 0) {
+      retract = { from, x: to.x, y: to.y, t0: t };
+      L.WebInspector?.notify('本季连线灵感已用尽');
+      return;
+    }
+    try {
+      const bridge = await provider.resolveLinkBridge(from.id, to.id, contextFor(before, from.id));
+      if (game.get() !== before) return;
+      game.update(state => addLink(state, from.id, to.id, bridge));
+    } catch {
+      retract = { from, x: to.x, y: to.y, t0: t };
     }
   }
 
@@ -1850,11 +2362,17 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     // The print follows the drops, at the camera's scale; a name waits for its concept to condense.
     const z = cam.z;
     const resize = Math.abs(z - shownZ) > 0.004;
+    if (resize) {
+      const labelScale = L.clamp(0.72 + 0.28 * smooth(0.42, 0.78, z), 0.72, 1.04);
+      webEl.style.setProperty('--label-scale', labelScale.toFixed(3));
+    }
+    const macro = z < 0.68 && extent > 1.25;
+    if (macro !== webEl.classList.contains('is-macro')) webEl.classList.toggle('is-macro', macro);
     nodes.forEach((n) => {
       const s = toScreen(n.x, n.y);
       n.el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -50%)`;
       if (resize) {
-        const box = (n.tier === 'mind' ? 88 : 68) * z;
+        const box = radiusOf(n) * RING * 2 * z;
         n.el.style.width = n.el.style.height = `${box.toFixed(1)}px`;
       }
       const pending = n.lit && !shown(n);
@@ -1879,13 +2397,28 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       n.reveal = (n.reveal || 0) + (want - (n.reveal || 0)) * Math.min(1, dt * 5);
     });
 
-    // What is in focus: the concept under the pointer and those it is linked to; the rest is let down.
-    const focus = !drag && hovered && shown(hovered) ? new Set([hovered, ...neighbours(hovered)]) : null;
-    const dim = (n) => (focus && !focus.has(n) ? 0.45 : 1);
+    // What is in focus: the concept under the pointer (or focused in the card) and those it is linked to; the rest steps back.
+    const anchor = !drag ? ((hovered && shown(hovered) && hovered) || (focused && shown(focused) && focused) || null) : null;
+    const focus = anchor ? new Set([anchor, ...neighbours(anchor)]) : null;
+    const dense = smooth(12, 26, links.length);
+    const dimLevel = L.lerp(0.45, 0.36, dense);
+    const dim = (n) => (focus && !focus.has(n) ? dimLevel : 1);
     nodes.forEach((n) => {
       const off = dim(n) < 1;
       if (off !== n.el.classList.contains('is-dim')) n.el.classList.toggle('is-dim', off);
+      const isFoc = !!(focus && focus.has(n));
+      if (isFoc !== n.el.classList.contains('is-focus')) n.el.classList.toggle('is-focus', isFoc);
     });
+
+    // Active unhatched StarBud loop edges stay elevated in dense views.
+    const budEdges = new Set();
+    for (const bud of buds) {
+      if (bud.hatched) continue;
+      bud.loopNodeIds.forEach((u, i, ring) => {
+        const v = ring[(i + 1) % ring.length];
+        budEdges.add(u < v ? `${u}/${v}` : `${v}/${u}`);
+      });
+    }
 
     // The field, in stage px.
     ctx.setTransform(R, 0, 0, R, 0, 0);
@@ -1897,7 +2430,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     ctx.setTransform(R * z, 0, 0, R * z, R * (width / 2 - cx * z), R * (HOME_Y - cy * z));
     ctx.lineCap = 'round';
 
-    nodes.forEach((n) => drawCluster(n, dim(n)));
+    nodes.forEach((n) => drawCluster(n, dim(n), dense));
     mark('clusters');
 
     blockers = blocking();
@@ -1906,12 +2439,14 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     ports(dt);
     links.forEach((l) => {
       const upto = ease((t - l.born) / 0.8);
-      const on = focus ? (l.a === hovered || l.b === hovered ? 1.3 : 0.35) : 1;
-      link(l, on, upto);
+      const hi = !!anchor && (l.a === anchor || l.b === anchor);
+      const ek = l.a.id < l.b.id ? `${l.a.id}/${l.b.id}` : `${l.b.id}/${l.a.id}`;
+      const on = focus ? (hi ? 1.3 : L.lerp(0.35, 0.22, dense)) : 1;
+      link(l, on, upto, { dense, highlight: hi, budEdge: budEdges.has(ek) });
     });
 
     nodes.forEach((n) => {
-      if (!shown(n)) slot(n, n === hovered ? 1.8 : 1);
+      if (n.onChart && !shown(n)) slot(n, n === hovered ? 1.8 : 1);
     });
 
     if (drag) {
@@ -1939,9 +2474,17 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
 
     nodes.forEach((n) => {
       if (!shown(n)) return;
-      concept(n, dim(n) * (drag && drag.target === n ? 1.25 : 1), n === hovered || (drag && (drag.from === n || drag.target === n)));
+      concept(
+        n,
+        dim(n) * (drag && drag.target === n ? 1.25 : 1),
+        n === hovered || n === focused || (drag && (drag.from === n || drag.target === n)),
+        dense,
+      );
     });
 
+    drawBuds();
+    nodes.forEach(drawBirth);
+    drawDecay();
     mark('links+concepts');
     // The soft light: everything that glows, drawn again at a quarter of the resolution, softened, and added back.
     ctx.save();
@@ -1964,13 +2507,10 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     // The traces' words, crisp, over everything.
     ctx.setTransform(R, 0, 0, R, 0, 0);
     mark('glow');
-    drawWords(dim);
+    drawWords(dim, anchor);
     mark('words');
 
-    if (emerging) {
-      ctx.setTransform(R * z, 0, 0, R * z, R * (width / 2 - cx * z), R * (HOME_Y - cy * z));
-      drawEmergence();
-    }
+
   }
 
   /* ── The field, laid out once ─────────────────────────── */
@@ -1979,22 +2519,20 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
    * Scatter the latent points over a field wider than the pane by throwing
    * darts — none too near another, a cluster, or a name — each at a depth of
    * its own: the further off, the fainter, and the less it moves when the
-   * camera does. The nearest layer is tied together, and to the outermost
-   * traces, by hairlines that pass through no cluster. Two long arcs run
-   * through the whole.
+   * camera does. Two long arcs run through the whole.
    */
   function layField() {
     const rnd = random(4271);
     const nameZones = names();
     field = [];
     const clear = (x, y) => {
-      for (const n of nodes) if (Math.hypot(x - n.x, y - n.y) < keep(n) + (n.sealed ? 20 : 36)) return false;
+      for (const n of nodes) if (n.onChart && Math.hypot(x - n.x, y - n.y) < keep(n) + (n.sealed ? 20 : 36)) return false;
       for (const d of nameZones) if (Math.hypot(x - d.x, y - d.y) < d.cr + 8) return false;
       for (const s of sats) if (Math.hypot(x - s.x, y - s.y) < s.cr + 12) return false;
       for (const f of field) if (Math.hypot(x - f.hx, y - f.hy) < 54) return false;
       return true;
     };
-    for (let tries = 0; tries < 9000 && field.length < 200; tries++) {
+    for (let tries = 0; tries < 15000 && field.length < 340; tries++) {
       const x = (rnd() - 0.5) * WORLD.w;
       const y = (rnd() - 0.5) * WORLD.h;
       if (!clear(x, y)) continue;
@@ -2005,40 +2543,11 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     }
 
     dust = [];
-    for (let k = 0; k < 320; k++) {
+    for (let k = 0; k < 560; k++) {
       const x = (rnd() - 0.5) * WORLD.w * 1.1;
       const y = (rnd() - 0.5) * WORLD.h * 1.1;
       dust.push({ x, y, r: 0.55 + rnd() * 0.5, a: 0.1 + rnd() * 0.2, p: 0.55 + rnd() * 0.3, seed: rnd() * 10 });
     }
-
-    const crosses = (a, b) => nodes.some((n) => {
-      for (let k = 1; k < 8; k++) {
-        const x = a.x + ((b.x - a.x) * k) / 8;
-        const y = a.y + ((b.y - a.y) * k) / 8;
-        if (Math.hypot(x - n.x, y - n.y) < keep(n) + 6) return true;
-      }
-      return false;
-    });
-    const near = field.filter((f) => f.p === 1);
-    const outer = sats.filter((s) => Math.hypot(s.x - s.of.x, s.y - s.of.y) > 104);
-    const pool = near.map((f) => ({ q: f, p: f })).concat(outer.map((s) => ({ q: s, p: s })));
-    const seen = new Set();
-    mesh = [];
-    const id = (q) => (q.of ? `s${q.of.i}.${q.k}` : `f${field.indexOf(q)}`);
-    near.forEach((f) => {
-      pool
-        .filter((o) => o.q !== f)
-        .map((o) => ({ o, d: Math.hypot(o.p.x - f.x, o.p.y - f.y) }))
-        .sort((a, b) => a.d - b.d)
-        .slice(0, 2)
-        .forEach(({ o, d }, rank) => {
-          if (d > (rank ? 110 : 170) || crosses(f, o.p)) return;
-          const key = [id(f), id(o.q)].sort().join('|');
-          if (seen.has(key)) return;
-          seen.add(key);
-          mesh.push([f, o.q]);
-        });
-    });
 
     orbits = [
       { x: 0, y: -20, rx: 820, ry: 260, rot: -0.1, a0: 3.5, a1: 6.0, a: 0.12, p: 0.92, seed: 3 },
@@ -2065,7 +2574,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     let d = REACH / Math.min(1, cam.z);
     nodes.forEach((n) => {
       if (!shown(n) || n === except) return;
-      const dn = Math.hypot(n.x - p.x, n.y - p.y) - SIZE[n.tier];
+      const dn = Math.hypot(n.x - p.x, n.y - p.y) - radiusOf(n);
       if (dn < d) {
         d = dn;
         best = n;
@@ -2077,9 +2586,10 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
   /** Glide the camera to a concept and a little closer; or, given nothing, back to the whole. */
   function focusOn(n) {
     focused = n;
+    L.WebInspector?.focus(n?.id ?? null);
     cam.vx = cam.vy = 0;
     if (n) {
-      cam.tz = Math.max(cam.tz, cam.fit * 1.3);
+      cam.tz = Math.max(cam.tz, Math.max(0.86, cam.fit * 1.4));
     } else {
       cam.tx = 0;
       cam.ty = 0;
@@ -2089,8 +2599,8 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
   }
 
   function onDown(e) {
-    if (L.store.get('mode') !== 'web' || emerging || e.button) return;
-    if (e.target.closest('.w, .lobes, .entry')) return;
+    if (L.store.get('mode') !== 'web' || e.button) return;
+    if (e.target.closest('.w, .lobes, .entry, .console-tabs-crest, .console-wing')) return;
     const el = e.target.closest('.web__node');
     const n = el ? nodes[Number(el.dataset.i)] : null;
     if (n && shown(n)) {
@@ -2113,7 +2623,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       const s = toStage(e);
       if (Math.hypot(s.x - pan.sx, s.y - pan.sy) > 4) {
         pan.moved = true;
-        focused = null;
+        if (focused) { focused = null; L.WebInspector.focus(null); }
       }
       cam.tx = pan.x - (s.x - pan.sx) / cam.z;
       cam.ty = pan.y - (s.y - pan.sy) / cam.z;
@@ -2173,7 +2683,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     cam.tz = nz;
     cam.tx = before.x - lean.x - (s.x - width / 2) / nz;
     cam.ty = before.y - lean.y - (s.y - HOME_Y) / nz;
-    focused = null;
+    if (focused) { focused = null; L.WebInspector.focus(null); }
     clampCam();
   }
 
@@ -2181,12 +2691,13 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
   function onKey(e) {
     if (e.detail !== 0) return;          // a real click; the pointer handlers have it
     const n = nodes[Number(e.currentTarget.dataset.i)];
-    if (L.store.get('mode') !== 'web' || emerging) return;
+    if (L.store.get('mode') !== 'web') return;
     if (drag) {
       resolve(drag.from, n);
       return;
     }
     if (!shown(n)) return;
+    focusOn(n);
     drag = { from: n, px: n.x, py: n.y, qx: n.x, qy: n.y, sx: 0, sy: 0, held: false, moved: true, target: null, keys: true };
   }
 
@@ -2225,6 +2736,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       el.type = 'button';
       el.className = 'web__node';
       el.dataset.i = n.i;
+      el.dataset.concept = n.id;
       el.dataset.tier = n.tier;
       el.innerHTML = '<span class="web__label"><b class="web__zh"></b><span class="web__cap"></span></span>';
       el.addEventListener('pointerenter', () => { hovered = n; });
@@ -2236,17 +2748,22 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
       label(n);
       printEl.append(el);
     });
-    // Rebuild saved discoveries without replaying a knock, an emergence or its dialogue.
-    for (const id of progress.emergences) {
-      const recipe = RECIPES.find(r => r.to === id);
-      if (recipe) attachEmergence(byId[recipe.from[0]], byId[recipe.from[1]], byId[id], true);
-    }
-    for (const [from, to] of progress.connections) {
-      if (!linked(byId[from], byId[to])) attachConnection(byId[from], byId[to], associationFor(from, to), true);
-    }
-    if (progress.emergences.length) showRecent(byId[progress.emergences.at(-1)]);
-    entry.classList.toggle('has-news', progress.pending.length > 0);
-    tally();
+    finishButton = document.createElement('button');
+    finishButton.type = 'button';
+    finishButton.className = 'w web__finish';
+    finishButton.textContent = '结束本季 · 进入下一切面';
+    webEl.appendChild(finishButton);
+    decayNote = document.createElement('p');
+    decayNote.className = 'web__decay';
+    decayNote.setAttribute('role', 'status');
+    webEl.append(decayNote);
+    finishButton.addEventListener('click', () => {
+      if (game.get().phase !== 'web_step') return;
+      game.update(finishWebStep);
+      close();
+    });
+    syncRun(game.get());
+    game.subscribe(syncRun);
 
     // The two readings, under the title. Hers does not answer yet.
     const choice = L.Lobes.build('lobes2', 'Concept web view', ['YUMA', 'LUTIE'], 0);
@@ -2257,7 +2774,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     L.Glass.mountAll(viewsEl);
 
     // Let the net find its shape, then lay the field round it.
-    settle(520);
+    settle(100);
     layField();
   }
 
@@ -2280,16 +2797,19 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     const entryLabel = L.$('#webEntryLabel', stage);
 
     build(L.$('#webViews', stage));
+    L.WebInspector.init(webEl);
 
     L.store.on('mode', (mode, prev) => {
       const on = mode === 'web';
       webEl.setAttribute('aria-hidden', String(!on));
-      entry.setAttribute('aria-expanded', String(on));
-      entry.setAttribute('aria-label', on ? 'Close' : 'Concept web');
-      entryLabel.textContent = on ? 'CLOSE' : 'WEB';
+      if (entry) {
+        entry.setAttribute('aria-expanded', String(on));
+        entry.setAttribute('aria-label', on ? '关闭认知概念网' : '认知概念网');
+      }
       if (on) {
         awake = 1.2;
-        updateProgress(viewDiscoveries(progress));
+        startDecay();
+        game.update(revealWeb);
         entry.classList.remove('has-news');
         // Each opening starts from the whole web.
         focused = null;
@@ -2301,7 +2821,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
         // Concepts lit while the web was closed condense now, one after another, once it has come up.
         let k = 0;
         nodes.forEach((n) => {
-          if (n.lit && n.litAt === null) n.litAt = t + 0.9 + 0.35 * k++;
+          if (n.lit && n.litAt === null) n.litAt = L.reducedMotion ? t : t + (n.birth?.kind === 'mind' ? 2.35 : 1.2) + .35 * k++;
         });
       } else if (prev === 'web') {
         awake = 1.2;
@@ -2310,17 +2830,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
         hovered = null;
         pan = null;
         stage.classList.remove('is-panning');
-        // Back with her: if something emerged, she says it, in the voice it has given her; if not, once, a hint toward it.
-        const line = owed || (!hinted && !byId.boundary.lit ? 'web' : null);
-        if (line && mode === 'observe') {
-          owed = null;
-          if (line === 'web') hinted = true;
-          setTimeout(() => {
-            if (L.store.get('mode') !== 'observe') return;
-            if (line !== 'web') L.Hud.stir('curious', 6);
-            L.Hud.say(line);
-          }, 1300);
-        }
+        L.WebInspector?.focus(null);
       }
     });
 
@@ -2360,7 +2870,7 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
     softer.width = soft.width;
     softer.height = soft.height;
     // The whole composition fits between the corner vesicles.
-    const fit = L.clamp((w - 260) / 1600, 0.7, 1);
+    const fit = L.clamp((w - 260) / 1600, 0.7, 1) / extent;
     const k = fit / cam.fit;
     cam.fit = fit;
     cam.tz *= k;
@@ -2380,7 +2890,12 @@ import { autoRecord, loadProgress, saveProgress, setAutoRecord } from './runtime
 
   L.Web = {
     init, resize, fit, open, close, light, bench,
-    get autoRecord() { return autoRecord; },
-    setAutoRecord: enabled => setAutoRecord(enabled, progress),
+    focus: id => focusOn(byId[id] || null),
+    stats: () => ({ nodes: nodes.filter(n => n.lit).length, satellites: sats.filter(s => s.kind === 'seed' || s.kind === 'ambient').length,
+      links: links.length, buds: buds.filter(b => !b.hatched && b.loopNodeIds.every(id => byId[id]?.lit)).length, zoom: cam.z / cam.fit,
+      decay: decay && { slice: decay.slice, nodes: decay.stars.length, leaves: decay.leaves.length,
+        links: decay.threads.length, playing: decay.started !== null && !decay.seen } }),
+    get autoRecord() { return game.autoRecord; },
+    setAutoRecord: enabled => game.setAutoRecord(enabled),
   };
 })(window.Lutie);

@@ -1,5 +1,6 @@
 // Keep the observation chamber’s original initialization order.
 import './core.js';
+import './icons.js';
 import './geometry.js';
 import './frame.js';
 import './blob.js';
@@ -15,5 +16,18 @@ import './lobes.js';
 import './system.js';
 import './map.js';
 import './web.js';
+import './web-inspector.js';
+import './console-optics.js';
+import './console-map.js';
+import './console-archive.js';
+import './console.js';
 import './rig-host.js';
 import './main.js';
+// The slice prototype starts itself once the stage is up: readings and air, shore lock, the play, the rooms on the map, its switch.
+import './vitals.js';
+import './passage.js';
+import './shore.js';
+import './theatre.js';
+import './rooms.js';
+import './demo.js';
+import './run-summary.js';

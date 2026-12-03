@@ -20,47 +20,100 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
     // A mind has emerged (web.js); she says this when the web is closed. The line is named for it.
     boundary: ['……玻璃，是“边”。这边，是我。'],
   };
+  const LINE_CUES = {
+    idle: [
+      { name: 'happy', body: 'open', holdMs: 2800 },
+      { name: 'curious', body: 'peek', holdMs: 3600, glassTouch: { active: true, holdMs: 3800, press: 0.86 } },
+      { name: 'sparkle', body: 'peek', holdMs: 2800, pulse: true },
+      { name: 'squeeze', body: 'nestle', holdMs: 2600 },
+      { name: 'happy', body: 'open', holdMs: 2800 },
+    ],
+    water: [
+      { name: 'happy', body: 'sway', holdMs: 3200 },
+      { name: 'squeeze', body: 'open', holdMs: 3200 },
+    ],
+    dim: [{ name: 'drowsy', body: 'sleep', holdMs: 3200 }],
+    soft: [{ name: 'happy', body: 'open', holdMs: 2600 }],
+    bright: [{ name: 'sparkle', body: 'open', holdMs: 3000, pulse: true }],
+    overload: [{ name: 'overload', body: 'flinch', holdMs: 3200 }],
+    feed: [
+      { name: 'yummy', body: 'peek', holdMs: 3800, pulse: true },
+      { name: 'yummy', body: 'bounce', holdMs: 3800, pulse: true },
+    ],
+    web: [
+      { name: 'puzzled', body: 'flinch', holdMs: 3400 },
+      { name: 'puzzled', body: 'pause', holdMs: 3800, glassTouch: { active: true, holdMs: 3800, press: 0.80 } },
+    ],
+    boundary: [
+      { name: 'sparkle', body: 'open', holdMs: 4200, glassTouch: { active: true, holdMs: 4400, press: 0.96 }, pulse: true },
+    ],
+  };
   const cursor = {};
-  const PAUSE = { '…': 110, '，': 260, '。': 200, '？': 200 };
+  const PAUSE = { '…': 80, '，': 140, '、': 110, '。': 170, '？': 170, '！': 170 };
 
   let dialogEl = null;
   let lineEl = null;
   let typing = 0;
 
-  function say(kind) {
+  function say(kind, opts) {
     const set = LINES[kind] || LINES.idle;
     cursor[kind] = ((cursor[kind] === undefined ? -1 : cursor[kind]) + 1) % set.length;
-    const text = set[cursor[kind]];
+    const idx = cursor[kind];
+    const text = set[idx];
     const chars = Array.from(text);
     const run = ++typing;
-    let i = 0;
+    const isIdle = !L.Theatre || L.Theatre.phase() === 'idle';
+    if (isIdle && !opts?.quietMood) {
+      const cues = LINE_CUES[kind];
+      const cue = cues && cues[idx % cues.length];
+      if (cue && L.setExpression) L.setExpression(cue.name, cue);
+    }
 
     dialogEl.classList.remove('is-idle');
-    lineEl.textContent = '';
 
-    if (L.reducedMotion) {
-      lineEl.textContent = text;
+    const frag = document.createDocumentFragment();
+    const immediate = L.reducedMotion;
+    const spans = chars.map((ch) => {
+      const span = document.createElement('span');
+      span.className = immediate ? 'ch is-on' : 'ch';
+      span.textContent = ch;
+      frag.appendChild(span);
+      return span;
+    });
+    lineEl.replaceChildren(frag);
+
+    if (immediate) {
+      if (isIdle) L.setSpeaking?.(false);
       dialogEl.classList.add('is-idle');
       return;
     }
 
+    let i = 0;
+    const pace = L.store.get('pace') || 1;
     (function next() {
       if (run !== typing) return;
-      if (i >= chars.length) {
+      const liveIdle = !L.Theatre || L.Theatre.phase() === 'idle';
+      if (i >= spans.length) {
+        if (liveIdle) L.setSpeaking?.(false);
         dialogEl.classList.add('is-idle');
         return;
       }
+      spans[i].classList.add('is-on');
       const ch = chars[i++];
-      lineEl.textContent += ch;
-      setTimeout(next, (PAUSE[ch] || 62) * L.store.get('pace'));
+      if (liveIdle) L.setSpeaking?.(!Object.hasOwn(PAUSE, ch));
+      setTimeout(next, (PAUSE[ch] || 46) * pace);
     })();
   }
 
   function initDialog() {
     dialogEl = L.$('#dialog');
     lineEl = L.$('#line');
-    dialogEl.addEventListener('click', () => say('idle'));
-    setTimeout(() => say('idle'), 1900);
+    dialogEl.addEventListener('click', () => {
+      if (!L.Theatre || L.Theatre.phase() === 'idle') say('idle');
+    });
+    setTimeout(() => {
+      if (!L.Theatre || L.Theatre.phase() === 'idle') say('idle', { quietMood: true });
+    }, 1900);
   }
 
   /* ── Mood ─────────────────────────────────────────────── */
@@ -70,8 +123,12 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
   /** Mood follows the light, except for a short while after something catches her attention. */
   function stir(mood, seconds) {
     clearTimeout(moodTimer);
+    if (L.Theatre && L.Theatre.phase() !== 'idle') return;
     L.store.set('mood', mood);
-    moodTimer = setTimeout(() => L.store.set('mood', lightFeedback(L.store.get('light')).mood), seconds * 1000);
+    moodTimer = setTimeout(() => {
+      if ((!L.Theatre || L.Theatre.phase() === 'idle') && L.store.get('mood') === mood)
+        L.store.set('mood', lightFeedback(L.store.get('light')).mood);
+    }, seconds * 1000);
   }
 
   /* ── Ether light dial ─────────────────────────────────── */
@@ -106,7 +163,7 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
     function settle() {
       const { mood, line } = lightFeedback(L.store.get('light'));
       clearTimeout(moodTimer);
-      L.store.set('mood', mood);
+      if (!L.Theatre || L.Theatre.phase() === 'idle') L.store.set('mood', mood);
       say(line);
     }
 
@@ -272,7 +329,7 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
       L.pulseRig?.(reaction.pulseDelay);
     }
 
-    L.$$('.w-actions .bubble').forEach((btn) => {
+    L.$$('.w-actions .bubble[data-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
         btn.classList.remove('is-popped');
         void btn.offsetWidth;                 // restart the wobble
@@ -280,6 +337,7 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
         apply(btn.dataset.action);
       });
     });
+    L.Hud.care = apply;
   }
 
   /* ── Slow drift of the readings ───────────────────────── */

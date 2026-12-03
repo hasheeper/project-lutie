@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>光与水的孩子 · 生态观察舱</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Montserrat:wght@200;300;400;500&family=Noto+Sans+SC:wght@200;300;400;500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/lxgwwenkaigbscreen.css">
   <link vite-ignore rel="modulepreload" href="vendor/koma-live/player.js">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/stage.css">
@@ -14,6 +18,12 @@
   <link rel="stylesheet" href="css/system.css">
   <link rel="stylesheet" href="css/map.css">
   <link rel="stylesheet" href="css/web.css">
+  <link rel="stylesheet" href="css/web-inspector.css">
+  <link rel="stylesheet" href="css/theatre.css">
+  <link rel="stylesheet" href="css/rooms.css">
+  <link rel="stylesheet" href="css/run-summary.css">
+  <link rel="stylesheet" href="css/shore.css">
+  <link rel="stylesheet" href="css/console.css">
 </head>
 <body>
 
@@ -85,7 +95,7 @@
   <!-- ─────────── World as the researcher sees it ─────────── -->
   <div class="world world--human">
     <div class="scene" data-depth="-16">
-      <img class="scene__bg" src="../references/game-hud/Koma-1-v1%20(1).png" alt="" draggable="false">
+      <img class="scene__bg" src="../references/game-hud/Koma-3-deep-bay.png" alt="" draggable="false">
     </div>
     <div class="rays" aria-hidden="true">
       <i style="--x:14%;--w:9%;--k:-9deg;--d:11s;--o:-2s"></i>
@@ -94,13 +104,29 @@
       <i style="--x:63%;--w:6%;--k:5deg;--d:15s;--o:-9s"></i>
       <i style="--x:78%;--w:9%;--k:9deg;--d:10s;--o:-1s"></i>
     </div>
+    <!-- Ashore: the room she is met in when she has left the pool, with nothing between (shore.js).
+         A stand-in painted in CSS until the drawn rooms arrive; .shore__art is the slot they go in. -->
+    <div class="shore" data-depth="-12" aria-hidden="true">
+      <div class="shore__room"></div>
+      <div class="shore__art"></div>
+      <div class="shore__light"></div>
+      <span class="shore__slot"></span>
+    </div>
+    <!-- As her limits ebb the room behind her gives up its colour (theatre.css) -->
+    <div class="ebb" aria-hidden="true"></div>
     <div class="lutie" data-depth="-6">
       <div class="lutie__aura"></div>
+      <!-- Her fluorescence, as a play calls for it (theatre.js) -->
+      <div class="lutie__flare"></div>
       <div class="lutie__rig" data-rig-work="works/lutie/koma-work.json" role="img" aria-label="露缇"></div>
       <div class="lutie__pool"><i></i><i></i></div>
     </div>
+    <!-- Ashore, what is between them instead of glass: the near edge of a table (shore.css) -->
+    <div class="shore-near" data-depth="-3" aria-hidden="true"></div>
     <canvas class="caustics" aria-hidden="true"></canvas>
     <canvas class="motes" aria-hidden="true"></canvas>
+    <!-- The air of the chamber's condition: mist, or the ether tide (vitals.js) -->
+    <canvas class="airs" aria-hidden="true"></canvas>
     <div class="offerings" aria-hidden="true"></div>
   </div>
 
@@ -122,10 +148,15 @@
   <!-- ─────────── The pane of glass between ─────────── -->
   <div class="pane" aria-hidden="true">
     <div class="pane__vignette"></div>
+    <div class="pane__mist"></div>
+    <div class="pane__tideline"></div>
     <div class="pane__sheen"></div>
     <div class="pane__raster"></div>
     <div class="pane__scan"></div>
   </div>
+  <!-- While a slice is played the sides of the picture fall into shade and she stays lit: what
+       print needs to be read against, with no surface of its own (theatre.css) -->
+  <div class="shade" aria-hidden="true"><i class="shade__left"></i><i class="shade__right"></i><i class="shade__foot"></i></div>
   <div class="bevel" aria-hidden="true"></div>
   <div class="taps" aria-hidden="true"></div>
 
@@ -160,6 +191,7 @@
     <!-- The map of the facility: printed on the pane while the observation steps
          back, with no surface of its own. Drawn and built by map.js. -->
     <div class="hud__layer" data-depth="2">
+      <section class="console-backplane-layer" id="consoleBackplane" aria-hidden="true"></section>
       <section class="map" id="map" aria-label="Facility map" aria-hidden="true"></section>
     </div>
 
@@ -168,9 +200,33 @@
          built by web.js. -->
     <div class="hud__layer" data-depth="3">
       <section class="web" id="web" aria-label="Concept web" aria-hidden="true"></section>
+      <section class="console-frame" id="console" aria-label="生态舱操作终端" aria-hidden="true"></section>
     </div>
 
     <!-- Vesicles: liquid gathered in the corners of the port, each one body holding several organs. -->
+    <!-- A slice being observed, printed on the pane beside her and never over her:
+         one passing line for the chamber's condition, then Yuma's notes (vitals.js,
+         theatre.js). The row along the top is the prototype's own switch (demo.js). -->
+    <div class="hud__layer" data-depth="2">
+      <p class="air-note" id="airNote" aria-live="polite" data-human></p>
+      <!-- Retrospective observation notes shown on the left wing ONLY after a slice finishes (theatre.js) -->
+      <section class="w notes" id="notes" aria-label="Observation notes" aria-live="polite">
+        <header class="notes__head" data-human>
+          <span class="label">JOURNAL</span>
+          <span class="notes__where" id="notesWhere"></span>
+        </header>
+        <div class="notes__body" id="notesBody" data-human></div>
+        <footer class="notes__foot" data-human>
+          <svg class="notes__cue" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 0 q1 7 8 8 q-7 1 -8 8 q-1 -7 -8 -8 q7 -1 8 -8 Z"/>
+          </svg>
+        </footer>
+      </section>
+      <!-- Ashore compact top-left moisture & pressure indicator (shore.js) -->
+      <div class="damp" id="damp" data-human></div>
+      <nav class="w demo" id="demo" aria-label="Prototype states"></nav>
+    </div>
+
     <div class="hud__layer" data-depth="5">
 
       <!-- Life support: temperature, the hydration vein, the ether dial -->
@@ -180,13 +236,21 @@
             <path d="M8 1.6 C8 1.6 2.6 8.6 2.6 12.7 a5.4 5.4 0 0 0 10.8 0 C13.4 8.6 8 1.6 8 1.6 Z"/>
             <path class="ico-drop__glint" d="M5.5 12.9 a2.7 2.7 0 0 0 1.9 2.5"/>
           </svg>
-          <output class="num" id="temp">20.0</output><span class="unit">°C</span>
+          <output class="num" id="hydNow">86</output><span class="den">/<span id="hydCap">100</span></span>
+        </div>
+        <!-- Pressure: a small amber ring and its figure, under the water's; the water's temperature beside (vitals.js) -->
+        <div class="w-env__press" data-human>
+          <svg class="w-env__ring" id="pressRing" viewBox="0 0 20 20" aria-hidden="true" focusable="false"></svg>
+          <output class="num" id="pressNow">32</output><span class="den">/<span id="pressCap">100</span></span>
+          <span class="w-env__deg"><output class="num" id="temp">20.0</output><span class="unit">°C</span></span>
         </div>
 
         <!-- Hydration: a channel of her water, rendered as a solid (liquid.js) -->
         <div class="vein" aria-label="Hydration">
           <canvas class="vein__liquid" id="veinLiquid" aria-hidden="true"></canvas>
         </div>
+        <!-- The vein's scale: a rail as far as her limit, a gate across the channel there (vitals.js) -->
+        <svg class="vein__etch" id="veinEtch" viewBox="0 0 228 88" aria-hidden="true" focusable="false" data-human></svg>
 
         <!-- Two beads of air adrift in the drop -->
         <i class="organelle" style="--x:246px;--y:108px;--s:11px;--d:-1s" data-human></i>
@@ -232,31 +296,36 @@
          They leave while the pane is being used for something else. -->
     <div class="hud__layer hud__reach" data-depth="9">
 
-      <!-- Care actions -->
-      <nav class="w-actions" aria-label="Care">
-        <button class="w bubble bubble--water glass" type="button" data-action="water" data-glass="bubbleWater">
-          <svg class="bubble__icon" viewBox="0 0 40 40" aria-hidden="true" data-human>
-            <path d="M9 14 q3.67 -3.4 7.33 0 t7.33 0 t7.33 0 M9 20.5 q3.67 -3.4 7.33 0 t7.33 0 t7.33 0 M9 27 q3.67 -3.4 7.33 0 t7.33 0 t7.33 0"/>
+      <!-- Unified Console physical shortcut bubbles (right rim) -->
+      <nav class="w-actions" aria-label="生态舱终端快捷入口">
+        <button class="w bubble bubble--facility bubble--shortcut glass" type="button" id="mapEntry" data-glass="bubbleWater" aria-label="空间调度" aria-expanded="false">
+          <svg class="bubble__icon" viewBox="0 0 24 24" aria-hidden="true" data-human>
+            <path d="M12 2.4L20 7v10l-8 4.6L4 17V7z" opacity=".48"/>
+            <path d="M12 6.8L16.8 9.5v5L12 17.2 7.2 14.5v-5z"/>
+            <path d="M7.2 9.5L12 12.2l4.8-2.7M12 12.2v5"/>
           </svg>
-          <span class="bubble__label" data-human>WATER</span>
+          <span class="bubble__label" data-human id="mapEntryLabel">空间调度 <em>FACILITY</em></span>
         </button>
-        <button class="w bubble bubble--light glass" type="button" data-action="light" data-glass="bubbleLight">
-          <svg class="bubble__icon" viewBox="0 0 40 40" aria-hidden="true" data-human>
-            <circle class="fill" cx="18" cy="22" r="3.6"/>
-            <g class="fill">
-              <circle cx="27" cy="22" r="1.15"/><circle cx="24.36" cy="28.36" r="1.15"/><circle cx="18" cy="31" r="1.15"/><circle cx="11.64" cy="28.36" r="1.15"/>
-              <circle cx="9" cy="22" r="1.15"/><circle cx="11.64" cy="15.64" r="1.15"/><circle cx="18" cy="13" r="1.15"/><circle cx="24.36" cy="15.64" r="1.15"/>
-            </g>
-            <path class="fill" d="M29.5 5.5 q.55 3.95 4.5 4.5 q-3.95 .55 -4.5 4.5 q-.55 -3.95 -4.5 -4.5 q3.95 -.55 4.5 -4.5 Z"/>
+        <button class="w bubble bubble--cognition bubble--shortcut glass" type="button" id="webEntry" data-glass="bubbleLight" aria-label="认知概念网" aria-expanded="false">
+          <svg class="bubble__icon" viewBox="0 0 24 24" aria-hidden="true" data-human>
+            <circle cx="12" cy="12" r="7.4" opacity=".45"/>
+            <path d="M12 8.2L14.8 12 12 15.8 9.2 12z"/>
+            <circle class="fill" cx="12" cy="4.6" r="1.15"/>
+            <circle class="fill" cx="18.4" cy="8.4" r="1.05"/>
+            <circle class="fill" cx="18.4" cy="15.6" r="1.05"/>
+            <circle class="fill" cx="12" cy="19.4" r="1.15"/>
+            <circle class="fill" cx="5.6" cy="15.6" r="1.05"/>
+            <circle class="fill" cx="5.6" cy="8.4" r="1.05"/>
           </svg>
-          <span class="bubble__label" data-human>LIGHT</span>
+          <span class="bubble__label" data-human id="webEntryLabel">认知概念网 <em>COGNITION</em></span>
         </button>
-        <button class="w bubble bubble--feed glass" type="button" data-action="feed" data-glass="bubbleFeed">
-          <svg class="bubble__icon" viewBox="0 0 40 40" aria-hidden="true" data-human>
-            <path d="M14 14.4 q6 -2 12 0 L31 27 q-2.75 2.6 -5.5 0 q-2.75 2.6 -5.5 0 q-2.75 2.6 -5.5 0 q-2.75 2.6 -5.5 0 Z"/>
-            <path d="M18 13.5 L14.5 27 M20 13.2 V27 M22 13.5 L25.5 27"/>
+        <button class="w bubble bubble--archive bubble--shortcut glass" type="button" id="archiveEntry" data-glass="bubbleFeed" aria-label="信物与档案" aria-expanded="false">
+          <svg class="bubble__icon" viewBox="0 0 24 24" aria-hidden="true" data-human>
+            <path d="M7.2 4.2h7.2L18.8 8.6v11.2a1.4 1.4 0 0 1-1.4 1.4H7.2a1.4 1.4 0 0 1-1.4-1.4V5.6a1.4 1.4 0 0 1 1.4-1.4z"/>
+            <path d="M14.2 4.2v4.4h4.6" opacity=".68"/>
+            <path d="M9 12h6M9 15.6h4.2" opacity=".78"/>
           </svg>
-          <span class="bubble__label" data-human>FEED</span>
+          <span class="bubble__label" data-human id="archiveEntryLabel">信物与档案 <em>ARCHIVE</em></span>
         </button>
       </nav>
 
@@ -281,13 +350,59 @@
         <span class="w-view__label"><b>VIEW</b><i id="viewName">HUMAN</i></span>
       </button>
 
-      <!-- Speech -->
-      <section class="w w-dialog glass" id="dialog" data-glass="dialog" aria-label="Lutie">
+      <!-- Advance to next season: pure main-UI refractive liquid optical bubble beside the VIEW crystal -->
+      <button class="w bubble bubble--next bubble--shortcut glass" type="button" id="nextSliceBtn" data-glass="bubbleNext" hidden aria-label="进入下一切面">
+        <svg class="bubble__icon" viewBox="0 0 24 24" aria-hidden="true" data-human>
+          <path d="M14.2 4.6a7.8 7.8 0 1 0 0 14.8 6 6 0 0 1 0-14.8z" opacity=".52"/>
+          <path d="M13.6 8.4L18.2 12l-4.6 3.6M8.2 12h9.8"/>
+        </svg>
+        <span class="bubble__label" data-human>下一切面 <em>NEXT SEASON</em></span>
+      </button>
+
+      <!-- The chamber's three conditions, one touch each (vitals.js) -->
+      <div class="w w-air" id="air"></div>
+
+      <!-- In one act of a play: what the hand may do (theatre.js) -->
+      <nav class="choices" id="choices" aria-label="Choose what to do">
+        <button class="w choice glass" type="button" data-glass="choice"><span class="choice__text" data-human></span><span class="choice__hint" data-human></span></button>
+        <button class="w choice glass" type="button" data-glass="choice"><span class="choice__text" data-human></span><span class="choice__hint" data-human></span></button>
+        <button class="w choice glass" type="button" data-glass="choice"><span class="choice__text" data-human></span><span class="choice__hint" data-human></span></button>
+      </nav>
+
+      <!-- Speech: liquid-glass cell at the window; soft rounded fine-line frame ashore -->
+      <section class="w w-dialog glass" id="dialog" data-glass="dialog" aria-label="Dialogue">
+        <!-- A shallow pool of room light. The upper reflection follows the sill;
+             the speaker and the entire reading column sit inside the ink. -->
+        <svg class="shore-frame" viewBox="0 0 856 164" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="sf-ink" x2=".94" y2=".38">
+              <stop class="sf-ink-near" stop-opacity=".95"/>
+              <stop class="sf-ink-deep" offset=".53" stop-opacity=".91"/>
+              <stop class="sf-ink-deep" offset="1" stop-opacity=".76"/>
+            </linearGradient>
+            <linearGradient id="sf-rim">
+              <stop class="sf-light" stop-opacity=".25"/>
+              <stop class="sf-light" offset=".14" stop-opacity=".85"/>
+              <stop class="sf-light" offset=".57" stop-opacity=".12"/>
+              <stop class="sf-light" offset=".87" stop-opacity=".38"/>
+              <stop class="sf-light" offset="1" stop-opacity=".06"/>
+            </linearGradient>
+          </defs>
+          <path fill="url(#sf-ink)" stroke="url(#sf-rim)" d="M32 16 Q96 10 180 13 C380 20 623 15 811 11 Q841 10 841 37 L841 126 Q841 146 816 148 C587 157 264 143 48 151 Q15 152 15 128 L15 39 Q15 20 32 16Z"/>
+          <g fill="none" stroke="url(#sf-rim)" stroke-linecap="round">
+            <path d="M31 20 Q83 14 146 16 T283 20 M535 149 Q709 152 822 144"/>
+            <path class="sf-reflection" d="M42 17 Q96 13 156 14 T249 17"/>
+          </g>
+        </svg>
+
         <div class="w-dialog__tag glass" data-glass="nameTag">
           <svg class="w-dialog__drop" viewBox="0 0 16 20" aria-hidden="true"><path d="M8 2 C8 2 2.8 8.8 2.8 12.8 a5.2 5.2 0 0 0 10.4 0 C13.2 8.8 8 2 8 2 Z"/><circle cx="8" cy="13" r="2.5"/></svg>
-          <span class="label" data-human>LUTIE</span>
+          <span class="label" id="dialogSpeaker" data-human>LUTIE</span>
         </div>
         <p class="w-dialog__line" id="line" aria-live="polite" data-human></p>
+        <!-- Unified live AVG dialogue line for both Yuma (first-person) and Lutie (theatre.js) -->
+        <p class="w-dialog__line w-dialog__whisper" id="whisper" aria-live="polite" data-human></p>
+        <span class="w-dialog__dots" id="preludeDots" aria-hidden="true"><i></i><i></i><i></i></span>
         <div class="w-dialog__glyphs" aria-hidden="true" data-sense>
           <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
         </div>
@@ -297,38 +412,15 @@
       </section>
     </div>
 
-    <!-- The ways into the pane's other uses, and out of them again: three bubbles
-         along the upper-right corner of the port, the concept web's, the map's
-         and the system sheet's. They never leave. Below, on the port's lower rim, under the model while
-         she is being watched, the cell the map's views are chosen in (map.js). -->
+    <!-- Upper-right system settings bubble (single entry on main window; aligns into Console top-right).
+         Also hosts #mapViews, #webViews, and #consoleBar (mounted by console.js). -->
     <div class="hud__layer" data-depth="9">
-      <button class="w bubble entry entry--web glass" type="button" id="webEntry" data-glass="entryMap" aria-label="Concept web" aria-expanded="false">
-        <svg class="bubble__icon" viewBox="0 0 40 40" aria-hidden="true" data-human>
-          <g class="entry__mark">
-            <path d="M12.6 25.4 Q14.8 18.2 18.4 15.8 M23 15.6 Q27 18 28.6 23.6 M14.4 28.4 Q20.6 31 26.4 27.6"/>
-            <circle class="fill" cx="11.6" cy="27.4" r="2.3"/>
-            <circle class="fill" cx="29.2" cy="26" r="1.9"/>
-            <path class="fill" d="M20.7 9.2 L23.9 13.4 L20.7 17.6 L17.5 13.4 Z"/>
-          </g>
-          <path class="entry__cross" d="M13.6 13.6 Q20.7 19.3 26.4 26.4 M26.4 13.6 Q19.3 20.7 13.6 26.4"/>
-        </svg>
-        <span class="bubble__label" data-human id="webEntryLabel">WEB</span>
-      </button>
-      <button class="w bubble entry entry--map glass" type="button" id="mapEntry" data-glass="entryMap" aria-label="Map" aria-expanded="false">
-        <svg class="bubble__icon" viewBox="0 0 40 40" aria-hidden="true" data-human>
-          <g class="entry__mark">
-            <path d="M7 20.5 C7 13.5 12 11.5 20 11.5 S33 13.5 33 20.5 S28 29 20 29 S7 27.5 7 20.5 Z"/>
-            <path d="M7.4 21.8 Q19 25.6 32.6 21.6 M17.4 11.8 Q16 17 17.8 23.8 M24.6 12 Q25.8 17.4 24.2 23.6"/>
-            <circle class="fill" cx="12.4" cy="17.4" r="1.6"/>
-          </g>
-          <path class="entry__cross" d="M13.6 13.6 Q20.7 19.3 26.4 26.4 M26.4 13.6 Q19.3 20.7 13.6 26.4"/>
-        </svg>
-        <span class="bubble__label" data-human id="mapEntryLabel">MAP</span>
-      </button>
       <button class="w bubble entry entry--system glass" type="button" id="sysEntry" data-glass="entry" aria-label="System" aria-expanded="false">
         <svg class="bubble__icon" viewBox="0 0 40 40" aria-hidden="true" data-human>
-          <g class="entry__mark fill">
-            <circle cx="12.4" cy="22.6" r="2.5"/><circle cx="20.4" cy="17.2" r="3.2"/><circle cx="28.2" cy="23" r="2.1"/>
+          <g class="entry__mark">
+            <circle cx="20" cy="20" r="4.6"/>
+            <path d="M20 9.4v2.8M20 27.8v2.8M10.8 14.7l2.4 1.4M26.8 23.9l2.4 1.4M10.8 25.3l2.4-1.4M26.8 16.1l2.4-1.4"/>
+            <circle cx="20" cy="20" r="9.2" stroke-dasharray="3.2 3.8" opacity=".64"/>
           </g>
           <path class="entry__cross" d="M13.6 13.6 Q20.7 19.3 26.4 26.4 M26.4 13.6 Q19.3 20.7 13.6 26.4"/>
         </svg>
@@ -339,8 +431,28 @@
     </div>
   </div>
 
+  <!-- Scene change and brief changes of light within a shot (passage.js) -->
+  <div class="passage" aria-hidden="true"><i class="passage__veil"></i><i class="passage__wash"></i></div>
   <div class="curtain" aria-hidden="true"></div>
 </main>
+
+<dialog class="run-summary" id="runSummary" aria-labelledby="summaryHeading">
+  <header>
+    <p class="run-summary__period"></p>
+    <h1 id="summaryHeading" tabindex="-1" autofocus>本轮观测汇总</h1>
+  </header>
+  <dl class="run-summary__stats">
+    <div><dt>经历切面</dt><dd data-stat="slices"></dd></div>
+    <div><dt>主星峰值</dt><dd data-stat="peak"></dd></div>
+    <div><dt>最终残存</dt><dd data-stat="remaining"></dd></div>
+  </dl>
+  <div class="run-summary__records">
+    <section><h2>觉醒过的心智</h2><p data-record="minds"></p></section>
+    <section><h2>残存星点</h2><p data-record="survivors"></p></section>
+    <section class="run-summary__memories"><h2>快照记忆</h2><div data-record="memories"></div></section>
+  </div>
+  <footer><button type="button" id="restartRun">重新开始新的一轮</button></footer>
+</dialog>
 
 <script type="module" src="js/entry.js"></script>
 <script type="module" src="js/map-model.js"></script>

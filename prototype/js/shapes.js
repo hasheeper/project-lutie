@@ -130,6 +130,18 @@
     optics: { ...AIR, edge: 51 },
   };
 
+  /* Main observation window "next season" optical liquid bubble beside the VIEW crystal. */
+  const bubbleNext = {
+    w: 118,
+    h: 112,
+    centre: [56, 56],
+    parts: [
+      bead(56, 56, 46, { wobble: [[2, 0.028, 1.4], [3, 0.016, 3.6]] }),
+      bead(14, 96, 5.5, { k: 0 }),
+    ],
+    optics: { ...AIR, edge: 46 },
+  };
+
   /* The lens that holds the crystal, and two drops it has not gathered yet. */
 
   const view = {
@@ -157,29 +169,29 @@
      a smaller, paler capsule laid across its upper-left edge. ─────────────── */
 
   const dialog = {
-    w: 704,
-    h: 104,
-    parts: [tube([[52, 52, 49], [190, 51, 41], [352, 52, 38], [516, 53, 41], [652, 52, 48]])],
-    inner: [tube([[59, 52, 36], [190, 51, 33], [352, 52, 31.5], [516, 53, 33], [645, 52, 35]])],
+    w: 800,
+    h: 128,
+    parts: [tube([[64, 64, 57], [216, 64, 53], [400, 64, 51.5], [584, 64, 53], [736, 64, 57]])],
+    inner: [tube([[72, 64, 46], [216, 64, 44], [400, 64, 43], [584, 64, 44], [728, 64, 46]])],
     optics: {
-      edge: 14, bend: 8, power: 2, blur: 1,
-      gloss: 80, spec: 0.6, haze: 0.08, sheen: 0.3, rim: 0.3, line: 0.75, skin: [0.62, 0.045],
-      arcs: [[0.9, 0.72, 0.9, 1]],
-      caustic: 0.05, dark: 0.08,
-      shadow: [0.36, 10, 14],
+      edge: 12, bend: 6, power: 2.2, blur: 1.5,
+      gloss: 70, spec: 0.42, haze: 0.06, sheen: 0.24, rim: 0.22, line: 0.52, skin: [0.34, 0.025],
+      arcs: [[0.58, 0.76, 0.9, 1]],
+      caustic: 0.04, dark: 0.08,
+      shadow: [0.34, 10, 14],
     },
   };
 
   const nameTag = {
-    w: 180,
-    h: 46,
-    parts: [tube([[23, 24, 19], [90, 22, 21], [158, 24, 17]])],
+    w: 224,
+    h: 52,
+    parts: [tube([[26, 26, 21], [112, 26, 22], [198, 26, 20]])],
     optics: {
-      edge: 10, bend: 8, power: 2, blur: 3,
-      gloss: 70, spec: 0.8, haze: 0.1, sheen: 0.4, rim: 0.4, line: 0.7, wall: [0.24, 6, 0.4],
-      arcs: [[0.9, 0.66, 0.88, 1]],
-      caustic: 0.14, dark: 0.1,
-      shadow: [0.36, 6, 8],
+      edge: 8, bend: 5, power: 2.2, blur: 3,
+      gloss: 60, spec: 0.5, haze: 0.08, sheen: 0.28, rim: 0.26, line: 0.48, wall: [0.16, 5, 0.35],
+      arcs: [[0.58, 0.7, 0.88, 1]],
+      caustic: 0.08, dark: 0.08,
+      shadow: [0.3, 6, 8],
     },
   };
 
@@ -343,10 +355,40 @@
     optics: { ...AIR, edge: 17, bend: -10, shadow: [0.26, 5, 7], contact: [0.3, 2, 3] },
   };
 
+  /* The chamber's three conditions (vitals.js): lobes3's cell, drawn in to
+     fit under the life-support vesicle without reaching her. */
+  const lobesAir = {
+    w: 340,
+    h: 46,
+    lobes: [62, 170, 278],
+    span: 104,
+    bead: 38,
+    parts: [tube([[22, 23, 19], [62, 22.6, 18.4], [116, 23.5, 13.5], [170, 23, 18], [224, 22.5, 13.5], [278, 23.4, 18.4], [318, 23, 19]])],
+    optics: lobes3.optics,
+  };
+
+  /* What the hand may do in an act (theatre.js): a drop on the near side of
+     the glass, long enough for a short sentence and a line of small print. */
+  const choice = {
+    w: 300,
+    h: 68,
+    parts: [tube([[34, 35, 26], [110, 33.4, 23.5], [190, 35.2, 24], [266, 34, 26]]), bead(9, 59, 4, { k: 0 })],
+    optics: { ...lobes3.optics, edge: 13, line: 0.6 },
+  };
+
+  /* The drop on the port's rim, beside the map's views, that goes into the room chosen for the quarter (rooms.js). */
+  const roomGo = {
+    w: 248,
+    h: 56,
+    parts: [tube([[28, 28, 23], [124, 27.4, 21], [220, 28, 23]])],
+    optics: { ...lobes3.optics, edge: 13, line: 0.6 },
+  };
+
   L.Shapes = {
-    env, vein, cycle, bubbleWater, bubbleLight, bubbleFeed, view, dialog, nameTag,
+    env, vein, cycle, bubbleWater, bubbleLight, bubbleFeed, bubbleNext, view, dialog, nameTag,
     sheet, tongue, NAV, nav0: nav[0], nav1: nav[1], nav2: nav[2], nav3: nav[3], entry,
     tracks, thumb, lobes2,
     entryMap, lobes3, pip,
+    lobesAir, choice, roomGo,
   };
 })(window.Lutie);

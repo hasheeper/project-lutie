@@ -30,7 +30,8 @@ export function resolveConnection(
     return { kind: 'retract' } as const;
   }
   const recipe = RECIPES.find(entry => matches(entry.from, from, to));
-  if (recipe && !isLit(progress, recipe.to) && !catalog.find(node => node.id === recipe.to)?.sealed) {
+  // The v1 demo's two-parent recipe for home was locked; v2 opens it via a star bud.
+  if (recipe && recipe.to !== 'home' && !isLit(progress, recipe.to) && !catalog.find(node => node.id === recipe.to)?.sealed) {
     // The animation commits the discovery when the drop crystallises.
     return { kind: 'emerge', recipe } as const;
   }

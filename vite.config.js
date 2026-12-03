@@ -1,4 +1,4 @@
-import { cpSync } from 'node:fs';
+import { cpSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
@@ -41,6 +41,12 @@ export default defineConfig(({ mode }) => mode === 'static-panel' ? staticPanel 
     name: 'lutie-static-assets',
     writeBundle({ dir }) {
       // The player resolves its chunks, performance and textures relative to their own URLs.
+      const art = 'references/game-hud';
+      mkdirSync(resolve(dir, art), { recursive: true });
+      for (const room of ['living', 'dining', 'support']) {
+        const path = `${art}/shore-${room}.png`;
+        cpSync(resolve(root, path), resolve(dir, path));
+      }
       for (const path of ['.nojekyll', 'prototype/vendor/koma-live', 'prototype/works/lutie']) {
         cpSync(resolve(root, path), resolve(dir, path), { recursive: true });
       }

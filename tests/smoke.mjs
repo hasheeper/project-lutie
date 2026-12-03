@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { checkOuting } from './outing-smoke.mjs';
+import { checkDecay } from './decay-smoke.mjs';
+import { checkWeb } from './web-smoke.mjs';
+import { checkSlice } from './slice-smoke.mjs';
 
 const output = 'test-results/smoke';
 await mkdir(output, { recursive: true });
@@ -34,6 +38,12 @@ async function checkSite(base) {
     .waitFor({ state: 'visible', timeout: 60_000 });
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('lutie.game.progress')));
   try {
+    await checkSlice(browser, url);
+    if (base === '/') {
+      await checkWeb(browser, url);
+      await checkOuting(browser, url);
+      await checkDecay(browser, url);
+    }
     await page.goto(url + 'design-studio/');
     await page.getByText('3D 模型就绪', { exact: true }).waitFor();
     assert.ok(await page.locator('#canvas-host canvas').evaluate(canvas => canvas.getContext('webgl2')?.drawingBufferWidth > 0));
@@ -66,9 +76,12 @@ async function checkSite(base) {
     await capture('knock');
     await page.mouse.click(810, 470);
     assert.equal(await pulse.locator('.web__cap').textContent(), number);
-    assert.deepEqual(await saved(), {
-      version: 1, discoveries: ['pulse'], pending: ['pulse'], connections: [], emergences: [],
-    });
+    const knocked = await saved();
+    assert.equal(knocked.version, 2);
+    assert.equal(knocked.slice, 1);
+    assert.equal(knocked.cycle, 1);
+    assert.equal(knocked.web.litNodes.filter(id => id === 'pulse').length, 1);
+    assert.deepEqual(knocked.web.pendingReveal, ['pulse']);
     await page.reload();
     await waitForRig();
     assert.equal(await page.locator('#webEntry.has-news').count(), 1);
@@ -83,16 +96,16 @@ async function checkSite(base) {
     assert.equal(await page.locator('#webEntry.has-news').count(), 0);
     await page.waitForFunction(() => getComputedStyle(document.querySelector('.web__canvas')).opacity === '1');
     await capture('web');
-    assert.deepEqual((await saved()).pending, []);
+    assert.deepEqual((await saved()).web.pendingReveal, []);
 
     // The existing keyboard controls let a player connect two moving nodes.
-    for (const name of [/^水 Water,/, /^玻璃 Glass,/, /^痛 Pain,/, /^玻璃 Glass,/]) {
+    for (const name of [/^水 Water,/, /^玻璃 Glass,/]) {
       await page.getByRole('button', { name }).press('Enter');
     }
-    await page.locator('.web__recent.is-on').waitFor();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('lutie.game.progress')).web.links
+      .some(edge => edge.from === 'water' && edge.to === 'glass'));
     const before = await saved();
-    assert.deepEqual(before.connections, [['water', 'glass']]);
-    assert.deepEqual(before.emergences, ['boundary']);
+    assert.equal(before.web.links.filter(edge => edge.from === 'water' && edge.to === 'glass').length, 1);
     const counts = await page.locator('[data-count]').allTextContents();
     await page.reload();
     await waitForRig();
@@ -102,7 +115,7 @@ async function checkSite(base) {
     assert.deepEqual(await saved(), before);
     await page.locator('#webEntry').click({ force: true });
     await page.waitForFunction(() => getComputedStyle(document.querySelector('.web__canvas')).opacity === '1');
-    assert.equal(await page.locator('.web__recent b').textContent(), '边界');
+    assert.equal(await page.getByRole('radio', { name: 'LUTIE', exact: true }).isDisabled(), true);
     await capture('restored');
     await page.locator('#webEntry').click({ force: true });
     await page.locator('#mapEntry').click({ force: true });
@@ -151,6 +164,7 @@ async function checkSite(base) {
     assert.equal(await slider('主音量').getAttribute('aria-valuenow'), '75');
     await tab('存档 SAVE').press('Enter');
     assert.equal(await slider('记录间隔').getAttribute('aria-valuetext'), '10 MIN');
+    const pausedAt = await saved();
     await radio('自动记录', '关闭').click();
     await page.keyboard.press('Escape');
     assert.equal(await settings.getAttribute('aria-expanded'), 'false');
@@ -163,7 +177,7 @@ async function checkSite(base) {
     const coldNumber = await cold.locator('.web__cap').textContent();
     await care('water');
     assert.equal(await cold.locator('.web__cap').textContent(), coldNumber);
-    assert.deepEqual(await saved(), before);
+    assert.deepEqual(await saved(), pausedAt);
     await care('light');
     const dial = page.locator('#dial');
     assert.equal(await dial.getAttribute('aria-valuenow'), '96');
@@ -180,7 +194,9 @@ async function checkSite(base) {
     assert.equal(await radio('自动记录', '关闭').getAttribute('aria-checked'), 'true');
     await radio('自动记录', '开启').click();
     const remembered = await saved();
-    assert.deepEqual(remembered, { ...before, discoveries: [...before.discoveries, 'cold'], pending: ['cold'] });
+    assert.equal(remembered.web.litNodes.filter(id => id === 'cold').length, 1);
+    assert.deepEqual(remembered.web.pendingReveal, ['cold']);
+    assert.deepEqual(remembered.web.links, before.web.links);
     await page.reload();
     await waitForRig();
     assert.equal(await cold.locator('.web__cap').textContent(), coldNumber);
@@ -195,6 +211,11 @@ async function checkSite(base) {
     });
     assert.equal(portraitRequests.length, 1);
     await page.keyboard.press('v');
+    for (const room of ['living', 'dining', 'support']) {
+      const response = await page.request.get(url + 'references/game-hud/shore-' + room + '.png');
+      assert.equal(response.status(), 200);
+      assert.match(response.headers()['content-type'], /image\/png/);
+    }
     assert.deepEqual(errors, []);
     console.log(`PASS ${base} · loading, live rig, knock/care, WEB, pending/seen reload, system controls and save toggle, map, studio, sense · 0 errors`);
   } catch (error) {

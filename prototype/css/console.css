@@ -1,0 +1,2277 @@
+/* LUTIE OS — Pure Unified Clear-Glass Optical Console Framework.
+   Four visual & performance pillars calibrated directly to refs/in-game/console/01..03:
+     1. Zero runtime `backdrop-filter` / SVG `blur()`: backplane & 3D wings use once-baked
+        static 2D Canvas optical plates (`console-optics.js`) sharing glass.js key light
+     2. Clear deep-marine optical tint (never grey frosted fog) + cool moon-white directional
+        specular rims + Beer-Lambert edge absorption (zero 2005 cyan neon blooms)
+     3. Concave 3D cockpit perspective with subtly tilted curved left/right optical wings
+     4. Slender ExtraLight/Light optical typography with subtle shadow contrast over clear water */
+
+:root {
+  --console-sans: var(--font-label);
+  --console-latin: var(--font-label);
+  --console-serif: var(--font-journal);
+  --console-shadow: 0 1px 4px rgba(1, 8, 16, 0.82);
+}
+
+.ico {
+  display: block;
+  width: 19px;
+  height: 19px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+
+.ico__fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* ── 1 · Giant Continuous Static-Baked Clear-Glass Backplane (behind Map, Web & Archive) ── */
+
+.console-backplane-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s linear 0.32s;
+}
+
+.stage[data-console="open"] .console-backplane-layer {
+  visibility: visible;
+  transition: visibility 0s;
+}
+
+.optics-canvas {
+  position: absolute;
+  pointer-events: none;
+}
+
+.bp__plate {
+  opacity: 0;
+  transition: opacity 0.24s ease-out;
+}
+
+.stage[data-mode="map"] .bp__plate--map,
+.stage[data-mode="web"] .bp__plate--panorama,
+.stage[data-mode="archive"] .bp__plate--panorama {
+  opacity: 1;
+  transition: opacity 0.38s var(--ease) 0.04s;
+}
+
+/* Delicate etched caption inside the top-left of MAP's central recessed bay ("凹槽") */
+.bp__map-etched {
+  position: absolute;
+  left: 416px;
+  top: 168px;
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+  opacity: 0;
+  text-shadow: var(--console-shadow);
+  transition: opacity 0.2s ease-out;
+}
+
+.stage[data-mode="map"] .bp__map-etched {
+  opacity: 1;
+  transition: opacity 0.36s var(--ease) 0.1s;
+}
+
+.bp__map-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid rgba(214, 242, 252, 0.16);
+}
+
+.bp__map-title b {
+  font-family: var(--console-sans);
+  font-size: 13.5px;
+  font-weight: 300;
+  letter-spacing: 0.22em;
+  color: rgba(238, 250, 255, 0.88);
+}
+
+.bp__map-title i {
+  font-style: normal;
+  font-family: var(--console-latin);
+  font-size: 8.5px;
+  font-weight: 300;
+  letter-spacing: 0.28em;
+  color: rgba(214, 240, 250, 0.62);
+}
+
+.bp__map-title span {
+  font-family: var(--console-latin);
+  font-size: 13px;
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  color: rgba(226, 246, 255, 0.78);
+  margin-left: 4px;
+}
+
+/* ── 2 · Console Frame Layer (Integrated Wave-Crest Tabs + 3D Cockpit Stage) ── */
+
+.console-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  isolation: isolate;
+  pointer-events: none;
+  visibility: hidden;
+  font-family: var(--console-sans);
+  font-weight: 300;
+  color: var(--ink);
+  text-shadow: var(--console-shadow);
+  transition: visibility 0s linear 0.32s;
+}
+
+.stage[data-console="open"] .console-frame {
+  visibility: visible;
+  transition: visibility 0s;
+}
+
+/* Integrated 3-Tab Switcher hugged symmetrically inside the Backplane's top wave-crest (y: 82..140). */
+.console-tabs-crest {
+  position: absolute;
+  left: 50%;
+  top: 82px;
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.24s ease-out;
+}
+
+.stage[data-console="open"] .console-tabs-crest {
+  pointer-events: auto;
+  opacity: 1;
+  transition: opacity 0.38s var(--ease) 0.06s;
+}
+
+.console-frame .console-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  width: 242px;
+  height: 58px;
+  padding: 0 24px;
+  box-sizing: border-box;
+  border-radius: 29px;
+  border: 1px solid rgba(176, 234, 255, 0.24);
+  background: linear-gradient(180deg, rgba(10, 42, 66, 0.50), rgba(5, 24, 40, 0.60));
+  box-shadow:
+    inset 0 1px 0 rgba(224, 249, 255, 0.24),
+    0 2px 10px rgba(0, 10, 20, 0.24);
+  color: rgba(222, 244, 255, 0.82);
+  font-family: var(--console-sans);
+  cursor: pointer;
+  transition:
+    color 0.35s var(--ease),
+    border-color 0.4s var(--ease),
+    background 0.4s var(--ease),
+    box-shadow 0.45s var(--ease);
+}
+
+.console-frame .console-tab:hover,
+.console-frame .console-tab:focus-visible {
+  color: #fff;
+  border-color: rgba(196, 244, 255, 0.52);
+  background: linear-gradient(180deg, rgba(18, 66, 94, 0.56), rgba(7, 32, 52, 0.64));
+}
+
+/* Luminous glacier-cyan edge-lit optical glass pill aligned with MAP's glowing architectural edges. */
+.console-frame .console-tab[aria-selected="true"] {
+  color: #fff;
+  border-color: rgba(206, 248, 255, 0.82);
+  background:
+    radial-gradient(96% 125% at 36% 0%, rgba(184, 244, 255, 0.32), rgba(76, 198, 232, 0.14) 54%, rgba(8, 38, 58, 0.54)),
+    linear-gradient(180deg, rgba(24, 86, 118, 0.58), rgba(8, 38, 60, 0.68));
+  box-shadow:
+    inset 0 1px 0 rgba(248, 254, 255, 0.84),
+    inset 0 -1px 0 rgba(146, 234, 255, 0.38),
+    0 0 14px rgba(108, 224, 255, 0.28),
+    0 6px 18px rgba(1, 10, 20, 0.36);
+}
+
+.console-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 38px;
+  right: 38px;
+  bottom: -1.5px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, rgba(226, 252, 255, 0.96) 50%, transparent);
+  box-shadow: 0 0 8px rgba(128, 234, 255, 0.72);
+  pointer-events: none;
+}
+
+.console-tab .ico {
+  width: 32px;
+  height: 32px;
+  stroke-width: 1.3;
+  opacity: 0.84;
+  transition: opacity 0.35s var(--ease), filter 0.35s var(--ease);
+}
+
+.console-tab[aria-selected="true"] .ico {
+  opacity: 1;
+  filter: drop-shadow(0 0 5px rgba(166, 240, 255, 0.72));
+}
+
+.console-tab__stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1;
+  gap: 5px;
+}
+
+.console-tab__zh {
+  font-family: var(--console-sans);
+  font-size: 16px;
+  font-weight: 300;
+  letter-spacing: 0.18em;
+  white-space: nowrap;
+}
+
+.console-tab__en {
+  font-family: var(--console-latin);
+  font-size: 9px;
+  font-weight: 300;
+  letter-spacing: 0.28em;
+  color: rgba(214, 240, 250, 0.64);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.console-tab[aria-selected="true"] .console-tab__en {
+  color: rgba(238, 252, 255, 0.84);
+}
+
+.console-tab__pip {
+  position: absolute;
+  right: 14px;
+  top: 11px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 6px rgba(var(--mint-rgb), 0.78);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s var(--ease);
+}
+
+.console-tab.has-pip .console-tab__pip {
+  opacity: 0.95;
+}
+
+.console-tab.has-pip--amber .console-tab__pip {
+  background: var(--amber);
+  box-shadow: 0 0 6px rgba(var(--amber-rgb), 0.8);
+}
+
+/* Top-Right Clear Optical Back Button seated cleanly above the right shoulder (y: 28..84, aligned with #sysEntry). */
+.console-top-right {
+  position: absolute;
+  right: 44px;
+  top: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.24s ease-out;
+}
+
+.stage[data-console="open"] .console-top-right {
+  pointer-events: auto;
+  opacity: 1;
+  transition: opacity 0.38s var(--ease) 0.06s;
+}
+
+/* Season slice telemetry tucked cleanly inside the upper-right shelf above Right Wing (zero hull clipping). */
+.console-slice {
+  position: absolute;
+  right: 112px;
+  top: 136px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  font-family: var(--console-sans);
+  font-weight: 300;
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: rgba(232, 248, 255, 0.88);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.24s ease-out;
+}
+
+.stage[data-console="open"] .console-slice {
+  opacity: 0.98;
+  transition: opacity 0.38s var(--ease) 0.08s;
+}
+
+.console-slice b {
+  font-family: var(--console-latin);
+  font-size: 17px;
+  font-weight: 300;
+  color: #fff;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.console-slice small {
+  font-family: var(--console-latin);
+  font-size: 11.5px;
+  font-weight: 300;
+  color: rgba(214, 240, 250, 0.72);
+}
+
+.console-frame .console-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  height: 56px;
+  padding: 0 30px 0 11px;
+  box-sizing: border-box;
+  border-radius: 28px;
+  border: 1px solid rgba(186, 238, 255, 0.42);
+  background:
+    radial-gradient(96% 120% at 28% 0%, rgba(184, 242, 255, 0.18), transparent 62%),
+    linear-gradient(180deg, rgba(11, 46, 70, 0.72), rgba(5, 24, 40, 0.82));
+  box-shadow:
+    inset 0 1px 0 rgba(238, 252, 255, 0.56),
+    inset 0 -1px 0 rgba(138, 228, 252, 0.22),
+    0 0 10px rgba(102, 218, 252, 0.14),
+    0 8px 22px rgba(0, 10, 20, 0.42);
+  color: var(--ice);
+  cursor: pointer;
+  transition: border-color 0.35s var(--ease), box-shadow 0.35s var(--ease), color 0.35s var(--ease), background 0.35s var(--ease);
+}
+
+.console-frame .console-back:hover,
+.console-frame .console-back:focus-visible {
+  color: #fff;
+  border-color: rgba(212, 248, 255, 0.74);
+  background:
+    radial-gradient(96% 120% at 28% 0%, rgba(206, 248, 255, 0.26), transparent 64%),
+    linear-gradient(180deg, rgba(18, 66, 94, 0.78), rgba(7, 32, 52, 0.86));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.76),
+    0 0 16px rgba(116, 228, 255, 0.28),
+    0 8px 24px rgba(0, 10, 20, 0.46);
+}
+
+/* Concentric 34px optical glass orb inside the 56px capsule ((56 - 34) / 2 = 11px padding-left!). */
+.console-back__orb {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(196, 242, 255, 0.44);
+  background: radial-gradient(circle at 34% 26%, rgba(196, 244, 255, 0.24), rgba(7, 32, 52, 0.56));
+  box-shadow: inset 0 1px 0 rgba(238, 252, 255, 0.52);
+}
+
+.console-back__orb .ico {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.45;
+  transform: translateX(-1px);
+}
+
+.console-back__stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1;
+  gap: 5px;
+}
+
+.console-back__zh {
+  font-family: var(--console-sans);
+  font-size: 14.5px;
+  font-weight: 300;
+  letter-spacing: 0.2em;
+  white-space: nowrap;
+}
+
+.console-back__en {
+  font-family: var(--console-latin);
+  font-size: 8.5px;
+  font-weight: 300;
+  letter-spacing: 0.16em;
+  color: rgba(216, 242, 252, 0.68);
+  white-space: nowrap;
+}
+
+/* ── 3 · Concave 3D Cockpit Stage & Static-Baked Curved Side Wings ── */
+
+.console-cockpit {
+  position: absolute;
+  inset: 0;
+  perspective: 1560px;
+  perspective-origin: 50% 48%;
+  pointer-events: none;
+}
+
+/* Curved 3D-tilted clear-glass side wing (static 3D angle + pure opacity fade so backdrop-filter NEVER re-projects/flashes!). */
+.console-wing {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.2s ease-out,
+    visibility 0s linear 0.22s;
+}
+
+.console-wing--left {
+  left: 42px;
+  top: 184px;
+  width: 326px;
+  height: 626px;
+  transform-origin: left center;
+  transform: rotateY(6.5deg);
+}
+
+.console-wing--right {
+  right: 42px;
+  top: 176px;
+  width: 356px;
+  height: 688px;
+  transform-origin: right center;
+  transform: rotateY(-6.5deg);
+}
+
+/* Visible states per tab — the SAME organic 3D Right Wing also opens in Concept Web when a star is focused! */
+.stage[data-mode="map"] .console-wing--left,
+.stage[data-mode="map"] .console-wing--right,
+.stage[data-mode="archive"] .console-wing--right,
+.stage[data-mode="web"][data-web-focus="open"] .console-wing--right {
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 1;
+  transition:
+    opacity 0.3s var(--ease) 0.06s,
+    visibility 0s;
+}
+
+/* Clean mid-transition fade when Right Wing swaps between narrow (356px MAP) and wide (568px ARCHIVE) geometry! */
+.console-wing--right.is-morphing {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.13s ease-out !important;
+}
+
+.cslot-enter {
+  animation: cslot-in 0.22s var(--ease) both;
+}
+
+@keyframes cslot-in {
+  from { opacity: 0; translate: 0 5px; }
+  to   { opacity: 1; translate: 0 0; }
+}
+
+/* Archive: generous, breathable wide blown-crystal detail plate nestled calmly inside the panoramic backplane.
+   Applied via `.console-wing--archive` inside `layoutRightWing` so geometry only swaps while `.is-morphing` is invisible! */
+.console-wing--right.console-wing--archive {
+  right: 78px;
+  top: 184px;
+  transform: rotateY(-4.2deg);
+}
+
+.console-wing--right.console-wing--archive .cwing__body {
+  padding: 40px 44px 36px 52px;
+}
+
+.cslot-arch-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+  padding: 6px 0 4px;
+}
+
+.cslot-arch-hero .console-reticle {
+  width: 224px;
+  height: 224px;
+  margin: 0;
+}
+
+.cslot-arch-hero .console-reticle__core {
+  width: 82px;
+  height: 82px;
+}
+
+.cslot-arch-hero .console-reticle__core .ico {
+  width: 56px;
+  height: 56px;
+  stroke-width: 1.35;
+}
+
+.cslot-arch-sense {
+  padding-left: 24px;
+  border-left: 1px solid rgba(214, 242, 252, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cslot-arch-sense em {
+  font-style: normal;
+  font-family: var(--console-latin);
+  font-size: 9px;
+  font-weight: 300;
+  letter-spacing: 0.28em;
+  color: rgba(214, 240, 250, 0.66);
+}
+
+.cslot-arch-sense b {
+  font-family: var(--console-sans);
+  font-size: 15px;
+  font-weight: 300;
+  letter-spacing: 0.22em;
+  color: var(--ice);
+}
+
+.cslot-arch-sense p {
+  margin: 10px 0 0;
+  font-family: var(--console-serif);
+  font-size: 13.5px;
+  font-weight: 300;
+  line-height: 1.7;
+  letter-spacing: 0.12em;
+  color: rgba(232, 248, 255, 0.84);
+}
+
+/* Persistent dedicated Right Wing slots (MAP / ARCHIVE / WEB) switched strictly by `data-wing-mode` — ZERO DOM rebuild on tab switch! */
+.console-wing--right .cwing__map,
+.console-wing--right .cwing__archive,
+.console-wing--right .cwing__web {
+  display: none;
+}
+
+.console-wing--right[data-wing-mode="map"] .cwing__map,
+.console-wing--right[data-wing-mode="archive"] .cwing__archive,
+.console-wing--right[data-wing-mode="web"] .cwing__web {
+  display: flex;
+  flex-direction: column;
+}
+
+.cwing__web {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 40px 36px 36px 46px;
+}
+
+/* Selective frosted optical diffusion ONLY on foreground 3D side wings (clipped to exact `outer` path!).
+   Gentle 9px optical softening preserves airy crystal clarity while smoothing overlapped bay lines. */
+.cwing__frost {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(9px) saturate(1.14);
+          backdrop-filter: blur(9px) saturate(1.14);
+}
+
+/* Host for the 2x Retina static-baked optical glass Canvas of each 3D wing. */
+.cwing__canvas-slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cwing__body {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 32px 32px 26px;
+  display: flex;
+  flex-direction: column;
+}
+
+.console-wing--left .cwing__body {
+  padding: 38px 46px 34px 36px;
+}
+
+.console-wing--right .cwing__body {
+  padding: 40px 36px 36px 46px;
+}
+
+/* Archive left directory zone — cleanly inset INSIDE the curved panoramic bevel (ZERO corner collision!) */
+.console-canvas-left {
+  position: absolute;
+  left: 164px;
+  right: 716px;
+  top: 192px;
+  bottom: 176px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform-origin: left center;
+  transform: rotateY(2.2deg) translateX(-10px);
+  transition: opacity 0.2s ease-out, transform 0.24s ease-out, visibility 0s linear 0.24s;
+}
+
+.stage[data-mode="archive"] .console-canvas-left {
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 1;
+  transform: rotateY(1.4deg);
+  transition: opacity 0.38s var(--ease) 0.1s, transform 0.42s var(--ease) 0.08s, visibility 0s;
+}
+
+/* ── 4 · Pure Structural Typography & De-Boxed Optical Interior Slots ── */
+
+.cslot-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid rgba(214, 242, 252, 0.16);
+}
+
+.cslot-head b {
+  font-family: var(--console-sans);
+  font-size: 14px;
+  font-weight: 300;
+  letter-spacing: 0.22em;
+  color: rgba(242, 252, 255, 0.94);
+}
+
+.cslot-head i {
+  font-style: normal;
+  font-family: var(--console-latin);
+  font-size: 8.5px;
+  font-weight: 300;
+  letter-spacing: 0.28em;
+  color: rgba(214, 240, 250, 0.62);
+  text-transform: uppercase;
+}
+
+.cslot-zone {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.cslot-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cslot-head--split {
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.cslot-head--split > span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+/* ── Live MAP Editorial Wings (Calibrated to Left Briefing+Climate & Right Area Details) ── */
+
+.cslot-zone--left,
+.cslot-zone--right {
+  gap: 16px;
+}
+
+.cslot-head-stack {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+
+.cslot-head-stack__left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cslot-head-stack__left b {
+  font-family: var(--console-sans);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0.2em;
+  color: #fff;
+  line-height: 1.1;
+}
+
+.cslot-head-stack__left i {
+  font-style: normal;
+  font-family: var(--console-latin);
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  color: rgba(210, 238, 250, 0.62);
+}
+
+.cslot-head-stack__meta {
+  font-family: var(--console-latin);
+  font-size: 8.5px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  color: rgba(214, 240, 250, 0.66);
+  white-space: nowrap;
+}
+
+/* Left Wing Briefing Hero: Atmospheric Thumbnail + Copy */
+.cslot-section--brief {
+  gap: 12px;
+}
+
+.cslot-brief-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.cslot-brief-thumb {
+  position: relative;
+  width: 82px;
+  height: 64px;
+  flex: none;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(196, 244, 255, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(248, 254, 255, 0.42),
+    0 4px 12px rgba(0, 10, 20, 0.34);
+}
+
+.cslot-brief-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 34%;
+  filter: saturate(1.22) contrast(1.08) brightness(1.04);
+}
+
+.cslot-brief-thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(70% 60% at 65% 22%, rgba(214, 248, 255, 0.28), transparent 70%);
+}
+
+.cslot-brief-thumb--warm::after  { background: radial-gradient(75% 65% at 65% 24%, rgba(255, 232, 184, 0.32), rgba(108, 224, 255, 0.14) 55%, transparent); }
+.cslot-brief-thumb--cold::after  { background: linear-gradient(155deg, rgba(196, 242, 255, 0.26), rgba(14, 52, 88, 0.34)); }
+.cslot-brief-thumb--deep::after  { background: linear-gradient(180deg, rgba(6, 28, 52, 0.26), rgba(2, 14, 28, 0.56)); }
+.cslot-brief-thumb--ether::after { background: radial-gradient(70% 70% at 50% 50%, rgba(142, 255, 228, 0.32), rgba(112, 224, 255, 0.12) 60%, transparent); }
+.cslot-brief-thumb--fog::after   { background: linear-gradient(180deg, rgba(210, 242, 252, 0.26), rgba(18, 56, 78, 0.22)); }
+
+.cslot-brief-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cslot-brief-copy b {
+  font-family: var(--console-sans);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  color: #fff;
+  line-height: 1.3;
+}
+
+.cslot-brief-copy p {
+  margin: 0;
+  font-family: var(--console-serif);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.58;
+  letter-spacing: 0.04em;
+  color: rgba(230, 246, 255, 0.88);
+}
+
+/* 3 Structured Telemetry Rows */
+.cslot-telem {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+}
+
+.cslot-telem__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  border-bottom: 1px solid rgba(214, 242, 252, 0.14);
+}
+
+.cslot-telem__row:last-child {
+  border-bottom-color: rgba(214, 242, 252, 0.08);
+}
+
+.cslot-telem__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  color: rgba(226, 246, 255, 0.88);
+}
+
+.cslot-telem__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1.25px solid rgba(210, 244, 255, 0.78);
+  flex: none;
+}
+
+.cslot-telem__val {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--console-latin);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  color: rgba(236, 250, 255, 0.92);
+  font-variant-numeric: tabular-nums;
+}
+
+.cslot-telem__val em {
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.cslot-telem__val.is-good,
+.cslot-telem__val.is-good em {
+  color: #8df5df;
+}
+
+.cslot-telem__val.is-warn,
+.cslot-telem__val.is-warn em {
+  color: #ffd38c;
+}
+
+.cslot-brief-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.console-frame .cslot-brief-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  font-family: var(--console-sans);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  color: rgba(214, 242, 252, 0.76);
+  cursor: pointer;
+  transition: color 0.3s var(--ease);
+}
+
+.console-frame .cslot-brief-link:hover {
+  color: #fff;
+}
+
+.console-frame .cslot-brief-link.is-amber,
+.cslot-brief-link.is-amber {
+  color: #ffd899;
+}
+
+.cslot-brief-link i {
+  font-style: normal;
+  font-size: 14px;
+  line-height: 1;
+  transform: translateY(-0.5px);
+}
+
+/* Bottom Section: 3 Stacked Full-Width Horizontal Climate Capsules */
+.cslot-section--climate {
+  gap: 10px;
+}
+
+.cslot-climate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.console-frame .cslot-climate-pill {
+  position: relative;
+  width: 100%;
+  height: 56px;
+  padding: 0 14px 0 16px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  border-radius: 28px;
+  border: 1px solid rgba(182, 236, 255, 0.26);
+  background: linear-gradient(180deg, rgba(10, 42, 66, 0.44), rgba(5, 24, 40, 0.56));
+  box-shadow: inset 0 1px 0 rgba(226, 250, 255, 0.22);
+  color: rgba(224, 246, 255, 0.86);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.35s var(--ease), background 0.35s var(--ease), box-shadow 0.35s var(--ease), color 0.35s var(--ease);
+}
+
+.console-frame .cslot-climate-pill:hover:not(:disabled) {
+  color: #fff;
+  border-color: rgba(204, 246, 255, 0.54);
+}
+
+.console-frame .cslot-climate-pill.is-on {
+  color: #fff;
+  border-color: rgba(212, 248, 255, 0.84);
+  background:
+    radial-gradient(92% 130% at 32% 0%, rgba(196, 246, 255, 0.32), rgba(74, 198, 232, 0.14) 56%, rgba(8, 38, 60, 0.62)),
+    linear-gradient(180deg, rgba(24, 86, 118, 0.56), rgba(8, 38, 60, 0.68));
+  box-shadow:
+    inset 0 1px 0 rgba(252, 254, 255, 0.88),
+    inset 0 -1px 0 rgba(168, 238, 255, 0.34),
+    0 0 14px rgba(116, 228, 255, 0.28),
+    0 4px 14px rgba(0, 10, 20, 0.34);
+}
+
+.console-frame .cslot-climate-pill:disabled {
+  opacity: 0.56;
+  cursor: default;
+}
+
+.console-frame .cslot-climate-pill.is-on:disabled {
+  opacity: 0.92;
+}
+
+.cslot-climate-pill__ico {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.cslot-climate-pill__ico .ico {
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.3;
+}
+
+.cslot-climate-pill__txt {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cslot-climate-pill__txt b {
+  font-family: var(--console-sans);
+  font-size: 13.5px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  line-height: 1.1;
+}
+
+.cslot-climate-pill__txt i {
+  font-style: normal;
+  font-family: var(--console-sans);
+  font-size: 9.5px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: rgba(210, 238, 250, 0.68);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cslot-climate-pill.is-on .cslot-climate-pill__txt i {
+  color: rgba(232, 250, 255, 0.88);
+}
+
+.cslot-rule {
+  height: 1px;
+  background: linear-gradient(90deg, rgba(214, 242, 252, 0.18), transparent 92%);
+}
+
+/* Right Wing: Inline Zone 04 Living/Dining Pill + Clean 16:9 Artwork + Editorial Quote + Iconic Forecast Box */
+.cslot-section--detail {
+  gap: 14px;
+}
+
+.cslot-section--detail .cslot-head {
+  margin-bottom: 0;
+  padding-bottom: 9px;
+}
+
+.cslot-inline-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(182, 236, 255, 0.24);
+  background: rgba(5, 22, 36, 0.56);
+}
+
+.console-frame .cslot-inline-seg__btn {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(210, 238, 250, 0.76);
+  font-family: var(--console-sans);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.console-frame .cslot-inline-seg__btn.is-on {
+  color: #fff;
+  border-color: rgba(196, 246, 255, 0.6);
+  background: linear-gradient(180deg, rgba(22, 78, 108, 0.68), rgba(8, 36, 56, 0.78));
+}
+
+.cslot-thumb {
+  position: relative;
+  height: 168px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(192, 240, 255, 0.3);
+  background: rgba(4, 18, 30, 0.6);
+  box-shadow:
+    inset 0 1px 0 rgba(242, 253, 255, 0.28),
+    0 6px 18px rgba(0, 10, 20, 0.34);
+}
+
+.cslot-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(1.08) contrast(1.04) brightness(0.98);
+  transition: filter 0.45s var(--ease);
+}
+
+.cslot-thumb.is-shut img {
+  filter: grayscale(0.85) brightness(0.54);
+}
+
+.cslot-room-editorial {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 2px 2px 0;
+}
+
+.cslot-room-title {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-family: var(--console-sans);
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  color: #fff;
+  line-height: 1.25;
+}
+
+.cslot-room-title em {
+  font-style: normal;
+  font-family: var(--console-latin);
+  font-size: 16.5px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: rgba(214, 244, 255, 0.88);
+}
+
+.cslot-room-en {
+  font-family: var(--console-latin);
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  color: rgba(206, 236, 248, 0.58);
+}
+
+.cslot-room-poem {
+  margin: 7px 0 0;
+  font-family: var(--console-serif);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.68;
+  letter-spacing: 0.06em;
+  color: rgba(234, 248, 255, 0.9);
+}
+
+/* Unified Rounded Glass Forecast Box (Droplet + Pressure Rows) */
+.cslot-fbox {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  border: 1px solid rgba(186, 238, 255, 0.26);
+  background: linear-gradient(180deg, rgba(7, 30, 48, 0.46), rgba(4, 20, 34, 0.54));
+  box-shadow: inset 0 1px 0 rgba(232, 250, 255, 0.18);
+  padding: 2px 15px;
+}
+
+.cslot-fbox__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  gap: 8px;
+}
+
+.cslot-fbox__row + .cslot-fbox__row {
+  border-top: 1px solid rgba(214, 242, 252, 0.14);
+}
+
+.cslot-fbox__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.cslot-fbox__key .ico {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.3;
+  color: rgba(214, 244, 255, 0.88);
+}
+
+.cslot-fbox__key b {
+  font-family: var(--console-sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  color: rgba(234, 248, 255, 0.92);
+}
+
+.cslot-fbox__key i {
+  font-style: normal;
+  font-family: var(--console-latin);
+  font-size: 7.5px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  color: rgba(206, 236, 248, 0.56);
+}
+
+.cslot-fbox__val {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--console-latin);
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: #d6f8ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.cslot-fbox__val small {
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: rgba(206, 236, 248, 0.64);
+}
+
+.cslot-fbox__val.is-good { color: #8ff8e2; }
+.cslot-fbox__val.is-warn { color: #ffd38c; }
+
+/* Carried Room Relics */
+.cslot-room-items__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.console-frame .cslot-relic-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(182, 236, 255, 0.26);
+  background: rgba(8, 34, 54, 0.48);
+  color: rgba(226, 248, 255, 0.86);
+  font-family: var(--console-sans);
+  font-size: 11.5px;
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: border-color 0.3s var(--ease), background 0.3s var(--ease), box-shadow 0.3s var(--ease);
+}
+
+.console-frame .cslot-relic-pill .ico {
+  width: 15px;
+  height: 15px;
+}
+
+.console-frame .cslot-relic-pill.is-on {
+  color: #fff;
+  border-color: rgba(var(--amber-rgb), 0.78);
+  background: rgba(var(--amber-rgb), 0.18);
+  box-shadow: 0 0 10px rgba(var(--amber-rgb), 0.24);
+}
+
+.console-frame .cslot-relic-pill.is-on .ico {
+  color: var(--amber);
+}
+
+/* Compact Segmented Toggle & Inline Outing Drawer */
+.console-frame .cslot-mini-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(182, 236, 255, 0.28);
+  background: rgba(10, 42, 66, 0.44);
+  color: rgba(226, 248, 255, 0.86);
+  font-family: var(--console-sans);
+  font-size: 11px;
+  font-weight: 300;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+
+.console-frame .cslot-mini-btn:hover {
+  border-color: rgba(212, 248, 255, 0.68);
+  color: #fff;
+}
+
+.cslot-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(182, 236, 255, 0.24);
+  background: rgba(5, 22, 36, 0.56);
+}
+
+.cslot-seg--compact {
+  margin-top: -4px;
+}
+
+.console-frame .cslot-seg__btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(214, 240, 250, 0.74);
+  font-family: var(--console-sans);
+  font-size: 12px;
+  font-weight: 300;
+  letter-spacing: 0.16em;
+  cursor: pointer;
+  transition: color 0.3s var(--ease), border-color 0.3s var(--ease), background 0.3s var(--ease);
+}
+
+.console-frame .cslot-seg__btn.is-on {
+  color: #fff;
+  border-color: rgba(196, 246, 255, 0.62);
+  background: linear-gradient(180deg, rgba(22, 78, 108, 0.64), rgba(8, 36, 56, 0.72));
+  box-shadow: inset 0 1px 0 rgba(244, 253, 255, 0.68);
+}
+
+.console-frame .cslot-seg__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cslot-outing-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  letter-spacing: 0.06em;
+  color: rgba(222, 244, 255, 0.8);
+}
+
+.cslot-outing-warn {
+  margin: -4px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  letter-spacing: 0.06em;
+  color: #ffd899;
+}
+
+.cslot-dests {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.console-frame .cslot-dest {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(176, 234, 255, 0.2);
+  background: rgba(7, 30, 48, 0.44);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.3s var(--ease), background 0.3s var(--ease), box-shadow 0.3s var(--ease);
+}
+
+.console-frame .cslot-dest b {
+  font-family: var(--console-sans);
+  font-size: 13px;
+  font-weight: 300;
+  letter-spacing: 0.14em;
+  color: rgba(232, 248, 255, 0.9);
+}
+
+.console-frame .cslot-dest span {
+  font-size: 10.5px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: rgba(206, 236, 248, 0.66);
+}
+
+.console-frame .cslot-dest.is-on {
+  border-color: rgba(196, 246, 255, 0.68);
+  background: linear-gradient(90deg, rgba(20, 72, 102, 0.56), rgba(7, 32, 50, 0.44));
+  box-shadow: inset 0 1px 0 rgba(244, 253, 255, 0.56), 0 0 10px rgba(108, 224, 255, 0.18);
+}
+
+.console-frame .cslot-dest.is-on b {
+  color: #fff;
+}
+
+/* ── Archive Left Sub-Tabs, Filter Groove, Live Timeline & Empty States ── */
+
+.cslot-subtabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  align-self: center;
+  width: 82%;
+  padding: 0 12px 14px;
+  border-bottom: 1px solid rgba(214, 242, 252, 0.16);
+}
+
+.cslot-subsep {
+  width: 1px;
+  height: 22px;
+  background: rgba(214, 242, 252, 0.16);
+}
+
+.console-frame .cslot-subtab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  padding: 0 12px;
+  color: rgba(216, 242, 252, 0.66);
+  cursor: pointer;
+  transition: color 0.3s var(--ease);
+}
+
+.console-frame .cslot-subtab:hover {
+  color: rgba(238, 251, 255, 0.92);
+}
+
+.console-frame .cslot-subtab.is-on {
+  color: #fff;
+}
+
+.console-frame .cslot-subtab.is-on::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: -15px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, rgba(226, 252, 255, 0.96) 30%, rgba(226, 252, 255, 0.96) 70%, transparent);
+  box-shadow: 0 0 8px rgba(128, 234, 255, 0.68);
+}
+
+.cslot-subtab b {
+  font-family: var(--console-sans);
+  font-size: 16px;
+  font-weight: 300;
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+}
+
+.cslot-subtab i {
+  font-style: normal;
+  font-family: var(--console-latin);
+  font-size: 8.5px;
+  font-weight: 300;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  color: rgba(214, 240, 250, 0.6);
+}
+
+/* Archive 6-Sense Filter Track */
+.cslot-filter-groove {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  align-items: center;
+  height: 56px;
+  padding: 4px;
+  box-sizing: border-box;
+  border-radius: 28px;
+  border: 1px solid rgba(176, 234, 255, 0.28);
+  background: linear-gradient(180deg, rgba(6, 28, 46, 0.68), rgba(9, 38, 60, 0.60));
+  box-shadow:
+    inset 0 1px 3px rgba(1, 10, 20, 0.38),
+    0 1px 0 rgba(214, 246, 255, 0.16),
+    0 0 10px rgba(102, 218, 252, 0.10);
+}
+
+.console-frame .cslot-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 100%;
+  padding: 0 6px;
+  border-radius: 24px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(218, 242, 252, 0.78);
+  cursor: pointer;
+  transition: color 0.3s var(--ease), border-color 0.3s var(--ease), background 0.3s var(--ease);
+}
+
+.console-frame .cslot-chip.is-zero {
+  opacity: 0.56;
+}
+
+.console-frame .cslot-chip:hover {
+  color: #fff;
+  opacity: 1;
+}
+
+.cslot-chip + .cslot-chip::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 13px;
+  bottom: 13px;
+  width: 1px;
+  background: rgba(214, 242, 252, 0.1);
+}
+
+.console-frame .cslot-chip.is-on {
+  opacity: 1;
+  color: #fff;
+  border: 1px solid rgba(196, 246, 255, 0.68);
+  background:
+    radial-gradient(96% 120% at 30% 0%, rgba(182, 244, 255, 0.28), rgba(72, 194, 228, 0.12) 58%, transparent),
+    linear-gradient(180deg, rgba(22, 78, 108, 0.64), rgba(8, 36, 56, 0.74));
+  box-shadow:
+    inset 0 1px 0 rgba(248, 254, 255, 0.76),
+    0 0 12px rgba(108, 224, 255, 0.22),
+    0 2px 8px rgba(0, 10, 20, 0.4);
+}
+
+.cslot-chip.is-on + .cslot-chip::before {
+  opacity: 0;
+}
+
+.cslot-chip .ico { width: 26px; height: 26px; stroke-width: 1.35; }
+.cslot-chip > span { display: flex; flex-direction: column; align-items: flex-start; line-height: 1; gap: 3px; }
+.cslot-chip b { font-size: 14px; font-weight: 300; letter-spacing: 0.14em; }
+.cslot-chip i { font-style: normal; font-family: var(--console-latin); font-size: 8px; letter-spacing: 0.2em; color: rgba(214, 240, 250, 0.64); }
+
+/* Institute Summary Ribbon on Research Log Subtab */
+.cslot-inst-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 22px;
+  border-radius: 26px;
+  border: 1px solid rgba(176, 234, 255, 0.24);
+  background: linear-gradient(180deg, rgba(6, 28, 46, 0.56), rgba(9, 38, 60, 0.46));
+}
+
+.cslot-inst-kv {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  color: rgba(214, 240, 250, 0.72);
+}
+
+.cslot-inst-kv b {
+  font-family: var(--console-latin);
+  font-size: 18px;
+  font-weight: 300;
+  color: #fff;
+}
+
+.cslot-inst-kv b.is-amber {
+  color: #ffd38c;
+}
+
+.cslot-inst-years {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 16px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: rgba(206, 236, 248, 0.64);
+}
+
+.cslot-inst-years b {
+  font-weight: 300;
+  color: rgba(232, 248, 255, 0.9);
+}
+
+/* Archive Spacious Vertical Timeline + Live Clickable Row Tracks */
+.cslot-rows {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 6px 4px 28px;
+}
+
+.cslot-rows--scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(186, 238, 255, 0.24) transparent;
+}
+
+.cslot-rows::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 28px;
+  bottom: 28px;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(214, 242, 252, 0.08), rgba(214, 242, 252, 0.22) 50%, rgba(214, 242, 252, 0.08));
+}
+
+.console-frame .cslot-row {
+  position: relative;
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 62px;
+  padding: 0 24px;
+  box-sizing: border-box;
+  border-radius: 31px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(218, 242, 252, 0.72);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.3s var(--ease), border-color 0.3s var(--ease), background 0.3s var(--ease);
+}
+
+.console-frame .cslot-row:hover:not(.is-on) {
+  color: rgba(240, 252, 255, 0.94);
+  background: rgba(14, 48, 72, 0.26);
+}
+
+.cslot-row:not(.is-on)::after {
+  content: "";
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(214, 242, 252, 0.12), rgba(214, 242, 252, 0.03) 85%, transparent);
+}
+
+.cslot-row:last-child::after {
+  display: none;
+}
+
+.cslot-row::before {
+  content: "";
+  position: absolute;
+  left: -24.5px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-top: -2.5px;
+  border-radius: 50%;
+  background: rgba(214, 242, 252, 0.28);
+}
+
+.console-frame .cslot-row.is-on {
+  color: #fff;
+  border-color: rgba(186, 242, 255, 0.58);
+  background:
+    radial-gradient(84% 120% at 20% 0%, rgba(176, 240, 255, 0.18), transparent 62%),
+    linear-gradient(90deg, rgba(16, 58, 84, 0.52), rgba(6, 26, 42, 0.36));
+  box-shadow:
+    inset 0 1px 0 rgba(236, 252, 255, 0.48),
+    0 0 12px rgba(108, 224, 255, 0.16),
+    0 4px 14px rgba(0, 10, 20, 0.26);
+}
+
+.cslot-row.is-on::before {
+  width: 7px;
+  height: 7px;
+  left: -25.5px;
+  margin-top: -3.5px;
+  background: #f0fcff;
+  box-shadow: 0 0 6px rgba(232, 250, 255, 0.72);
+}
+
+.cslot-row.has-resonance::before {
+  background: var(--amber);
+  box-shadow: 0 0 6px rgba(var(--amber-rgb), 0.78);
+}
+
+.cslot-row .ico { width: 28px; height: 28px; stroke-width: 1.3; opacity: 0.86; }
+.cslot-row.is-on .ico { opacity: 1; color: var(--amber); filter: drop-shadow(0 0 5px rgba(var(--amber-rgb), 0.56)); }
+.cslot-row em { font-style: normal; font-family: var(--console-latin); font-size: 14.5px; font-weight: 300; letter-spacing: 0.1em; color: rgba(220, 244, 252, 0.72); flex: none; }
+
+.cslot-row__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 300;
+  letter-spacing: 0.1em;
+}
+
+.cslot-row__loc {
+  flex: none;
+  font-size: 11.5px;
+  letter-spacing: 0.12em;
+  color: rgba(206, 236, 248, 0.64);
+  white-space: nowrap;
+}
+
+.cslot-row.has-resonance .cslot-row__loc {
+  color: #ffd899;
+}
+
+/* Serene Archive Empty State */
+.cslot-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+  padding: 24px 48px;
+}
+
+.cslot-empty p {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 300;
+  letter-spacing: 0.2em;
+  color: rgba(232, 248, 255, 0.86);
+}
+
+.cslot-empty span {
+  max-width: 420px;
+  font-family: var(--console-serif);
+  font-size: 13px;
+  font-weight: 300;
+  line-height: 1.75;
+  letter-spacing: 0.08em;
+  color: rgba(206, 236, 248, 0.66);
+}
+
+.console-frame .cslot-empty__link {
+  margin-top: 6px;
+  padding: 7px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(186, 238, 255, 0.34);
+  background: rgba(10, 42, 66, 0.44);
+  color: rgba(232, 248, 255, 0.9);
+  font-family: var(--console-sans);
+  font-size: 12px;
+  font-weight: 300;
+  letter-spacing: 0.16em;
+  cursor: pointer;
+  transition: border-color 0.3s var(--ease), color 0.3s var(--ease);
+}
+
+.console-frame .cslot-empty__link:hover {
+  border-color: rgba(218, 248, 255, 0.72);
+  color: #fff;
+}
+
+/* Archive Wide Right Wing: Literary Snapshot Quote & Research Dossier */
+.cslot-snap-quote,
+.cslot-dossier {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 8px 6px;
+}
+
+.cslot-snap-quote i,
+.cslot-dossier i {
+  font-style: normal;
+  font-family: var(--console-latin);
+  font-size: 9px;
+  font-weight: 300;
+  letter-spacing: 0.28em;
+  color: rgba(196, 238, 252, 0.62);
+}
+
+.cslot-snap-quote blockquote,
+.cslot-dossier blockquote {
+  margin: 0;
+  padding-left: 18px;
+  border-left: 1.5px solid rgba(186, 238, 255, 0.42);
+  font-family: var(--console-serif);
+  font-size: 18px;
+  font-weight: 300;
+  line-height: 1.85;
+  letter-spacing: 0.1em;
+  color: #fff;
+}
+
+.cslot-dossier h3 {
+  margin: 0;
+  font-family: var(--console-sans);
+  font-size: 20px;
+  font-weight: 300;
+  letter-spacing: 0.16em;
+  color: #fff;
+}
+
+.cslot-dossier p {
+  margin: 0;
+  font-family: var(--console-serif);
+  font-size: 13.5px;
+  font-weight: 300;
+  line-height: 1.82;
+  letter-spacing: 0.08em;
+  color: rgba(226, 246, 255, 0.84);
+}
+
+/* Archive Right Detail Wing structured metadata hairline rows */
+.cslot-arch-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border-top: 1px solid rgba(214, 242, 252, 0.14);
+}
+
+.cslot-arch-line {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 15px 4px;
+  border-bottom: 1px solid rgba(214, 242, 252, 0.1);
+}
+
+.cslot-arch-line span {
+  width: 96px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: rgba(224, 246, 255, 0.82);
+}
+
+.cslot-arch-line i {
+  font-style: normal;
+  font-family: var(--console-latin);
+  font-size: 8px;
+  letter-spacing: 0.22em;
+  color: rgba(214, 240, 250, 0.58);
+}
+
+.cslot-arch-line strong {
+  flex: 1;
+  font-weight: 300;
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: 0.08em;
+  color: rgba(238, 251, 255, 0.92);
+}
+
+.cslot-arch-line strong.is-amber {
+  color: #ffd899;
+}
+
+.cslot-arch-line strong.is-dim {
+  color: rgba(206, 236, 248, 0.56);
+}
+
+.cslot-cta-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cslot-cta--narrow {
+  width: 78%;
+  align-self: center;
+}
+
+/* Procedural Optical Reticle preview inside Right Wing on Archive */
+.console-reticle {
+  --reticle-rgb: var(--amber-rgb);
+  position: relative;
+  width: 152px;
+  height: 152px;
+  margin: 4px auto 12px;
+  display: grid;
+  place-items: center;
+}
+
+.console-reticle--cyan { --reticle-rgb: var(--cyan-rgb); }
+.console-reticle--mint { --reticle-rgb: var(--mint-rgb); }
+.console-reticle--amber { --reticle-rgb: var(--amber-rgb); }
+
+.console-reticle__dial {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  overflow: visible;
+}
+
+.reticle__outer { stroke: rgba(var(--reticle-rgb), 0.26); stroke-width: 0.85; }
+.reticle__cross { stroke: rgba(var(--reticle-rgb), 0.4); stroke-width: 0.85; }
+.reticle__spin  { transform-origin: 100px 100px; animation: reticle-spin 56s linear infinite; }
+.reticle__mid   { stroke: rgba(var(--reticle-rgb), 0.2); stroke-width: 0.75; stroke-dasharray: 2 3; }
+.reticle__ticks { stroke: rgba(var(--reticle-rgb), 0.44); stroke-width: 0.85; }
+.reticle__bead  { fill: rgb(var(--reticle-rgb)); filter: drop-shadow(0 0 3px rgba(var(--reticle-rgb), 0.78)); }
+.reticle__bead--dim { opacity: 0.55; }
+.reticle__inner { stroke: rgba(var(--reticle-rgb), 0.42); stroke-width: 1; }
+
+.console-reticle__core {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  color: rgb(var(--reticle-rgb));
+  filter: drop-shadow(0 0 6px rgba(var(--reticle-rgb), 0.58));
+}
+
+.console-reticle__core .ico { width: 32px; height: 32px; stroke-width: 1.25; }
+
+@keyframes reticle-spin {
+  from { transform: rotate(var(--spin-offset, 0deg)); }
+  to   { transform: rotate(calc(var(--spin-offset, 0deg) + 360deg)); }
+}
+
+/* Optical crystal primary action button frame (scoped under .console-frame to override .hud button!). */
+.console-frame .cslot-cta {
+  width: 100%;
+  height: 54px;
+  padding: 0 20px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  border-radius: 27px;
+  border: 1px solid rgba(196, 246, 255, 0.72);
+  background:
+    radial-gradient(96% 120% at 30% 0%, rgba(182, 244, 255, 0.3), rgba(68, 192, 226, 0.14) 56%, rgba(7, 34, 54, 0.54)),
+    linear-gradient(180deg, rgba(22, 80, 110, 0.6), rgba(8, 36, 56, 0.7));
+  box-shadow:
+    inset 0 1px 0 rgba(248, 254, 255, 0.78),
+    inset 0 -1px 0 rgba(142, 232, 255, 0.28),
+    0 0 14px rgba(108, 224, 255, 0.24),
+    0 6px 18px rgba(0, 10, 20, 0.36);
+  color: #fff;
+  font-family: var(--console-sans);
+  cursor: pointer;
+  transition: box-shadow 0.35s var(--ease), border-color 0.35s var(--ease), background 0.35s var(--ease), opacity 0.3s var(--ease);
+}
+
+.console-frame .cslot-cta--ghost {
+  height: 44px;
+  border-color: rgba(176, 234, 255, 0.32);
+  background: linear-gradient(180deg, rgba(10, 42, 66, 0.46), rgba(5, 24, 40, 0.58));
+  box-shadow: inset 0 1px 0 rgba(224, 249, 255, 0.28);
+  color: rgba(232, 248, 255, 0.9);
+}
+
+.console-frame .cslot-cta:disabled {
+  opacity: 0.64;
+  cursor: default;
+  box-shadow: inset 0 1px 0 rgba(224, 249, 255, 0.28);
+}
+
+.console-frame .cslot-cta .ico {
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.3;
+}
+
+.console-frame .cslot-cta .ico:last-child {
+  width: 17px;
+  height: 17px;
+}
+
+.console-frame .cslot-cta:hover:not(:disabled) {
+  border-color: rgba(224, 252, 255, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 0 18px rgba(118, 232, 255, 0.36),
+    0 8px 22px rgba(0, 10, 20, 0.44);
+}
+
+.cslot-cta__stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  gap: 3px;
+}
+
+.cslot-cta__zh { font-size: 13.5px; font-weight: 300; letter-spacing: 0.16em; white-space: nowrap; }
+.cslot-cta__en { font-family: var(--console-latin); font-size: 8px; font-weight: 300; letter-spacing: 0.22em; color: rgba(228, 248, 255, 0.78); white-space: nowrap; }
+
+/* ── 5 · Strict UI Separation ("UI 分治"):
+        - Main Observation Window (`observe`) = Pure refractive liquid optical glass (`L.Glass` / `L.Blob`)
+        - Console Overlay (`map`/`web`/`archive`) = Pure zero-blur clear static optical glass ── */
+
+/* Scale VitalsVesicle gently to balanced 0.84 proportion on hull corner when Console is open. */
+.w-env {
+  transform-origin: 0 0;
+  transition: transform 0.65s var(--ease), top 0.65s var(--ease), left 0.65s var(--ease);
+}
+
+.stage[data-console="open"] .w-env {
+  left: 16px;
+  top: 8px;
+  transform: scale(0.84);
+}
+
+/* Purge skeuomorphic metaball skins inside Console's MAP & WEB segmented switchers
+   and hibernate their hidden GPU displacement layers (`visibility: hidden; backdrop-filter: none`). */
+.stage[data-mode="map"] .map__views {
+  top: 868px;
+}
+
+.map__views .lobes > .glass__body,
+.map__views .lobes > .glass__light,
+.web__views .lobes > .glass__body,
+.web__views .lobes > .glass__light {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  -webkit-backdrop-filter: none !important;
+          backdrop-filter: none !important;
+  pointer-events: none !important;
+}
+
+/* Floating luminous marine-teal optical segmented bars for MAP & WEB (zero backdrop-filter, calm opaque-enough backing). */
+.map__views .lobes,
+.web__views .lobes {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  border: 1px solid rgba(182, 236, 255, 0.32);
+  background: linear-gradient(180deg, rgba(7, 32, 52, 0.76), rgba(9, 40, 62, 0.70));
+  box-shadow:
+    inset 0 1px 3px rgba(1, 10, 20, 0.40),
+    0 1px 0 rgba(216, 246, 255, 0.18),
+    0 0 12px rgba(102, 218, 252, 0.14),
+    0 8px 22px rgba(0, 10, 20, 0.36);
+  text-shadow: var(--console-shadow);
+  opacity: 0;
+  transition: opacity 0.2s ease-out;
+}
+
+.stage[data-mode="map"] .map__views .lobes,
+.stage[data-mode="web"] .web__views .lobes {
+  opacity: 1;
+  transition: opacity 0.36s var(--ease) 0.1s;
+}
+
+.map__views .lobes button,
+.web__views .lobes button {
+  position: relative;
+  left: auto !important;
+  top: auto;
+  width: auto !important;
+  flex: 1;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0 12px 0 22px;
+  font-family: var(--console-sans);
+  font-weight: 300;
+  color: rgba(218, 242, 252, 0.72);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  transition: color 0.35s var(--ease), background 0.35s var(--ease), border-color 0.35s var(--ease), box-shadow 0.35s var(--ease);
+}
+
+.map__views .lobes button[aria-checked="true"],
+.web__views .lobes button[aria-checked="true"] {
+  color: #fff;
+  border-color: rgba(196, 246, 255, 0.68);
+  background:
+    radial-gradient(96% 120% at 30% 0%, rgba(182, 244, 255, 0.28), rgba(72, 194, 228, 0.12) 58%, transparent),
+    linear-gradient(180deg, rgba(22, 78, 108, 0.68), rgba(8, 36, 56, 0.78));
+  box-shadow:
+    inset 0 1px 0 rgba(248, 254, 255, 0.76),
+    0 0 12px rgba(108, 224, 255, 0.22),
+    0 2px 8px rgba(0, 10, 20, 0.4);
+}
+
+/* Crisp quiet optical indicator dot inside Console switchers. */
+.map__views .lobes__bead,
+.web__views .lobes__bead {
+  z-index: 2;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  background: rgb(var(--bead-rgb));
+  box-shadow: 0 0 6px rgba(var(--bead-rgb), 0.76), 0 0 2px #fff;
+}
+
+/* Hide legacy scattered text overlays on main observe & facility view. */
+.stage[data-mode="observe"] .season-brief,
+.stage[data-mode="observe"] .singularity-notice,
+.stage[data-mode="observe"] .air-note,
+.stage[data-mode="map"] .season-brief,
+.stage[data-mode="map"] .singularity-notice,
+.stage[data-mode="map"] .map__head,
+.stage[data-mode="map"] .rooms__door,
+.stage[data-mode="map"] .room-go,
+.stage[data-mode="map"] .rooms__living,
+.stage[data-mode="map"] .rooms__lookback,
+.stage[data-mode="map"] .outing-panel,
+.stage[data-mode="map"] .institute-desk {
+  display: none !important;
+}
+
+/* Completely hibernate legacy .w-air widget so its GPU displacement layer costs zero work. */
+.w-air,
+.w-air .glass__body,
+.w-air .glass__light,
+.w-air .lobes button,
+.w-air .lobes__bead {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  -webkit-backdrop-filter: none !important;
+          backdrop-filter: none !important;
+  pointer-events: none !important;
+}
+
+/* Hide redundant old Concept Web title & legacy bottom next-season button (moved to pure optical bubble beside VIEW). */
+.stage[data-console="open"] .web__title,
+.web__finish {
+  display: none !important;
+  pointer-events: none;
+}
+
+/* Full-size clear-glass YUMA | LUTIE switcher resting cleanly along the wave-crest inner rim (y: 148). */
+.stage[data-mode="web"] .web__views {
+  top: 148px;
+  transform: none;
+}
+
+/* Single upper-right #sysEntry:
+   - In `observe`: pure refractive liquid optical bubble matching the main window
+   - In `console`: transforms seamlessly into a crisp 56×56 clear-glass circle matching < 返回观察窗! */
+.entry--system {
+  right: 56px;
+  top: 32px;
+  transition: right 0.6s var(--ease), top 0.6s var(--ease), transform 0.5s var(--ease);
+}
+
+.entry--system::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  width: 56px;
+  height: 56px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px solid rgba(186, 238, 255, 0.42);
+  background:
+    radial-gradient(96% 120% at 28% 0%, rgba(184, 242, 255, 0.18), transparent 62%),
+    linear-gradient(180deg, rgba(11, 46, 70, 0.72), rgba(5, 24, 40, 0.82));
+  box-shadow:
+    inset 0 1px 0 rgba(238, 252, 255, 0.56),
+    inset 0 -1px 0 rgba(138, 228, 252, 0.22),
+    0 0 10px rgba(102, 218, 252, 0.14),
+    0 8px 22px rgba(0, 10, 20, 0.42);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s var(--ease), border-color 0.35s var(--ease), box-shadow 0.35s var(--ease);
+}
+
+.stage[data-console="open"] .entry--system {
+  right: 294px;
+  top: 22px;
+  animation: none;
+  transform: none;
+}
+
+.stage[data-console="open"] .entry--system > .glass__body,
+.stage[data-console="open"] .entry--system > .glass__light {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  -webkit-backdrop-filter: none !important;
+          backdrop-filter: none !important;
+}
+
+.stage[data-console="open"] .entry--system::before {
+  opacity: 1;
+}
+
+.stage[data-console="open"] .entry--system:hover::before,
+.stage[data-console="open"] .entry--system:focus-visible::before {
+  border-color: rgba(212, 248, 255, 0.74);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.76),
+    0 0 16px rgba(116, 228, 255, 0.28),
+    0 8px 24px rgba(0, 10, 20, 0.46);
+}
+
+/* Right-flank 3 iconic refractive liquid-glass shortcut bubbles + overlapping Next-Season satellite bubble on VIEW's lower-left rim. */
+.bubble--facility  { right: 24px; top: 206px; --cx: 58px; --cy: 62px; --bob: 0s; }
+.bubble--cognition { right: 28px; top: 332px; --cx: 56px; --cy: 56px; --bob: -3s; }
+.bubble--archive   { right: 36px; top: 448px; --cx: 64px; --cy: 58px; --bob: -6s; }
+.bubble--next      { right: 204px; top: 810px; z-index: 2; --cx: 56px; --cy: 56px; --bob: -4.2s; }
+
+.bubble--next[hidden] {
+  display: none;
+}
+
+.bubble--next .bubble__label {
+  right: calc(100% - var(--cx) + 64px);
+  top: var(--cy);
+  transform: translate(8px, -50%);
+}
+
+.bubble--next:hover .bubble__label,
+.bubble--next:focus-visible .bubble__label {
+  transform: translate(0, -50%);
+}
+
+.bubble--shortcut .bubble__icon {
+  width: 44px;
+  height: 44px;
+  margin: -22px;
+  stroke-width: 1.35;
+}
+
+.bubble--shortcut .bubble__label {
+  flex-direction: row;
+  gap: 8px;
+  font-family: var(--console-sans);
+  font-weight: 300;
+  font-size: 11.5px;
+  letter-spacing: 0.18em;
+  color: var(--ice);
+  text-shadow: var(--ink-shadow);
+}
+
+.bubble--shortcut .bubble__label em {
+  font-style: normal;
+  font-family: var(--console-latin);
+  font-weight: 300;
+  font-size: 8.5px;
+  letter-spacing: 0.24em;
+  color: var(--ice-3);
+}
+
+.bubble--shortcut::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--cx) - 42px);
+  top: calc(var(--cy) - 42px);
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 1px solid rgba(var(--cyan-rgb), 0.72);
+  box-shadow: 0 0 14px rgba(var(--cyan-rgb), 0.35);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s var(--ease);
+}
+
+.stage[data-mode="observe"][data-scene="idle"] .bubble--shortcut.has-news::after {
+  opacity: 1;
+  animation: shortcut-ring 3.4s ease-out infinite;
+}
+
+.stage[data-mode="observe"][data-scene="idle"] .bubble--shortcut.has-amber::after {
+  border-color: rgba(var(--amber-rgb), 0.82);
+  box-shadow: 0 0 16px rgba(var(--amber-rgb), 0.42);
+}
+
+@keyframes shortcut-ring {
+  0%   { scale: 0.92; opacity: 0.78; }
+  70%  { scale: 1.18; opacity: 0; }
+  100% { scale: 1.18; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reticle__spin,
+  .cslot-enter,
+  .stage[data-mode="observe"][data-scene="idle"] .bubble--shortcut.has-news::after {
+    animation: none;
+  }
+}

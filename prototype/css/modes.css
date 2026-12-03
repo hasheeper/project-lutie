@@ -30,12 +30,9 @@
   --dust: 0.62;
 }
 
-.stage[data-mode="map"] {
-  --recede: 0.3;
-  --dust: 0.14;
-}
-
-.stage[data-mode="web"] {
+.stage[data-mode="map"],
+.stage[data-mode="web"],
+.stage[data-mode="archive"] {
   --recede: 0.3;
   --dust: 0.14;
 }
@@ -52,12 +49,13 @@
 }
 
 .stage[data-mode="map"] .scene {
-  filter: blur(8px) brightness(0.36) saturate(1);
+  filter: blur(8px) brightness(0.46) saturate(1.04);
 }
 
-/* The web, like the map, is drawn across the whole pane. */
-.stage[data-mode="web"] .scene {
-  filter: blur(8px) brightness(0.36) saturate(0.95);
+/* The web and archive, like the map, are drawn across the whole pane. */
+.stage[data-mode="web"] .scene,
+.stage[data-mode="archive"] .scene {
+  filter: blur(8px) brightness(0.44) saturate(1.0);
 }
 
 .rays {
@@ -111,18 +109,21 @@
 }
 
 .stage[data-mode="map"] .lutie__rig,
-.stage[data-mode="web"] .lutie__rig {
+.stage[data-mode="web"] .lutie__rig,
+.stage[data-mode="archive"] .lutie__rig {
   filter: brightness(0.5) blur(24px);
   opacity: 0;
 }
 
 .stage[data-mode="map"] .lutie__aura,
-.stage[data-mode="web"] .lutie__aura {
+.stage[data-mode="web"] .lutie__aura,
+.stage[data-mode="archive"] .lutie__aura {
   opacity: 0.22;
 }
 
 .stage[data-mode="map"] .lutie__pool,
-.stage[data-mode="web"] .lutie__pool {
+.stage[data-mode="web"] .lutie__pool,
+.stage[data-mode="archive"] .lutie__pool {
   opacity: 0.2;
 }
 
@@ -155,6 +156,16 @@
   opacity: 0 !important;
 }
 
+.stage:not([data-mode="observe"]) .hud__reach {
+  visibility: hidden;
+  transition: visibility 0s linear 0.8s;
+}
+
+.stage[data-mode="observe"] .hud__reach {
+  visibility: visible;
+  transition: visibility 0s;
+}
+
 .stage:not([data-mode="observe"]) .hud__reach .w {
   pointer-events: none;
 }
@@ -184,6 +195,8 @@
 }
 
 .stage[data-mode="system"] .ruler,
+.stage[data-mode="map"] .ruler,
+.stage[data-mode="archive"] .ruler,
 .stage:not([data-mode="observe"]) .plate {
   opacity: 0;
 }

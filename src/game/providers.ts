@@ -1,0 +1,209 @@
+import { waningScript, latePresentation } from './waning-scenes.ts';
+import { drawOutingItem, type Destination, type InstituteYear, type Outing, type OutingMode } from './outings.ts';
+import {
+  itemScene,
+  instituteScene,
+  outingScene,
+  reportEcho,
+  witnessedReport,
+  withOutingFrame,
+} from './outing-scenes.ts';
+import { seasonalStudy, singularityScript } from './studies.ts';
+import { ASSOCIATIONS, NODES } from './catalog.ts';
+import { roomScript } from './scripts.ts';
+import type {
+  AirMode,
+  AmbientSat,
+  SeedSat,
+  StarBud,
+  Institute,
+  PlacedItem,
+  RoomId,
+  Vitals,
+  WebLink,
+} from './state.ts';
+
+export const EXPRESSIONS = [
+  'calm',
+  'happy',
+  'sparkle',
+  'curious',
+  'squeeze',
+  'yummy',
+  'puzzled',
+  'dizzy',
+  'shock',
+  'teary',
+  'drowsy',
+  'blank',
+  'overload',
+  'hollow',
+] as const;
+export const BODY_CUES = [
+  'rest',
+  'open',
+  'peek',
+  'pause',
+  'bounce',
+  'nod',
+  'double',
+  'droop',
+  'flinch',
+  'sway',
+  'nestle',
+  'sleep',
+  'shake',
+  'brace',
+] as const;
+export type Effect =
+  | { kind: 'lookback' }
+  | { kind: 'hatch'; budId: string }
+  | { kind: 'report'; year: InstituteYear; decision: 'hide' | 'report' }
+  | { kind: 'light'; nodeId: string }
+  | { kind: 'ambient'; hostId: string; zh: string; en: string }
+  | { kind: 'seed' | 'promote'; hostId: string; nodeId: string }
+  | { kind: 'charge'; hostId: string };
+
+export interface Beat {
+  speaker: 'inner' | 'yuma' | 'lutie';
+  text: string;
+  expression: (typeof EXPRESSIONS)[number];
+  body?: (typeof BODY_CUES)[number];
+  glow?: string;
+  pulse?: boolean;
+  glassTouch?: boolean | { active: boolean; press?: number };
+  choices?: Choice[];
+}
+export interface Choice {
+  id?: string;
+  label: string;
+  hint: string;
+  then: Beat[];
+  nodeId: string;
+  snapshotQuote: string;
+  hyd?: number;
+  press?: number;
+  effects: Effect[];
+}
+export interface SliceScript {
+  id: string;
+  where: string;
+  outingItem?: PlacedItem;
+  beats: Beat[];
+  close: Beat[];
+  journal: { entry: string | string[] };
+}
+export interface SliceContext {
+  slice: number;
+  cycle: number;
+  air: AirMode;
+  actionTarget: RoomId | 'outing';
+  outing: Outing | null;
+  instituteYear: InstituteYear | null;
+  catalyst: { item: PlacedItem; seed: SeedSat } | null;
+  vitals: Vitals;
+  activeMinds: string[];
+  focus1HopSubgraph: { focus: string; nodes: string[]; links: WebLink[] };
+  knownWhitelist: string[];
+  caseRecalled: boolean;
+  activeSeeds: SeedSat[];
+  ambientSats: AmbientSat[];
+  singularity: StarBud | null;
+  extinguishedThisSlice: string[];
+  extinguishedNodes: string[];
+  heldItems: PlacedItem[];
+  institute: Institute;
+}
+export interface Bridge {
+  bridgeZh: string;
+  bridgeEn: string;
+  wakeSeedId?: string;
+}
+export interface ContentProvider {
+  generateSlice(ctx: SliceContext): Promise<SliceScript>;
+  resolveLinkBridge(a: string, b: string, ctx: SliceContext): Promise<Bridge>;
+  generateAmbientSat(
+    hostId: string,
+    summary: string,
+    used?: readonly string[],
+  ): Promise<{ zh: string; en: string }>;
+  resolveOutingItem(dest: Destination, mode: OutingMode, ctx: SliceContext): Promise<PlacedItem>;
+}
+export class StaticContentProvider implements ContentProvider {
+  async generateSlice(ctx: SliceContext): Promise<SliceScript> {
+    const item = ctx.outing ? await this.resolveOutingItem(ctx.outing.dest, ctx.outing.mode, ctx) : null;
+    let script: SliceScript;
+    if (ctx.singularity)
+      script = ctx.instituteYear
+        ? witnessedReport(ctx.singularity, ctx.instituteYear)
+        : singularityScript(ctx.singularity);
+    else if (ctx.instituteYear) script = instituteScene(ctx.instituteYear);
+    else if (ctx.cycle >= 7) script = waningScript(ctx);
+    else if (ctx.catalyst) script = itemScene(ctx.catalyst.item, ctx.catalyst.seed);
+    else if (ctx.outing && item) script = outingScene(ctx.outing, item);
+    else script = seasonalStudy(ctx, roomScript(ctx));
+    if (ctx.outing && item) script = withOutingFrame(script, ctx.outing, item);
+    script = reportEcho(script, ctx);
+    if (ctx.cycle >= 7) return latePresentation(script, ctx);
+    if (ctx.singularity || ctx.instituteYear) return script;
+    const fork = script.beats[2];
+    const choices = await Promise.all(
+      fork.choices!.map(async (choice) => {
+        const effects = [...choice.effects];
+        // New knowledge receives its first satellites here. When a study is
+        // repeated, the neighbouring live stars can retain further impressions.
+        const hosts = [...new Set([choice.nodeId, ctx.focus1HopSubgraph.focus, ...ctx.focus1HopSubgraph.nodes])];
+        let written = 0;
+        for (const hostId of hosts) {
+          if (
+            !hostId ||
+            (!ctx.knownWhitelist.includes(hostId) &&
+              !effects.some((e) => (e.kind === 'light' || e.kind === 'promote') && e.nodeId === hostId))
+          )
+            continue;
+          const pool = NODES.find((n) => n.id === hostId)?.ambientPool ?? [];
+          const used = ctx.ambientSats.filter((a) => !a.lost && a.hostId === hostId).map((a) => a.zh);
+          for (const e of effects) if (e.kind === 'ambient' && e.hostId === hostId) used.push(e.zh);
+          while (written < 4 && pool.some((entry) => !used.includes(entry.zh))) {
+            const word = await this.generateAmbientSat(hostId, ctx.slice + ' ' + choice.snapshotQuote, used);
+            if (used.includes(word.zh)) break;
+            effects.push({ kind: 'ambient', hostId, ...word });
+            used.push(word.zh);
+            written++;
+          }
+          if (written === 4) break;
+        }
+        return { ...choice, effects };
+      }),
+    );
+    return { ...script, beats: [...script.beats.slice(0, 2), { ...fork, choices }] };
+  }
+
+  async resolveLinkBridge(a: string, b: string, ctx: SliceContext): Promise<Bridge> {
+    const entry = ASSOCIATIONS.find(({ pair }) => pair.includes(a) && pair.includes(b));
+    const first = NODES.find((n) => n.id === a),
+      second = NODES.find((n) => n.id === b);
+    if (!first || !second) throw new Error('无法题写未登记的概念');
+    const [bridgeEn, bridgeZh] = entry?.bridge[0] ?? [
+      first.en + ' beside ' + second.en,
+      first.zh + '里认出了' + second.zh,
+    ];
+    const seed = first.seedDefs.find((s) => !ctx.knownWhitelist.includes(s.targetKnowledgeId));
+    return { bridgeEn, bridgeZh, ...(seed ? { wakeSeedId: seed.targetKnowledgeId } : {}) };
+  }
+
+  async generateAmbientSat(hostId: string, summary: string, used: readonly string[] = []) {
+    const pool = NODES.find((n) => n.id === hostId)?.ambientPool;
+    if (!pool?.length) throw new Error('该主星缺少观测词汇');
+    const offset = Array.from(summary).reduce((sum, c) => sum + c.codePointAt(0)!, 0) % pool.length;
+    for (let i = 0; i < pool.length; i++) {
+      const word = pool[(offset + i) % pool.length];
+      if (!used.includes(word.zh)) return word;
+    }
+    return pool[offset];
+  }
+
+  async resolveOutingItem(dest: Destination, mode: OutingMode, ctx: SliceContext): Promise<PlacedItem> {
+    return drawOutingItem(dest, mode, ctx);
+  }
+}

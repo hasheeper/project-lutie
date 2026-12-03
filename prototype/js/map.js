@@ -49,7 +49,7 @@
      in that box's pixels, so nothing here depends on how wide the stage is.   */
 
   const BOX = { w: 1400, h: 900, top: 74 };
-  const MARGIN = [56, 172, 62, 172];        // kept clear round the model: top, right, bottom, left
+  const MARGIN = [98, 198, 102, 194];       // large heroic 3D facility model centered inside MAP's recessed glass bay ("凹槽")
   const SHARP = 2;                          // the most canvas pixels drawn for one of the stage's
 
   /* Each zone, in the workbench's order: where its leader leaves its rule,
@@ -57,10 +57,10 @@
      name, and the point of the building the leader ends on (metres: x east,
      y up, z south; `m` is the workbench's levels).                            */
   const ZONES = [
-    { from: [1140, 700], run: 1, lead: 46, mark: (m) => [-5.6, m.water, -1.6] },        // the water
-    { from: [360, 708], run: -1, lead: 0, mark: (m) => [0.6, m.office, -3.3] },         // the sunken observatory
-    { from: [198, 168], run: -1, lead: 0, mark: () => [5.6, 0, -1.2] },                 // life support
-    { from: [1168, 198], run: 1, lead: 46, mark: () => [-2.4, 0, 3.4] },                // living
+    { from: [1004, 710], run: 1, lead: 16, mark: (m) => [-5.6, m.water, -1.6] },       // 01 水域与亲水台 (clean water inside bayR)
+    { from: [378, 692], run: -1, lead: 0, mark: (m) => [0.6, m.office, -3.3] },        // 02 错层观察室   (inside bayL)
+    { from: [384, 212], run: -1, lead: 0, mark: () => [5.6, 0, -1.2] },                // 03 维生与培育区 (inside bayL, clears 设施空间视图)
+    { from: [992, 224], run: 1, lead: 16, mark: () => [-2.4, 0, 3.4] },                // 04 人类生活区   (inside bayR)
   ];
   const OUT = 0.78;                         // how far outside the plate its sizes are set out, m
   const PLATE = { x: 6.45, y: -2.34, z: 4.2 };   // the plate the model stands on: half its size, and its top
@@ -86,8 +86,13 @@
   let notes = [];                // what is named inside the zones
   let sizes = null;              // the group the two lengths are drawn in
   let levels = [];               // the figures on the humidity lines: { el, at }
+  const placed = [];             // others who print on the model (rooms.js): called whenever it has been placed
+  const lookers = [];            // … whenever another zone is being looked at
+  const touchers = [];           // … and whenever a zone is touched
   const weight = [1, 0, 0];      // how much of each view is showing
   const hot = [0, 0, 0, 0];      // how closely each zone is being looked at
+  const glow = [0, 0, 0, 0];     // how much of that a zone keeps while it is not looked at (rooms.js: the one chosen)
+  let kept = -1;
   const weights = {};
 
   const fix = (v) => v.toFixed(1);
@@ -201,8 +206,7 @@
       part.path.setAttribute('d', `${part.rule}L${fix(x)} ${fix(y)}`);
       part.dot.setAttribute('cx', fix(x));
       part.dot.setAttribute('cy', fix(y));
-      part.pip.style.left = `${fix(x - 20)}px`;
-      part.pip.style.top = `${fix(y - 20)}px`;
+      part.pip.style.translate = `${fix(x - 20)}px ${fix(y - 20)}px`;
     }
     for (const note of notes.concat(levels)) {
       const [x, y] = model.project(...note.at);
@@ -214,6 +218,7 @@
       dimension([wide / 2, -PLATE.z - OUT], [-wide / 2, -PLATE.z - OUT], [0, -1], `${wide} M`) +
       dimension([-PLATE.x - OUT, -depth / 2], [-PLATE.x - OUT, depth / 2], [-1, 0], `${depth.toFixed(1)} M`);
     seen = '';
+    placed.forEach((fn) => fn(model));
   }
 
   /* ── The loop ─────────────────────────────────────────── */
@@ -235,8 +240,10 @@
     if (zone !== looked) {
       looked = zone;
       parts.forEach((part, i) => part.all.forEach((el) => el.classList.toggle('is-hot', i === zone)));
+      lookers.forEach((fn) => fn(zone));
     }
     for (let i = 0; i < hot.length; i++) hot[i] += ((i === zone ? 1 : 0) - hot[i]) * k;
+    for (let i = 0; i < glow.length; i++) glow[i] += ((on && i === kept ? 0.5 : 0) - glow[i]) * k;
   }
 
   function frame(t, dt) {
@@ -263,7 +270,7 @@
     if (!moved && t - drawn < 0.03) return;
     drawn = t;
     ids.forEach((id, i) => {
-      weights[id] = hot[i];
+      weights[id] = Math.max(hot[i], glow[i]);
     });
     model.look(weights);
     model.show({ humid: weight[1], ether: weight[2] });
@@ -331,9 +338,9 @@
     parts.forEach((part, i) => part.all.forEach((el) => el.classList.toggle('is-held', i === held)));
   }
 
-  /** A touch on the map: on a zone, it is brought closer, or let go if it already is; anywhere else, whatever is held is let go. */
+  /** A touch on the map: cleanly selects that zone (updating the Right Wing & air bead) without locking out other zones. */
   function touch(e) {
-    if (L.store.get('mode') !== 'map' || !model || e.target.closest('.w, button')) return;
+    if (L.store.get('mode') !== 'map' || !model || e.target.closest('.w, button, .console-tabs-crest, .console-wing')) return;
     const name = e.target.closest('.callout');
     let zone = name ? Number(name.dataset.zone) : -1;
     if (zone < 0) {
@@ -341,7 +348,7 @@
       const k = width / box.width;
       zone = ids.indexOf(model.roomAt(...inBox({ x: (e.clientX - box.left) * k, y: (e.clientY - box.top) * k })));
     }
-    hold(zone === held ? -1 : zone);
+    if (zone >= 0) touchers.forEach((fn) => fn(zone));
   }
 
   function init(stageEl) {
@@ -355,9 +362,10 @@
     L.store.on('mode', (mode) => {
       const on = mode === 'map';
       mapEl.setAttribute('aria-hidden', String(!on));
-      entry.setAttribute('aria-expanded', String(on));
-      entry.setAttribute('aria-label', on ? 'Close' : 'Map');
-      entryLabel.textContent = on ? 'CLOSE' : 'MAP';
+      if (entry) {
+        entry.setAttribute('aria-expanded', String(on));
+        entry.setAttribute('aria-label', on ? '关闭空间调度' : '空间调度');
+      }
       if (!on) {
         hold(-1);
         stage.classList.remove('is-over-zone');
@@ -406,5 +414,21 @@
     L.$('.map__port', mapEl).style.clipPath = `path('${port.glass}')`;
   }
 
-  L.Map = { init, attach, fit, resize, open, close };
+  L.Map = {
+    init, attach, fit, resize, open, close,
+    BOX,
+    ZONES,
+    /** Be told which zone is being looked at (−1 for none), and which has been touched. */
+    onLook: (fn) => lookers.push(fn),
+    onTouch: (fn) => touchers.push(fn),
+    /** Keep a zone's outline faintly lit in the model while it is not being looked at (−1 for none). */
+    keep(zone) {
+      kept = zone;
+    },
+    /** Print something of your own on the model: `fn(model)` is called once the model is there, and again whenever the view has moved. */
+    onPlace(fn) {
+      placed.push(fn);
+      if (model && parts.length) fn(model);
+    },
+  };
 })(window.Lutie);

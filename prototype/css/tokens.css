@@ -24,9 +24,15 @@
   /* Emotion colour; reassigned per mood on the stage */
   --mood-rgb: var(--mint-rgb);
 
-  /* Type */
-  --font-label: "Avenir Next", "Avenir", "Futura", "Century Gothic", "Helvetica Neue", "PingFang SC", sans-serif;
-  --font-speech: "Songti SC", "STSong", "Source Han Serif SC", "Noto Serif CJK SC", "Noto Serif SC", serif;
+  /* Type — Plan B: Literary Cinema Serif (dialog / choices / quotes) + Handwritten WenKai (journal) */
+  --font-label: "Avenir Next", "Hiragino Sans GB", "Noto Sans SC", "PingFang SC", sans-serif;
+  --font-speech: "Noto Serif SC", "Hiragino Mincho ProN", "Songti SC", serif;
+  --font-dialog: "Noto Serif SC", "Hiragino Mincho ProN", "Songti SC", serif;
+  --font-dialog-weight: 500;
+  --font-choice: "Noto Serif SC", "Hiragino Mincho ProN", "Songti SC", serif;
+  --font-journal: "LXGW WenKai Screen", "LXGW WenKai", "Kaiti SC", serif;
+  --font-speaker: "Cormorant Garamond", "Avenir Next", serif;
+  --font-speaker-size: 21px;
   --track-wide: 0.34em;
   --track-mid: 0.18em;
 

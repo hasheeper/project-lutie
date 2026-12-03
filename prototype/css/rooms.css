@@ -1,0 +1,564 @@
+/* Where to meet her this quarter: what rooms.js lays over the map.
+
+   Nothing new is set down inside the model: choosing a zone speaks through
+   the map's own callout, leader and pip (map.js), plus one bead of air at
+   the chosen leader's elbow. Things brought home stay as quiet geometric
+   marks and show their names only while their zone is looked at or chosen.
+
+   Along the port's lower rim, flanking #mapViews:
+     · left  — the way out of the facility (print placeholder)
+     · right — the glass drop that enters the chosen room                    */
+
+.rooms {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--font-label);
+}
+
+.season-brief {
+  display: none;
+  position: absolute;
+  left: 136px;
+  top: 248px;
+  width: 285px;
+  padding-left: 13px;
+  border-left: 1px solid var(--ice-4);
+  font: 14px/1.65 var(--font-label);
+  color: var(--ink);
+  text-shadow: var(--ink-shadow);
+  pointer-events: none;
+}
+
+.stage[data-mode="observe"][data-place="window"][data-view="human"][data-scene="idle"] .season-brief {
+  display: block;
+}
+
+.season-brief header { display: flex; gap: 12px; align-items: baseline; }
+.season-brief b { font-weight: 500; letter-spacing: .14em; }
+.season__slice, .season__forecast { color: var(--ink-amber); font-size: 12px; }
+.season-brief p { margin: 3px 0 0; }
+
+.rooms__living {
+  display: none;
+  position: absolute;
+  top: 881px;
+  left: calc(50% + 274px);
+  width: 248px;
+  justify-content: center;
+  gap: 8px;
+}
+
+.stage[data-mode="map"] .rooms__living:not([hidden]) { display: flex; }
+.rooms__living button {
+  pointer-events: auto;
+  padding: 6px 16px;
+  border: 1px solid var(--ice-4);
+  border-radius: 18px;
+  color: var(--ink);
+  background: rgba(5, 29, 42, .75);
+  font: 14px var(--font-label);
+  letter-spacing: .12em;
+}
+.rooms__living button[aria-pressed="true"], .rooms__living button:focus-visible {
+  border-color: var(--ice);
+  color: #fff;
+}
+
+.rooms__lines,
+.token {
+  opacity: 0;
+  transition: opacity 0.22s ease-out;
+}
+
+.stage[data-mode="map"] .rooms__lines,
+.stage[data-mode="map"] .token {
+  opacity: 1;
+  transition: opacity 0.38s var(--ease) 0.12s;
+}
+
+/* ── 1 · Printed: title note & chosen/shut states on map.js print ── */
+
+/* Keep the map heading and drawn-in note above the shut-zone hatching. */
+.map__head {
+  z-index: 2;
+}
+
+/* Shown under the map title only once cycles 07–08 begin drawing the place in. */
+.rooms__cap {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0.2em;
+  color: var(--ink);
+  text-shadow: var(--ink-shadow);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.6s var(--ease), visibility 0s linear 0.6s;
+}
+
+.stage[data-mode="map"] .rooms__cap.is-drawn-in {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.9s var(--ease) 0.45s, visibility 0s;
+}
+
+/* Chosen zone keeps its callout, leader and pip bright. */
+.callout.is-chosen .callout__name {
+  color: #fff;
+  text-shadow: var(--ink-shadow), 0 0 14px rgba(var(--cyan-rgb), 0.75);
+}
+
+.leader.is-chosen path {
+  stroke: var(--ice);
+}
+
+.stage[data-mode="map"] .map__pip.is-chosen {
+  opacity: 1;
+  scale: 1;
+  transition: opacity 0.32s var(--ease), scale 0.36s var(--ease);
+}
+
+/* A zone that can no longer be reached: dim, struck through, and shakes if touched. */
+.callout.is-shut {
+  cursor: not-allowed;
+}
+
+.callout.is-shut .callout__name {
+  color: rgba(214, 240, 250, 0.42);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  text-shadow: none;
+}
+
+.leader.is-shut {
+  opacity: 0.34;
+}
+
+.callout.is-stirred {
+  animation: wobble 0.65s var(--ease);
+}
+
+/* A single bead of air resting where the chosen zone's leader leaves its rule. */
+.rooms__bead {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px rgba(var(--cyan-rgb), 1), 0 0 3px #fff;
+  opacity: 0;
+  scale: 0.4;
+  transition:
+    translate 0.55s var(--ease),
+    opacity 0.5s var(--ease),
+    scale 0.5s var(--ease);
+}
+
+.stage[data-mode="map"] .rooms__bead.is-on {
+  opacity: 1;
+  scale: 1;
+}
+
+.stage.is-holding .rooms__bead {
+  opacity: 0;
+}
+
+/* ── 1 · Printed: shut-zone veils & sensory tokens ───── */
+
+.rooms__lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+}
+
+.rooms__shade,
+.rooms__grey {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1.8s var(--ease-soft);
+}
+
+.rooms__shade {
+  background:
+    repeating-linear-gradient(-45deg, rgba(206, 226, 234, 0.13) 0 1px, transparent 1px 7px),
+    rgba(3, 9, 14, 0.58);
+}
+
+.rooms__grey {
+  background: #68747b;
+  mix-blend-mode: saturation;
+}
+
+.rooms__edge {
+  stroke: var(--ice-2);
+  stroke-width: 1;
+  stroke-dasharray: 1 4;
+  stroke-linejoin: round;
+  opacity: 0;
+  transition: opacity 1.8s var(--ease-soft);
+}
+
+.stage[data-mode="map"] .rooms__shade.is-shut { opacity: 1; }
+.stage[data-mode="map"] .rooms__grey.is-shut  { opacity: 0.86; }
+.stage[data-mode="map"] .rooms__edge.is-shut  { opacity: 0.8; }
+
+/* Five sensory tokens: quiet geometric light marks inside the model. */
+.token {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px;
+  animation: pulse 3.4s ease-in-out infinite;
+}
+
+.token svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px rgba(var(--cyan-rgb), 1)) drop-shadow(0 0 2px rgba(2, 10, 18, 0.9));
+}
+
+.stage[data-mode="map"] button.token:not(:disabled) { pointer-events: auto; cursor: pointer; }
+.token::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; }
+.token[aria-pressed="true"]::after, .token:focus-visible::after { border: 1px solid var(--ice); }
+.token__name, .token__lead { pointer-events: none; }
+
+.token--touch svg path,
+.token__dot {
+  fill: #fff;
+}
+
+.token--ether svg {
+  stroke: var(--amber);
+  filter: drop-shadow(0 0 5px rgba(var(--amber-rgb), 1)) drop-shadow(0 0 2px rgba(2, 10, 18, 0.9));
+}
+
+.token--ether .token__fill {
+  fill: var(--warm);
+}
+
+.token:nth-of-type(2n) { animation-delay: -1.2s; }
+.token:nth-of-type(3n) { animation-delay: -2.3s; }
+
+/* Token leader & name stay hidden until their zone is hovered or chosen. */
+.token__lead {
+  stroke: var(--ice-2);
+  stroke-width: 1;
+  opacity: 0;
+  transition: opacity 0.45s var(--ease);
+}
+
+.stage[data-mode="map"] .token__lead.is-shown {
+  opacity: 0.9;
+}
+
+.token__name {
+  position: absolute;
+  padding: 2px 0 4px;
+  isolation: isolate;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 15px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  color: var(--ink);
+  text-shadow: var(--ink-shadow);
+  opacity: 0;
+  transition: opacity 0.45s var(--ease);
+}
+
+.token__name::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -8px -18px -8px;
+  background: radial-gradient(closest-side, rgba(var(--pad), 0.78), rgba(var(--pad), 0.46) 62%, transparent);
+}
+
+.token__name--ether {
+  color: var(--ink-amber);
+}
+
+.stage[data-mode="map"] .token__name.is-shown {
+  opacity: 1;
+}
+
+.stage[data-mode="map"] .token.is-far {
+  opacity: 0.28;
+  animation: none;
+}
+
+/* ── 3 · Lower rim: way out (left) & enter drop (right) ─ */
+
+.rooms-rim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* On the port's lower rim, to the left of #mapViews: print-only placeholder for going out. */
+.rooms__door {
+  left: calc(50% - 246px - 190px);
+  top: 930px;
+  width: 164px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  font-family: var(--font-label);
+  text-align: right;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.6s var(--ease), visibility 0s linear 0.6s;
+}
+
+.stage[data-mode="map"] .rooms__door {
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 1;
+  transition: opacity 0.9s var(--ease) 0.45s, visibility 0s;
+}
+
+.rooms__door-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  color: var(--ink-2);
+  text-shadow: var(--ink-shadow);
+  transition: color 0.4s var(--ease), text-shadow 0.4s var(--ease);
+}
+
+.rooms__door-name svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rooms__door-sub {
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: rgba(210, 238, 248, 0.56);
+  text-shadow: var(--ink-shadow);
+  white-space: nowrap;
+}
+
+.rooms__door:hover .rooms__door-name,
+.rooms__door:focus-visible .rooms__door-name {
+  color: #fff;
+  text-shadow: var(--ink-shadow), 0 0 12px rgba(var(--cyan-rgb), 0.75);
+}
+
+.rooms__door.is-shut {
+  cursor: not-allowed;
+}
+
+.rooms__door.is-shut .rooms__door-name {
+  color: rgba(210, 236, 246, 0.38);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  text-shadow: none;
+}
+
+.rooms__door.is-stirred {
+  animation: wobble 0.65s var(--ease);
+}
+
+.rooms__lookback { display: none; }
+.stage[data-mode="map"] .rooms__lookback:not([hidden]) {
+  display: block;
+  top: 875px;
+  right: calc(50% + 272px);
+  padding: 8px 14px;
+  border: 1px solid var(--ice-3);
+  border-radius: 16px;
+  color: var(--ink-amber);
+  background: rgba(3, 22, 33, .85);
+  font: 14px/1.5 var(--font-label);
+  pointer-events: auto;
+}
+
+/* On the port's lower rim, to the right of #mapViews: the glass drop that enters the chosen room. */
+.room-go {
+  left: calc(50% + 246px + 28px);
+  top: 923px;
+  cursor: pointer;
+  pointer-events: none;
+  visibility: hidden;
+  transform-origin: 124px 28px;
+  transition: transform 0.45s var(--ease), visibility 0s linear 0.6s;
+}
+
+.room-go > .glass__body {
+  background:
+    linear-gradient(180deg, rgba(120, 200, 230, 0.06), transparent 30%),
+    linear-gradient(180deg, rgba(4, 26, 46, 0.66), rgba(2, 14, 28, 0.8));
+}
+
+.room-go > .glass__body,
+.room-go > .glass__light,
+.room-go__text,
+.room-go__hint {
+  opacity: 0;
+  transition: opacity 0.5s var(--ease), color 0.45s var(--ease), text-shadow 0.45s var(--ease);
+}
+
+.room-go__text,
+.room-go__hint {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  font-family: var(--font-label);
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 0 2px rgba(2, 10, 18, 0.9), 0 1px 5px rgba(2, 10, 18, 0.8);
+}
+
+.room-go__text {
+  top: 9px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  letter-spacing: 0.12em;
+  text-indent: 0.12em;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.outing-panel, .institute-desk { display: none; }
+.stage[data-mode="map"] .outing-panel:not([hidden]) {
+  display: block;
+  left: calc(50% - 524px);
+  bottom: 105px;
+  z-index: 5;
+  width: 390px;
+  padding: 17px 21px;
+  border: 1px solid var(--ice-4);
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(10, 49, 62, .97), rgba(4, 20, 35, .97));
+  box-shadow: 0 7px 30px rgba(1, 11, 19, .28);
+  color: var(--ink);
+  font: 14px/1.6 var(--font-label);
+}
+.outing-panel header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.outing-panel h3 { margin: 0; font: 21px/1.4 var(--font-label); letter-spacing: .12em; }
+.outing-panel .outing-panel__close { min-width: 34px; font-size: 22px; }
+.outing-panel fieldset { margin: 12px 0 0; padding: 0; border: 0; }
+.outing-panel legend { padding: 0; margin: 0 0 5px; color: var(--ice-2); font-size: 12px; }
+.outing-panel fieldset button, .institute-desk .institute-visit, .outing-panel .outing-panel__depart {
+  margin: 0 5px 4px 0;
+  padding: 5px 9px;
+  border: 1px solid var(--ice-4);
+  border-radius: 12px;
+  font: 13px/1.45 var(--font-label);
+}
+.outing-panel fieldset button[aria-pressed="true"], .outing-panel .outing-panel__depart {
+  border-color: var(--ice-2);
+  background: rgba(110, 208, 211, .12);
+  color: var(--ink);
+}
+.outing-panel button:disabled { opacity: .45; cursor: not-allowed; }
+.outing-panel p { margin: 4px 0; }
+.outing-panel .outing-panel__cost { margin: 10px 0; color: var(--ice-2); font-size: 12px; }
+.outing-panel__gate, .outing-panel__route { color: var(--ink-amber); font-size: 12px; }
+.outing-panel .outing-panel__depart { padding-inline: 30px; }
+.stage[data-mode="map"] .institute-desk {
+  display: flex;
+  position: relative;
+  align-items: baseline;
+  gap: 12px;
+  width: max-content;
+  color: var(--ink);
+  font: 13px/1.55 var(--font-label);
+  text-shadow: var(--ink-shadow);
+}
+.institute-desk .institute-visit { margin: 0; color: var(--ink-amber); background: rgba(3, 22, 33, .84); }
+.institute-desk button[hidden], .room-ledger[hidden] { display: none; }
+.room-ledger { position: relative; }
+.room-ledger summary { padding: 5px 7px; cursor: pointer; }
+.room-ledger__entries {
+  position: absolute;
+  z-index: 4;
+  top: 32px;
+  left: 0;
+  width: 295px;
+  max-height: 240px;
+  overflow: auto;
+  padding: 11px 16px;
+  border: 1px solid var(--ice-4);
+  border-radius: 12px;
+  background: rgba(4, 23, 37, .96);
+}
+.room-ledger__entries p { margin: 4px 0; }
+
+.room-go__hint {
+  top: 31px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 14px;
+  letter-spacing: 0.08em;
+  text-indent: 0.08em;
+  color: var(--ink-amber);
+}
+
+.stage[data-mode="map"] .room-go.is-shown {
+  visibility: visible;
+  pointer-events: auto;
+  animation: film 7s ease-in-out infinite;
+  transition: transform 0.45s var(--ease), visibility 0s;
+}
+
+.stage[data-mode="map"] .room-go.is-shown > .glass__body,
+.stage[data-mode="map"] .room-go.is-shown > .glass__light,
+.stage[data-mode="map"] .room-go.is-shown .room-go__text,
+.stage[data-mode="map"] .room-go.is-shown .room-go__hint {
+  opacity: 1;
+  transition: opacity 0.7s var(--ease) 0.15s, color 0.45s var(--ease), text-shadow 0.45s var(--ease);
+}
+
+.room-go.is-shown:hover,
+.room-go.is-shown:focus-visible {
+  transform: scale(1.05);
+}
+
+.room-go.is-shown:active {
+  transform: scale(0.97);
+}
+
+.room-go:hover .room-go__text,
+.room-go:focus-visible .room-go__text {
+  color: #fff;
+  text-shadow: 0 0 2px rgba(2, 10, 18, 0.9), 0 0 14px rgba(var(--cyan-rgb), 0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .token,
+  .callout.is-stirred,
+  .rooms__door.is-stirred,
+  .stage[data-mode="map"] .room-go.is-shown {
+    animation: none;
+  }
+}

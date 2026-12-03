@@ -4,9 +4,9 @@ import { knock } from './runtime/game/observation.js';
 (function (L) {
   'use strict';
 
+  // Fixed 16:9 stage canvas (1820 × 1024), scaled uniformly to fit any window without shifting layout proportions.
+  const WIDTH = 1820;
   const HEIGHT = 1024;
-  const MIN_WIDTH = 1536;     // 3:2, the concept art's frame
-  const MAX_WIDTH = 1880;     // a little past 16:9
 
   const stage = L.$('#stage');
   const hull = L.$('#hull');
@@ -31,7 +31,7 @@ import { knock } from './runtime/game/observation.js';
   function layout(settled) {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const w = Math.round(L.clamp((HEIGHT * vw) / vh, MIN_WIDTH, MAX_WIDTH));
+    const w = WIDTH;
     scale = Math.min(vw / w, vh / HEIGHT);
 
     stage.style.width = `${w}px`;
@@ -47,6 +47,7 @@ import { knock } from './runtime/game/observation.js';
         L.System.attach(port);
         L.Map.fit(port);
         L.Web.fit(port);
+        L.Console?.fit(port);
         built = w;
       } else {
         settle = setTimeout(() => layout(true), 140);
@@ -124,6 +125,7 @@ import { knock } from './runtime/game/observation.js';
   L.System.init(stage);
   L.Map.init(stage);
   L.Web.init(stage);
+  L.Console?.init(stage);
   layout(true);
   window.addEventListener('resize', () => layout(false));
   L.loop.start();

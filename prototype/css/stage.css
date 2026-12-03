@@ -1,4 +1,4 @@
-/* Stage: a fixed logical canvas (height 1024, width 1536‥1880) scaled to fit.
+/* Stage: a fixed 16:9 logical canvas (1820 × 1024) uniformly scaled to fit any window.
    Layer order, back to front:
      world (human | sense) → pane of glass and its imprint → hull → lamps →
      HUD (see hud.css) → curtain                                              */
@@ -27,7 +27,7 @@ body {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 1536px;
+  width: 1820px;
   height: 1024px;
   overflow: hidden;
   background: var(--abyss);
