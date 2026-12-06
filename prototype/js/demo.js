@@ -1,3 +1,4 @@
+import { feedbackPreviews, reviewFeedback } from './feedback-preview.js';
 import { previewSummary, previewWeb } from './runtime/game/web-preview.js';
 import { applyChoice, attachScript, commitAction, contextFor, enterWebStep, previewSlice,
   setBeat, settleSlice, startNewRun, withWeb } from './runtime/game/state.js';
@@ -127,6 +128,36 @@ import { game, provider } from './runtime/browser/run.js';
 
   /** Put the picture into one of the states above. */
   function preview(key, animate = false) {
+    if (key === 'whisper-shore' || key === 'whisper-window') {
+      clearTimeout(pending);
+      game.preview();
+      L.Passage.clear();
+      L.Console.close();
+      L.Vitals.jump(13, { hyd: 74, press: 32 });
+      if (key === 'whisper-shore') L.Shore.go('living', true);
+      else L.Shore.leave(true);
+      return true;
+    }
+    if (feedbackPreviews.includes(key)) {
+      clearTimeout(pending);
+      reviewFeedback(key);
+      return true;
+    }
+    if (key === 'season' || key === 'season-c07') {
+      clearTimeout(pending);
+      game.preview();
+      L.Passage.clear();
+      L.Shore.leave(true);
+      const base = previewSlice(startNewRun(), key === 'season-c07' ? 32 : 1);
+      const waiting = game.update(() => base);
+      const turn = commitAction(base, 'pool');
+      provider.generateSlice(contextFor(turn)).then(script => {
+        if (game.get() !== waiting) return;
+        const acted = applyChoice(setBeat(attachScript(turn, script), 2), 0);
+        game.update(() => enterWebStep(settleSlice(acted)));
+      });
+      return true;
+    }
     if (key === 'summary') {
       clearTimeout(pending);
       game.preview();
@@ -181,6 +212,8 @@ import { game, provider } from './runtime/browser/run.js';
       game.preview();
       game.update(s => previewWeb(s, key.slice(4)));
       L.Web.open();
+      const id = query.get('node');
+      if (id && game.get().web.litNodes.includes(id)) L.Web.focus(id);
       return true;
     }
     const found = STATES.find((s) => s.key === key);
@@ -222,7 +255,7 @@ import { game, provider } from './runtime/browser/run.js';
   L.store.on('mode', mark, true);
 
   window.LutieDemo = {
-    states: [...STATES.map(s => s.key), 'web-stress', 'web-loop', 'web-ready', 'institute-3', 'institute-5', 'institute-7', 'outing-low', 'decay', 'decay-web', 'summary'],
+    states: [...STATES.map(s => s.key), 'whisper-window', 'whisper-shore', ...feedbackPreviews, 'web-stress', 'web-loop', 'web-ready', 'institute-3', 'institute-5', 'institute-7', 'outing-low', 'decay', 'decay-web', 'summary'],
     web: (mode = 'stress') => preview('web-' + mode),
     preview,
     nextSlice,
@@ -252,7 +285,14 @@ import { game, provider } from './runtime/browser/run.js';
   strip.hidden = query.get('demo') === '0' || (!query.has('preview') && !query.has('slice') && query.get('demo') !== '1');
   if (query.has('preview') || query.has('slice') || query.has('air')) game.preview();
   const slice = Number(query.get('slice'));
-  if (slice) L.Vitals.jump(slice);
+  if (slice) {
+    const readings = {};
+    for (const key of ['hyd', 'press']) {
+      const raw = query.get(key)?.trim();
+      if (raw && Number.isSafeInteger(Number(raw))) readings[key] = Number(raw);
+    }
+    L.Vitals.jump(slice, readings);
+  }
   (query.get('preview') || '').split(',').filter(Boolean).forEach(key => preview(key));
   if (query.get('air')) L.Vitals.setAir(query.get('air'));
   mark();

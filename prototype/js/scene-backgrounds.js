@@ -1,0 +1,24 @@
+export const sceneArt = {
+  pool: new URL('../../references/game-hud/Koma-3-deep-bay.png', import.meta.url).href,
+  bedroom: new URL('../../references/game-hud/backgrounds/room-bedroom.png', import.meta.url).href,
+  wetdeck: new URL('../../references/game-hud/backgrounds/room-wetdeck.png', import.meta.url).href,
+  office: new URL('../../references/game-hud/backgrounds/room-office.png', import.meta.url).href,
+  living: new URL('../../references/game-hud/shore-living.png', import.meta.url).href,
+  dining: new URL('../../references/game-hud/shore-dining.png', import.meta.url).href,
+  support: new URL('../../references/game-hud/shore-support.png', import.meta.url).href,
+  street: new URL('../../references/game-hud/backgrounds/outing-street.png', import.meta.url).href,
+  shoal: new URL('../../references/game-hud/backgrounds/outing-shoal.png', import.meta.url).href,
+  institute: new URL('../../references/game-hud/backgrounds/outing-institute.png', import.meta.url).href,
+};
+export const placeNames = { pool:'主观察舱', office:'错层观察室', support:'维生与培育区', living:'客厅', dining:'餐厨',
+  street:'法叶街生活区', shoal:'西北浅滩', institute:'生物研究所本部' };
+
+export function cameraKey(location) {
+  return location?.room ?? location?.dest ?? 'pool';
+}
+export function cameraPlace(entry) {
+  const key = cameraKey(entry.location), outing = entry.outing;
+  const context = outing ? (outing.mode === 'carry' ? '提箱同行' : '独自采买') + ' · ' + placeNames[outing.dest]
+    : key === 'pool' ? '观察窗' : '设施内';
+  return { place:placeNames[key], context };
+}

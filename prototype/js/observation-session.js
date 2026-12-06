@@ -1,0 +1,21 @@
+import { game, provider } from './runtime/browser/run.js';
+import * as actions from './runtime/game/state.js';
+import * as outings from './runtime/game/outings.js';
+import { matchingSeeds } from './runtime/game/web-engine.js';
+import { readMemory } from './memory-record.js';
+import { settleWithLedger } from './settlement-record.js';
+import { installConsoleMap } from './console-map.js';
+import { installConsoleArchive } from './console-archive.js';
+import { installVitals } from './vitals.js';
+import { installTheatre } from './theatre.js';
+import { installRooms } from './rooms.js';
+import { startStage } from './main.js';
+import { consoleSignals } from './console-signals.js';
+
+const L = window.Lutie;
+installConsoleMap(L, game, { ...actions, ...outings });
+installConsoleArchive(L, game, { nodeName: actions.nodeName, matchingSeeds, readMemory });
+installVitals(L, game, actions);
+installTheatre(L, game, { ...actions, settleWithLedger, provider });
+installRooms(L, game, actions);
+startStage(L, consoleSignals);

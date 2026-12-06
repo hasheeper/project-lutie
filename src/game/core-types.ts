@@ -1,0 +1,227 @@
+import type { ActionTarget, AirMode, CurrentTurn, RoomId, RunState, SliceLogEntry,
+  SnapshotMemory } from './state.ts';
+import type { Beat, SliceScript } from './providers.ts';
+import type { Destination, Outing, OutingMode } from './outings.ts';
+
+export type Id = string;
+export type Points = Readonly<{ p: number; k: number; m: number }>;
+export type Spectrum = Readonly<Points & { empty: number }>;
+export type SoilGene = Readonly<{ boundary: number; attachment: number; self: number; horizon: number }>;
+export type NurseryConfig = Readonly<{
+  constitution?: 'balanced' | 'dense' | 'delicate';
+  soilBias?: Partial<SoilGene>;
+  bonusSatellites?: readonly Readonly<{ hostId: Id; name: string; points: Points }>[];
+}>;
+export type FruitId = 'boundary' | 'home' | 'identity' | 'freedom';
+export type Place = 'pool' | 'office' | 'support' | 'living' | 'outing';
+export type Frozen<T> = T extends object ? { readonly [K in keyof T]: Frozen<T[K]> } : T;
+
+export type Star = Readonly<{
+  id: Id; name: string; semanticKey: string;
+  role: 'seed' | 'dynamic' | 'fruit';
+  isInstinctBase: boolean; alive: boolean; bornSlice: number;
+  intrinsic: Points; repeatCount: number; bodyShield?: number;
+  soilGene: SoilGene; place: Place; parentIds: readonly Id[];
+}>;
+export type Attachment = Readonly<{ kind: 'star'; starId: Id } | { kind: 'edge'; edgeId: Id }>;
+export type Satellite = Readonly<{
+  id: Id; name: string; semanticKey: string; attachment: Attachment;
+  source: 'event' | 'emergence' | 'link' | 'distillation' | 'review' | 'old_dream';
+  status: 'attached' | 'lost' | 'promoted'; contribution: Points; shield: number;
+  promotedTo?: Id;
+  catalyst?: Readonly<{ targetId: Id; rooms: readonly RoomId[]; itemTags: readonly string[] }>;
+}>;
+export type Edge = Readonly<{
+  id: Id; ends: readonly [Id, Id]; status: 'live' | 'split' | 'broken';
+  satelliteId?: Id; bridgeZh?: string; bridgeEn?: string;
+}>;
+export type Concept = Readonly<{ name: string; points: Points }>;
+export type Loop = Readonly<{
+  key: string; nodeIds: readonly Id[]; mean: number; minimum: number;
+  effectiveDimensions: readonly number[];
+}>;
+export type Bud = Readonly<{
+  id: Id; loopKey: string; parentIds: readonly Id[]; eventId: Id;
+  status: 'pending' | 'reserved' | 'crystallized';
+  place: Place; soilGene: SoilGene; concept: Concept; theme: string;
+}>;
+export type WebV3 = Readonly<{
+  nodes: Readonly<Record<Id, Star>>;
+  satellites: Readonly<Record<Id, Satellite>>;
+  edges: Readonly<Record<Id, Edge>>;
+  buds: readonly Bud[];
+  loopCooldowns: Readonly<Record<string, number>>;
+  loopCooldownDimensions: Readonly<Record<string, readonly number[]>>;
+  completedLoops: readonly string[];
+  fruitMaturedAt: Readonly<Partial<Record<FruitId, number>>>;
+  pendingReveal: readonly Id[];
+  nextId: number;
+}>;
+
+export type DecayReport = Readonly<{
+  slice: number;
+  hitNodeIds: readonly Id[]; extinguishedNodeIds: readonly Id[];
+  hitSatelliteIds: readonly Id[]; extinguishedSatelliteIds: readonly Id[];
+  brokenEdgeIds: readonly Id[]; resetInstinctIds: readonly Id[];
+}>;
+export type Review = Readonly<{
+  slice: number; nodeId: Id; kind: 'block_lethal' | 'repair_body' | 'grow_shield';
+}>;
+export type Core = Readonly<{
+  id: Id; runIndex: number; name: string; isWild: boolean; isMind: boolean;
+  soilGene: SoilGene; parentAnchors: readonly [string, string] | readonly [string, string, string];
+  spectrum?: Spectrum;
+  snapshot: Readonly<{ quote: string; memoryId?: Id; location?: SceneLocation }>;
+  createdAt: number;
+}>;
+export type CradleSlot = Readonly<{
+  coreId: Id; status: 'submerged' | 'ready_to_awaken' | 'awakened';
+  usedAnchors: readonly string[]; awakenedNodeId?: Id;
+}>;
+export type ResearchFact = 'dried_out' | 'outing_strain' | 'cycle_7_decay';
+export type InstrumentId = 'soundproof_carrier' | 'local_mist_seat' | 'ether_tuning_fork';
+export type CanonStage = 'STILL_WATER' | 'LETTING_GO' | 'PRIVATE_GARDEN' | 'NORLENS' | 'FOG_SEA' | 'REVERSAL';
+export type StageId = CanonStage | 'UNCLASSIFIED';
+export type EndingIntent = 'none' | 'farewell' | 'keep' | 'institute' | 'release' | 'reverse';
+export type FinaleChoice = Readonly<{ intent: EndingIntent; nodeIds: readonly Id[] }>;
+export type StageSnapshot = Readonly<{ quote: string; source: 'observation' | 'fallback'; memoryId?: Id; location?: SceneLocation }>;
+export type EndingBeat = Frozen<Omit<Beat, 'choices'>>;
+export type EndingStageSheet = Readonly<{
+  stageId: StageId; isWild: boolean; title: string;
+  subtitleNode: Readonly<{ id: Id; name: string }> | null;
+  visualTheme: string; toneGuardrail: string;
+  keySnapshots: readonly [StageSnapshot, StageSnapshot, StageSnapshot];
+  fallbackBeats: readonly EndingBeat[]; // 运行时校验 6–8 幕
+}>;
+export type EndingRecord = Readonly<{
+  runIndex: number; stage: EndingStageSheet; beats: readonly EndingBeat[];
+  coreIds: readonly Id[]; completedAt: number;
+}>;
+export type Profile = Readonly<{
+  cabinet: readonly Core[]; researchFacts: readonly ResearchFact[];
+  canonArchive: Readonly<Record<CanonStage, readonly EndingRecord[]>>;
+  wildArchive: readonly EndingRecord[];
+}>;
+
+export type SceneTarget = ActionTarget | 'bud_insight' | 'core_reunion';
+export type SceneLocation = Readonly<
+  | { kind: 'window' }
+  | { kind: 'room'; room: Exclude<RoomId, 'pool'> }
+  | { kind: 'outing'; dest: Destination }
+>;
+export type SceneReplay = Readonly<{
+  sceneId: Id; where: string;
+  choice: Readonly<{ index: number; label: string }>;
+  beats: readonly EndingBeat[];
+}>;
+export type Memory = Frozen<Omit<SnapshotMemory, 'room'> & {
+  id: Id; room: SceneTarget; anchorKeys: readonly string[];
+  location?: SceneLocation; replay?: SceneReplay;
+}>;
+export type SceneTurn = Frozen<Omit<CurrentTurn, 'target'> & {
+  target: SceneTarget;
+  special?: { kind: 'bud'; budId: Id } | { kind: 'reunion'; coreId: Id };
+  resonance?: { coreId: Id; anchor: string; nodeId: Id };
+}>;
+export type RunV3 = Frozen<Omit<RunState,
+  'version' | 'web' | 'turn' | 'snapshots' | 'history'> & {
+  inspirationCarried: number; inspirationBonus: number;
+  runIndex: number; web: WebV3; turn: SceneTurn | null;
+  snapshots: readonly Memory[];
+  history: readonly (Omit<SliceLogEntry, 'room'> & { room: SceneTarget })[];
+  cradle: readonly CradleSlot[];
+  research: { eligible: readonly InstrumentId[]; claimed: readonly InstrumentId[] };
+  review: Review | null; lastDecay: DecayReport | null; lastLoopReviewSlice?: number;
+  ending: EndingRecord | null;
+}>;
+export type GameV3 = Readonly<{ version: 3; run: RunV3; profile: Profile }>;
+
+export type Reading<T extends string> = Readonly<{ kind: T; label: string }>;
+export type Fullness = 'hollow' | 'filling' | 'full';
+export type Texture = 'perception' | 'knowledge' | 'blended' | 'triple' | 'mind' | 'latent_mind' | 'unformed';
+export type Stability = 'flickering' | 'steady' | 'rooted';
+export type Membrane = 'none' | 'brewing' | 'ready';
+export type StarView = Readonly<Pick<Star, 'id' | 'name' | 'role' | 'alive' | 'isInstinctBase' | 'parentIds'> & {
+  isMind: boolean; spectrum: Spectrum; halo: 1 | 2 | 3; satelliteIds: readonly Id[];
+  fullness: Reading<Fullness>; texture: Reading<Texture>; stability: Reading<Stability>;
+}>;
+export type LoopView = Readonly<Pick<Loop, 'key' | 'nodeIds'> & {
+  membrane: Membrane; sleeping: boolean; budId?: Id;
+}>;
+export type Action = Readonly<{ kind: 'room'; room: RoomId; itemId?: Id }
+  | { kind: 'outing'; dest: Destination; mode: OutingMode }>;
+export type Impact = Readonly<{
+  hydration: Reading<'gain' | 'still' | 'cost'>; pressure: Reading<'gain' | 'still' | 'cost'>;
+  hydrationFill: number; pressureFill: number;
+  hydrationMagnitude: 0 | 1 | 2 | 3; pressureMagnitude: 0 | 1 | 2 | 3;
+  risk?: 'critical' | 'overload' | 'both';
+}>;
+export type RunView = Readonly<{
+  runIndex: number; cycle: number; phase: RunV3['phase']; air: AirMode; inspiration: number;
+  brief: Readonly<{ title: string; note: string }>;
+  vitals: Readonly<{
+    hydration: Reading<'critical' | 'parched' | 'steady' | 'brim'>;
+    pressure: Reading<'calm' | 'lively' | 'strained' | 'overload'>;
+    hydrationFill: number; pressureFill: number;
+  }>;
+  scene: Readonly<{
+    id: Id; where: string; beat: number; choice: number | null; beats: readonly EndingBeat[];
+    target: SceneTarget; location: SceneLocation; outing: Readonly<Outing> | null;
+    choices: readonly Readonly<{ index: number; label: string; hint: string; impact: Impact }>[];
+  }> | null;
+  nodes: readonly StarView[];
+  satellites: readonly Pick<Satellite, 'id' | 'name' | 'status' | 'source' | 'attachment' | 'promotedTo'>[];
+  edges: readonly Edge[];
+  loops: readonly LoopView[];
+  buds: readonly Readonly<Pick<Bud, 'id' | 'parentIds' | 'status'> & { title: string; available: boolean }>[];
+  decay: Omit<DecayReport, 'slice'> | null;
+  reviewAvailable: boolean;
+  memories: readonly Readonly<Pick<Memory, 'id' | 'nodeId' | 'room' | 'quote'> & {
+    cycle: number; location: SceneLocation | null; outing: Readonly<Outing> | null; replay: SceneReplay | null;
+  }>[];
+  metaUnlocked: boolean;
+  snapshotCount: number; items: Frozen<RunState['items']>;
+  cabinet: readonly Pick<Core, 'id' | 'name' | 'runIndex' | 'isMind' | 'isWild' | 'parentAnchors' | 'spectrum' | 'snapshot'>[];
+  cradle: readonly Readonly<Pick<CradleSlot, 'coreId' | 'status' | 'awakenedNodeId'> & { name: string; reunionAvailable: boolean; litAnchorNodeIds: readonly Id[] }>[];
+  canonArchive: Profile['canonArchive']; wildArchive: Profile['wildArchive'];
+  instruments: readonly Readonly<{ id: InstrumentId; name: string; canClaim: boolean; claimed: boolean }>[];
+  finale: Readonly<{
+    intents: readonly EndingIntent[];
+    candidates: readonly Readonly<{ id: Id; name: string; isWild: boolean; isMind: boolean }>[];
+    ending: EndingRecord | null;
+  }> | null;
+}>;
+
+export type AnimationEvent =
+  | Readonly<{ type: 'graph_changed'; bornNodeIds: readonly Id[]; bornSatelliteIds: readonly Id[];
+      addedEdgeIds: readonly Id[]; lostSatelliteIds: readonly Id[]; removedEdgeIds: readonly Id[];
+      promotions: readonly Readonly<{ satelliteId: Id; nodeId: Id }>[] }>
+  | Readonly<{ type: 'bud_ready'; ids: readonly Id[] }>
+  | Readonly<{ type: 'decay_applied'; outcome: DecayReport }>
+  | Readonly<{ type: 'core_resonance'; coreId: Id; kind: 'deja_vu' | 'awakened' }>
+  | Readonly<{ type: 'ending_ready'; stageId: StageId }>;
+
+export type GrowthProposal = Readonly<
+  { kind: 'reinforce'; nodeId: Id }
+  | { kind: 'add_satellite'; nodeId: Id; concept: Concept }
+  | { kind: 'promote'; satelliteId: Id; concept: Concept }
+>;
+export type GrowthContext = Readonly<{
+  slice: number; cycle: number; place: Place; script: Frozen<SliceScript>; branch: number;
+  focus: readonly StarView[]; satellites: readonly Satellite[];
+}>;
+export type LoopContext = Readonly<{ place: Place; candidates: readonly Loop[]; nodes: readonly StarView[] }>;
+export type LoopVerdict = Readonly<
+  { key: string; kind: 'PASS' }
+  | { key: string; kind: 'EMERGE'; concept: Concept; theme: string }
+>;
+
+export interface LoopJudge {
+  judge(input: LoopContext): Promise<readonly LoopVerdict[]>;
+}
+export interface EvolutionEngine {
+  propose(input: GrowthContext): Promise<readonly GrowthProposal[]>;
+}
+export interface EndingRenderer {
+  render(sheet: EndingStageSheet): Promise<readonly EndingBeat[]>;
+}

@@ -1,17 +1,21 @@
-import { game } from './runtime/browser/run.js';
-import { NODES, TIERS, QUADRANTS } from './runtime/game/catalog.js';
-import { THEMES, readyBud, shieldOf } from './runtime/game/web-engine.js';
+import { seasonStamp } from './season-brief.js';
+import { chargeReading } from './runtime/game/readings.js';
+import { TIERS, QUADRANTS } from './runtime/game/catalog.js';
+import { THEMES, hasLink, readyBud, shieldOf } from './runtime/game/web-engine.js';
 import { DESTINATIONS, OUTING_MODES } from './runtime/game/outings.js';
 
 const L = window.Lutie;
-const definitions = new Map(NODES.map(node => [node.id, node]));
+let game;
+const definitions = new Map();
 const roomNames = { pool: '亲水台', office: '观察室', living: '客厅', dining: '餐厨', support: '培育区' };
 const nameOf = id => definitions.get(id)?.zh ?? id;
 const pad = n => String(n).padStart(2, '0');
 let currentId = null;
 let mounted = false;
-let card, record, helpButton, helpBody, clues, budget, toast, notice;
-let notificationTimer;
+let card, record, notice, dismiss, lastWeb, lastMemories;
+const openPanels = new Set();
+let page = 'overview', guideFrom = 'overview', selectedSat = null;
+const scrollPositions = new Map();
 
 function element(tag, text, className) {
   const el = document.createElement(tag);
@@ -21,125 +25,523 @@ function element(tag, text, className) {
 }
 
 function themeClue(theme, web) {
+  if (theme.membrane) {
+    if (theme.bud) return { text: `「${theme.bud.title}」的星蕾已在这圈连线间凝结。` };
+    return { text: ({none: '连线已围合，水面仍然平静。', brewing: '连线之间，水膜正渐渐收紧。', ready: '水膜已经绷紧，回声在环内聚拢。'})[theme.membrane] };
+  }
   const bud = web.starBuds.find(b => b.targetMindId === theme.targetMindId);
-  if (bud?.hatched) return web.extinguishedNodes.includes(theme.targetMindId)
-    ? `${nameOf(theme.targetMindId)}曾经觉醒，如今已熄灭。` : `${nameOf(theme.targetMindId)}已经觉醒。`;
+  if (bud?.hatched) return { text: web.extinguishedNodes.includes(theme.targetMindId)
+    ? `${nameOf(theme.targetMindId)}曾经觉醒，如今已熄灭。` : `${nameOf(theme.targetMindId)}已经觉醒。` };
   const missing = theme.loopNodeIds.filter(id => web.extinguishedNodes.includes(id));
-  if (missing.length) return `${missing.map(nameOf).join('、')}已熄灭，${bud ? '这颗星蕾停止充能。' : '这一圈连线已经断开。'}`;
-  if (bud && bud.charge >= bud.required) return `${bud.title} · 奇点已就绪，下次相处时观察。`;
-  const places = theme.rooms.map(room => roomNames[room] ?? room).join('、');
-  if (bud) return `${bud.title}　${bud.charge} / ${bud.required}。在${places}相处可继续充能。`;
-  return `${theme.loopNodeIds.map(nameOf).join(' → ')} → ${nameOf(theme.loopNodeIds[0])}`;
+  if (missing.length) return { text: `${missing.map(nameOf).join('、')}已熄灭，${bud ? '这颗星蕾停止充能。' : '这一圈连线已经断开。'}` };
+  if (bud && bud.charge >= bud.required) return { text: `${bud.title} · 奇点已就绪，下次相处时观察。` };
+  if (bud) {
+    const places = theme.rooms.map(room => roomNames[room] ?? room).join('、');
+    return { title: bud.title, charge: chargeReading(bud.charge, bud.required), text: `在${places}相处可继续充能。` };
+  }
+  return { text: `${theme.loopNodeIds.map(nameOf).join(' → ')} → ${nameOf(theme.loopNodeIds[0])}` };
 }
 
-function section(title, texts) {
-  const box = element('section');
-  box.append(element('h4', title));
-  for (const text of texts) box.append(element('p', text));
-  return box;
+function control(text, key, panelId) {
+  const button = element('button', text, 'insight__control');
+  button.type = 'button';
+  button.dataset.toggle = key;
+  button.setAttribute('aria-controls', panelId);
+  button.setAttribute('aria-expanded', String(openPanels.has(key)));
+  return button;
 }
 
-function drawCard(state) {
-  const node = definitions.get(currentId);
+function header(node, number, shield, ambient, seeds, reading) {
+  const head = element('header', '', 'insight__head');
+  const lens = element('div', '', 'insight__lens');
+  lens.setAttribute('aria-hidden', 'true');
+  lens.innerHTML = L.Icons.reticle('<canvas width="256" height="256"></canvas>', {
+    seed: node.id, tone: node.tier === 'knowledge' ? 'amber' : 'cyan',
+  });
+  L.Web.paintSpecimen(lens.querySelector('canvas'), node.id, shield, ambient.length, seeds.length);
+  const identity = element('div', '', 'insight__identity');
+  const title = element('h3', node.zh);
+  if (node.zh.length > 3) title.classList.add('insight__long-title');
+  const word = element('span', node.en, 'insight__word');
+  word.lang = 'en';
+  const index = reading ? reading.texture.label : TIERS[node.tier].zh + '  /  ' + number;
+  const origin = [QUADRANTS[node.quadrant], reading?.fullness.label].filter(Boolean).join(' · ');
+  identity.append(element('p', index, 'insight__index'), title, word, element('p', origin, 'insight__quadrant'));
+  head.append(lens, identity);
+  return head;
+}
+
+function readings(shield, total, reading) {
+  const group = element('div', '', 'insight__readings');
+  const companions = element('button', '', 'insight__control');
+  companions.type = 'button';
+  companions.dataset.page = 'companions';
+  companions.setAttribute('aria-controls', 'insight-sheet');
+  if (reading) {
+    const stability = element('div', '', 'insight__meter');
+    stability.innerHTML = L.Icons.ui('shield');
+    stability.append(element('span', reading.stability.label));
+    companions.classList.add('insight__meter');
+    companions.innerHTML = L.Icons.ui('satellites');
+    companions.append(element('span', '查看伴星'));
+    group.append(stability, companions);
+    return group;
+  }
+  for (const [item, icon, label, value] of [
+    [element('div'), 'shield', '抗抹除护盾', shield], [companions, 'satellites', '伴星', total],
+  ]) {
+    item.classList.add('insight__meter');
+    item.classList.toggle('is-empty', value === 0);
+    item.innerHTML = L.Icons.ui(icon);
+    item.append(element('span', label), element('b', String(value)));
+    group.append(item);
+  }
+  return group;
+}
+
+function sectionTitle(title, reading) {
+  const h = element('h4', title, 'insight__section-title');
+  if (reading) h.append(element('small', reading));
+  return h;
+}
+
+// The miniature uses the same star print as the large lens, at its own pixel scale.
+const loopPrints = new Map();
+function loopStarPrint(id) {
+  if (!loopPrints.has(id)) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 144;
+    L.Web.paintSpecimen(canvas, id, 0, 0, 0);
+    loopPrints.set(id, canvas.toDataURL());
+  }
+  return loopPrints.get(id);
+}
+
+function svgPart(parent, tag, attrs) {
+  const part = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attrs)) part.setAttribute(key, value);
+  parent.append(part);
+  return part;
+}
+
+function loopRecord(theme, web, node, previousWeb) {
+  const section = element('section', '', 'insight__loop');
+  const ids = theme.loopNodeIds;
+  const points = ids.map((id, i) => {
+    const t = i / (ids.length - 1);
+    return { id, x: 27 + 198 * t, y: 59 - 30 * Math.sin(t * Math.PI),
+      tier: definitions.get(id).tier, lit: web.litNodes.includes(id), selected: id === node.id };
+  });
+  const edges = points.map((from, i) => {
+    const to = points[(i + 1) % points.length];
+    const bend = i === points.length - 1 ? 'C184 89 68 89'
+      : `Q${(from.x + to.x) / 2} ${Math.min(from.y, to.y) + Math.abs(from.y - to.y) * .14}`;
+    const segment = `${bend} ${to.x} ${to.y}`;
+    return { from, to, segment, d: `M${from.x} ${from.y} ${segment}`, linked: hasLink(web, from.id, to.id) };
+  });
+  const count = edges.filter(edge => edge.linked).length;
+  const heading = sectionTitle('闭环推导');
+  const tally = element('small', '', 'insight__connection-dots');
+  tally.setAttribute('aria-hidden','true');
+  for (const edge of edges) {
+    const dot = element('i');
+    dot.classList.toggle('is-linked', edge.linked);
+    tally.append(dot);
+  }
+  heading.append(tally);
+  section.append(heading);
+  const chart = svgPart(section, 'svg', {
+    viewBox: '0 -6 252 104', role: 'img',
+    'aria-label': edges.map(e => nameOf(e.from.id) + '与' + nameOf(e.to.id) + (e.linked ? '已连' : '待连')).join('，'),
+  });
+  const defs = svgPart(chart, 'defs', {});
+  const prefix = 'insight-loop-' + (theme.targetMindId ?? 'current');
+  // A thread meets the outside of the lens, leaving the glass pupil clear.
+  const mask = svgPart(defs, 'mask', { id: prefix + '-ports', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: 252, height: 95 });
+  svgPart(mask, 'rect', { width: 252, height: 95, fill: 'white' });
+  for (const p of points) svgPart(mask, 'circle', { cx: p.x, cy: p.y, r: p.selected ? 14.5 : 9.5, fill: 'black' });
+  if (count === edges.length) {
+    const sheen = svgPart(defs, 'linearGradient', { id: prefix + '-film', x2: '.25', y2: '1' });
+    svgPart(sheen, 'stop', { offset: '0', 'stop-color': '#aad9e6', 'stop-opacity': '.13' });
+    svgPart(sheen, 'stop', { offset: '1', 'stop-color': '#94cbd9', 'stop-opacity': '0' });
+    const outline = edges.map(e => e.segment).join(' ');
+    svgPart(chart, 'path', { d: `M${points[0].x} ${points[0].y} ${outline}Z`, fill: `url(#${prefix}-film)` });
+  }
+  const threads = svgPart(chart, 'g', { mask: `url(#${prefix}-ports)` });
+  edges.forEach(({ from, to, d, linked }, i) => {
+    const id = prefix + '-fibre-' + i;
+    const gradient = svgPart(defs, 'linearGradient', {
+      id, gradientUnits: 'userSpaceOnUse', x1: from.x, y1: from.y, x2: to.x, y2: to.y,
+    });
+    svgPart(gradient, 'stop', { offset: '0', 'data-tier': from.tier, class: 'insight__tint' });
+    svgPart(gradient, 'stop', { offset: '.46', 'stop-color': '#d8eef2' });
+    svgPart(gradient, 'stop', { offset: '1', 'data-tier': to.tier, class: 'insight__tint' });
+    const ink = `url(#${id})`;
+    if (linked) svgPart(threads, 'path', { d, class: 'insight__fibre', stroke: ink });
+    else svgPart(threads, 'path', { d, class: 'insight__etch', transform: 'translate(0 .85)' });
+    svgPart(threads, 'path', { d, class: 'insight__edge' + (linked ? ' is-linked' : ''), stroke: ink });
+    if (linked && previousWeb && !hasLink(previousWeb, from.id, to.id) && !L.reducedMotion) {
+      svgPart(threads, 'path', { d, pathLength: 100, class: 'insight__new-link' });
+    }
+  });
+  points.forEach((p, i) => {
+    const star = svgPart(chart, 'g', { 'data-tier': p.tier });
+    const radius = p.selected ? 12.6 : 8.6;
+    if (p.lit) {
+      // The shared print's glass body occupies 40 of its 128 logical pixels.
+      const size = (p.selected ? 10.2 : 7.2) * 128 / 20;
+      svgPart(star, 'image', { x: p.x - size / 2, y: p.y - size / 2, width: size, height: size, href: loopStarPrint(p.id) });
+    }
+    svgPart(star, 'circle', { cx: p.x, cy: p.y, r: radius, class: 'insight__rim' + (p.lit ? ' is-lit' : '') });
+    if (p.selected) {
+      svgPart(star, 'circle', { cx: p.x, cy: p.y, r: 15.7, pathLength: 100, class: 'insight__lock',
+        transform: `rotate(-58 ${p.x} ${p.y})` });
+    }
+    const end = i === 0 || i === points.length - 1;
+    svgPart(star, 'text', { x: p.x, y: end ? p.y + 32 : p.y - 20,
+      'text-anchor': 'middle', class: p.selected ? 'is-current' : '' }).textContent = nameOf(p.id);
+  });
+  if (theme.membrane || web.starBuds.some(b => b.targetMindId === theme.targetMindId) ||
+      ids.some(id => web.extinguishedNodes.includes(id))) {
+    const clue = themeClue(theme, web);
+    const note = element('div', '', 'insight__clue');
+    if (clue.title) {
+      const charge = element('div', clue.title, 'insight__charge');
+      charge.append(element('small', clue.charge));
+      note.append(charge);
+    }
+    note.append(element('p', clue.text));
+    section.append(note);
+  }
+  return section;
+}
+
+function memoryRecord(memories) {
+  const section = element('section', '', 'insight__memory');
+  const latest = memories.at(-1);
+  const mark = element('div', '', 'insight__film');
+  mark.setAttribute('aria-hidden', 'true');
+  const photo = latest?.photo ? new Image() : latest && L.ConsoleMap?.roomPhoto(latest.room);
+  if (latest?.photo) { photo.alt = ''; photo.decoding = 'async'; photo.src = latest.photo; }
+  if (photo) mark.append(photo);
+  else mark.innerHTML = L.Icons.ui(latest ? 'door' : 'locate');
+  const copy = element('div', '', 'insight__memory-copy');
+  copy.append(sectionTitle('快照记忆'));
+  const placeOf = s => s.outing
+    ? [DESTINATIONS[s.outing.dest], OUTING_MODES[s.outing.mode]].filter(Boolean).join(' · ')
+    : roomNames[s.room];
+  const sourceOf = s => s.source || [s.slice && seasonStamp(s.slice), placeOf(s)].filter(Boolean).join(' · ');
+  copy.append(element('p', latest ? sourceOf(latest) : '尚无记录', 'insight__stamp'));
+  section.append(mark, copy);
+  if (!latest) return section;
+  section.append(element('blockquote', latest.quote, 'insight__quote'));
+  if (memories.length > 1) {
+    const more = control('更早的快照 · ' + (memories.length - 1), 'memories', 'insight-memories');
+    const list = element('div', '', 'insight__older');
+    list.id = 'insight-memories';
+    list.hidden = !openPanels.has('memories');
+    for (const s of memories.slice(0, -1).reverse()) {
+      list.append(element('p', sourceOf(s), 'insight__stamp'), element('blockquote', s.quote, 'insight__quote'));
+    }
+    section.append(more, list);
+  }
+  return section;
+}
+
+function locateCompanion(list, row) {
+  list.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+  row?.setAttribute('aria-pressed', 'true');
+  selectedSat = row?.dataset.sat ?? null;
+}
+
+function companionGroup(group) {
+  const { kind, title, stars } = group;
+  const section = element('section', '', 'insight__sat-group');
+  section.dataset.kind = kind;
+  const heading = sectionTitle(title);
+  const slice = stars[0]?.bornSlice;
+  const sharedSlice = kind === 'ambient' && stars.length > 1 && Number.isFinite(slice) && stars.every(s => s.bornSlice === slice);
+  if (!game.get().readings) heading.append(element('small', (sharedSlice ? seasonStamp(slice) + '　·　' : '') + pad(stars.length)));
+  section.append(heading);
+  if (!stars.length) {
+    section.append(element('p', '尚未观测到' + title, 'insight__vacant'));
+    return section;
+  }
+  const list = element('ul', '', 'insight__sat-list');
+  stars.forEach(sat => {
+    const item = element('li');
+    const button = element('button', '', 'insight__sat-row');
+    button.type = 'button';
+    button.dataset.sat = sat.id;
+    button.setAttribute('aria-pressed', 'false');
+    const names = element('span', '', 'insight__sat-word');
+    const kindDef = definitions.get(sat.targetKnowledgeId);
+    names.append(element('span', sat.zh, 'insight__sat-name'));
+    const en = kind === 'ambient' ? sat.en : kindDef?.en;
+    if (en && en !== sat.zh) {
+      const english = element('span', en, 'insight__sat-en');
+      english.lang = 'en';
+      names.append(english);
+    }
+    button.append(names);
+    if (kind === 'ambient' && !sharedSlice && Number.isFinite(sat.bornSlice)) {
+      const time = element('span', '', 'insight__sat-meta');
+      time.textContent = seasonStamp(sat.bornSlice);
+      button.append(time);
+    } else if (kind === 'bridge') {
+      button.append(element('span',sat.peer,'insight__sat-meta'));
+    } else if (kind === 'seed') {
+      const rooms = (sat.triggerRooms || []).map(id => roomNames[id]).filter(Boolean);
+      button.append(element('span', rooms.length ? '可在' + rooms.join('、') + '培育' : '可萌发为知识', 'insight__sat-meta'));
+    }
+    item.append(button);
+    list.append(item);
+  });
+  section.append(list);
+  return section;
+}
+
+function companionSheet(node, ambient, seeds, scroll, previousName) {
+  const bridges = game.get().bridges?.get(node.id);
+  const groups = bridges ? [{kind:'ambient',title:'附于此星',stars:ambient},{kind:'bridge',title:'连接伴星',stars:bridges}] :
+    [{kind:'ambient',title:'氛围伴星',stars:ambient},{kind:'seed',title:'种子伴星',stars:seeds}];
+  const head = element('header', '', 'insight__companion-head');
+  const back = element('button', '', 'insight__return');
+  back.type = 'button'; back.dataset.page = 'overview';
+  back.setAttribute('aria-label', '返回' + node.zh + '概念详情');
+  back.innerHTML = L.Icons.ui('back');
+  back.append(element('span', node.zh), element('small', node.en));
+  const heading = element('div', '', 'insight__sheet-title');
+  const title = element('h3', '伴星观测');
+  heading.append(title);
+  if (!bridges) heading.append(element('small',pad(ambient.length + seeds.length) + ' 颗'));
+  const canvas = element('canvas', '', 'insight__cluster-view');
+  canvas.width = 688;
+  canvas.height = 394;
+  canvas.setAttribute('aria-hidden', 'true');
+  head.append(back, heading, canvas);
+  const list = element('div', '', 'insight__sat-register');
+  const index = element('section', '', 'insight__trace-index');
+  const words = element('div', '', 'insight__trace-words');
+  index.append(element('h4', '词片'), words);
+  list.append(index);
+  if (groups.some(g => g.stars.length)) {
+    for (const group of groups) list.append(companionGroup(group));
+  } else {
+    list.append(element('p', '这颗主星还没有伴星。', 'insight__orbit-empty'));
+  }
+  list.addEventListener('click', e => {
+    const row = e.target.closest('[data-sat]');
+    if (row) locateCompanion(list, row);
+  });
+  scroll.append(list);
+  L.Web.inspectCompanions(canvas, node.id, () => selectedSat, traces => {
+    const active = words.contains(document.activeElement) ? document.activeElement.dataset.sat : null;
+    index.hidden = traces.length === 0;
+    words.replaceChildren(...traces.map(s => {
+      const button = element('button', '', 'insight__trace');
+      button.type = 'button';
+      button.dataset.sat = s.id;
+      button.setAttribute('aria-pressed', 'false');
+      button.append(element('span', s.zh, 'insight__sat-name'));
+      return button;
+    }));
+    const rows = [...list.querySelectorAll('[data-sat]')];
+    const chosen = rows.find(row => row.dataset.sat === selectedSat)
+      || rows.find(row => previousName && row.querySelector('.insight__sat-name').textContent === previousName)
+      || list.querySelector('.insight__sat-row') || rows[0];
+    locateCompanion(list, chosen);
+    if (active) (rows.find(row => row.dataset.sat === active) || chosen)?.focus({ preventScroll: true });
+  });
+  return head;
+}
+
+function themesFor(node, state) {
+  return (state.themes ?? THEMES).filter(theme => theme.targetMindId === node.id || theme.loopNodeIds.includes(node.id));
+}
+
+function overview(node, state, shield, total, previousWeb) {
   const web = state.web;
-  card.hidden = !node || !web.litNodes.includes(currentId);
-  const stageEl = document.querySelector('#stage');
-  if (stageEl) stageEl.dataset.webFocus = card.hidden ? '' : 'open';
-  if (card.hidden) return;
-  const ambient = web.ambientSats.filter(s => !s.lost && s.hostId === node.id);
-  const seeds = web.seedSats.filter(s => !s.promoted && s.hostId === node.id);
-  const themes = THEMES.filter(t => t.loopNodeIds.includes(node.id) || t.targetMindId === node.id);
+  const themes = themesFor(node, state);
   const memories = state.snapshots.filter(s => s.nodeId === node.id);
-  const number = pad(web.litNodes.indexOf(node.id) + 1);
+
+  const log = element('div', '', 'insight__log');
+  log.append(element('p', node.yumaHint, 'insight__hint'), readings(shield, total, state.readings?.get(node.id)));
+  const evidence = element('div', '', 'insight__evidence');
+  // One plate on the overview. Other observed circuits stay in the same instrument's guide.
+  for (const theme of state.themes ? themes.slice(0, 1) : themes) evidence.append(loopRecord(theme, web, node, previousWeb));
+  if (!themes.length) {
+    const links = web.links.filter(l => !l.broken && (l.from === node.id || l.to === node.id));
+    const related = links.map(l => nameOf(l.from === node.id ? l.to : l.from));
+    const linksSection = element('section', '', 'insight__links');
+    linksSection.append(sectionTitle('相连概念', state.readings ? '' : String(related.length)),
+      element('p', related.join(' · ') || '尚未连线', 'insight__clue'));
+    evidence.append(linksSection);
+  }
+  if (listenBud) for (const bud of state.topology.buds) {
+    if (bud.status!=='pending' || !bud.parentIds.includes(node.id)) continue;
+    const section=element('section','','insight__links');
+    section.append(sectionTitle('闭环晶蕾'));
+    const word=element(bud.available ? 'button':'p',bud.title+(bud.available ? ' · 倾听' : ' · 静候'),'insight__control');
+    if (bud.available) {word.type='button';word.addEventListener('click',()=>listenBud(bud.id));}
+    section.append(word); evidence.append(section);
+  }
+  evidence.append(memoryRecord(memories));
+  log.append(evidence);
+
+  return log;
+}
+
+function guidePage(state, node) {
+  const web = state.web;
+  const guide = element('section', '', 'insight__guide');
+  guide.id = 'insight-guide';
+  if (state.themes) {
+    guide.append(sectionTitle('连线指南'),
+      element('p', '循着一条亮线，可以找到与它相连的概念。线上的伴星由两端共有。'),
+      sectionTitle(node.zh + '的闭环线索'));
+    const themes = themesFor(node, state);
+    for (const theme of themes) {
+      const names = theme.loopNodeIds.map(nameOf);
+      guide.append(element('p', [...names, names[0]].join(' → '), 'insight__guide-clue'));
+    }
+    if (!themes.length) guide.append(element('p', '这颗星周围还没有闭合的路径。'));
+    return guide;
+  }
+  guide.append(sectionTitle('连线指南'),
+    element('p', '从一颗亮星拖向另一颗，每牵起一条新连线，就会熄去一枚灵感。'),
+    element('p', '在两颗星上依次按 Enter 即可连线，按 I 可查阅星点。'),
+    sectionTitle('闭环线索'));
+  for (const theme of THEMES) {
+    const clue = themeClue(theme, web);
+    guide.append(element('p', [clue.title, clue.charge, clue.text].filter(Boolean).join('　'), 'insight__guide-clue'));
+  }
+  return guide;
+}
+
+function drawCard(state, switching = false) {
+  const node = definitions.get(currentId), web = state.web;
+  const open = !!node && web.litNodes.includes(currentId);
+  // The shared wing takes its last rendered page with it on the way out.
+  card.hidden = !open && !card.classList.contains('web-insight--winged');
+  card.inert = !open;
+  document.querySelector('#stage').dataset.webFocus = open ? 'open' : '';
+  if (!open) { L.Web.inspectCompanions(null); return; }
+  const previousId = card.dataset.node;
+  const sameNode = previousId === node.id;
+  if (sameNode && !switching && lastWeb === web && lastMemories === state.snapshots) return;
+  const active = document.activeElement;
+  const focusKey = active?.dataset.toggle || active?.dataset.page;
+  const focusSat = active?.dataset.sat;
+  if (!sameNode) {
+    page = 'overview'; guideFrom = 'overview'; selectedSat = null;
+    openPanels.clear(); scrollPositions.clear();
+  }
+  const scrollTop = switching ? scrollPositions.get(page) || 0
+    : sameNode ? record.querySelector('.insight__scroll')?.scrollTop || 0 : 0;
+  const previousWeb = sameNode ? lastWeb : null;
+  lastWeb = web;
+  lastMemories = state.snapshots;
   card.dataset.node = node.id;
   card.dataset.tier = node.tier;
-  const heading = element('h3', node.zh);
-  heading.append(element('small', node.en));
+  card.dataset.page = page;
+  const ambient = web.ambientSats.filter(s => !s.lost && s.hostId === node.id)
+    .sort((a, b) => (a.bornSlice ?? Infinity) - (b.bornSlice ?? Infinity));
+  const seeds = web.seedSats.filter(s => !s.promoted && s.hostId === node.id);
+  const reading = state.readings?.get(node.id);
+  const shield = reading?.halo ?? shieldOf(web, node.id);
+  const scroll = element('div', '', 'insight__scroll');
+  scroll.id = 'insight-sheet';
+  let head;
+  if (page === 'companions') {
+    const previousName = sameNode && record.querySelector('[aria-pressed="true"] .insight__sat-name')?.textContent;
+    head = companionSheet(node, ambient, seeds, scroll, previousName);
+  } else {
+    L.Web.inspectCompanions(null);
+    head = header(node, pad(web.litNodes.indexOf(node.id) + 1), shield, ambient, state.bridges?.get(node.id) ?? seeds, reading);
+    scroll.append(page === 'guide' ? guidePage(state, node) : overview(node, state, shield, ambient.length + seeds.length, previousWeb));
+  }
+  const footer = element('footer', '', 'insight__foot');
+  const action = control(state.themes && page === 'guide' ? '返回观测' : '连线指南', 'guide', scroll.id);
+  action.setAttribute('aria-expanded', String(page === 'guide'));
+  const hint = page === 'companions' ? '点选名称可定位' : state.readings ? '拖动空白处可移动视野' : '拖动亮星可连线';
+  const tide = state.topology;
+  if (reviewNode && (state.reviewed === node.id || tide?.decay?.hitNodeIds.includes(node.id)) && page === 'overview') {
+    const threatened = state.reviewed === node.id ? '已温习 · 暖意留存' : tide.decay.extinguishedNodeIds.includes(node.id) ? '潮至将熄' :
+      tide.decay.resetInstinctIds.includes(node.id) ? '潮至回幼' : '结霜预告';
+    footer.append(element('small', threatened));
+    if (tide.reviewAvailable && state.reviewed !== node.id) {
+      const stay = element('button','驻留温习','insight__disclose');
+      stay.type = 'button'; stay.dataset.review = node.id;
+      stay.addEventListener('click', () => reviewNode(node.id)); footer.append(stay);
+    } else footer.append(action);
+  } else footer.append(element('small', hint), action);
+  record.replaceChildren(head, scroll, footer);
+  if (switching || (previousId && !sameNode)) (switching ? scroll : head).classList.add('insight__enter');
+  scroll.scrollTop = scrollTop;
+  if (sameNode && !switching) {
+    if (focusSat) {
+      const row = record.querySelector('[data-sat="' + CSS.escape(focusSat) + '"]');
+      (row || record.querySelector('[aria-pressed="true"]') || record.querySelector('[data-page="overview"]'))?.focus({ preventScroll: true });
+    } else if (focusKey) {
+      record.querySelector('[data-toggle="' + CSS.escape(focusKey) + '"], [data-page="' + CSS.escape(focusKey) + '"]')?.focus({ preventScroll: true });
+    }
+  }
+}
 
-  const stats = element('div', '', 'insight__stats');
-  const shieldBox = element('div', '', 'insight__stat');
-  shieldBox.innerHTML = `<span class="insight__stat-label">抗抹除护盾</span><b>${shieldOf(web, node.id)}</b>`;
-  const satBox = element('div', '', 'insight__stat');
-  satBox.innerHTML = `<span class="insight__stat-label">伴星节点</span><b>${ambient.length + seeds.length}</b><em>氛围 ${ambient.length} · 种子 ${seeds.length}</em>`;
-  stats.append(shieldBox, satBox);
+function turnPage(next) {
+  const from = page;
+  scrollPositions.set(from, record.querySelector('.insight__scroll').scrollTop);
+  if (next === 'guide') guideFrom = from;
+  page = next;
+  drawCard(game.get(), true);
+  const target = from === 'guide' || next === 'guide' ? '[data-toggle="guide"]'
+    : next === 'overview' ? '[data-page="companions"]' : '[data-page="overview"]';
+  record.querySelector(target)?.focus({ preventScroll: true });
+}
 
-  record.replaceChildren(
-    element('p', `YUMA 推导 · ${number} / ${TIERS[node.tier].zh}`, 'insight__index'),
-    heading,
-    element('p', QUADRANTS[node.quadrant], 'insight__quadrant'),
-    element('p', node.yumaHint, 'insight__hint'),
-    stats,
-  );
-  if (ambient.length) record.append(section('氛围伴星', [ambient.map(s => s.zh).join(' · ')]));
-  if (seeds.length) record.append(section('种子伴星', [seeds.map(s => `◎ ${s.zh}`).join('　')]));
-  if (themes.length) record.append(section('闭环推导线索', themes.map(theme => themeClue(theme, web))));
-  const snapshots = [...memories].reverse().map(s => {
-    const place = s.outing ? [DESTINATIONS[s.outing.dest], OUTING_MODES[s.outing.mode]].filter(Boolean).join(' · ') : roomNames[s.room];
-    return `切面 ${pad(s.slice)}${place ? ' · ' + place : ''}　「${s.quote}」`;
-  });
-  record.append(section('快照记忆', snapshots.length ? snapshots : ['尚未留下与这颗星有关的台词。']));
+function togglePanel(button) {
+  const key = button.dataset.toggle;
+  if (key === 'guide') { turnPage(page === 'guide' ? guideFrom : 'guide'); return; }
+  const panel = document.getElementById(button.getAttribute('aria-controls'));
+  const opening = panel.hidden;
+  if (opening) openPanels.add(key);
+  else openPanels.delete(key);
+  panel.hidden = !opening;
+  button.setAttribute('aria-expanded', String(opening));
 }
 
 function render() {
   if (!mounted) return;
   const state = game.get();
-  budget.textContent = String(state.inspiration);
-  budget.parentElement.classList.toggle('is-empty', !state.inspiration);
+  for (const node of nodeCatalogue) if (!definitions.has(node.id)) definitions.set(node.id,node);
+  if (state.readings && lastWeb !== state.web) loopPrints.clear();
   const bud = readyBud(state.web);
   notice.hidden = !bud || !['brief', 'choose'].includes(state.phase);
   notice.textContent = notice.hidden ? '' : `❖ 奇点就绪 · ${bud.title}　选房相处时将触发。`;
-  clues.replaceChildren(...THEMES.map(t => element('li', themeClue(t, state.web))));
   drawCard(state);
-}
-
-function toggleGuide(open) {
-  helpButton.setAttribute('aria-expanded', String(open));
-  helpBody.hidden = !open;
 }
 
 function focus(id) {
   currentId = id;
   if (!mounted) return;
-  if (id) {
-    toggleGuide(false);
-    L.Console?.prepareWebWing?.();
-  }
   drawCard(game.get());
-  card.scrollTop = 0;
+  if (!id) {
+    delete card.dataset.node;
+    openPanels.clear();
+  }
 }
 
 function notify(message) {
-  if (!mounted) return;
-  toast.textContent = message;
-  toast.hidden = !message;
-  clearTimeout(notificationTimer);
-  notificationTimer = setTimeout(() => { toast.hidden = true; }, 3000);
+  if (message) L.Feedback?.banner('web', 'cognition', message);
 }
 
 function init(webEl) {
   if (mounted) return;
   mounted = true;
-  const meter = element('span', '', 'web-budget');
-  budget = element('b');
-  meter.append(budget, element('small', '连线灵感'));
-  meter.setAttribute('aria-label', '本季剩余连线灵感');
-  webEl.querySelector('.web__foot').append(meter);
-
-  const help = element('div', '', 'w web-guide');
-  helpButton = document.querySelector('#webViews button');
-  helpButton.title = 'YUMA · 连线推导';
-  helpBody = element('div', '', 'web-guide__body');
-  helpBody.id = 'web-guide-clues';
-  helpButton.setAttribute('aria-controls', helpBody.id);
-  helpButton.addEventListener('click', () => toggleGuide(helpBody.hidden));
-  toggleGuide(false);
-  clues = element('ul');
-  helpBody.append(element('p', '点击亮星查阅，或将焦点移至星点后按 I。拖向另一颗亮星即可连线；也可依次在两颗星上按 Enter。每条新连线消耗 1 灵感。'), clues);
-  help.append(helpBody);
-
   card = element('aside', '', 'w web-insight');
-  card.setAttribute('aria-label', 'YUMA 推导卡');
-  const dismiss = element('button', '×', 'insight__dismiss');
+  card.setAttribute('aria-label', '概念推导卡');
+  dismiss = element('button', '', 'insight__dismiss');
   dismiss.type = 'button';
   dismiss.setAttribute('aria-label', '收起推导卡');
   dismiss.addEventListener('click', () => {
@@ -148,29 +550,37 @@ function init(webEl) {
     node?.focus({ preventScroll: true });
   });
   record = element('div', '', 'insight__record');
+  card.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (page === 'guide') turnPage(guideFrom);
+    else if (page === 'companions') turnPage('overview');
+    else dismiss.click();
+  });
+  record.addEventListener('click', e => {
+    const button = e.target.closest('button');
+    if (button?.dataset.page) turnPage(button.dataset.page);
+    else if (button?.dataset.toggle) togglePanel(button);
+  });
   card.append(dismiss, record);
   card.hidden = true;
-  toast = element('p', '', 'web-notice');
-  toast.setAttribute('role', 'status');
-  toast.hidden = true;
-  webEl.append(help, card, toast);
+  webEl.append(card);
 
   notice = element('p', '', 'singularity-notice');
   notice.setAttribute('role', 'status');
   document.querySelector('#airNote').after(notice);
   document.querySelector('#stage').addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !helpBody.hidden) {
-      e.stopPropagation();
-      toggleGuide(false);
-      helpButton.focus({ preventScroll: true });
-      return;
-    }
     if (!webEl.contains(e.target) || e.key.toLowerCase() !== 'i' || e.altKey || e.metaKey || e.ctrlKey) return;
     const node = e.target.closest('.web__node[data-state="lit"]');
-    if (node) { e.preventDefault(); L.Web.focus(node.dataset.concept); }
+    if (node) {
+      e.preventDefault();
+      L.Web.focus(node.dataset.concept);
+      dismiss.focus({ preventScroll: true });
+    }
   });
   L.store.on('mode', (mode, previous) => {
-    if (mode !== 'web' && previous === 'web') { focus(null); toggleGuide(false); toast.hidden = true; }
+    if (mode !== 'web' && previous === 'web') focus(null);
   }, true);
   game.subscribe(render);
   render();
@@ -183,4 +593,11 @@ function attach(slot) {
   slot.append(card);
 }
 
-L.WebInspector = { init, attach, focus, notify, render };
+let reviewNode, listenBud, nodeCatalogue;
+export function installInspector(source, nodes, review, listen) {
+  reviewNode = review; listenBud = listen;
+  nodeCatalogue = nodes;
+  game = source;
+  for (const node of nodes) definitions.set(node.id,node);
+  L.WebInspector = { init, attach, focus, notify, render };
+}

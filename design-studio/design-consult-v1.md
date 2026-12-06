@@ -1,9 +1,6 @@
 # 设计咨询原文 · v1
 
-来源：model-consult / proxy:claude-opus-5-5 [perplexity]
-
-consultation_id: c-ee75703c-b4ac-406c-a447-2154b1559044
-turn_id: t-1c231b3b-a589-4a74-98ac-c8e4a8970b7b
+来源：Opus 5.5 设计咨询
 
 以下为模型原始建议，供追溯，不代表用户已接受或建筑结论已验证。渠道答复在 CSS 示例处被截断，保留原文。实际实现与采纳说明见 README。
 

@@ -1,0 +1,39 @@
+/* The specimen inherits the WEB's original print, optical materials and page layout. */
+.stage[data-preview="spectrum"] .web__recent { min-height: var(--spectrum-hit); }
+.stage[data-preview="spectrum"] .web__record-empty[hidden] { display: none; }
+.stage[data-preview="spectrum"] .web__node[data-state="lit"]::before {
+  content: ''; position: absolute; top: 50%; left: 50%; translate: -50% -50%;
+  width: max(100%,var(--spectrum-hit)); height: max(100%,var(--spectrum-hit)); border-radius: 50%;
+}
+.stage[data-preview="spectrum"] .insight__meter[data-page],
+.stage[data-preview="spectrum"] .insight__sat-row { min-height: var(--spectrum-hit); }
+.stage[data-preview="spectrum"] .insight__dismiss {
+  width: var(--spectrum-hit); height: var(--spectrum-hit);
+  margin: calc((32px - var(--spectrum-hit)) / 2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage[data-preview="spectrum"] *, .stage[data-preview="spectrum"] *::before, .stage[data-preview="spectrum"] *::after {
+    animation: none !important; transition-duration: 0s !important; transition-delay: 0s !important;
+  }
+}
+
+/* The bud is painted by the chart. Only its focus ring belongs to the input layer. */
+.stage[data-engine="v3"] .web__bud {
+  position: absolute; left: 0; top: 0; width: 52px; height: 52px; padding: 0;
+  pointer-events: auto; background: transparent; border: 0; border-radius: 50%; cursor: pointer;
+}
+.stage[data-engine="v3"] .web__bud:focus-visible { outline: 1px solid #e1d5eeaa; outline-offset: -6px; }
+.stage[data-engine="v3"] .web__bud[hidden],
+.stage[data-engine="v3"] [hidden].web__record-empty,
+.stage[data-engine="v3"] #demo,
+.stage[data-engine="v3"] .map__levels, .stage[data-engine="v3"] .callout__read { display: none; }
+.console-frame .cslot-thumb:has(.v3-subspace) { position: relative; }
+.console-frame .v3-subspace {
+  position: absolute; bottom: 7px; right: 9px; padding: 5px 10px; color: #e0eeea;
+  background: linear-gradient(112deg,rgba(10,35,42,.48),rgba(8,28,35,.86)); border: 0;
+  border-bottom: 1px solid #b2d5d477; border-radius: 7px 4px 8px 4px;
+  font: 14px var(--console-serif); cursor: pointer;
+}
+.stage[data-engine="v3"] .web__bud {
+  width: max(46px, var(--spectrum-hit)); height: max(46px, var(--spectrum-hit));
+}

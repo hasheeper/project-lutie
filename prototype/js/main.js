@@ -1,7 +1,8 @@
 import { knock } from './runtime/game/observation.js';
+import { installChamber } from './chamber-parallax.js';
 
 /* Boot: fit the stage, build the port, start the loop, route input. */
-(function (L) {
+export function startStage(L, consoleSignals) {
   'use strict';
 
   // Fixed 16:9 stage canvas (1820 × 1024), scaled uniformly to fit any window without shifting layout proportions.
@@ -14,7 +15,12 @@ import { knock } from './runtime/game/observation.js';
   const pane = L.$('.pane');
   const bevel = L.$('.bevel');
   const taps = L.$('.taps');
-  const layers = L.$$('[data-depth]').map((el) => ({ el, depth: Number(el.dataset.depth) }));
+  const scene = L.$('.scene', stage);
+  const shore = L.$('.shore', stage);
+  const portrait = L.$('.lutie', stage);
+  const camera = scene.parentElement;
+  const layers = L.$$('[data-depth]').map(el => ({ el, depth: Number(el.dataset.depth), inChamber: camera.contains(el) }));
+  const chamber = installChamber(stage, L);
 
   let width = 0;        // stage width the canvases are sized for
   let built = 0;        // stage width the port was last drawn for
@@ -36,6 +42,7 @@ import { knock } from './runtime/game/observation.js';
 
     stage.style.width = `${w}px`;
     stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    chamber.resize();
 
     clearTimeout(settle);
     if (w !== built) {
@@ -44,7 +51,7 @@ import { knock } from './runtime/game/observation.js';
         pane.style.clipPath = `path('${port.glass}')`;
         bevel.style.clipPath = `path(evenodd, '${port.bevel}')`;
         L.Hud.attach(port);
-        L.System.attach(port);
+        L.System?.attach(port);
         L.Map.fit(port);
         L.Web.fit(port);
         L.Console?.fit(port);
@@ -64,6 +71,7 @@ import { knock } from './runtime/game/observation.js';
 
   const aim = { x: 0, y: 0 };      // where the eye is drawn, −1‥1
   const eye = { x: 0, y: 0 };      // where it has eased to
+  const roomEye = { x: 0, y: 0 };
 
   function toStage(e) {
     const box = stage.getBoundingClientRect();
@@ -86,16 +94,40 @@ import { knock } from './runtime/game/observation.js';
     eye.x += (aim.x - eye.x) * k;
     eye.y += (aim.y - eye.y) * k;
     const gain = L.store.get('parallax');
-    for (const { el, depth } of layers) {
-      el.style.transform = `translate3d(${(eye.x * depth * gain).toFixed(2)}px, ${(eye.y * depth * gain * 0.6).toFixed(2)}px, 0)`;
+    const observing = stage.dataset.mode === 'observe';
+    const roomEase = observing ? k : 1 - Math.exp(-dt * 10);
+    roomEye.x += ((observing ? aim.x * gain : 0) - roomEye.x) * roomEase;
+    roomEye.y += ((observing ? aim.y * gain : 0) - roomEye.y) * roomEase;
+    chamber.draw(t, dt, roomEye.x, roomEye.y);
+    for (const { el, depth, inChamber } of layers) {
+      if (el === portrait && chamber.active) continue;
+      if ((el === scene && chamber.active) || (el === shore && stage.dataset.room === 'office')) {
+        if (el.style.transform) el.style.transform = '';
+        continue;
+      }
+      const x = inChamber ? roomEye.x : eye.x * gain;
+      const y = inChamber ? roomEye.y : eye.y * gain;
+      el.style.transform = `translate3d(${(x * depth).toFixed(2)}px, ${(y * depth * 0.6).toFixed(2)}px, 0)`;
+    }
+  });
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  motion.addEventListener('change', () => {
+    L.reducedMotion = motion.matches;
+    if (motion.matches) {
+      eye.x = eye.y = 0;
+      roomEye.x = roomEye.y = 0;
+      for (const { el } of layers) el.style.transform = '';
     }
   });
 
   // A knock on the glass. Not while the pane is the map: she is not behind it then, and it is the model being touched.
   // Nor while it is the concept web, where a touch draws threads. The first knock she hears is noted there: a beat.
   stage.addEventListener('pointerdown', (e) => {
+    if (stage.hasAttribute('data-memory-replay') || stage.dataset.room === 'office') return;
     const reaction = knock(L.store.get('mode'), !!e.target.closest('.w'));
     if (!reaction) return;
+    const rigTouch = L.beginRigTouch?.(e);
+    if (rigTouch === 'pat_bell' || rigTouch === 'poke_cheek') return;
     L.Web.light(reaction.discovery);
     const p = toStage(e);
     const tap = document.createElement('div');
@@ -107,13 +139,13 @@ import { knock } from './runtime/game/observation.js';
     taps.appendChild(tap);
     L.Hud.stir(reaction.mood, reaction.seconds);
     L.Hud.say(reaction.line);
-    L.tapRig?.(e);
+    if (!L.beginRigTouch || rigTouch === 'tap') L.tapRig?.(e);
   });
 
   window.addEventListener('keydown', (e) => {
     // While the pane is the system sheet or the map, Escape closes that (system.js, map.js) and the view stays human.
-    if (L.store.get('mode') !== 'observe') return;
-    if (e.key === 'v' || e.key === 'V') L.Sense.toggle();
+    if (L.store.get('mode') !== 'observe' || stage.hasAttribute('data-memory-replay')) return;
+    if (!stage.hasAttribute('data-modal') && stage.dataset.place !== 'shore' && (e.key === 'v' || e.key === 'V')) L.Sense.toggle();
     if (e.key === 'Escape') L.store.set('view', 'human');
   });
 
@@ -122,11 +154,11 @@ import { knock } from './runtime/game/observation.js';
   L.Water.init(L.$('.caustics'), L.$('.motes'));
   L.Sense.init(stage);
   L.Hud.init(stage);
-  L.System.init(stage);
+  L.System?.init(stage);
   L.Map.init(stage);
   L.Web.init(stage);
-  L.Console?.init(stage);
+  L.Console?.init(stage, consoleSignals);
   layout(true);
   window.addEventListener('resize', () => layout(false));
   L.loop.start();
-})(window.Lutie);
+}

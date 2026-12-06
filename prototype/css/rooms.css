@@ -71,8 +71,8 @@
   transition: opacity 0.22s ease-out;
 }
 
-.stage[data-mode="map"] .rooms__lines,
-.stage[data-mode="map"] .token {
+[data-console-page="map"] .rooms__lines,
+[data-console-page="map"] .token {
   opacity: 1;
   transition: opacity 0.38s var(--ease) 0.12s;
 }

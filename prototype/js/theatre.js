@@ -1,8 +1,8 @@
-import { game, provider } from './runtime/browser/run.js';
-import {
-  applyChoice, attachScript, cacheScript, commitAction, commitOuting, contextFor, enterWebStep,
-  finishWebStep, previewSlice, recallCase, setBeat, settleSlice,
-} from './runtime/game/state.js';
+import { choiceHint, bindForecastIntent } from './forecast-display.js';
+import { yearStamp, seasonStamp } from './season-brief.js';
+import { renderLedger, flyLedger, skipLedgerFlight } from './settle-ledger.js';
+import { formatBeatText } from './memory-record.js';
+
 
 /* The short first-person AVG slice, followed by a retrospective observation journal.
 
@@ -17,8 +17,14 @@ import {
    observation journal card appear — a short diary note written after
    bringing her back to the water, one saved quote snapshot, and the
    quarter's concept & vital tally.                                            */
-(function (L) {
-  'use strict';
+export function installTheatre(L, game, {
+  carryForward,
+  applyChoice, attachScript, cacheScript, commitAction, commitOuting, contextFor, enterWebStep,
+  finishWebStep, previewSlice, recallCase, setBeat, settleSlice, settleWithLedger, provider,
+  startScene, prepareScene, prepareReply, closeSeason, sceneRoom = run => run.turn.target, sceneText = formatBeatText, gains,
+  choiceImpact, previewChoice = (run, k) => applyChoice(run, k),
+  previewReport = (run, k) => settleSlice(applyChoice(run, k)),
+}) {
 
   const PAUSE = { '…': 75, '，': 130, '、': 110, '。': 170, '？': 170, '！': 170, '—': 70 };
 
@@ -33,7 +39,8 @@ import {
   let drops = [];
   let notesEl = null;
   let whereEl = null;
-  let bodyEl = null;
+  let replayHead = null;
+  let replayDecision = null;
 
   let phase = 'idle';         // idle | prelude | act | choice | settle
   let play = null;
@@ -46,15 +53,16 @@ import {
   let heard = 0;
   let lastHeard = 0;
   let tick = 0;
-  let before = null;
+  let departing = false;
   let frame = null;            // Last persisted cursor rendered on the pane.
   let request = null;          // Pending content for this visit to the prelude.
+  let reply = null;
   let skipMotion = false;
+  let replay = null;
   const timers = new Set();
   const watchers = [];
 
   const pad = (n) => String(n).padStart(2, '0');
-  const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');
 
   function later(fn, ms) {
     const id = setTimeout(() => {
@@ -73,22 +81,21 @@ import {
   }
 
   function scene() {
+    if (replay) return { key: replay.room, where: replay.where };
     const room = L.Rooms?.chosen();
     return { key: game.get().turn?.target || room?.key || 'office',
       where: play?.where || room?.where || '02 错层观察室' };
   }
 
   function fill(text) {
-    const now = L.Vitals.get();
-    return text
-      .replace('{cycle}', pad(now.cycle))
-      .replace('{room}', scene().where.replace(/^\d+\s*/, ''))
-      .replaceAll('{cap}', now.hydCap);
+    const { cycle, hydCap } = L.Vitals.get();
+    return sceneText(text, { cycle, hydCap, where: scene().where });
   }
 
   function setPhase(next) {
     phase = next;
     stage.dataset.scene = next;
+    notesEl.inert = next !== 'settle';
     stage.toggleAttribute('data-slice', next !== 'idle');
     stage.toggleAttribute('data-play', next === 'act' || next === 'choice' || next === 'settle');
     L.Vitals.refresh();
@@ -110,7 +117,8 @@ import {
   function paintHead() {
     const now = L.Vitals.get();
     const where = scene().where;
-    whereEl.textContent = `C${pad(now.cycle)} · ${pad(now.slice)}/${now.slices} · ${where}`;
+    whereEl.textContent = where;
+    notesEl.querySelector('#notesIndex').textContent = seasonStamp(now.slice);
   }
 
   /* ── Zero-reflow character-fade AVG typewriter ─────────── */
@@ -129,7 +137,7 @@ import {
 
   function say(text, instant, onDone) {
     const run = ++typing;
-    const full = fill(text);
+    const full = replay ? text : fill(text);
     const chars = Array.from(full);
 
     // Pre-lay out all characters upfront so line breaks never jitter or reflow mid-type.
@@ -228,13 +236,13 @@ import {
     if (outing) intro = outing.mode === 'solo' ? '我带好采买单，轻轻掩上舱门。露缇隔着玻璃望过来。'
       : '便携水箱稳稳落在脚边。我检查了一遍箱扣，等她在水里安顿好。';
     say(intro,false);
-    loadScript();
+    if (!startScene) loadScript();
     clearInterval(tick);
     tick = setInterval(hear, 1500);
   }
 
   function hear() {
-    if (phase !== 'prelude') return;
+    if (phase !== 'prelude' || L.store.get('mode') !== 'observe') return;
     const now = performance.now();
     if (now - lastHeard < 400) return;
     lastHeard = now;
@@ -247,11 +255,20 @@ import {
   }
 
   async function begin(instant = false) {
-    if (game.get().phase !== 'prelude') return false;
+    if (game.get().phase !== 'prelude' || (!instant && L.store.get('mode') !== 'observe')) return false;
     clearInterval(tick);
+    if (startScene) {
+      const turn=game.get().turn;
+      const prepared=prepareScene?.();
+      if (prepared) await prepared.load;
+      if (game.get().turn!==turn || game.get().phase!=='prelude' || L.store.get('mode')!=='observe') return false;
+      skipMotion = instant;
+      try { game.update(prepared?.commit ?? startScene); } finally { skipMotion = false; }
+      return game.get().phase === 'theatre';
+    }
     const visit = request || loadScript();
     const script = await visit.promise;
-    if (!script || request !== visit || game.get().phase !== 'prelude') return false;
+    if (!script || request !== visit || game.get().phase !== 'prelude' || (!instant && L.store.get('mode') !== 'observe')) return false;
     request = null;
     skipMotion = instant;
     if (!instant) L.Passage.cue('act');
@@ -268,10 +285,14 @@ import {
     index = i;
     const beat = beats[i];
     if (!beat) {
-      game.update(settleSlice);
+      game.update(settleWithLedger);
       return;
     }
 
+    presentBeat(beat, instant, () => arrive(beat));
+  }
+
+  function presentBeat(beat, instant, onDone) {
     setReady(false);
     setSpeaker(beat.speaker);
     stage.dataset.glow = beat.glow || 'steady';
@@ -285,7 +306,7 @@ import {
     });
     else L.store.set('mood', expression);
 
-    say(beat.text, instant, () => arrive(beat));
+    say(beat.text, instant, onDone);
   }
 
   function arrive(beat) {
@@ -306,7 +327,10 @@ import {
       drop.classList.remove('is-picked', 'is-passed');
       if (!c) return;
       L.$('.choice__text', drop).textContent = c.label;
-      L.$('.choice__hint', drop).textContent = c.hint;
+      const run = game.get();
+      const host = L.$('.choice__hint', drop);
+      if (choiceImpact) choiceImpact(host, k);
+      else choiceHint(host, c, run.vitals, previewChoice(run, k).vitals);
     });
     choicesEl.classList.remove('is-nudge');
     choicesEl.classList.add('is-open');
@@ -322,9 +346,50 @@ import {
     choicesEl.classList.add('is-nudge');
   }
 
-  function pick(k) {
-    if (L.Passage.busy() || phase !== 'choice' || picked >= 0 || !beats[fork]?.choices?.[k]) return;
+  async function pick(k) {
+    if (reply || L.Passage.busy() || phase !== 'choice' || picked >= 0 || !beats[fork]?.choices?.[k]) return;
+    const run = game.get();
+    const effects = beats[fork].choices[k].effects || [];
+    const report = effects.find(e => e.kind === 'report');
+    const lookback = !run.caseRecalled && effects.some(e => e.kind === 'lookback');
+    if (report) {
+      const send = report.decision === 'report';
+      const end = previewReport(run, k);
+      const ok = await L.Confirm.ask({ title: send ? '如实上报她的智慧？' : '隐去她的智慧？',
+        en: 'INSTITUTE REPORT', icon: 'archive', warning: true,
+        note: lookback ? '寄出这份回函，再到池边提一次水箱。寄出的记录无法撤回。'
+          : send ? '研究所会给予更多支持，也会更加关注她。寄出的报告无法撤回。'
+          : '只寄出生理记录，把她的回答留在舱里。这一季的回函无法改写。',
+        rows: send ? [
+          { label: '研究所支持', icon: 'shield', reading: end.institute.supportLevel > run.institute.supportLevel ? '补给增加' : '维持现有补给' },
+          { label: '研究所关注', icon: 'locate', reading: end.institute.scrutiny > run.institute.scrutiny ? '观察趋密' : '关注如常' },
+        ] : [{ label: '季末心绪', icon: 'pressure', from: run.vitals.press, to: end.vitals.press, cap: run.vitals.pressCap }],
+        accept: send ? '寄出报告' : '寄出节略记录', cancel: '重选回应',
+      });
+      if (!ok || game.get() !== run) return;
+    } else if (lookback) {
+      const ok = await L.Confirm.lookback('重选回应');
+      if (!ok || game.get() !== run) return;
+    }
     drops[k].blur();
+    if (prepareReply) {
+      const ticket = new AbortController();
+      reply = ticket;
+      closeChoices();
+      L.AgentPresence.showDialogLoading();
+      let received = false;
+      try {
+        await prepareReply(ticket.signal);
+        if (ticket.signal.aborted || game.get() !== run) return;
+        received = true;
+      } finally {
+        if (reply === ticket) {
+          reply = null;
+          L.AgentPresence.clearDialogLoading();
+          if (!received && phase === 'choice' && game.get() === run) openChoices(beats[fork].choices);
+        }
+      }
+    }
     if (!L.Shore.place()) L.Water.surge();
     game.update(s => applyChoice(s, k));
   }
@@ -343,32 +408,7 @@ import {
     L.setGlassTouch?.(false);
 
     const run = game.get();
-    const entry = run.history.find(h => h.slice === run.slice);
-    const sum = `本切面　凝润 ${signed(run.vitals.hyd - before.hyd)}　压力 ${signed(run.vitals.press - before.press)}`;
-    const entries = [play.journal.entry].flat();
-    const items = [
-      ...entries.map(t => ['notes__diary', fill(t)]),
-      ['notes__kept', 'SNAPSHOT · 留存台词'],
-      ['notes__quote', `「${entry?.quote || ''}」`],
-      ...(entry?.changes || []).map(t => ['notes__gain', t]),
-      ['notes__gain notes__sum', sum],
-      ['notes__go', '进入概念网 · 查看本季观测'],
-    ];
-
-    const nodes = items.map(([cls, text]) => {
-      const p = document.createElement('p');
-      p.className = cls;
-      p.textContent = text;
-      return p;
-    });
-    bodyEl.replaceChildren(...nodes);
-    if (instant || L.reducedMotion) {
-      nodes.forEach((p) => p.classList.add('is-in'));
-      setReady(true);
-    } else {
-      nodes.forEach((p, n) => later(() => p.classList.add('is-in'), 120 + n * 160));
-      later(() => setReady(true), 200 + nodes.length * 160);
-    }
+    renderLedger(run, [play.journal.entry].flat().map(fill), instant, later, () => setReady(true), gains?.(run));
   }
 
   /** Back to idle, restoring the default LUTIE nametag. */
@@ -378,7 +418,6 @@ import {
     typing += 1;
     closeChoices();
     whisperEl.textContent = '';
-    bodyEl.replaceChildren();
     setSpeaker('lutie');
     stage.dataset.glow = 'steady';
     if (L.setExpression) L.setExpression('calm', { glassTouch: false });
@@ -400,13 +439,33 @@ import {
     else enter();
   }
 
-  function finish(instant = false) {
-    if (L.Passage.busy()) return;
+  async function finish(instant = false) {
+    if (replay || L.Passage.busy()) return;
     const run = game.get();
-    if (run.phase === 'settle') game.update(enterWebStep);
+    if (run.phase === 'settle') {
+      if (departing) { skipLedgerFlight(); return; }
+      departing = true;
+      try {
+        if (!instant) await flyLedger();
+        if (game.get().turn === run.turn && game.get().phase === 'settle') game.update(enterWebStep);
+      } finally { departing = false; }
+    }
     else if (run.phase === 'web_step') {
-      game.update(finishWebStep);
-      L.Web.close();
+      if (run.inspiration > 0) {
+        const kept = carryForward?.(run) ?? 0;
+        const reading = kept === 0 ? '季末消散' : kept < run.inspiration ? '部分留存' : '留至下季';
+        const note = kept === 0 ? '星图上还有可以牵起的线。结束观测后，本季灵感将不再保留。'
+          : kept < run.inspiration ? '一些灵感会留到下季，多出的余光将在季末散去。' : '尚未牵线的灵感，会留到下一季。';
+        const ok = await L.Confirm.ask({ title: '完成本季观测？', en: 'SEASON CLOSURE', icon: 'cognition',
+          note, rows: [{ label: '本季剩余灵感', icon: 'satellites', reading }],
+          accept: run.slice === 42 ? '查看本轮汇总' : '结束本季', cancel: '继续观测' });
+        if (!ok || game.get() !== run) return;
+      }
+      if (closeSeason) await closeSeason();
+      else {
+        game.update(finishWebStep);
+        L.Web.close();
+      }
     } else if (game.isPreview) {
       L.Vitals.jump(Math.min(42, run.slice + 1));
       if (L.Shore.place()) L.Shore.leave(instant);
@@ -415,12 +474,80 @@ import {
   }
 
   function restorePlace() {
+    if (L.store.get('mode') !== 'observe') return;
+    if (replay) { L.Shore.restore(replay.room); return; }
     const run = game.get();
     if (!['prelude', 'theatre', 'settle'].includes(run.phase) || !run.turn) return;
-    const key = run.turn.target;
-    if (Object.hasOwn(L.Shore.ROOMS, key)) {
-      if (L.Shore.place() !== key) L.Shore.go(key, true);
-    } else if (L.Shore.place()) L.Shore.leave(true);
+    L.Shore.restore(sceneRoom(run));
+  }
+
+  /* ── Read-only replay in the same AVG scene ───────────────── */
+
+  function paintReplay() {
+    clear();
+    const beat = replay.beats[replay.index];
+    replayDecision.hidden = !beat.decision;
+    L.$('#memoryReplayPage', replayHead).textContent = `${pad(replay.index + 1)} / ${pad(replay.beats.length)}`;
+    replay.onBeat?.(replay.index);
+    whisperEl.scrollTop = 0;
+    presentBeat(beat, false, () => setReady(true));
+  }
+
+  function replayMemory(memory, origin) {
+    if (replay || departing || L.Passage.busy() || (!memory.ending && L.store.get('mode') !== 'archive')) return false;
+    L.Passage.cross('slice', () => {
+      replay = { ...memory, origin, index: 0 };
+      clearInterval(tick);
+      request = null;
+      closeChoices();
+      stage.setAttribute('data-memory-replay', '');
+      dialogEl.tabIndex = 0;
+      L.$('#memoryReplayExit', replayHead).textContent = memory.ending ? (memory.exitLabel || '收起尾声') : '返回档案';
+      L.$('#memoryReplayTitle', replayHead).textContent = memory.title ?? `${memory.excerpt ? '回放片段' : '记忆回放'} · ${yearStamp(memory.slice)}`;
+      L.$('#memoryReplayWhere', replayHead).textContent = memory.where.replace(/^\d+\s*/, '');
+      L.Console.close();
+      L.Shore.restore(memory.room);
+      if (memory.ending) stage.dataset.endingTheme = memory.ending;
+      setPhase('act');
+      paintReplay();
+      dialogEl.focus({ preventScroll: true });
+    }, { origin, room: memory.room, ready: L.Shore.prepare(memory.room) });
+    return true;
+  }
+
+  function resetReplay() {
+    replay.onClear?.();
+    replay = null;
+    delete stage.dataset.endingTheme;
+    stage.removeAttribute('data-memory-replay');
+    replayDecision.hidden = true;
+    dialogEl.removeAttribute('tabindex');
+    L.Shore.restore('');
+    quiet();
+  }
+
+  function leaveReplay() {
+    if (!replay || L.Passage.busy()) return;
+    const { origin, onExit } = replay;
+    L.Passage.cross('slice', () => {
+      resetReplay();
+      if (game.get().phase !== 'web_step') {
+        frame = null;
+        render(true);
+      }
+      if (onExit) { onExit(); return; }
+      L.Console.open('archive');
+      origin?.focus({ preventScroll: true });
+    });
+  }
+
+  function turnReplayPage() {
+    if (!ready) revealAll();
+    else if (replay.index + 1 >= replay.beats.length) leaveReplay();
+    else {
+      replay.index += 1;
+      paintReplay();
+    }
   }
 
   // Reconstruct the screen from the saved cursor, including reloads after the
@@ -452,7 +579,6 @@ import {
     request = null;
     clearInterval(tick);
     closeChoices();
-    before = turn.before;
     play = turn.script;
     fork = play.beats.findIndex(b => b.choices);
     picked = turn.choice ?? -1;
@@ -470,6 +596,7 @@ import {
 
   function next() {
     if (L.Passage.busy()) return;
+    if (replay) { turnReplayPage(); return; }
     switch (phase) {
       case 'prelude':
         begin();
@@ -477,7 +604,7 @@ import {
       case 'act':
         if (!ready) revealAll();
         else if (index < beats.length - 1) game.update(s => setBeat(s, index + 1));
-        else game.update(settleSlice);
+        else game.update(settleWithLedger);
         break;
       case 'choice':
         nudge();
@@ -490,7 +617,12 @@ import {
   }
 
   function onKey(e) {
-    if (phase === 'idle' || L.store.get('mode') !== 'observe' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (stage.hasAttribute('data-modal') || phase === 'idle' || L.store.get('mode') !== 'observe' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (replay && e.key === 'Escape') {
+      e.preventDefault();
+      leaveReplay();
+      return;
+    }
     const on = e.target instanceof Element ? e.target : null;
     if (on && on.closest('input, textarea, select, button, [role="slider"], [contenteditable]')) return;
     if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
@@ -524,7 +656,7 @@ import {
       if (to === 'settle') {
         game.update(s => applyChoice(s, 0));
         game.update(s => setBeat(s, beats.length - 1));
-        game.update(settleSlice);
+        game.update(settleWithLedger);
       }
     }
     skipMotion = false;
@@ -540,9 +672,34 @@ import {
     drops = L.$$('.choice', choicesEl);
     notesEl = L.$('#notes');
     whereEl = L.$('#notesWhere');
-    bodyEl = L.$('#notesBody');
+    replayHead = L.$('#memoryReplayHead');
+    replayDecision = L.$('#memoryReplayDecision');
+    L.$('#memoryReplayExit', replayHead).addEventListener('click', leaveReplay);
+    for (const event of ['pointerdown', 'click']) stage.addEventListener(event, e => {
+      if (!replay || dialogEl.contains(e.target) || replayHead.contains(e.target)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
 
     notesEl.addEventListener('click', next);
+    notesEl.querySelector('#ledgerEnter').addEventListener('click', e => {
+      e.stopPropagation();
+      if (phase !== 'settle') return;
+      if (!ready) settle(true);
+      finish();
+    });
+    // During the short transfer, a second gesture completes this same action.
+    for (const type of ['pointerdown', 'click']) stage.addEventListener(type, e => {
+      if (!departing) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (type === 'click') skipLedgerFlight();
+    }, true);
+    bindForecastIntent(choicesEl, '.choice', drop => {
+      if (phase !== 'choice' || picked >= 0 || replay) return null;
+      const run = game.get(), next = previewChoice(run, drops.indexOf(drop));
+      return {hydAt:next.vitals.hyd, pressAt:next.vitals.press, source:'choice'};
+    });
     drops.forEach((drop, k) => drop.addEventListener('click', () => pick(k)));
 
     // Clicking the main dialogue box turns the page during a live slice.
@@ -565,13 +722,31 @@ import {
 
     setSpeaker('lutie');
     setPhase('idle');
-    game.subscribe(() => render(skipMotion));
+    game.subscribe((current, previous) => {
+      if (current !== previous) reply?.abort();
+      if (replay) {
+        if (current === previous) return;
+        resetReplay();
+        frame = null;
+      }
+      render(skipMotion);
+    });
+    L.store.on('mode', mode => {
+      if (mode !== 'observe') reply?.abort();
+      if (mode === 'observe' || !replay) return;
+      resetReplay();
+      if (game.get().phase !== 'web_step') {
+        frame = null;
+        render(true);
+      }
+    }, true);
     render(true);
   }
 
   L.Theatre = {
     init,
     scene,
+    replayMemory,
     restorePlace,
     arm,
     armOuting,
@@ -583,4 +758,4 @@ import {
     phase: () => phase,
     on: (fn) => watchers.push(fn),
   };
-})(window.Lutie);
+}

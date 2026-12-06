@@ -1,3 +1,5 @@
+import { growthProfile, growingPerformance, portraitContact } from './portrait-growth.js';
+
 /* Reveal the human-view character after Koma Live draws its first frame. */
 (function (L) {
   'use strict';
@@ -7,11 +9,66 @@
 
   const runtimeUrl = new URL(slot.dataset.rigRuntime || 'vendor/koma-live/player.js', document.baseURI).href;
   const lutieEl = slot.closest('.lutie');
-  const MOOD_STATE = {
-    calm: 'drift',
-    curious: 'bloom',
-    overload: 'bloom',
-    drowsy: 'deep',
+  const stage = slot.closest('.stage');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const controlsSelector = '.w, #dialog, #choices, button, input, select, textarea, [contenteditable="true"]';
+  let touchRegion;
+  let moods;
+  let pointerId = null;
+  let cursor = null;
+  let speaking = false;
+  let readings = null;
+  let growth = growthProfile();
+
+  function paintAge() {
+    if (!live) return;
+    const stack = live.stackElement;
+    stack.style.opacity = growth.alpha < 1 ? String(growth.alpha) : '';
+    stack.style.filter = growth.alpha < 1 ? `saturate(${1 - (1 - growth.alpha) * .45})` : '';
+  }
+  let pendingExpression = null;
+  let pendingReaction = null;
+  let pendingGlassTouch = null;
+  let settingExpression = false;
+  const subscriptions = [];
+  const normalizeMood = (name) => typeof name === 'string' && (!moods || moods.has(name)) ? name : 'calm';
+  L.setGlassTouch = (active, opts) => {
+    const payload = typeof active === 'object' && active !== null
+      ? { active: active.active !== false, ...active }
+      : { active: Boolean(active), ...(opts || {}) };
+    if (live) live.trigger('glass_touch', payload);
+    else pendingGlassTouch = payload;
+  };
+  L.setExpression = (name, opts) => {
+    const key = normalizeMood(name);
+    const { glassTouch, pulse, ...rest } = opts || {};
+    const payload = { ...rest, name: key };
+    if (!(payload.holdMs > 0)) {
+      // Send the face and its choreography to the rig in a single pose update.
+      settingExpression = true;
+      try { L.store.set('mood', key); } finally { settingExpression = false; }
+    }
+    if (!isVisible()) payload.quietBody = true;
+    if (live) {
+      live.trigger('expr', payload);
+      if (pulse && !payload.quietBody) live.trigger('pulse');
+    } else if (payload.holdMs > 0) pendingReaction = { payload, until: performance.now() + payload.holdMs };
+    else {
+      pendingExpression = payload;
+      pendingReaction = null;
+    }
+    if (glassTouch !== undefined) L.setGlassTouch(glassTouch);
+  };
+  L.setSpeaking = (active) => {
+    if (speaking === Boolean(active)) return;
+    speaking = Boolean(active);
+    live?.trigger('speak', { active: speaking });
+  };
+  L.syncVitals = (v) => {
+    readings = v;
+    growth = growthProfile(stage.dataset.engine === 'v3' ? v.slice : undefined);
+    paintAge();
+    live?.trigger('vitals', v);
   };
 
   let live = null;
@@ -19,14 +76,17 @@
   let pauseTimer = 0;
   let feedTimer = 0;
 
-  function moodToState(mood) {
-    return MOOD_STATE[mood] || 'drift';
-  }
+  subscriptions.push(L.store.on('mood', (mood) => {
+    if (settingExpression) return;
+    pendingExpression = pendingReaction = null;
+    if (isVisible()) live?.setState(normalizeMood(mood));
+    else live?.trigger('expr', { name: normalizeMood(mood), quietBody: true });
+  }, true));
 
   function isVisible() {
     const view = L.store.get('view');
     const mode = L.store.get('mode');
-    return !document.hidden && view === 'human' && (mode === 'observe' || mode === 'system');
+    return !document.hidden && !lutieEl.hidden && view === 'human' && (mode === 'observe' || mode === 'system');
   }
 
   function clientToLogical(clientX, clientY) {
@@ -40,18 +100,55 @@
     };
   }
 
+  function contactAt(pt) {
+    return stage.dataset.engine === 'v3' ? portraitContact(live.puppet, pt, touchRegion)
+      : { ...pt, kind: touchRegion(pt.x, pt.y) };
+  }
+
   function clearPointer() {
-    live?.setPointer({ inside: false, nx: 0, ny: 0 });
+    pointerId = null;
+    live?.setPointer({ inside: false, nx: 0, ny: 0, down: false });
+  }
+
+  function forgetPointer() {
+    cursor = null;
+    clearPointer();
+  }
+
+  function canFollow() {
+    return isVisible() && !motion.matches && L.store.get('mode') === 'observe' && !stage.hasAttribute('data-modal');
+  }
+
+  function follow(position, holding = false) {
+    if (!live || !position || !canFollow()) return;
+    const {clientX, clientY} = position;
+    const port = stage.getBoundingClientRect();
+    if (clientX < port.left || clientX > port.right || clientY < port.top || clientY > port.bottom) {
+      forgetPointer();
+      return;
+    }
+    const pt = clientToLogical(clientX, clientY);
+    if (!pt) return;
+    const {width, height} = live.puppet.spec.canvas;
+    const onPortrait = pt.x >= 0 && pt.y >= 0 && pt.x <= width && pt.y <= height;
+    // The whole visible port can hold her attention. Only the portrait accepts physical contact.
+    const contact = holding && onPortrait ? contactAt(pt) : pt;
+    live.setPointer({ x: contact.x, y: contact.y, inside: true, down: holding && onPortrait });
+  }
+
+  function syncGaze() {
+    if (canFollow()) follow(cursor);
+    else clearPointer();
   }
 
   function syncPlayback(immediateHide) {
     if (disposed || !live) return;
     clearTimeout(pauseTimer);
-    if (isVisible()) {
+    syncGaze();
+    if (isVisible() && !motion.matches) {
       live.play();
     } else {
-      clearPointer();
-      if (immediateHide || document.hidden) {
+      if (immediateHide || document.hidden || motion.matches) {
         live.pause();
       } else {
         // Wait for the CSS fade/reveal transition to complete before freezing frames.
@@ -63,24 +160,63 @@
   }
 
   function onPointerMove(e) {
-    if (disposed || !live || !isVisible()) return;
+    if (disposed || !e.isPrimary || (pointerId !== null && e.pointerId !== pointerId)) return;
+    if (e.pointerType === 'touch' && e.pointerId !== pointerId) return;
+    if (e.pointerType !== 'touch') cursor = {clientX:e.clientX, clientY:e.clientY};
+    if (!e.buttons) pointerId = null;
+    const holding = pointerId !== null && !e.target.closest?.(controlsSelector);
+    follow(e, holding);
+  }
+
+  function onPointerUp(e) {
+    if (pointerId !== e.pointerId) return;
+    pointerId = null;
+    if (e.pointerType === 'touch' || e.type === 'pointercancel') forgetPointer();
+    else onPointerMove(e);
+  }
+
+  function beginRigTouch(e) {
+    if (!live || disposed || !canFollow() ||
+        !e.isPrimary || e.button !== 0 || e.target.closest?.(controlsSelector)) return null;
     const pt = clientToLogical(e.clientX, e.clientY);
-    if (pt) live.setPointer({ x: pt.x, y: pt.y, inside: true });
+    if (!pt || pt.x < 0 || pt.x > live.puppet.spec.canvas.width || pt.y < 0 || pt.y > live.puppet.spec.canvas.height) return null;
+    const contact = contactAt(pt);
+    const { kind } = contact;
+    if (kind === 'pat_bell' || kind === 'poke_cheek') {
+      pointerId = e.pointerId;
+      follow(e, true);
+      live.trigger(kind, contact);
+    } else if (kind === 'tap') {
+      pointerId = e.pointerId;
+      follow(e, true);
+    }
+    return kind;
   }
 
   function onVisibilityChange() {
     syncPlayback(document.hidden);
   }
 
+  function onMotionChange() {
+    live?.trigger('fx', { still: motion.matches });
+    syncPlayback(true);
+  }
+
+  const modal = new MutationObserver(syncGaze);
+  modal.observe(stage, { attributes:true, attributeFilter:['data-modal'] });
+  window.addEventListener('pointermove', onPointerMove, { passive:true, capture:true });
+  window.addEventListener('blur', forgetPointer);
+  document.addEventListener('pointerleave', forgetPointer);
+
   function pulseRig(delay) {
-    if (disposed || !live || !isVisible()) return;
+    if (disposed || !live || !isVisible() || motion.matches) return;
     if (delay === 0) {
       live.trigger('pulse');
       return;
     }
     clearTimeout(feedTimer);
     feedTimer = setTimeout(() => {
-      if (!disposed && live && isVisible()) live.trigger('pulse');
+      if (!disposed && live && isVisible() && !motion.matches) live.trigger('pulse');
     }, delay);
   }
 
@@ -89,9 +225,15 @@
     disposed = true;
     clearTimeout(pauseTimer);
     clearTimeout(feedTimer);
-    window.removeEventListener('pointermove', onPointerMove);
-    window.removeEventListener('blur', clearPointer);
-    document.removeEventListener('pointerleave', clearPointer);
+    for (const unsubscribe of subscriptions) unsubscribe();
+    window.removeEventListener('pointermove', onPointerMove, true);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerUp);
+    if (L.beginRigTouch === beginRigTouch) delete L.beginRigTouch;
+    window.removeEventListener('blur', forgetPointer);
+    document.removeEventListener('pointerleave', forgetPointer);
+    modal.disconnect();
+    motion.removeEventListener('change', onMotionChange);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     if (L.pulseRig === pulseRig) delete L.pulseRig;
     if (L.tapRig === tapRig) delete L.tapRig;
@@ -106,7 +248,7 @@
   }
 
   function tapRig(event) {
-    if (disposed || !live || L.store.get('view') !== 'human' || L.store.get('mode') !== 'observe') return;
+    if (disposed || !live || !canFollow()) return;
     try {
       const pt = event && Number.isFinite(event.clientX) ? clientToLogical(event.clientX, event.clientY) : null;
       live.trigger('tap', pt ? { x: pt.x, y: pt.y, ripple: false } : { ripple: false });
@@ -118,13 +260,19 @@
 
   window.addEventListener('pagehide', (e) => { if (!e.persisted) dispose(); });
 
-  (async () => {
-    const { mountPerformance } = await import(/* @vite-ignore */ runtimeUrl);
+  L.rigReady = (async () => {
     const workUrl = new URL(slot.dataset.rigWork, document.baseURI);
+    const [{ mountPerformance }, controls] = await Promise.all([
+      import(/* @vite-ignore */ runtimeUrl),
+      import(/* @vite-ignore */ new URL('./motion/lutie-live.js', workUrl).href),
+    ]);
+    moods = new Set(controls.meta.states);
+    touchRegion = controls.touchRegion;
     const loaded = await mountPerformance(slot, {
       work: workUrl,
+      performance: growingPerformance(controls, () => growth),
       viewport: { fit: 'contain', anchor: [0.5, 0.5], paddingPx: 0 },
-      initialState: moodToState(L.store.get('mood')),
+      initialState: normalizeMood(L.store.get('mood')),
       autoplay: false,
       pointerTracking: false,
       maxDpr: 2,
@@ -140,26 +288,35 @@
     }
 
     live = loaded;
+    paintAge();
     // Hand ambient room glow, motes, bubbles & glass ripples to the native observation chamber.
-    loaded.trigger('fx', { ambient: false, tapRipple: false });
-    loaded.setState(moodToState(L.store.get('mood')));
+    loaded.trigger('fx', { ambient: false, tapRipple: false, hostPointer: true, still: L.reducedMotion });
+    if (readings) loaded.trigger('vitals', readings);
+    // Loading may outlast a line. Restore its held posture without replaying a past accent.
+    const current = pendingExpression || { name: L.store.get('mood') };
+    loaded.trigger('expr', { ...current, name: normalizeMood(current.name), quietBody: true });
+    if (pendingReaction) {
+      const holdMs = pendingReaction.until - performance.now();
+      const { payload } = pendingReaction;
+      if (holdMs > 0) loaded.trigger('expr', { ...payload, name: normalizeMood(payload.name), holdMs, quietBody: true });
+    }
+    loaded.trigger('speak', { active: speaking });
+    if (pendingGlassTouch) loaded.trigger('glass_touch', pendingGlassTouch);
+    pendingExpression = pendingReaction = pendingGlassTouch = null;
     if (disposed) return;
 
     // mountPerformance has rendered its first pose with autoplay off.
     lutieEl.classList.add('lutie--live');
-    if (L.reducedMotion) return;
 
     L.tapRig = tapRig;
-    L.store.on('mood', (mood) => {
-      if (disposed || !live) return;
-      live.setState(moodToState(mood));
-    }, true);
-    L.store.on('view', () => syncPlayback(false), true);
-    L.store.on('mode', () => syncPlayback(false), true);
+    L.beginRigTouch = beginRigTouch;
+    subscriptions.push(L.store.on('view', () => syncPlayback(false), true));
+    subscriptions.push(L.store.on('mode', () => syncPlayback(false), true));
+    if (L.Shore) subscriptions.push(L.Shore.on(() => syncPlayback(true)));
 
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('blur', clearPointer);
-    document.addEventListener('pointerleave', clearPointer);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    motion.addEventListener('change', onMotionChange);
     document.addEventListener('visibilitychange', onVisibilityChange);
     L.pulseRig = pulseRig;
 

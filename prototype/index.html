@@ -4,11 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <script>
+    const requestedPreview = new URLSearchParams(location.search).get('preview');
+    if (['agent-scene','agent-dialog','agent-transition'].includes(requestedPreview)) {
+      document.documentElement.dataset.presencePreview = requestedPreview;
+    }
+  </script>
   <title>光与水的孩子 · 生态观察舱</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Montserrat:wght@200;300;400;500&family=Noto+Sans+SC:wght@200;300;400;500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/lxgwwenkaigbscreen.css">
+  <link rel="stylesheet" href="vendor/lxgw-wenkai-screen-1.7.0/lxgwwenkaigbscreen.css">
+  <link rel="license" href="vendor/lxgw-wenkai-screen-1.7.0/OFL.txt">
   <link vite-ignore rel="modulepreload" href="vendor/koma-live/player.js">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/stage.css">
@@ -22,8 +29,12 @@
   <link rel="stylesheet" href="css/theatre.css">
   <link rel="stylesheet" href="css/rooms.css">
   <link rel="stylesheet" href="css/run-summary.css">
+  <link rel="stylesheet" href="css/ending.css">
   <link rel="stylesheet" href="css/shore.css">
   <link rel="stylesheet" href="css/console.css">
+  <link rel="stylesheet" href="css/feedback.css">
+  <link rel="stylesheet" href="css/spectrum.css">
+  <link rel="stylesheet" href="css/agent-presence.css">
 </head>
 <body>
 
@@ -94,8 +105,10 @@
 
   <!-- ─────────── World as the researcher sees it ─────────── -->
   <div class="world world--human">
+    <div class="chamber-camera">
     <div class="scene" data-depth="-16">
       <img class="scene__bg" src="../references/game-hud/Koma-3-deep-bay.png" alt="" draggable="false">
+      <img class="scene__web" src="../references/game-hud/backgrounds/terminal-web.png" decoding="async" alt="" draggable="false">
     </div>
     <div class="rays" aria-hidden="true">
       <i style="--x:14%;--w:9%;--k:-9deg;--d:11s;--o:-2s"></i>
@@ -128,6 +141,7 @@
     <!-- The air of the chamber's condition: mist, or the ether tide (vitals.js) -->
     <canvas class="airs" aria-hidden="true"></canvas>
     <div class="offerings" aria-hidden="true"></div>
+    </div>
   </div>
 
   <!-- ─────────── World as Lutie senses it ─────────── -->
@@ -169,9 +183,11 @@
     <svg id="sysEtch" class="etch sys-etch" aria-hidden="true" focusable="false"></svg>
     <section class="plate" id="plate" aria-label="Subject">
       <svg class="plate__mark" viewBox="0 0 46 52" aria-hidden="true">
+        <g id="lutieSpecimenLines">
         <path d="M5 22 C5 10 13 4 23 4 C33 4 41 10 41 22 C37.8 20 34.9 20 31.8 22 C28.9 20 25.9 20 23 22 C20.1 20 17.1 20 14.2 22 C11.1 20 8.2 20 5 22 Z"/>
         <path d="M11 25 C8.6 31 13.4 35 11 42 M19 25.5 C17 33 21 38 19 48 M27 25.5 C29 33 25 38 27 48 M35 25 C37.4 31 32.6 35 35 42"/>
         <path class="plate__canal" d="M23 8.5 V17.5 M15.6 11 L18.2 18 M30.4 11 L27.8 18"/>
+        </g>
       </svg>
       <div class="plate__text" data-human>
         <strong>LUTIE</strong>
@@ -210,16 +226,15 @@
     <div class="hud__layer" data-depth="2">
       <p class="air-note" id="airNote" aria-live="polite" data-human></p>
       <!-- Retrospective observation notes shown on the left wing ONLY after a slice finishes (theatre.js) -->
-      <section class="w notes" id="notes" aria-label="Observation notes" aria-live="polite">
-        <header class="notes__head" data-human>
-          <span class="label">JOURNAL</span>
+      <section class="w notes" id="notes" aria-label="本季观测手记" inert>
+        <header class="notes__head">
+          <div class="notes__index"><h2>观测手记</h2><span id="notesIndex"></span></div>
           <span class="notes__where" id="notesWhere"></span>
         </header>
-        <div class="notes__body" id="notesBody" data-human></div>
-        <footer class="notes__foot" data-human>
-          <svg class="notes__cue" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M8 0 q1 7 8 8 q-7 1 -8 8 q-1 -7 -8 -8 q7 -1 8 -8 Z"/>
-          </svg>
+        <div class="notes__body" id="notesBody"></div>
+        <footer class="notes__foot">
+          <button type="button" class="notes__read" id="ledgerRead" aria-controls="ledgerDiary" aria-expanded="false"><span>翻阅手记</span></button>
+          <button type="button" class="confirm-key" id="ledgerEnter" data-glass="ledgerKey"><span>进入概念网</span></button>
         </footer>
       </section>
       <!-- Ashore compact top-left moisture & pressure indicator (shore.js) -->
@@ -229,60 +244,77 @@
 
     <div class="hud__layer" data-depth="5">
 
-      <!-- Life support: temperature, the hydration vein, the ether dial -->
-      <section class="w w-env glass" data-glass="env" aria-label="Environment">
-        <div class="w-env__temp" data-human>
-          <svg class="ico-drop" viewBox="0 0 16 20" aria-hidden="true">
-            <path d="M8 1.6 C8 1.6 2.6 8.6 2.6 12.7 a5.4 5.4 0 0 0 10.8 0 C13.4 8.6 8 1.6 8 1.6 Z"/>
-            <path class="ico-drop__glint" d="M5.5 12.9 a2.7 2.7 0 0 0 1.9 2.5"/>
-          </svg>
-          <output class="num" id="hydNow">86</output><span class="den">/<span id="hydCap">100</span></span>
-        </div>
-        <!-- Pressure: a small amber ring and its figure, under the water's; the water's temperature beside (vitals.js) -->
-        <div class="w-env__press" data-human>
-          <svg class="w-env__ring" id="pressRing" viewBox="0 0 20 20" aria-hidden="true" focusable="false"></svg>
-          <output class="num" id="pressNow">32</output><span class="den">/<span id="pressCap">100</span></span>
-          <span class="w-env__deg"><output class="num" id="temp">20.0</output><span class="unit">°C</span></span>
-        </div>
-
-        <!-- Hydration: a channel of her water, rendered as a solid (liquid.js) -->
-        <div class="vein" aria-label="Hydration">
-          <canvas class="vein__liquid" id="veinLiquid" aria-hidden="true"></canvas>
-        </div>
-        <!-- The vein's scale: a rail as far as her limit, a gate across the channel there (vitals.js) -->
-        <svg class="vein__etch" id="veinEtch" viewBox="0 0 228 88" aria-hidden="true" focusable="false" data-human></svg>
-
-        <!-- Two beads of air adrift in the drop -->
-        <i class="organelle" style="--x:246px;--y:108px;--s:11px;--d:-1s" data-human></i>
-        <i class="organelle" style="--x:84px;--y:84px;--s:7px;--d:-4s" data-human></i>
-
-        <!-- The ether dial: a small sun. The arc is the setting; the bright body
-             at its end is the handle. -->
-        <div class="dial" id="dial" role="slider" tabindex="0" aria-label="Ether light" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62">
+      <section class="w w-env glass" data-glass="env" aria-label="生理液囊">
+        <span class="vital-therm-fold" data-glass="envTherm" aria-hidden="true"></span>
+        <button class="vital-face" id="vitalFace" type="button" data-human aria-pressed="false">
+          <span class="vital-temperature"><span class="vital-thermometer-label">水温</span><span><span id="temp">20.0</span><small>°C</small></span></span>
+          <span class="vital-hyd"><span class="vital-hyd__label">凝润</span><strong class="vital-hyd__band"></strong></span>
+          <span class="vital-inspection vital-inspection--press"></span>
+        </button>
+        <div class="vein" aria-hidden="true"><canvas class="vein__liquid" id="veinLiquid"></canvas></div>
+        <svg class="vein__etch" id="veinEtch" aria-hidden="true" focusable="false"></svg>
+        <svg class="vital-fractures" viewBox="0 0 460 204" aria-hidden="true">
+          <path d="M213 18l-4 6 2 3-6 5m4-8-5 1"/>
+          <path d="M343 14l-2 6 4 5-3 6m-1-11-5 3"/>
+          <path d="M78 160l2-6 6-2 2-5m-8 7-2-4"/>
+        </svg>
+        <div class="dial" id="dial" role="slider" tabindex="0" aria-label="以太调光" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62">
           <svg viewBox="0 0 112 112" aria-hidden="true">
             <circle class="dial__halo" cx="56" cy="56" r="42" fill="url(#g-sun-halo)"/>
             <circle class="dial__track" cx="56" cy="56" r="42" pathLength="100" transform="rotate(135 56 56)"/>
             <circle class="dial__value" id="dialValue" cx="56" cy="56" r="42" pathLength="100" transform="rotate(135 56 56)"/>
-            <g class="dial__orbit">
-              <circle cx="56" cy="56" r="29"/>
-              <circle class="dial__moon" cx="85" cy="56" r="2.4"/>
-              <circle class="dial__moon" cx="41.5" cy="30.9" r="1.5"/>
+            <g class="dial__organ">
+              <g class="dial__orbit"><circle cx="56" cy="56" r="25"/><path class="dial__tail" d="M79.5 47.5a25 25 0 0 1 1.5 8.5"/><circle class="dial__moon" cx="81" cy="56" r="1.6"/></g>
+              <circle class="dial__missing" cx="56" cy="56" r="17" />
+              <circle class="dial__ring" cx="56" cy="56" r="17" pathLength="100" transform="rotate(-90 56 56)"/>
+              <circle class="dial__core" cx="56" cy="56" r="10"/>
+              <circle class="dial__ember" cx="56" cy="56" r="2"/>
             </g>
-            <circle class="dial__ring" cx="56" cy="56" r="17"/>
-            <circle class="dial__core" cx="56" cy="56" r="9" fill="url(#g-sun)"/>
+            <circle class="dial__forecast" cx="56" cy="56" r="23"/>
+            <path class="dial__hit" d="M26.3 85.7a42 42 0 1 1 59.4 0"/>
             <circle class="dial__knob" id="dialKnob" r="5.2"/>
           </svg>
         </div>
       </section>
 
-      <!-- Life cycle -->
-      <section class="w w-cycle glass" data-glass="cycle" aria-label="Life cycle">
-        <div class="w-cycle__head" data-human>
-          <span class="label">CYCLE</span>
-          <span class="num">04</span><span class="den">/08</span>
-          <span class="w-cycle__stage" id="cycleStage">SAPIENT</span>
+      <!-- The year sits in the round heel; the seasonal reflection follows the sill. -->
+      <section class="w w-cycle glass" data-glass="cycle" aria-label="观测时间">
+        <button class="cycle-face" id="briefTrigger" type="button" data-human aria-describedby="briefDescription">
+          <svg class="cycle-rail" viewBox="0 0 307 132" aria-hidden="true" focusable="false">
+            <defs>
+              <path id="cycleShell"/>
+              <linearGradient id="cycleLowerRim" gradientUnits="userSpaceOnUse" x1="94" y1="86" x2="100" y2="110">
+                <stop stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="white"/>
+              </linearGradient>
+              <mask id="cycleCurrent" maskUnits="userSpaceOnUse" x="0" y="0" width="307" height="132">
+                <use href="#cycleShell" y="-7" fill="none" stroke="url(#cycleLowerRim)" stroke-width="2.4"/>
+              </mask>
+              <linearGradient id="cycleGlint">
+                <stop stop-color="currentColor" stop-opacity="0"/><stop offset=".5" stop-color="currentColor"/>
+                <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <g mask="url(#cycleCurrent)" fill="url(#cycleGlint)">
+              <rect x="60" width="220" height="132" opacity=".23"/>
+              <rect class="cycle-rail__flow" x="101" width="91" height="132"/>
+            </g>
+            <use class="cycle-focus" href="#cycleShell"/>
+          </svg>
+          <span class="cycle-crown">
+            <svg viewBox="0 0 88 86" aria-hidden="true" focusable="false">
+              <path class="cycle-crown__arc" d="M14.87 32.4a31 31 0 0 1 58.26 0"/>
+              <g id="cycleStops"></g>
+            </svg>
+            <span class="num" id="cycleYear"></span><span class="cycle-crown__label">CYCLE</span>
+          </span>
+          <span class="cycle-season">
+            <i id="briefGlyph" aria-hidden="true"></i><span id="briefName"></span>
+            <span class="cycle-stage" id="cycleStage"></span>
+          </span>
+        </button>
+        <div class="season-brief-tip" id="briefDescription" role="tooltip">
+          <span id="briefModifier"></span>
         </div>
-        <ol class="w-cycle__track" id="cycleTrack"></ol>
       </section>
     </div>
 
@@ -351,12 +383,12 @@
       </button>
 
       <!-- Advance to next season: pure main-UI refractive liquid optical bubble beside the VIEW crystal -->
-      <button class="w bubble bubble--next bubble--shortcut glass" type="button" id="nextSliceBtn" data-glass="bubbleNext" hidden aria-label="进入下一切面">
+      <button class="w bubble bubble--next bubble--shortcut glass" type="button" id="nextSliceBtn" data-glass="bubbleNext" hidden aria-label="进入下一季">
         <svg class="bubble__icon" viewBox="0 0 24 24" aria-hidden="true" data-human>
           <path d="M14.2 4.6a7.8 7.8 0 1 0 0 14.8 6 6 0 0 1 0-14.8z" opacity=".52"/>
           <path d="M13.6 8.4L18.2 12l-4.6 3.6M8.2 12h9.8"/>
         </svg>
-        <span class="bubble__label" data-human>下一切面 <em>NEXT SEASON</em></span>
+        <span class="bubble__label" data-human>下一季 <em>NEXT SEASON</em></span>
       </button>
 
       <!-- The chamber's three conditions, one touch each (vitals.js) -->
@@ -400,8 +432,19 @@
           <span class="label" id="dialogSpeaker" data-human>LUTIE</span>
         </div>
         <p class="w-dialog__line" id="line" aria-live="polite" data-human></p>
+        <input id="whisperInput" class="whisper-input" type="text" inputmode="text" autocomplete="off" aria-label="对露缇低语" placeholder="隔着玻璃轻声说些什么……" hidden>
+        <span class="whisper-trace" aria-hidden="true"></span>
+        <span class="whisper-letters" aria-hidden="true"></span>
+        <button class="whisper-key" type="button" aria-label="对露缇低语" aria-keyshortcuts="T" title="对露缇低语（T）" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
+            <g class="whisper-wave"><circle cx="5" cy="12" r="1.5"/><path d="M10 8q3 4 0 8m4-11q5 7 0 14m4-17q7 10 0 20"/></g>
+            <path class="whisper-send" d="M5 18q-2-2 0-5L19 4l-4 14q-1 3-4 1l-1-4 6-8"/>
+          </svg>
+        </button>
         <!-- Unified live AVG dialogue line for both Yuma (first-person) and Lutie (theatre.js) -->
         <p class="w-dialog__line w-dialog__whisper" id="whisper" aria-live="polite" data-human></p>
+        <div class="presence-inline" role="status" hidden><i class="presence-ring" aria-hidden="true"></i><span class="presence-copy"></span></div>
+        <span class="memory-replay-decision" id="memoryReplayDecision" hidden>当时选择</span>
         <span class="w-dialog__dots" id="preludeDots" aria-hidden="true"><i></i><i></i><i></i></span>
         <div class="w-dialog__glyphs" aria-hidden="true" data-sense>
           <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
@@ -410,10 +453,21 @@
           <path d="M8 0 q1 7 8 8 q-7 1 -8 8 q-1 -7 -8 -8 q7 -1 8 -8 Z"/>
         </svg>
       </section>
+      <aside id="endingExposure" class="ending-exposure" hidden></aside>
+      <header class="memory-replay-head" id="memoryReplayHead">
+        <div class="memory-replay-head__stamp">
+          <span id="memoryReplayTitle"></span>
+          <strong id="memoryReplayWhere"></strong>
+        </div>
+        <div class="memory-replay-head__controls">
+          <span id="memoryReplayPage" aria-label="当前段落"></span>
+          <button type="button" id="memoryReplayExit">返回档案</button>
+        </div>
+      </header>
     </div>
 
     <!-- Upper-right system settings bubble (single entry on main window; aligns into Console top-right).
-         Also hosts #mapViews, #webViews, and #consoleBar (mounted by console.js). -->
+         Also hosts the map view controls. -->
     <div class="hud__layer" data-depth="9">
       <button class="w bubble entry entry--system glass" type="button" id="sysEntry" data-glass="entry" aria-label="System" aria-expanded="false">
         <svg class="bubble__icon" viewBox="0 0 40 40" aria-hidden="true" data-human>
@@ -427,34 +481,108 @@
         <span class="bubble__label" data-human id="sysEntryLabel">SYSTEM</span>
       </button>
       <div class="map__views" id="mapViews"></div>
-      <div class="web__views" id="webViews"></div>
     </div>
   </div>
 
   <!-- Scene change and brief changes of light within a shot (passage.js) -->
+  <section id="agentPresence" role="dialog" aria-modal="true" aria-labelledby="presenceTitle" tabindex="-1" hidden>
+    <div class="presence-orb" aria-hidden="true"><i class="presence-pulse"></i></div>
+    <div class="presence-info">
+      <header><i class="presence-ring" aria-hidden="true"></i><h2 id="presenceTitle"></h2></header>
+      <div class="presence-rule" aria-hidden="true"><svg viewBox="0 0 84 12"><path d="M0 8h10q3-1 6 0t5 0q2-3 5-1t5 1q3-1 5-5t4 0 6 3t4 1q3 1 6-3t5 1 5 2t6 0h12"/></svg></div>
+      <small class="presence-en" aria-hidden="true"></small>
+      <ol class="presence-steps" aria-live="polite"></ol>
+      <i class="presence-rail" aria-hidden="true"></i>
+    </div>
+  </section>
   <div class="passage" aria-hidden="true"><i class="passage__veil"></i><i class="passage__wash"></i></div>
+  <template id="shoreBannerFrame">
+    <svg class="event-sill" viewBox="0 0 300 58" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path fill="url(#sf-ink)" stroke="url(#sf-rim)" d="M5 35 Q8 22 22 13 Q31 7 52 7 C125 7 220 6 282 5 Q294 5 295 13 L294 35 Q293 47 282 49 Q272 51 243 51 L33 52 Q11 52 6 47 Q2 43 5 35Z"/>
+      <g fill="none" stroke="url(#sf-rim)" stroke-linecap="round">
+        <path d="M16 22 Q28 11 48 10 Q81 9 111 10 M180 48 Q236 49 269 47"/>
+        <path d="M276 9 L284 9 Q290 9 290 15 L289 23" stroke-width="1.3"/>
+      </g>
+    </svg>
+  </template>
+  <div class="feedback-rack" id="feedbackRack" role="status" aria-live="polite"></div>
+  <div class="confirm-layer" id="actionConfirm" hidden>
+    <section class="confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmNote">
+      <svg class="confirm-rim" aria-hidden="true"><path pathLength="1"></path></svg>
+      <div class="confirm-print">
+        <header class="confirm-head">
+          <div class="confirm-index">
+            <small class="confirm-caption"></small>
+            <span class="confirm-stamp"></span>
+          </div>
+          <div class="confirm-preview" hidden></div>
+          <div class="confirm-title-row">
+            <div class="confirm-seal" aria-hidden="true"></div>
+            <div class="confirm-title-copy">
+              <h2 id="confirmTitle"></h2>
+              <p id="confirmNote"></p>
+            </div>
+          </div>
+        </header>
+        <div class="confirm-body">
+          <dl class="confirm-metrics"></dl>
+          <div class="confirm-chips" hidden></div>
+          <p class="confirm-alert" hidden></p>
+        </div>
+        <footer class="confirm-foot">
+          <button type="button" class="confirm-key confirm-key--back" data-answer="cancel"><span></span></button>
+          <button type="button" class="confirm-key confirm-key--accept" data-answer="accept"><span></span></button>
+        </footer>
+      </div>
+    </section>
+  </div>
+  <section class="season-sequence" id="seasonSequence" hidden tabindex="-1" aria-label="季度切换">
+    <div class="season-scrim" aria-hidden="true"></div>
+    <div class="season-counter">
+      <div class="season-counter__instrument" aria-hidden="true">
+        <svg viewBox="0 0 220 220"><circle cx="110" cy="110" r="90" class="season-counter__rail"/><g class="season-counter__years"></g></svg>
+        <div class="season-leaves"><b class="season-old"></b><b class="season-new"></b></div>
+      </div>
+      <span class="season-counter__cycle"></span><small class="season-counter__stage"></small>
+    </div>
+    <article class="season-sheet" aria-labelledby="seasonTitle">
+      <div class="season-sheet__print">
+        <header><span>当季观测简报</span><small>SEASON BRIEF</small><i></i><b class="season-sheet__index"></b></header>
+        <div class="season-sheet__body"><div class="season-seal" aria-hidden="true"></div>
+          <div class="season-copy"><h2 id="seasonTitle"></h2><p class="season-summary"></p>
+          <div class="season-modifier"></div></div>
+        </div>
+        <div class="season-condition" hidden></div>
+      </div>
+    </article>
+    <button class="season-skip" type="button">跳过演出 <small>↵</small></button>
+  </section>
   <div class="curtain" aria-hidden="true"></div>
 </main>
 
 <dialog class="run-summary" id="runSummary" aria-labelledby="summaryHeading">
-  <header>
-    <p class="run-summary__period"></p>
-    <h1 id="summaryHeading" tabindex="-1" autofocus>本轮观测汇总</h1>
-  </header>
-  <dl class="run-summary__stats">
-    <div><dt>经历切面</dt><dd data-stat="slices"></dd></div>
-    <div><dt>主星峰值</dt><dd data-stat="peak"></dd></div>
-    <div><dt>最终残存</dt><dd data-stat="remaining"></dd></div>
-  </dl>
-  <div class="run-summary__records">
-    <section><h2>觉醒过的心智</h2><p data-record="minds"></p></section>
-    <section><h2>残存星点</h2><p data-record="survivors"></p></section>
-    <section class="run-summary__memories"><h2>快照记忆</h2><div data-record="memories"></div></section>
-  </div>
-  <footer><button type="button" id="restartRun">重新开始新的一轮</button></footer>
+  <article class="run-folio">
+    <header class="run-folio__head">
+      <div class="run-folio__seal" aria-hidden="true"></div>
+      <div>
+        <h1 id="summaryHeading" tabindex="-1" autofocus>本轮观测汇总</h1>
+        <p class="run-folio__register">观测 <b data-stat="years"></b> 年<span>留存快照 <b data-stat="snapshots"></b> 段</span></p>
+      </div>
+    </header>
+    <div class="run-folio__pages" role="region" aria-label="本轮观测记录">
+      <section aria-labelledby="summaryMemories">
+        <h2 id="summaryMemories">快照记忆</h2>
+        <div class="run-folio__prints" data-record="memories"></div>
+      </section>
+      <dl class="run-folio__findings">
+        <div><dt>觉醒过的心智</dt><dd data-record="minds"></dd></div>
+        <div><dt>残存星点</dt><dd data-record="survivors"></dd></div>
+      </dl>
+    </div>
+    <footer><button class="confirm-key" data-glass="confirmAccept" type="button" id="restartRun"><span>重新开始新的一轮</span></button></footer>
+  </article>
 </dialog>
 
-<script type="module" src="js/entry.js"></script>
-<script type="module" src="js/map-model.js"></script>
+<script type="module" src="js/boot.js"></script>
 </body>
 </html>

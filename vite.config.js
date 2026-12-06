@@ -1,5 +1,5 @@
 import { cpSync, mkdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
@@ -48,7 +48,13 @@ export default defineConfig(({ mode }) => mode === 'static-panel' ? staticPanel 
         cpSync(resolve(root, path), resolve(dir, path));
       }
       for (const path of ['.nojekyll', 'prototype/vendor/koma-live', 'prototype/works/lutie']) {
-        cpSync(resolve(root, path), resolve(dir, path), { recursive: true });
+        cpSync(resolve(root, path), resolve(dir, path), {
+          recursive: true,
+          filter(source) {
+            const name = basename(source);
+            return name !== '.DS_Store' && name !== '.rig-draft.json' && !name.startsWith('.rig-write.sqlite');
+          },
+        });
       }
     },
   }],

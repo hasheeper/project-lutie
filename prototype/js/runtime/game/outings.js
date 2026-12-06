@@ -1,4 +1,5 @@
 import { AIR, changeVitals, climatePressure, cycleOf } from "./state.js";
+import { cycleOfV3 } from "./season-v3.js";
 import { matchingSeeds } from "./web-engine.js";
 export const DESTINATIONS = { street: '法叶街生活区', shoal: '西北迷雾浅滩', institute: '生物研究所本部' };
 export const OUTING_MODES = { solo: '独行采买', carry: '提箱同行' };
@@ -7,6 +8,7 @@ export const SENSE_GLYPHS = { touch: '◆', light: '○', taste: '△', sound: '
 export const CARRY_MIN = 60;
 export const DISTANT_WORD = { street: 'crowd', shoal: 'sea', institute: 'sky' };
 export function checkOuting(s, mode) {
+    const yearOf = 'runIndex' in s ? cycleOfV3 : cycleOf;
     let reason = '';
     if (!Object.hasOwn(OUTING_MODES, mode))
         reason = '未知外出模式';
@@ -15,9 +17,9 @@ export function checkOuting(s, mode) {
     else if (s.vitals.hydCap < 100)
         reason = '体力上限收缩，舱门已封';
     else if (mode === 'carry' && s.vitals.hyd < CARRY_MIN)
-        reason = '提箱需要至少 ' + CARRY_MIN + ' 凝润';
+        reason = '凝润不足，需先回池补水';
     else if (mode === 'carry' &&
-        s.history.some((h) => h.outing?.mode === 'carry' && cycleOf(h.slice) === s.cycle))
+        s.history.some((h) => h.outing?.mode === 'carry' && yearOf(h.slice) === s.cycle))
         reason = '本年已提箱远足';
     return { allowed: !reason, reason };
 }
@@ -43,15 +45,16 @@ export function outingForecast(s, dest, mode) {
     return { hyd: hydAt - s.vitals.hyd, press: pressAt - s.vitals.press, hydAt, pressAt };
 }
 export function instituteYear(s, outing) {
+    const yearOf = 'runIndex' in s ? cycleOfV3 : cycleOf;
     const current = INSTITUTE_YEARS.find((y) => y === s.cycle);
     if (current &&
         s.institute.reports[current] === null &&
-        (outing?.dest === 'institute' || current === 7 || cycleOf(s.slice + 1) > current))
+        (outing?.dest === 'institute' || current === 7 || yearOf(s.slice + 1) > current))
         return current;
     // A visitor displaced by another event stays available on subsequent turns.
     return (INSTITUTE_YEARS.find((y) => y < s.cycle &&
         s.institute.reports[y] === null &&
-        s.history.some((h) => cycleOf(h.slice) === y && cycleOf(h.slice + 1) > y)) ?? null);
+        s.history.some((h) => yearOf(h.slice) === y && yearOf(h.slice + 1) > y)) ?? null);
 }
 const stock = (templateId, name, kind, room, hostId, target, ...tags) => ({ templateId, name, kind, room, hostId, target, tags: [target, ...tags] });
 const STOCK = {

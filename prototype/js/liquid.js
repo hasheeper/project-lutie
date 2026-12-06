@@ -16,9 +16,13 @@
 
   const VERT = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }';
 
-  const frag = (count) => `
+  const frag = (count, vital = false) => `
     precision highp float;
     #define N ${count}
+    ${vital ? '#define VITAL' : ''}
+    #ifdef VITAL
+    uniform float uGlow, uFlow, uTint, uDry, uCap, uGhost, uGhostAlpha, uSurge, uFlowTime;
+    #endif
 
     uniform vec3 uSpine[N];      // points down the vein, tail first: x, y, radius (stage px, y down)
     uniform vec2 uRes;
@@ -46,6 +50,26 @@
       c = 1.17 - pow(c, 1.4);
       return pow(abs(c), 8.0);
     }
+
+    #ifdef VITAL
+    // Unequal crystal facets meet along the cold wall in tube-local coordinates.
+    float frostFacet(vec2 p) {
+      vec2 tile = floor(p), local = fract(p);
+      float nearest = 8., second = 8.;
+      for (int i = -1; i <= 1; i++) {
+        for (int j = -1; j <= 1; j++) {
+          vec2 cell = vec2(float(i), float(j));
+          vec2 id = tile + cell;
+          vec2 seed = fract(sin(vec2(dot(id, vec2(42.1, 67.9)), dot(id, vec2(29.3, 91.7)))) * 4375.8);
+          vec2 offset = cell + .15 + .7 * seed - local;
+          float d = dot(offset, offset);
+          second = min(second, max(nearest, d));
+          nearest = min(nearest, d);
+        }
+      }
+      return 1. - smoothstep(.015, .17, second - nearest);
+    }
+    #endif
 
     void main() {
       vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uRatio;
@@ -89,6 +113,12 @@
 
       vec3 water = mix(vec3(0.36, 0.98, 0.84), vec3(0.28, 0.8, 1.0), along / uLength);
       float net = caustic(vec2(along * 0.021 - uTime * 0.11, x * 0.24 + 0.5), uTime * 0.55);
+      #ifdef VITAL
+      water = mix(water, vec3(.30,.48,.50), uTint);
+      net = caustic(vec2(along * .021 - uFlowTime * .11, x * .24 + .5), uFlowTime * .55) * uGlow;
+      front = uFront + uFlow * (2.1*x*x + sin(uTime*1.3)*.7);
+      wet = 1. - smoothstep(-.7,.7,along-front);
+      #endif
       vec3 liquid = water * (0.2 + 0.52 * z)                       // deeper in the middle
         + vec3(0.82, 1.0, 0.95) * net * (0.45 + 0.75 * z)          // light moving in it
         + water * 0.4 * lit * (1.0 - z);                           // the wall catching the key
@@ -101,6 +131,36 @@
       c += vec3(1.0) * glint * 0.95;
       a = clamp(a + glint + meniscus * 0.5, 0.0, 1.0);
 
+      #ifdef VITAL
+      float empty = 1. - wet;
+      float frozen = smoothstep(uCap-1.,uCap+1.,along);
+      if (frozen > 0.) {
+        vec2 grain = vec2(along * .105 + side * .061, side * .20);
+        float rim = 1. - z;
+        float frost = frostFacet(grain) * (.35 + .50 * rim + .15 * sin(along * .16));
+        float powder = .5 + .5 * sin(along * 1.23 + side * .93) * cos(side * 2.6 - along * .49);
+        vec3 ice = vec3(.27,.42,.48) + rim * .14 + powder * .035 + frost * vec3(.44,.49,.48);
+        c = mix(c, ice + glint * .48, frozen);
+        a = mix(a, .73 + .16 * frost + .07 * rim, frozen);
+      }
+      float salt = pow(max(0.,sin(along*1.24 + side*.32)*cos(side*1.8-along*.21)),8.);
+      c += empty*(1.-frozen)*uDry*(salt*.19 + .035*(1.+sin(uTime*2.62)));
+      if (uFront < 0.) c += vec3(.45,.62,.60)*exp(-abs(side+.24*radius)*2.)*(1.-frozen)*.65;
+      c += vec3(.55,.22,.05)*exp(-along*.08)*uDry*uDry*(.5+.25*sin(uTime*5.24));
+      float bubblePos = fract(uTime*.48)*uLength;
+      float bubble = length(vec2(along-bubblePos, side-radius*.22));
+      c += vec3(.45,.64,.59)*(1.-smoothstep(.25,.8,abs(bubble-1.15)))*wet*smoothstep(.8,.98,uGlow);
+      float beads = abs(fract((along-front)*.16)-.5);
+      c += vec3(.4,.73,.70)*max(-uSurge,0.)*empty*step(front,along)*exp(-abs(along-front)*.09)*(1.-smoothstep(.06,.24,beads+abs(x-.2)*.5));
+      c += vec3(.25,.47,.40)*max(uSurge,0.)*wet*(.4+net);
+      float ghostFront = uGhost+2.*x*x;
+      float segment = step(min(ghostFront, front),along)*step(along,max(ghostFront,front));
+      float ghost = uGhostAlpha*(1.-frozen);
+      if (ghostFront < front) c *= 1.-segment*ghost*(.35+.12*sin(uTime*3.93));
+      else { c += vec3(.22,.49,.48)*segment*ghost; a += .12*segment*ghost; }
+      float seam = exp(-pow((along-ghostFront)/1.1,2.)) * smoothstep(-.25,.45,cos(side*1.7));
+      c += vec3(.66,.87,.85)*seam*ghost;
+      #endif
       gl_FragColor = vec4(min(c, vec3(1.0)) * a, a) * cover;
     }`;
 
@@ -119,7 +179,15 @@
     return s;
   }
 
-  const reach = () => (0.05 + 0.9 * L.store.get('hydration')) * length;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const bands = { brim:[1,1,0,0], steady:[.75,.7,.13,0], parched:[.4,.35,.55,.52], critical:[.15,.1,.9,1] };
+  const mix = [...bands.brim];
+  let target = bands.brim, cap = 100, ghostValue = 0, ghostOn = false, ghostAlpha = 0;
+  let impulse = 0, impulseStart = 0, flowTime = 0;
+  const level = value => value <= 0 ? -8 : (.05+.9*value/100)*length;
+  const reach = () => level(L.store.get('hydration')*100);
+  const gate = () => cap >= 99.99 ? length+10 : level(cap);
+
 
   function init(target) {
     canvas = target;
@@ -139,7 +207,7 @@
       if (!gl) throw new Error('WebGL unavailable');
       const prog = gl.createProgram();
       gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
-      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, frag(spine.length)));
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, frag(spine.length, true)));
       gl.linkProgram(prog);
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
       gl.useProgram(prog);
@@ -148,18 +216,18 @@
       const loc = gl.getAttribLocation(prog, 'p');
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-      for (const name of ['uSpine', 'uRes', 'uRatio', 'uLength', 'uFront', 'uTime']) uniform[name] = gl.getUniformLocation(prog, name);
+      for (const name of ['uSpine','uRes','uRatio','uLength','uFront','uTime','uGlow','uFlow','uTint','uDry','uCap','uGhost','uGhostAlpha','uSurge','uFlowTime']) uniform[name] = gl.getUniformLocation(prog, name);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform3fv(uniform.uSpine, new Float32Array(spine.flat()));
       gl.uniform2f(uniform.uRes, canvas.width, canvas.height);
       gl.uniform1f(uniform.uRatio, ratio);
       gl.uniform1f(uniform.uLength, length);
-      L.loop.add(step);
     } catch (err) {
       // Without a shader the vein is still a gauge: a plain column, redrawn when the level changes.
       console.warn('[liquid] drawing the vein flat:', err.message);
       gl = null;
       const flat = document.createElement('canvas');
+      flat.id = canvas.id;
       flat.className = canvas.className;
       flat.style.cssText = canvas.style.cssText;
       flat.width = canvas.width;
@@ -168,12 +236,33 @@
       canvas = flat;
       ctx = canvas.getContext('2d');
       ctx.scale(ratio, ratio);
-      L.store.on('hydration', drawFlat);
     }
+    L.loop.add(step);
   }
 
-  function step(t) {
+  function step(t, dt) {
     if (document.hidden) return;
+    const ease = motion.matches ? 1 : Math.min(1, dt/.6);
+    for (let i=0; i<mix.length; i++) {
+      const gap = target[i]-mix[i];
+      mix[i] += Math.sign(gap)*Math.min(Math.abs(gap),ease);
+    }
+    const fade = motion.matches ? 1 : Math.min(1, dt/(ghostOn ? .18 : .22));
+    ghostAlpha = ghostOn ? Math.min(1,ghostAlpha+fade) : Math.max(0,ghostAlpha-fade);
+    if (motion.matches) t = 0;
+    else flowTime += dt*mix[1];
+    const duration = impulse > 0 ? 600 : 420;
+    const surge = motion.matches ? 0 : impulse*Math.max(0, 1-(performance.now()-impulseStart)/duration);
+    if (!gl) { drawFlat(); return; }
+    gl.uniform1f(uniform.uGlow,mix[0]);
+    gl.uniform1f(uniform.uFlow,mix[1]);
+    gl.uniform1f(uniform.uTint,mix[2]);
+    gl.uniform1f(uniform.uDry,mix[3]);
+    gl.uniform1f(uniform.uFlowTime,motion.matches ? 0 : flowTime);
+    gl.uniform1f(uniform.uCap,gate());
+    gl.uniform1f(uniform.uGhost,level(ghostValue));
+    gl.uniform1f(uniform.uGhostAlpha,ghostAlpha);
+    gl.uniform1f(uniform.uSurge,surge);
     gl.uniform1f(uniform.uFront, reach());
     gl.uniform1f(uniform.uTime, t);
     gl.clearColor(0, 0, 0, 0);
@@ -182,20 +271,24 @@
   }
 
   function drawFlat() {
-    const upTo = reach();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.lineCap = 'round';
-    let run = 0;
-    for (let i = 1; i < spine.length; i++) {
-      const [ax, ay, ar] = spine[i - 1];
-      const [bx, by, br] = spine[i];
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(bx, by);
-      ctx.lineWidth = ar + br;
-      ctx.strokeStyle = run < upTo ? 'rgba(111,240,224,.72)' : 'rgba(8,40,60,.5)';
-      ctx.stroke();
-      run += Math.hypot(bx - ax, by - ay);
+    const front=reach(), end=gate(), ghost=level(ghostValue);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.lineCap='round';
+    let along=0;
+    for (let i=1;i<spine.length;i++) {
+      const [ax,ay,ar]=spine[i-1], [bx,by,br]=spine[i];
+      const len=Math.hypot(bx-ax,by-ay), steps=Math.ceil(len/2);
+      for (let j=0;j<steps;j++) {
+        const a=j/steps,b=(j+1)/steps,d=along+len*(a+b)/2;
+        const frozen=d>end, wet=d<=front;
+        ctx.strokeStyle=frozen ? (j%4 ? '#587882':'#a8c6cc') : wet ? `hsl(170 48% ${30+mix[0]*34}%)` : '#1d3a44';
+        ctx.lineWidth=2*L.lerp(ar,br,a);
+        ctx.beginPath();ctx.moveTo(L.lerp(ax,bx,a),L.lerp(ay,by,a));ctx.lineTo(L.lerp(ax,bx,b),L.lerp(ay,by,b));ctx.stroke();
+        if (ghostAlpha && !frozen && d>=Math.min(front,ghost) && d<=Math.max(front,ghost)) {
+          ctx.globalAlpha=ghostAlpha*.65;ctx.strokeStyle=wet?'#244953':'#9bcfc7';ctx.stroke();ctx.globalAlpha=1;
+        }
+      }
+      along+=len;
     }
   }
 
@@ -347,5 +440,11 @@
     ch.drawn = ch.front;
   }
 
-  L.Liquid = { init, channel };
+  L.Liquid = {
+    init, channel,
+    band(name) { target = bands[name]; },
+    capacity(value) { cap = value; },
+    preview(value) { ghostOn = value != null; if (ghostOn) ghostValue = value; },
+    surge(direction, amount) { impulse = direction * (.3 + .23 * amount); impulseStart = performance.now(); },
+  };
 })(window.Lutie);

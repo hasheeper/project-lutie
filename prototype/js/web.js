@@ -1,20 +1,23 @@
-import * as catalog from './runtime/game/catalog.js';
+import { seasonStamp } from './season-brief.js';
+import { chargeReading } from './runtime/game/readings.js';
+import { seasonDiscoveries } from './settlement-record.js';
+import { createWebDock } from './web-dock.js';
+import { arrangeThreads } from './web-layout.js';
 import { associationFor } from './runtime/game/connections.js';
-import { addLink, contextFor, finishWebStep, lightNode, revealWeb } from './runtime/game/state.js';
-import { game, provider } from './runtime/browser/run.js';
+import { addLink, contextFor, inspirationBudget, lightNode, revealWeb } from './runtime/game/state.js';
 
-/* The Yuma chart projects the saved graph onto the observation window.
+/* The concept chart projects the saved graph onto the observation window.
    Positions, ongoing gestures, and reveal animations belong to the renderer. */
-(function (L) {
-  'use strict';
+export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing = 1, actions, makeTopology }) {
 
   const { TIERS, NODES } = catalog;
   L.WebData = catalog;
 
   const TAU = Math.PI * 2;
-  const SPAN = { w: 1640, h: 668 };       // the composition, in world px: fits cleanly inside console backplane bevel
+  const SPAN = { w: 1770, h: 750 };
+  const CROWN_GAP = 12;                    // breathing room between adjacent satellite clusters
   const WORLD = { w: 4800, h: 2600 };     // how far the uncharted field runs (covers 40-node panorama + pan)
-  const HOME_Y = 548;                     // clears symmetric wave-crest + YUMA/LUTIE cleanly on fixed 16:9 stage
+  const HOME_Y = 508;                     // centre the visible chart between the crest and the sill
   const SHARP = 1.5;                      // the most canvas pixels drawn for one of the stage's
   const GLOW = 0.25;                      // the soft buffer's resolution, as a share of the canvas's
   const RANK_SIZE = { mind: 28, major: 20.5, minor: 14 };     // restrained 3-tier astronomical star magnitudes
@@ -84,16 +87,19 @@ import { game, provider } from './runtime/browser/run.js';
   let printEl = null;
   let countEls = {};
   let recentEl = null;
+  let foot, budgetEl, dock;
   let entry = null;
   let width = 1536;
   let ratio = 1;
   let t = 0;
-  let awake = 0;                 // seconds left to keep drawing after the web closes
   let hovered = null;
-  let finishButton;
+  let finishButton, finishLabel;
+  let tour = null;
+  const toured = new WeakSet();
   let drag = null;               // a thread being drawn (world coordinates)
   let retract = null;            // one let go of: it runs back into its concept
-  let buds = [];
+  const activeBuds = new Map();
+  const loopCentres = new Map();
   let decay = null;              // the last settled loss and its positions on this chart
   let decayNote;
   let field = [];                // latent points: { x, y, hx, hy, vx, vy, r, ring, a, p, seed }
@@ -135,7 +141,7 @@ import { game, provider } from './runtime/browser/run.js';
   /* ── Concepts and traces ──────────────────────────────── */
 
   const chartOrder = [...NODES.filter(n => n.originalAnchor), ...NODES.filter(n => !n.originalAnchor)];
-  const nodes = chartOrder.map((d, i) => ({
+  const makeBody = (d, i) => ({
     ...d,
     i,
     lit: false,
@@ -148,7 +154,8 @@ import { game, provider } from './runtime/browser/run.js';
     litAt: null,             // when it was lit: it condenses for a moment after
     sats: [],
     el: null,
-  }));
+  });
+  const nodes = chartOrder.map(makeBody);
   nodes.forEach((n) => { n.x = n.ax; n.y = n.ay; });
   const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
   const restOf = (a, b) => Math.hypot(a.ax - b.ax, a.ay - b.ay) * 0.8;
@@ -244,6 +251,18 @@ import { game, provider } from './runtime/browser/run.js';
    * on one side after re-layout or link addition.
    */
   function spreadSatellites(snap = false) {
+    // A named bead on a twig sits farther out than a primary bead. Reserve
+    // room for the visible branches, bounded so one long twig cannot move the map.
+    for (const n of nodes) {
+      n.crown = 0;
+      if (!n.lit) continue;
+      for (const s of n.sats) {
+        s.reach = s.rest + (s.to < 0 ? 0 : n.sats[s.to].reach);
+        if (s.word && (!s.asleep || s.wokeAt !== null)) {
+          n.crown = Math.max(n.crown, Math.min(132, s.reach + s.r));
+        }
+      }
+    }
     for (const n of nodes) {
       if (!n.onChart || !n.sats.length) continue;
       const roots = n.sats.filter((s) => s.to < 0);
@@ -258,6 +277,16 @@ import { game, provider } from './runtime/browser/run.js';
         }
       };
       if (n.lit) addBlocked(Math.PI / 2, 0.5);
+      // Near neighbours can share a seam even without a connecting thread.
+      // Fan their branches into the free arcs on either side of that seam.
+      if (n.crown) {
+        for (const peer of nodes) {
+          if (peer === n || !peer.crown) continue;
+          const dx = peer.ax - n.ax, dy = peer.ay - n.ay;
+          const overlap = n.crown + peer.crown + CROWN_GAP - Math.hypot(dx, dy);
+          if (overlap > 0) addBlocked(Math.atan2(dy, dx), Math.min(.75, .86 * overlap / n.crown));
+        }
+      }
       for (const l of links) {
         if (l.a !== n && l.b !== n) continue;
         const o = l.a === n ? l.b : l.a;
@@ -346,8 +375,9 @@ import { game, provider } from './runtime/browser/run.js';
       const latent = (n.latent || []).filter(([, zh]) => !recorded.has(zh));
       const saved = new Map();
       for (const sat of ambient) if (!sat.lost) {
-        traces.push([sat.en, sat.zh]);
-        saved.set(sat.en + '/' + sat.zh, sat);
+        const word = sat.en || sat.id;
+        traces.push([word, sat.zh]);
+        saved.set(word + '/' + sat.zh, sat);
       }
       for (const seed of seeds) {
         traces.push([seed.targetKnowledgeId, seed.zh]);
@@ -454,7 +484,7 @@ import { game, provider } from './runtime/browser/run.js';
     const out = [];
     nodes.forEach((n) => {
       if (!n.lit) return;
-      const y = n.y + radiusOf(n) * RING + 34;
+      const y = n.y + (n.labelAbove ? -1 : 1) * (radiusOf(n) * RING + 34);
       out.push({ x: n.x - 28, y, of: n, cr: 34 }, { x: n.x + 28, y, of: n, cr: 34 });
     });
     return out;
@@ -500,8 +530,21 @@ import { game, provider } from './runtime/browser/run.js';
     }
 
     nodes.forEach((n) => {
-      const ax = n.ax + drift * Math.sin(t * 0.19 + n.seed) * 7;
-      const ay = n.ay + drift * Math.cos(t * 0.16 + n.seed * 1.3) * 5;
+      let ax = n.ax + drift * Math.sin(t * 0.19 + n.seed) * 7;
+      let ay = n.ay + drift * Math.cos(t * 0.16 + n.seed * 1.3) * 5;
+      // Carry a constellation, including its crown, when a new loop changes the
+      // chart. Springs follow the moving anchor instead of spending seconds in the crossing.
+      if (n.reflow) {
+        const move = n.reflow;
+        move.age += dt;
+        const u = smooth(0, .72, move.age);
+        const dx = (u - move.u) * move.dx, dy = (u - move.u) * move.dy;
+        n.x += dx; n.y += dy;
+        for (const s of n.sats) { s.x += dx; s.y += dy; }
+        ax -= (1 - u) * move.dx; ay -= (1 - u) * move.dy;
+        move.u = u;
+        if (u === 1) n.reflow = null;
+      }
       n.fx += (ax - n.x) * PHYS.anchor * n.m;
       n.fy += (ay - n.y) * PHYS.anchor * n.m;
     });
@@ -528,8 +571,15 @@ import { game, provider } from './runtime/browser/run.js';
 
     // Overlaps, among everything that takes room: concepts with each other directly, the rest through the grid.
     for (let i = 0; i < nodes.length; i++) {
-      if (!nodes[i].onChart) continue;
-      for (let j = i + 1; j < nodes.length; j++) if (nodes[j].onChart) shove(nodes[i], nodes[j], nodes[i].rm + nodes[j].rm);
+      const a = nodes[i];
+      if (!a.onChart) continue;
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        if (!b.onChart) continue;
+        if (a.crown && b.crown) {
+          shove(a, b, Math.max(a.rm + b.rm, a.crown + b.crown + CROWN_GAP), PHYS.push * 2.4);
+        } else shove(a, b, a.rm + b.rm);
+      }
     }
     bucket();
     for (let i = nodes.length; i < bodies.length; i++) {
@@ -654,24 +704,23 @@ import { game, provider } from './runtime/browser/run.js';
   let frameDt = 1 / 60;
   let frameNo = 0;
 
-  // Map any theme loop edge to its theme object so loop triangles bow gracefully outward around their heart.
-  const LOOP_THEME_BY_EDGE = new Map();
-  for (const th of catalog.THEMES) {
-    th.loopNodeIds.forEach((u, i, ring) => {
-      const v = ring[(i + 1) % ring.length];
-      LOOP_THEME_BY_EDGE.set(u < v ? `${u}/${v}` : `${v}/${u}`, th);
-    });
+  const edgeKey = (a, b) => a < b ? a + '/' + b : b + '/' + a;
+
+  function syncBuds(web) {
+    activeBuds.clear();
+    loopCentres.clear();
+    for (const bud of web.starBuds) {
+      const mind = byId[bud.targetMindId];
+      if (!mind?.onChart || !bud.loopNodeIds.every(id => web.litNodes.includes(id))) continue;
+      if (!bud.hatched) activeBuds.set(mind.id, bud);
+      bud.loopNodeIds.forEach((id, i, ring) => {
+        loopCentres.set(edgeKey(id, ring[(i + 1) % ring.length]), mind);
+      });
+    }
   }
+
   function loopCentreOf(l) {
-    const key = l.a.id < l.b.id ? `${l.a.id}/${l.b.id}` : `${l.b.id}/${l.a.id}`;
-    const th = LOOP_THEME_BY_EDGE.get(key);
-    if (!th) return null;
-    const pts = th.loopNodeIds.map((id) => byId[id]).filter(Boolean);
-    if (pts.length < 3) return null;
-    return {
-      x: pts.reduce((s, p) => s + p.x, 0) / pts.length,
-      y: pts.reduce((s, p) => s + p.y, 0) / pts.length,
-    };
+    return loopCentres.get(edgeKey(l.a.id, l.b.id));
   }
 
   function blocking() {
@@ -680,7 +729,7 @@ import { game, provider } from './runtime/browser/run.js';
       if (!n.onChart) return;
       out.push({ x: n.x, y: n.y, r: keep(n) + 14, of: n, name: false });
       if (n.lit) {
-        const y = n.y + radiusOf(n) * RING + 30;
+        const y = n.y + (n.labelAbove ? -1 : 1) * (radiusOf(n) * RING + 30);
         out.push({ x: n.x - 26, y, r: 30, of: n, name: true }, { x: n.x + 26, y, r: 30, of: n, name: true });
       }
     });
@@ -704,35 +753,31 @@ import { game, provider } from './runtime/browser/run.js';
           const outDot = mx * -dy + my * dx;
           bias = (outDot >= 0 ? 1 : -1) * 0.28;
         }
-        held.get(n).push({ l, end, ang: dir + bias });
+        held.get(n).push({ l, end, bearing: around(dir - (n.labelAbove ? -Math.PI / 2 : Math.PI / 2)), bias, peer: o.i });
       });
     });
     held.forEach((list, n) => {
       const under = n.lit ? UNDER : 0;
-      const clear = (a) => {
-        const off = turnOf(a - Math.PI / 2);
-        return Math.abs(off) < under ? Math.PI / 2 + (off >= 0 ? under : -under) : a;
-      };
-      list.forEach((e) => { e.ang = clear(e.ang); });
-      for (let pass = 0; pass < 14 && list.length > 1; pass++) {
-        list.sort((p, q) => around(p.ang) - around(q.ang));
-        for (let i = 0; i < list.length; i++) {
-          const p = list[i];
-          const q = list[(i + 1) % list.length];
-          const gap = around(q.ang - p.ang);
-          if (gap < PORT_GAP) {
-            const push = (PORT_GAP - gap) / 2;
-            p.ang -= push;
-            q.ang += push;
-          }
-        }
-        list.forEach((e) => { e.ang = clear(e.ang); });
+      // Sort by the neighbour itself before applying any artistic bow. Fit from
+      // both sides of the label gap so two threads cannot exchange ports.
+      list.sort((a, b) => a.bearing - b.bearing || a.peer - b.peer);
+      const gap = Math.min(PORT_GAP, (TAU - 2 * under) / list.length);
+      let upper = TAU - under;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const e = list[i];
+        e.want = L.clamp(e.bearing + e.bias, under + i * gap, TAU - under - (list.length - i - 1) * gap);
+        e.left = Math.min(upper, e.want);
+        upper = e.left - gap;
       }
-      list.forEach((e) => {
+      let lower = under;
+      for (const e of list) {
+        const right = Math.max(lower, e.want);
+        lower = right + gap;
+        const angle = (n.labelAbove ? -Math.PI / 2 : Math.PI / 2) + (e.left + right) / 2;
         const key = `port${e.end}`;
         const cur = e.l[key];
-        e.l[key] = cur === undefined ? e.ang : cur + turnOf(e.ang - cur) * Math.min(1, dt * 5);
-      });
+        e.l[key] = cur === undefined ? angle : cur + turnOf(angle - cur) * Math.min(1, dt * 5);
+      }
     });
   }
 
@@ -759,18 +804,8 @@ import { game, provider } from './runtime/browser/run.js';
     const devB = Math.abs(turnOf(l.portB - Math.atan2(-dy, -dx)));
     const reachA = baseReach * L.lerp(1, 0.56, smooth(0.38, 0.95, devA));
     const reachB = baseReach * L.lerp(1, 0.56, smooth(0.38, 0.95, devB));
-    // Lightweight control-point bundling: long cross-island links gently bend
-    // toward the central ocean strait so parallel jumps flow as a coherent current.
-    const crossIsland = a.quadrant && b.quadrant && a.quadrant !== b.quadrant && len > 680;
-    const bundleK = crossIsland ? 0.14 * smooth(680, 1280, len) : 0;
-    const c1 = {
-      x: L.lerp(p0.x + ua.x * reachA, 0, bundleK),
-      y: L.lerp(p0.y + ua.y * reachA, 0, bundleK),
-    };
-    const c2 = {
-      x: L.lerp(p3.x + ub.x * reachB, 0, bundleK),
-      y: L.lerp(p3.y + ub.y * reachB, 0, bundleK),
-    };
+    const c1 = { x: p0.x + ua.x * reachA, y: p0.y + ua.y * reachA };
+    const c2 = { x: p3.x + ub.x * reachB, y: p3.y + ub.y * reachB };
 
     let e1 = l.te1 || 0;
     let e2 = l.te2 || 0;
@@ -830,6 +865,7 @@ import { game, provider } from './runtime/browser/run.js';
     const C2 = { x: c2.x + nx * l.e2, y: c2.y + ny * l.e2 };
     const pts = [];
     for (let k = 0; k <= 40; k++) pts.push(cpoint(p0, C1, C2, p3, k / 40));
+    if (makeTopology) l.membranePath = pts;
     l.path = pts.filter((_, i) => i % 3 === 1 && i > 3 && i < 37);   // for the physics: where the line runs
     return { pts, ua, ub };
   }
@@ -891,18 +927,18 @@ import { game, provider } from './runtime/browser/run.js';
   /* ── Drawing: small parts ─────────────────────────────── */
 
   /** A drop's outline: a circle kept from being a compass circle by two slow low harmonics. */
-  function blob(x, y, r, seed, amp) {
-    ctx.beginPath();
+  function blob(x, y, r, seed, amp, on = ctx, phase = t) {
+    on.beginPath();
     const N = 44;
     for (let k = 0; k <= N; k++) {
       const a = (k / N) * TAU;
-      const f = 1 + amp * (0.05 * Math.sin(2 * a + seed + t * 0.7) + 0.028 * Math.sin(3 * a + seed * 1.7 - t * 0.45));
+      const f = 1 + amp * (0.05 * Math.sin(2 * a + seed + phase * 0.7) + 0.028 * Math.sin(3 * a + seed * 1.7 - phase * 0.45));
       const px = x + Math.cos(a) * r * f;
       const py = y + Math.sin(a) * r * f;
-      if (k) ctx.lineTo(px, py);
-      else ctx.moveTo(px, py);
+      if (k) on.lineTo(px, py);
+      else on.moveTo(px, py);
     }
-    ctx.closePath();
+    on.closePath();
   }
 
   /* Halos and cores are the same few soft discs over and over, in a handful
@@ -948,8 +984,8 @@ import { game, provider } from './runtime/browser/run.js';
     stamp(on, sprite('halo', c), x, y, r, strength * 0.5);
   }
 
-  function core(x, y, c, r, strength) {
-    stamp(ctx, sprite('core', c), x, y, r * 2.4, strength);
+  function core(x, y, c, r, strength, on = ctx) {
+    stamp(on, sprite('core', c), x, y, r * 2.4, strength);
   }
 
   /**
@@ -958,10 +994,12 @@ import { game, provider } from './runtime/browser/run.js';
    * wider, fainter pass under it so its edge is soft. Where a conic gradient
    * cannot be had it is drawn even, a little dimmer.
    */
-  const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
-  const rims = new Map();       // conic gradients round the origin, by context, colour and fall-off; placed by translating
+const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
+  const rimsByContext = new WeakMap();
   function rimStyle(on, c, far) {
-    const key = `${on === gtx ? 'g' : 'c'}${c[0] | 0},${c[1] | 0},${c[2] | 0},${far}`;
+    let rims = rimsByContext.get(on);
+    if (!rims) { rims = new Map(); rimsByContext.set(on, rims); }
+    const key = `${c[0] | 0},${c[1] | 0},${c[2] | 0},${far}`;
     let g = rims.get(key);
     if (g) return g;
     if (rims.size > 300) rims.clear();
@@ -1009,31 +1047,31 @@ import { game, provider } from './runtime/browser/run.js';
    * one wet highlight toward the key light, a crescent of gathered light on
    * the far side, and between them the edge is left to the dark.
    */
-  function drop(x, y, r, c, alpha, seed) {
-    blob(x, y, r, seed, 1);
-    const body = ctx.createRadialGradient(x - r * 0.2, y - r * 0.25, r * 0.1, x, y, r * 1.05);
+  function drop(x, y, r, c, alpha, seed, on = ctx, phase = t) {
+    blob(x, y, r, seed, 1, on, phase);
+    const body = on.createRadialGradient(x - r * 0.2, y - r * 0.25, r * 0.1, x, y, r * 1.05);
     body.addColorStop(0, rgba(c, 0.05 * alpha));
     body.addColorStop(0.7, rgba(c, 0.1 * alpha));
     body.addColorStop(1, rgba(c, 0.24 * alpha));
-    ctx.fillStyle = body;
-    ctx.fill();
+    on.fillStyle = body;
+    on.fill();
 
-    const rim = ctx.createLinearGradient(x - r * 0.7, y - r * 0.8, x + r * 0.7, y + r * 0.8);
+    const rim = on.createLinearGradient(x - r * 0.7, y - r * 0.8, x + r * 0.7, y + r * 0.8);
     rim.addColorStop(0, `rgba(255,255,255,${Math.min(1, 0.7 * alpha).toFixed(3)})`);
     rim.addColorStop(0.45, rgba(c, 0.26 * alpha));
     rim.addColorStop(1, rgba(c, 0.04 * alpha));
-    ctx.strokeStyle = rim;
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    on.strokeStyle = rim;
+    on.lineWidth = 1;
+    on.stroke();
 
-    ctx.save();
-    ctx.translate(x - r * 0.42, y - r * 0.5);
-    ctx.rotate(-0.72);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 0.26, r * 0.085, 0, 0, TAU);
-    ctx.fillStyle = `rgba(255,255,255,${Math.min(1, 0.55 * alpha).toFixed(3)})`;
-    ctx.fill();
-    ctx.restore();
+    on.save();
+    on.translate(x - r * 0.42, y - r * 0.5);
+    on.rotate(-0.72);
+    on.beginPath();
+    on.ellipse(0, 0, r * 0.26, r * 0.085, 0, 0, TAU);
+    on.fillStyle = `rgba(255,255,255,${Math.min(1, 0.55 * alpha).toFixed(3)})`;
+    on.fill();
+    on.restore();
   }
 
   /* A crystal: an eightfold stone, turned about its axis and leaning back a
@@ -1073,24 +1111,24 @@ import { game, provider } from './runtime/browser/run.js';
     }).filter((face) => face.n[2] > 0.02);
   }
 
-  function crystal(x, y, r, angle, alpha, ghost) {
+  function crystal(x, y, r, angle, alpha, ghost, on = ctx, facetLight = ghost ? 0 : alpha) {
     const v = stone(angle);
     const faces = facets(v);
     const P = (i) => [x + v[i][0] * r, y + v[i][1] * r];
 
-    if (!ghost) {
+    if (facetLight > 0) {
       for (const { f, n } of faces) {
         const diffuse = Math.max(0, n[0] * KEY[0] + n[1] * KEY[1] + n[2] * KEY[2]);
         const spec = Math.pow(Math.max(0, n[0] * HALF[0] + n[1] * HALF[1] + n[2] * HALF[2]), 14);
         const hue = ((Math.atan2(n[1], n[0]) * 180) / Math.PI + 360 + angle * 50) % 360;
-        ctx.beginPath();
-        f.forEach((i, k) => (k ? ctx.lineTo(...P(i)) : ctx.moveTo(...P(i))));
-        ctx.closePath();
-        ctx.fillStyle = `hsla(${hue.toFixed(0)},86%,74%,${(alpha * (0.09 + 0.3 * diffuse)).toFixed(3)})`;
-        ctx.fill();
+        on.beginPath();
+        f.forEach((i, k) => (k ? on.lineTo(...P(i)) : on.moveTo(...P(i))));
+        on.closePath();
+        on.fillStyle = `hsla(${hue.toFixed(0)},86%,74%,${(facetLight * (0.09 + 0.3 * diffuse)).toFixed(3)})`;
+        on.fill();
         if (spec > 0.02) {
-          ctx.fillStyle = `rgba(255,255,255,${(alpha * 0.5 * spec).toFixed(3)})`;
-          ctx.fill();
+          on.fillStyle = `rgba(255,255,255,${(facetLight * 0.5 * spec).toFixed(3)})`;
+          on.fill();
         }
       }
     }
@@ -1104,25 +1142,196 @@ import { game, provider } from './runtime/browser/run.js';
       }
     }
     const stroke = (dx, colour) => {
-      ctx.beginPath();
+      on.beginPath();
       edges.forEach((e) => {
         const [a, b] = e.split('-').map(Number);
         const pa = P(a);
         const pb = P(b);
-        ctx.moveTo(pa[0] + dx, pa[1]);
-        ctx.lineTo(pb[0] + dx, pb[1]);
+        on.moveTo(pa[0] + dx, pa[1]);
+        on.lineTo(pb[0] + dx, pb[1]);
       });
-      ctx.strokeStyle = colour;
-      ctx.stroke();
+      on.strokeStyle = colour;
+      on.stroke();
     };
-    ctx.lineWidth = ghost ? 0.8 : 0.7;
+    on.lineWidth = ghost ? 0.8 : 0.7;
     stroke(0, ghost ? `rgba(214,234,255,${alpha.toFixed(3)})` : `rgba(255,255,255,${(0.5 * alpha).toFixed(3)})`);
     if (!ghost) {
-      ctx.globalCompositeOperation = 'lighter';
+      on.globalCompositeOperation = 'lighter';
       stroke(0.9, `rgba(255,128,196,${(0.34 * alpha).toFixed(3)})`);
       stroke(-0.9, `rgba(120,226,255,${(0.34 * alpha).toFixed(3)})`);
-      ctx.globalCompositeOperation = 'source-over';
+      on.globalCompositeOperation = 'source-over';
     }
+  }
+
+  // Buds have the same cut as a mind star. Only the grazing face reflects the chamber light.
+  function budGlass(x, y, r, angle, on = ctx) {
+    const vertices = stone(angle), faces = facets(vertices);
+    on.save(); on.translate(x,y); on.scale(r,r); on.lineJoin = 'round';
+    let brightest, strength = -1;
+    for (const face of faces) {
+      const {f,n} = face;
+      const light = Math.max(0,n[0]*KEY[0]+n[1]*KEY[1]+n[2]*KEY[2]);
+      if (light>strength) { brightest = f; strength = light; }
+      on.beginPath();
+      f.forEach((i,k) => {
+        const [px,py] = vertices[i]; if(k) on.lineTo(px,py); else on.moveTo(px,py);
+      });
+      on.closePath();
+      const faceInk = on.createLinearGradient(-.4,-1,.5,1);
+      faceInk.addColorStop(0,`rgba(156,190,198,${.12+light*.29})`);
+      faceInk.addColorStop(.52,`rgba(63,100,114,${.46+light*.15})`);
+      faceInk.addColorStop(1,'rgba(15,38,51,.67)');
+      on.fillStyle=faceInk; on.fill();
+    }
+    // A little of the chamber light transmits through the lower cut, away from the lit edge.
+    const tip=vertices[9], shoulder=vertices[2];
+    const returnLight=on.createLinearGradient(shoulder[0],shoulder[1],tip[0],tip[1]);
+    returnLight.addColorStop(0,'rgba(131,155,174,.025)');
+    returnLight.addColorStop(.68,'rgba(126,162,177,.23)');
+    returnLight.addColorStop(1,'rgba(182,190,207,.06)');
+    on.strokeStyle=returnLight;on.lineWidth=.07;
+    on.beginPath();on.moveTo(shoulder[0],shoulder[1]);on.lineTo(tip[0],tip[1]);on.stroke();
+    if (brightest) {
+      const [a,b,c]=brightest.map(i=>vertices[i]);
+      const gleam=on.createLinearGradient(a[0],a[1],c[0],c[1]);
+      gleam.addColorStop(0,'rgba(219,235,233,.08)');
+      gleam.addColorStop(.55,'rgba(212,228,232,.63)');
+      gleam.addColorStop(1,'rgba(170,160,183,.17)');
+      on.strokeStyle=gleam; on.lineWidth=.085;
+      on.beginPath();on.moveTo(a[0],a[1]);on.lineTo(b[0],b[1]);on.lineTo(c[0],c[1]);on.stroke();
+    }
+    on.restore();
+  }
+
+  function knowledgeMark(on, x, y, r, angle, alpha) {
+    on.beginPath();
+    for (let k = 0; k <= 6; k++) {
+      const a = angle + (k * TAU) / 6;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (k) on.lineTo(px, py);
+      else on.moveTo(px, py);
+    }
+    on.strokeStyle = `rgba(255,236,204,${(0.5 * alpha).toFixed(3)})`;
+    on.lineWidth = 0.8;
+    on.stroke();
+  }
+
+  function paintCore(canvas, core) {
+    const on = canvas.getContext('2d'), size = canvas.width;
+    const colour = core.tone ?? [166, 202, 209];
+    const seedStr = String(core.seed ?? core.id ?? '');
+    let hash = 37;
+    for (let i = 0; i < seedStr.length; i++) hash = (hash * 31 + seedStr.charCodeAt(i)) % 360;
+    const angle = (hash * Math.PI) / 180;
+    on.setTransform(size / 64, 0, 0, size / 64, 0, 0);
+    on.clearRect(0, 0, 64, 64);
+
+    // Soft layered ether glow so suspended cores read as luminous specimens, not flat grey beads.
+    halo(32, 32, colour, 29, 0.88, on);
+    halo(32, 32, [238, 250, 255], 15, 0.36, on);
+
+    // Delicate conic spectrum ring when spectrum ratios are supplied.
+    const s = core.spectrum;
+    if (s && (s.p + s.k + s.m) > 0) {
+      const palette = [[140, 208, 255], [255, 202, 124], [218, 204, 241]];
+      const vals = [s.p, s.k, s.m], total = s.p + s.k + s.m;
+      let start = -Math.PI / 2;
+      on.save();
+      on.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        if (vals[i] <= 0.001) continue;
+        const sweep = (vals[i] / total) * TAU;
+        on.beginPath();
+        on.arc(32, 32, 23.5, start + 0.04, start + sweep - 0.04);
+        on.strokeStyle = rgba(palette[i], 0.52);
+        on.lineWidth = 1.25;
+        on.stroke();
+        start += sweep;
+      }
+      on.restore();
+    }
+
+    if (core.isMind) {
+      crystal(32, 32, 18.5, angle, 1, false, on);
+      stamp(on, sprite('core', colour), 32, 32, 11.5, 0.78);
+    } else {
+      drop(32, 32, 13.5, colour, 1, angle, on, 0);
+      if ((s?.k ?? 0) > (s?.p ?? 0)) knowledgeMark(on, 32, 32, 6.2, angle, 0.72);
+      stamp(on, sprite('core', colour), 32, 32, 10.5, 0.94);
+    }
+  }
+
+  // Print the selected star once at instrument scale with the same glass and facet painters as the chart.
+  function paintSpecimen(canvas, id, shield, ambient, seeds, phase = t) {
+    const n = byId[id];
+    if (!n) return;
+    const on = canvas.getContext('2d');
+    const c = spectrum?.tone(n.id, true) ?? RGB[n.tier], x = 64, y = 64;
+    on.setTransform(canvas.width / 128, 0, 0, canvas.height / 128, 0, 0);
+    on.clearRect(0, 0, 128, 128);
+    halo(x, y, c, 53, 1, on);
+    if (n.tier === 'mind') {
+      crystal(x, y, 28, n.seed, 1, false, on);
+    } else {
+      drop(x, y, 20, c, 1, n.seed, on, phase);
+      if (n.tier === 'knowledge') knowledgeMark(on, x, y, 9, n.seed, 1);
+      stamp(on, sprite('core', c), x, y, n.tier === 'knowledge' ? 11 : 15, 1);
+    }
+
+    topology?.surface(id,x,y,n.tier === 'mind' ? 28 : 20,on);
+    spectrum?.orbit(on, id, x, y, 35, 1, true);
+
+    // The badge prints the supplied shield marks and satellite beads at instrument scale.
+    const shieldStep = Math.min(0.24, Math.PI * 1.45 / Math.max(1, shield));
+    for (let i = 0; i < shield; i++) {
+      const a = -Math.PI * .82 + i * shieldStep;
+      ring(x, y, 31, rgba(c, .88), 1.8, a, a + shieldStep * .67, on);
+    }
+    const total = ambient + seeds;
+    for (let i = 0; i < total; i++) {
+      const a = -.9 + i * TAU / total;
+      const sx = x + Math.cos(a) * 53.8, sy = y + Math.sin(a) * 53.8;
+      if (i < ambient) {
+        on.beginPath();
+        on.arc(sx, sy, 2.1, 0, TAU);
+        on.fillStyle = '#b9e4f4';
+        on.fill();
+      } else {
+        on.save();
+        on.translate(sx, sy);
+        on.rotate(Math.PI / 4);
+        on.fillStyle = '#f4cb86';
+        on.fillRect(-2, -2, 4, 4);
+        on.restore();
+      }
+    }
+  }
+
+  // A fixed exposure of one observation. Use the chart's layout and painters on
+  // only the words born on this host that season, even if they have since faded.
+  function paintJournalSpecimen(canvas, id, satellites, selectedId) {
+    const host = byId[id];
+    if (!host) return;
+    paintSpecimen(canvas, id, 0, 0, 0, 0);
+    const on = canvas.getContext('2d'), colour = RGB[host.tier];
+    rim(64, 64, 28, colour, .39, .65, .17, on);
+    if (!satellites.length) return;
+    const origin = { x: 64, y: 64 };
+    const cluster = grow(host, satellites.map(s => [s.en || s.zh, s.zh]), []).filter(s => s.word);
+    const extent = Math.max(...cluster.map(s => Math.hypot(s.x - host.x, s.y - host.y)));
+    const points = cluster.map(s => ({ x: 64 + (s.x - host.x) * 52 / extent,
+      y: 64 + (s.y - host.y) * 52 / extent, kind: 'ambient', seed: s.seed }));
+    cluster.forEach((s, i) => {
+      const p = points[i], parent = points[s.to] || origin, selected = satellites[i].id === selectedId;
+      strand(parent, p, s.to < 0 ? 21 : 2.7, 2.7, colour, colour,
+        selected ? 1.3 : .8, selected ? .92 : .57, selected ? .73 : .28, s.seed, 1, on);
+    });
+    points.forEach((p, i) => {
+      const selected = satellites[i].id === selectedId;
+      paintSatellite(p, selected ? 4.5 : 2.8, colour, selectedId && !selected ? .68 : 1, .9, on);
+      if (selected) rim(p.x, p.y, 7.2, colour, .76, .75, .2, on);
+    });
   }
 
   /* ── Drawing: lines ───────────────────────────────────── */
@@ -1131,18 +1340,18 @@ import { game, provider } from './runtime/browser/run.js';
    * A short thread: one smooth stroke whose light falls away from where it
    * starts to where it ends. Used inside a cluster.
    */
-  function strand(a, b, ra, rb, ca, cb, w, a0, a1, seed, upto = 1) {
+  function strand(a, b, ra, rb, ca, cb, w, a0, a1, seed, upto = 1, on = ctx) {
     const mid = bow(a, b, seed, 0.1);
     const pts = sample((u) => qpoint(a, mid, b, u), ra, rb, 16);
-    const last = trace(ctx, pts, upto);
+    const last = trace(on, pts, upto);
     const p0 = pts[0];
     const p1 = pts[last];
-    const g = ctx.createLinearGradient(p0.x, p0.y, p1.x, p1.y);
+    const g = on.createLinearGradient(p0.x, p0.y, p1.x, p1.y);
     g.addColorStop(0, rgba(ca, a0));
     g.addColorStop(1, rgba(cb, a1));
-    ctx.strokeStyle = g;
-    ctx.lineWidth = w;
-    ctx.stroke();
+    on.strokeStyle = g;
+    on.lineWidth = w;
+    on.stroke();
   }
 
   /** A colour from hue (degrees), saturation and lightness (0‥1), as rgb. */
@@ -1270,6 +1479,12 @@ import { game, provider } from './runtime/browser/run.js';
     }
 
     // A signal: a short spark every few seconds (more often into a mind); in dense panoramas reserve gentle sparks for mind spines and highlighted threads.
+    const sparkAge = t - l.paidAt;
+    if (sparkAge >= 0 && sparkAge < .36 && !L.reducedMotion) {
+      const at = sparkAge / .36;
+      const tip = pts[Math.min(n, Math.round(ease(at) * n))];
+      halo(tip.x, tip.y, [181, 251, 235], 13 * zs, Math.sin(Math.PI * at) * alpha);
+    }
     const struck = t - l.pulse < 1.3;
     const allowSpark = kind === 'mind' || highlight || struck || dense < 0.35;
     if (upto >= 1 && !L.reducedMotion && kind !== 'faint' && allowSpark) {
@@ -1322,10 +1537,8 @@ import { game, provider } from './runtime/browser/run.js';
       let repel = loopCentreOf(l);
       if (!repel) {
         let bestD = 240;
-        for (const bud of buds) {
-          if (bud.hatched) continue;
-          const bc = budCentre(bud);
-          if (!bc) continue;
+        for (const id of activeBuds.keys()) {
+          const bc = byId[id];
           const d = Math.hypot(p.x - bc.x, p.y - bc.y);
           if (d < bestD) { bestD = d; repel = bc; }
         }
@@ -1622,17 +1835,31 @@ import { game, provider } from './runtime/browser/run.js';
     return ease((t - Math.max(s.bornAt, s.of.litAt + 0.15)) / 0.6);
   }
 
+  function paintSatellite(s, r, colour, ink, haloStrength = .8, on = ctx) {
+    if (s.kind === 'seed') {
+      drop(s.x, s.y, r * .72, RGB.knowledge, ink, s.seed, on);
+      core(s.x, s.y, RGB.knowledge, r * .37, ink, on);
+      rim(s.x, s.y, r, RGB.knowledge, ink * .86, .95, .42, on);
+      rim(s.x, s.y, r + 2.5, RGB.knowledge, ink * .38, .75, .3, on);
+    } else {
+      halo(s.x, s.y, colour, r * 3.4, ink * haloStrength, on);
+      rim(s.x, s.y, r, colour, .9 * ink, .9, .25, on);
+      core(s.x, s.y, colour, r * .3, ink * .85, on);
+    }
+  }
+
   function drawCluster(n, alpha, dense = 0) {
     const c = RGB[n.tier];
     const lit = shown(n);
     const open = Math.max(n.reveal || 0, smooth(Math.max(cam.fit * 1.15, 0.82), Math.max(cam.fit * 1.45, 1.05), cam.z));
-    const baseQuiet = L.lerp(0.72, 0.54, dense);
+    const baseQuiet = L.lerp(0.47, 0.35, dense);
     const quiet = baseQuiet + (1 - baseQuiet) * open;      // a cluster not looked at is a little quieter
     alpha *= quiet;
     const rIn = lit ? radiusOf(n) * RING : n.tier === 'mind' ? 32 : 11;
 
     // The threads, gathered by kind into four strokes; a thread still growing is drawn on its own.
     const paths = { spoke: new Path2D(), twig: new Path2D(), greySpoke: new Path2D(), greyTwig: new Path2D() };
+    const selectedId = companionView?.host === n ? companionView.selection() : null;
     n.sats.forEach((s) => {
       const k = satShown(s);
       if (k === 0) return;
@@ -1682,20 +1909,18 @@ import { game, provider } from './runtime/browser/run.js';
         return;
       }
       const r = s.r * (0.4 + 0.6 * k);
-      if (s.kind === 'seed') {
-        rim(s.x, s.y, r, RGB.knowledge, alpha * k, 1.3, .5);
-        rim(s.x, s.y, r + 3, RGB.knowledge, alpha * k * .48, .8, .4);
-        return;
-      }
       if (s.asleep && t - s.wokeAt < 1.3) ring(s.x, s.y, r * (1.2 + (t - s.wokeAt) * 2.6), rgba(c, 0.36 * (1 - (t - s.wokeAt) / 1.3)), 1);
       if (twig) {
         core(s.x, s.y, c, r * 0.5, alpha * k * (0.45 + 0.4 * open));
         return;
       }
-      halo(s.x, s.y, c, r * 3.4, alpha * k * L.lerp(0.8, 0.45, dense * (1 - open)));
-      rim(s.x, s.y, r, c, 0.9 * alpha * k, 0.9, 0.25);
-      if (dense < 0.5 || open > 0.2) ring(s.x, s.y, r, rgba(c, 0.45 * alpha * k), 1.6, 0, TAU, gtx);
-      core(s.x, s.y, c, r * 0.3, alpha * k * 0.85);
+      paintSatellite(s, r, c, alpha * k, L.lerp(.8, .45, dense * (1 - open)));
+      if (selectedId === s.id) {
+        const ink = s.kind === 'seed' ? RGB.knowledge : c;
+        halo(s.x, s.y, ink, r * 4.8, 1.12 * k, ctx);
+        rim(s.x, s.y, r + 3, ink, .63 * k, .9, .18);
+      }
+      if (s.kind !== 'seed' && (dense < .5 || open > .2)) ring(s.x, s.y, r, rgba(c, .45 * alpha * k), 1.6, 0, TAU, gtx);
     });
     mark('cluster beads');
   }
@@ -1703,9 +1928,8 @@ import { game, provider } from './runtime/browser/run.js';
   /**
    * The small words, in layers, and never on top of one another.
    *
-   *   on links   the words that grew between two concepts are what the
-   *              player has just won, so they are always shown, and placed
-   *              first
+   *   on links   show a newly made association, then read it again by
+   *              inspecting either end
    *   in a cluster  a concept's own words come out only when it is looked
    *              at (hovered, or glided to), or when the camera has come in
    *              close; from the whole web they would be noise
@@ -1736,12 +1960,14 @@ import { game, provider } from './runtime/browser/run.js';
       const p = toScreen(n.x, n.y);
       if (!n.onChart) return;
       const nr = radiusOf(n);
-      disc(p, (shown(n) ? nr * RING : 14) * z + 2);
+      const markRadius = shown(n) ? nr * RING : activeBuds.has(n.id) ? 32 : 14;
+      disc(p, markRadius * z + 2);
       if (n.lit) {
         const below = nr * RING * z;
         const hw = z < 0.65 ? (n.rank === 'minor' ? 34 : 44) : 66;
         const hh = z < 0.65 && n.tier !== 'mind' ? 22 : 34;
-        taken.push({ x0: p.x - hw, y0: p.y + below, x1: p.x + hw, y1: p.y + below + hh });
+        const labelTop = n.labelAbove ? p.y - below - hh : p.y + below;
+        taken.push({ x0: p.x - hw, y0: labelTop, x1: p.x + hw, y1: labelTop + hh });
       }
     });
     sats.forEach((s2) => {
@@ -1750,12 +1976,6 @@ import { game, provider } from './runtime/browser/run.js';
     links.forEach((l) => (l.bridges || []).forEach((br) => {
       if (br.shown > 0) disc(toScreen(br.x, br.y), br.r * 1.3 * z + 2);
     }));
-    // Keep words completely clear of active unhatched StarBud crystals.
-    buds.forEach((bud) => {
-      if (bud.hatched || !bud.loopNodeIds.every((id) => byId[id]?.lit)) return;
-      const bc = budCentre(bud);
-      if (bc) disc(toScreen(bc.x, bc.y), 32 * mindBoost() * z + 8);
-    });
     const free = (b) => !taken.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
 
     const put = (text, at, dx, dy, r, c, alpha) => {
@@ -1774,7 +1994,7 @@ import { game, provider } from './runtime/browser/run.js';
         const cx = at.x + ux * (r + 4 + w / 2 * Math.abs(ux));
         const cy = at.y + uy * (r + 4 + h / 2 * Math.abs(uy));
         const box = { x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 };
-        if (!free(box)) continue;
+        if (box.y1 + 3 > Math.min(dock.limitAt(box.x0), dock.limitAt(cx), dock.limitAt(box.x1)) || !free(box)) continue;
         taken.push(box);
         ctx.strokeStyle = `rgba(2, 12, 22, ${(0.75 * Math.min(1, alpha)).toFixed(3)})`;
         ctx.strokeText(text, cx, cy);         // dark edge scales with alpha so dimmed words never leave charcoal smudges
@@ -1789,14 +2009,12 @@ import { game, provider } from './runtime/browser/run.js';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 3;
 
-    const denseGraph = links.length > 12;
-    const bridgeClose = smooth(0.68, 0.86, z);
     links.forEach((l) => {
       const hi = !!anchor && (l.a === anchor || l.b === anchor);
       (l.bridges || []).forEach((br) => {
         if (br.shown <= 0) return;
-        const fresh = t - br.bornAt < 4.5 ? 1 - smooth(3.0, 4.5, t - br.bornAt) : 0;
-        const vis = denseGraph ? Math.max(bridgeClose, hi ? 1 : 0, fresh) : show;
+        const fresh = br.bornAt >= 0 && t - br.bornAt < 4.5 ? 1 - smooth(3.0, 4.5, t - br.bornAt) : 0;
+        const vis = hi ? show : anchor ? 0 : fresh;
         if (vis <= 0.02) return;
         const c = mix(mix(RGB[l.a.tier], RGB[l.b.tier], 0.5), [244, 252, 255], 0.6);
         const a = 0.86 * br.shown * vis * Math.max(dim(l.a), dim(l.b));
@@ -1833,9 +2051,15 @@ import { game, provider } from './runtime/browser/run.js';
       return;
     }
     if (n.tier === 'mind') {
-      crystal(p.x, p.y, 17, 0.4 + n.seed, (n.sealed ? 0.16 : 0.32) * alpha, true);
-      rim(p.x, p.y, 32, GREY, (n.sealed ? 0.18 : 0.32) * alpha, 0.8, 0.25);
-      rim(p.x, p.y, 50, GREY, (n.sealed ? 0.1 : 0.16) * alpha, 0.7, 0.08);
+      const bud = activeBuds.get(n.id);
+      const charge = bud ? L.clamp(bud.charge / Math.max(1, bud.required), 0, 1) : 0;
+      const breath = bud && !L.reducedMotion ? .5 - .5 * Math.cos(t * TAU / 5.4 + n.seed) : .5;
+      const light = bud ? (.32 + .32 * charge) + (.32 + .08 * charge) * breath : 0;
+      const angle = .4 + n.seed;
+      if (bud) halo(p.x, p.y, [172, 211, 241], 44, light * .96);
+      crystal(p.x, p.y, 17, angle, ((n.sealed ? .16 : .32) + light * .34) * alpha, true, ctx, light * .78);
+      rim(p.x, p.y, 32, GREY, ((n.sealed ? .18 : .32) + light * .16) * alpha, .8, .25);
+      rim(p.x, p.y, 50, GREY, (n.sealed ? .1 : .16) * alpha, .7, .08);
       return;
     }
     rim(p.x, p.y, 11, GREY, 0.4 * alpha, 0.8, 0.25);
@@ -1854,7 +2078,7 @@ import { game, provider } from './runtime/browser/run.js';
    */
   function concept(n, alpha, focus, dense = 0) {
     const p = n;
-    const c = RGB[n.tier];
+    const c = spectrum?.tone(n.id) ?? RGB[n.tier];
     const age = t - n.litAt;
     const swell = n.tier === 'mind' && age < 0.7 ? 1 + 0.14 * Math.sin((age / 0.7) * Math.PI) : 1;
     const scale = (0.35 + 0.65 * ease(age / 0.55)) * swell;
@@ -1871,6 +2095,7 @@ import { game, provider } from './runtime/browser/run.js';
     }
 
     halo(p.x, p.y, c, r * (n.tier === 'mind' ? 3.6 : minor ? 2.7 : 3.1), alpha * breath * lift * calm);
+    spectrum?.orbit(ctx, n.id, p.x, p.y, r * 2.14, alpha);
     // The inner ring a lit rim; minor stars shed their outer orbit in dense panoramas so 3 tiers read effortlessly.
     rim(p.x, p.y, r * RING, c, (minor ? 0.56 : 0.68) * alpha * lift, minor ? 0.8 : 0.92, 0.2);
     rim(p.x, p.y, r * RING, c, (minor ? 0.36 : 0.52) * alpha * lift * calm, (minor ? 1.9 : 2.4) / Math.sqrt(cam.z), 0.15, gtx);
@@ -1936,48 +2161,147 @@ import { game, provider } from './runtime/browser/run.js';
       return;
     }
 
-    drop(p.x, p.y, r, c, alpha, n.seed);
+    paintDropCore(n, r, alpha, lift, breath, ctx);
+  }
+
+  function paintDropCore(n, r, alpha, lift, breath, on) {
+    const c = spectrum?.tone(n.id) ?? RGB[n.tier];
+    drop(n.x, n.y, r, c, alpha, n.seed, on);
     if (n.tier === 'knowledge') {
-      // A symbol fixed inside it: a small cut mark that turns, slowly, and does not breathe.
-      const a0 = L.reducedMotion ? 0.3 : t * 0.12 + n.seed;
-      ctx.beginPath();
-      for (let k = 0; k <= 6; k++) {
-        const a = a0 + (k * TAU) / 6;
-        const px = p.x + Math.cos(a) * r * 0.5;
-        const py = p.y + Math.sin(a) * r * 0.5;
-        if (k) ctx.lineTo(px, py);
-        else ctx.moveTo(px, py);
-      }
-      ctx.strokeStyle = `rgba(255,236,204,${(0.5 * alpha).toFixed(3)})`;
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      core(p.x, p.y, c, r * 0.24, alpha * lift);
+      knowledgeMark(on, n.x, n.y, r * .5, L.reducedMotion ? .3 : t * .12, alpha);
+      core(n.x, n.y, c, r * .24, alpha * lift, on);
     } else {
-      core(p.x, p.y, c, r * 0.34 * breath, alpha * breath * lift);
+      core(n.x, n.y, c, r * .34 * breath, alpha * breath * lift, on);
     }
   }
 
-  function budCentre(bud) {
-    const points = bud.loopNodeIds.map(id => byId[id]).filter(Boolean);
-    if (!points.length) return null;
-    return { x: points.reduce((x, p) => x + p.x, 0) / points.length,
-      y: points.reduce((y, p) => y + p.y, 0) / points.length };
+  // A second camera on the host's live physics bodies. It neither simulates
+  // another constellation nor samples the HUD text and the player's pan/zoom.
+  let companionView = null;
+  function inspectCompanions(canvas, id, selection, updateTraces) {
+    if (!canvas) { companionView = null; return; }
+    const font = getComputedStyle(document.documentElement).getPropertyValue('--font-journal').trim();
+    companionView = { canvas, on: canvas.getContext('2d'), host: byId[id], selection, updateTraces,
+      font: '400 13px ' + (font || 'serif'), zoom: 0, last: -Infinity };
+    drawCompanionView(companionView, true);
   }
 
-  function drawBuds() {
-    const mb = mindBoost();
-    for (const bud of buds) {
-      if (bud.hatched || !bud.loopNodeIds.every(id => byId[id]?.lit)) continue;
-      const at = budCentre(bud);
-      if (!at) continue;
-      const pulse = L.reducedMotion ? 1 : 1 + .12 * Math.sin(2 * t);
-      const c = [216, 187, 248];
-      const ready = bud.charge >= bud.required;
-      halo(at.x, at.y, c, (ready ? 64 : 44) * pulse * mb, ready ? .95 : .58);
-      crystal(at.x, at.y, (ready ? 19 : 12) * pulse * mb, .4, .98, false);
-      rim(at.x, at.y, 23 * mb, c, .52);
-      if (bud.charge) ring(at.x, at.y, 23 * mb, rgba(RGB.knowledge, .95), 2,
-        -Math.PI / 2, -Math.PI / 2 + TAU * bud.charge / bud.required);
+  function drawCompanionView(view, force = false) {
+    const { on, host } = view;
+    if (!host?.lit || !on) return;
+    const dt = t - view.last;
+    if (!force && dt >= 0 && dt < 1 / 30) return;
+    view.last = t;
+    const stars = host.sats.filter(s => s.zh && satShown(s) > 0);
+    for (const l of links) if (l.a === host || l.b === host) {
+      for (const br of l.bridges || []) if (br.id && br.shown > 0) {
+        stars.push({ id:br.id, zh:br.zh, x:br.x, y:br.y, r:br.r, of:host, to:-1, seed:l.seed, kind:'bridge' });
+      }
+    }
+    // A latent word can wake between game updates, while this sheet is open.
+    const traces = stars.filter(s => s.kind === 'trace');
+    if (!view.traces || traces.length !== view.traces.length || traces.some((s, i) => s !== view.traces[i])) {
+      view.traces = traces;
+      view.updateTraces(traces);
+    }
+    const selectedId = view.selection();
+    const selected = stars.find(s => s.id === selectedId);
+    const branches = new Set();
+    for (const star of stars) {
+      for (let s = star; s !== host && !branches.has(s); s = hangOf(s)) branches.add(s);
+    }
+    const width = view.canvas.width / 2, height = view.canvas.height / 2;
+    const r = baseRadiusOf(host), colour = RGB[host.tier];
+    let left = -r * ORBIT, right = -left, top = left, bottom = right;
+    for (const s of branches) {
+      const x = s.x - host.x, y = s.y - host.y;
+      left = Math.min(left, x - s.r); right = Math.max(right, x + s.r);
+      top = Math.min(top, y - s.r); bottom = Math.max(bottom, y + s.r);
+    }
+    const zoom = Math.min(1.26, (width - 54) / (right - left), (height - 42) / (bottom - top));
+    const k = !view.zoom || L.reducedMotion ? 1 : Math.min(1, Math.max(0, dt) * 7);
+    view.zoom += (zoom - view.zoom) * k;
+    view.x = L.lerp(view.x ?? (left + right) / 2, (left + right) / 2, k);
+    view.y = L.lerp(view.y ?? (top + bottom) / 2, (top + bottom) / 2, k);
+    const z = view.zoom, cx = host.x + view.x, cy = host.y + view.y;
+    on.setTransform(2, 0, 0, 2, 0, 0);
+    on.clearRect(0, 0, width, height);
+    on.translate(width / 2, height / 2);
+    on.scale(z, z);
+    on.translate(-cx, -cy);
+    on.lineCap = 'round';
+    // Only field points actually in this piece of sky appear behind the group.
+    for (const f of field) {
+      if (Math.abs(f.x - cx) * z > width / 2 || Math.abs(f.y - cy) * z > height / 2) continue;
+      if (f.ring) ring(f.x, f.y, f.r, rgba(GREY, .13), .7, 0, TAU, on);
+      else core(f.x, f.y, GREY, .8, .22, on);
+    }
+
+    const route = new Set();
+    for (let s = selected; s && s !== host; s = hangOf(s)) route.add(s);
+    // Follow a word towards its recorded star only while the branch is unambiguous.
+    for (let s = selected; s?.kind === 'trace';) {
+      const children = stars.filter(child => hangOf(child) === s);
+      if (children.length !== 1) break;
+      s = children[0];
+      route.add(s);
+    }
+    for (const s of branches) {
+      const parent = hangOf(s), linked = route.has(s);
+      const endColour = s.kind === 'seed' ? RGB.knowledge : colour;
+      const light = s.kind === 'bridge' ? 1 : satShown(s);
+      strand(parent, s, parent === host ? r * RING : parent.r, s.r, colour, endColour,
+        linked ? 1.45 : 1, light <= 0 ? .16 : linked ? .83 : .36, light <= 0 ? .06 : linked ? .62 : .2, s.seed, light < 0 ? 1 : light, on);
+    }
+    for (const s of branches) {
+      const light = s.kind === 'bridge' ? 1 : satShown(s);
+      if (light <= 0) {
+        rim(s.x, s.y, s.r, GREY, .28, .8, .3, on);
+      } else {
+        const ink = s === selected ? 1.25 : route.has(s) ? .94 : s.kind === 'trace' ? .57 : .79;
+        paintSatellite(s, s.r * (s === selected ? 1.24 : 1), colour, ink * light, .8, on);
+        topology?.satelliteSurface(s.id,s.x,s.y,s.r,on);
+      }
+    }
+    const breath = L.reducedMotion ? 1 : .9 + .1 * Math.sin(t * 1.9 + host.seed);
+    halo(host.x, host.y, colour, r * 3.6, breath, on);
+    rim(host.x, host.y, r * ORBIT, colour, .23, .75, .08, on);
+    rim(host.x, host.y, r * RING, colour, .74, 1, .22, on);
+    spectrum?.orbit(on, host.id, host.x, host.y, r * 2.14, 1);
+    if (host.tier === 'mind') crystal(host.x, host.y, r * .95, host.seed + (L.reducedMotion ? 0 : t * .22), 1, false, on);
+    else paintDropCore(host, r, 1, 1.12, breath, on);
+    topology?.surface(host.id,host.x,host.y,r,on);
+    if (!selected) return;
+    const ink = selected.kind === 'seed' ? RGB.knowledge : colour;
+    halo(selected.x, selected.y, ink, selected.r * 4.8, 1.12, on);
+    on.setTransform(2, 0, 0, 2, 0, 0);
+    on.font = view.font;
+    on.textAlign = 'center';
+    on.textBaseline = 'middle';
+    on.lineWidth = 2.5;
+    on.strokeStyle = 'rgba(8,28,39,.8)';
+    const project = s => ({ x: width / 2 + (s.x - cx) * z, y: height / 2 + (s.y - cy) * z });
+    const taken = [host, ...branches].map(s => {
+      const { x, y } = project(s), radius = (s === host ? r * RING : s.r) * z + 2;
+      return { x, y, hw: radius, hh: radius };
+    });
+    // The selected name gets first choice, then its neighbours on the same thread.
+    for (const s of [...route].filter(s => stars.includes(s)).slice(0, 3)) {
+      const hw = on.measureText(s.zh).width / 2 + 2, hh = 8;
+      if (hw * 2 > width * .58) continue;
+      const at = project(s);
+      const base = s.y < host.y ? -Math.PI / 2 : Math.PI / 2;
+      for (const turn of TRIES) {
+        const x = L.clamp(at.x + Math.cos(base + turn) * (s.r * z + hw + 5), hw + 8, width - hw - 8);
+        const y = L.clamp(at.y + Math.sin(base + turn) * (s.r * z + hh + 5), hh + 5, height - hh - 5);
+        if (taken.some(b => Math.abs(x - b.x) < hw + b.hw && Math.abs(y - b.y) < hh + b.hh)) continue;
+        taken.push({ x, y, hw, hh });
+        const tone = s.kind === 'seed' ? RGB.knowledge : colour;
+        on.strokeText(s.zh, x, y);
+        on.fillStyle = rgba(mix(tone, [239, 247, 249], .6), s === selected ? .98 : .76);
+        on.fillText(s.zh, x, y);
+        break;
+      }
     }
   }
 
@@ -2034,9 +2358,24 @@ import { game, provider } from './runtime/browser/run.js';
     halo(x, y, RGB.knowledge, 16 + 30 * k, .8);
   }
 
-  function showRecent(node) {
-    recentEl.innerHTML = `<i class="web__gem"></i><b>${node.zh}</b><small>${node.en.toUpperCase()}</small>`;
-    recentEl.classList.add('is-on');
+  function seasonPrint(state) {
+    const discoveries = state.phase === 'web_step' ? seasonDiscoveries(state) : [];
+    const newIds = new Set(discoveries.map(s => s.id));
+    for (const n of nodes) n.el.classList.toggle('is-season-star', newIds.has(n.id));
+    const first = discoveries.find(s => byId[s.id]) || discoveries.find(s => s.icon !== 'satellites') || discoveries[0];
+    const prior = state.web.litNodes.map(id => byId[id]).findLast(n => n?.tier === 'mind');
+    const star = first || (prior && { title: '最近觉醒', name: prior.zh, id: prior.id });
+    byId[recentEl.dataset.host]?.el.classList.remove('is-recent-host');
+    recentEl.hidden = !star;
+    if (!star) { delete recentEl.dataset.host; return; }
+    const satellite = !byId[star.id] && (state.web.seedSats.find(s => s.id === star.id) || state.web.ambientSats.find(s => s.id === star.id));
+    const host = byId[star.id] || byId[satellite?.hostId];
+    recentEl.disabled = !host || !state.web.litNodes.includes(host.id);
+    recentEl.dataset.host = recentEl.disabled ? '' : host.id;
+    if (!recentEl.disabled) host.el.classList.add('is-recent-host');
+    recentEl.querySelector('em').textContent = star.title;
+    recentEl.querySelector('b').textContent = star.name;
+    recentEl.setAttribute('aria-label', star.title + ' · ' + star.name + (host ? '，查看' + host.zh : ''));
   }
 
   /* ── State ────────────────────────────────────────────── */
@@ -2073,7 +2412,7 @@ import { game, provider } from './runtime/browser/run.js';
     const lost = stars.map(n => n.zh).join('、');
     const details = [leaves.length && (leaves.length + ' 颗伴星飘散'), lost && (lost + '熄灭')].filter(Boolean);
     decayNote.hidden = !details.length;
-    decayNote.textContent = details.length ? '切面 ' + pad2(event.slice) + '　' + details.join(' · ') : '';
+    decayNote.textContent = details.length ? seasonStamp(event.slice) + '　' + details.join(' · ') : '';
   }
 
   function startDecay() {
@@ -2148,49 +2487,185 @@ import { game, provider } from './runtime/browser/run.js';
   }
 
   function arrange(web, visible) {
-    const ids = [...web.litNodes, ...web.extinguishedNodes];
     const focalMinds = focalMindsOf(web);
-    const key = focalMinds.join(',') + '|' + ids.join('/');
+    const lit = new Set(web.litNodes);
+    const live = web.links.filter(l => !l.broken && lit.has(l.from) && lit.has(l.to));
+    const pairs = live.map(l => [l.from, l.to].sort().join(':')).sort();
+    const loops = web.starBuds.filter(b => b.loopNodeIds.every(id => lit.has(id)));
+    const ids = [...new Set([...lit, ...web.extinguishedNodes, ...loops.map(b => b.targetMindId)])].sort();
+    const key = JSON.stringify([focalMinds, ids, [...lit].sort(), pairs,
+      loops.map(b => [b.targetMindId, b.hatched, b.loopNodeIds])]);
     if (key === chartKey) return;
-    const positions = catalog.chartAnchors(ids, web.links, { focalMinds });
+    const positions = catalog.chartAnchors(ids, live, { focalMinds });
     const baseCount = NODES.filter(n => n.originalAnchor).length;
     const scale = positions.size <= baseCount ? 1 : Math.max(1, Math.sqrt(positions.size / 12));
-    const ySpread = 1 + 0.16 * smooth(baseCount, 36, positions.size);
+    arrangeThreads(positions, lit, live, loops, SPAN.w * scale, SPAN.h * scale);
     const ratio = extent / scale;
     extent = scale;
     cam.fit *= ratio; cam.tz *= ratio; cam.z *= ratio;
+    const snap = !chartKey || !visible || L.reducedMotion;
     for (const n of nodes) {
       const at = positions.get(n.id);
       const wasPresent = n.onChart;
       n.onChart = !!at;
       if (!at) continue;
-      n.ax = (at[0] - .5) * SPAN.w * scale;
-      n.ay = (at[1] - .5) * SPAN.h * ySpread * scale;
-      if (!chartKey || !wasPresent || !visible) {
+      const oldX = n.ax, oldY = n.ay;
+      n.ax = (at[0] - .5) * SPAN.w * scale * spacing;
+      n.ay = (at[1] - .5) * SPAN.h * scale * spacing;
+      if (snap || !wasPresent) {
         for (const sat of n.sats) { sat.x += n.ax - n.x; sat.y += n.ay - n.y; }
-        n.x = n.ax; n.y = n.ay; n.vx = n.vy = 0;
+        n.x = n.ax; n.y = n.ay; n.vx = n.vy = 0; n.reflow = null;
+      } else if (oldX !== n.ax || oldY !== n.ay) {
+        n.reflow = { dx: n.ax - n.x, dy: n.ay - n.y, age: 0, u: 0 };
       }
     }
-    for (const l of links) l.rest = restOf(l.a, l.b);
+    for (const l of links) {
+      l.rest = restOf(l.a, l.b);
+      if (snap) {
+        l.portA = l.portB = l.e1 = l.e2 = l.te1 = l.te2 = undefined;
+        l.path = [];
+      }
+    }
     chartKey = key;
   }
 
+  // Use the live physics bodies, including the small orbiting seeds. A manual
+  // inspection owns the camera immediately and never opens an inspector for the tour.
+  function beginSeasonTour(state) {
+    const entry = state.history.at(-1);
+    if (state.phase !== 'web_step' || !entry || toured.has(entry)) return;
+    const targets = seasonDiscoveries(state).map(star => ({
+      ...star, body: byId[star.id] || sats.find(s => s.id === star.id),
+    })).filter(star => star.body);
+    if (!targets.length) return;
+    toured.add(entry);
+    const now = performance.now() / 1000;
+    const delay = targets.some(s => s.body.birth?.kind === 'mind') ? 1.65 : .42;
+    tour = { at: now + delay, targets, primary: targets.filter(s => s.icon !== 'satellites'), quiet: L.reducedMotion };
+    targets.forEach(({body}, i) => {
+      if (body.lit && !shown(body)) body.litAt = L.reducedMotion ? now : tour.at + i * .22 - .08;
+    });
+  }
+
+  function endSeasonTour(overview = true) {
+    if (!tour) return;
+    for (const { body } of tour.targets) {
+      if (body.lit && body.litAt > t) body.litAt = t;
+    }
+    tour = null;
+    cam.tx = overview ? 0 : cam.x;
+    cam.ty = overview ? 0 : cam.y;
+    cam.tz = overview ? cam.fit : cam.z;
+  }
+
+  function guideSeasonTour() {
+    if (!tour) return;
+    const age = t - tour.at;
+    const last = tour.targets.length - 1;
+    if (age > last * .22 + 1.55) { endSeasonTour(); return; }
+    if (age < 0 || tour.quiet) return;
+    const path = tour.primary.length ? tour.primary : tour.targets;
+    const target = path[Math.min(path.length - 1, Math.floor(age / .22))].body;
+    cam.tx = target.x * .40;
+    cam.ty = target.y * .40;
+    cam.tz = cam.fit * 1.12;
+  }
+
+  function drawSeasonTour() {
+    if (!tour) return;
+    const age = t - tour.at;
+    for (const [i, star] of tour.targets.entries()) {
+      const elapsed = age - i * .22;
+      if (elapsed < 0 || elapsed >= 1.55) continue;
+      const k = elapsed / 1.55;
+      const satellite = !!star.body.of;
+      const alpha = smooth(0, .1, k) * (1 - smooth(.66, 1, k)) * (satellite ? .48 : 1);
+      const pos = toScreen(star.body.x, star.body.y);
+      const r = (satellite ? 11 : radiusOf(star.body) * RING * cam.z) + (tour.quiet ? 4 : 4 + 8 * ease(k));
+      ring(pos.x, pos.y, r, rgba(RGB.knowledge, .8 * alpha), satellite ? .9 : 1.5);
+    }
+  }
+
+  function playDockInk(delay = 0) {
+    if (document.hidden || L.store.get('mode') !== 'web') return;
+    for (const el of foot.querySelectorAll('[data-arrival]')) {
+      const effect = el.dataset.arrival;
+      delete el.dataset.arrival;
+      if (L.reducedMotion) continue;
+      const frames = effect === 'spend' ? [
+        { opacity: 1, backgroundColor: '#e4fff5', filter: 'drop-shadow(0 0 5px #aefff0)' },
+        { opacity: .85, offset: .4 }, { opacity: 1 },
+      ] : [{ opacity: .12, filter: 'blur(4px)' }, { opacity: 1, filter: 'drop-shadow(0 0 4px #a2e9dd)', offset: .7 }, { opacity: 1 }];
+      el.animate(frames, { duration: effect === 'spend' ? 360 : 500, delay, fill: 'backwards', easing: 'ease-out', id: 'web-' + effect });
+    }
+  }
+
+  function inspirationInk(state, previous) {
+    const capacity = actions?.inspirationCapacity?.(state) ?? inspirationBudget(state.air, state.institute);
+    const gems = budgetEl.firstElementChild;
+    const changed = previous && previous.slice === state.slice;
+    const paid = changed && state.inspirationSpent > previous.inspirationSpent;
+    const gained = changed && state.inspiration > previous.inspiration;
+    while (gems.children.length > capacity) gems.lastChild.remove();
+    for (let i = 0; i < capacity; i++) {
+      const gem = gems.children[i] || gems.appendChild(document.createElement('i'));
+      const full = i >= capacity - state.inspiration;
+      const wasFull = gem.classList.contains('is-lit');
+      if (!changed || !full) delete gem.dataset.arrival;
+      if (wasFull !== full) {
+        gem.getAnimations().forEach(a => a.cancel());
+        if (gained && full) gem.dataset.arrival = 'gain';
+        if (paid && !full) gem.dataset.arrival = 'spend';
+      }
+      gem.classList.toggle('is-lit', full);
+    }
+    budgetEl.classList.toggle('is-empty', state.inspiration === 0);
+    const empty = actions && state.inspiration === 0;
+    const caption = empty ? state.cycle >= 7 ? '退潮封线' : state.inspirationSpent ? '余光已用' : '待凝灵感' : '连线灵感';
+    budgetEl.querySelector('small').textContent = caption;
+    const hint = empty ? state.cycle >= 7 ? '退潮期间，星线静止。' : state.inspirationSpent
+      ? '本季灵感已经牵成星线。' : state.phase === 'brief' || state.phase === 'choose'
+      ? '可在地图选择以太潮汐，凝起灵感。' : '新的理解也会凝成灵感。'
+      : state.inspiration ? '本季可以牵起星线。' : '本季灵感已用尽。';
+    budgetEl.title = hint;
+    budgetEl.setAttribute('aria-label', caption + ' · ' + hint);
+    playDockInk();
+  }
+
   function syncRun(state, previous) {
+    inspirationInk(state, previous);
     finishButton.hidden = state.phase !== 'web_step';
-    finishButton.textContent = state.slice === 42 ? '结束本季 · 查看本轮汇总' : '结束本季 · 进入下一切面';
-    if (previous && previous.web === state.web) return;
-    const web = state.web;
+    dock.setSeason(!finishButton.hidden);
+    finishLabel.textContent = state.slice === 42 ? '查看本轮汇总' : '完成本季观测';
+    finishButton.setAttribute('aria-label', state.slice === 42 ? '结束本季 · 查看本轮汇总' : '结束本季 · 完成本季观测');
+    if (state.phase !== 'web_step') endSeasonTour();
+    if (!previous || previous.web !== state.web || previous.phase !== state.phase || previous.slice !== state.slice) seasonPrint(state);
+    if (previous && previous.web === state.web) {
+      if (L.store.get('mode') === 'web') beginSeasonTour(state);
+      return;
+    }
+    syncChart(state.web, previous?.web, previous?.slice === state.slice && state.inspirationSpent > previous.inspirationSpent);
+    if (L.store.get('mode') === 'web') beginSeasonTour(state);
+    tally(state, previous);
+  }
+
+  function syncChart(web, previous, paid = false) {
+    for (const definition of NODES) {
+      if (Object.hasOwn(byId,definition.id)) continue;
+      const n = makeBody(definition,nodes.length);
+      nodes.push(n); byId[n.id] = n; mountNode(n);
+    }
     const visible = L.store.get('mode') === 'web';
     arrange(web, visible && !!previous);
     syncDecay(web);
-    buds = web.starBuds;
+    syncBuds(web);
     for (const n of nodes) {
       const index = web.litNodes.indexOf(n.id);
       const lit = index !== -1;
       if (lit && !n.lit) n.litAt = web.pendingReveal.includes(n.id) ? (visible ? t : null) : -10;
       if (!lit) { n.litAt = null; n.birth = null; }
       if (lit && !n.lit && n.tier === 'mind' && web.pendingReveal.includes(n.id)) {
-        const bud = buds.find(b => b.hatched && b.targetMindId === n.id);
+        const bud = web.starBuds.find(b => b.hatched && b.targetMindId === n.id);
         if (bud) {
           const parents = catalog.RECIPES.find(r => r.to === n.id)?.from ?? bud.loopNodeIds;
           n.birth = { kind: 'mind', parents, pushed: false };
@@ -2213,21 +2688,30 @@ import { game, provider } from './runtime/browser/run.js';
     }
     for (const edge of liveLinks) {
       const a = byId[edge.from], b = byId[edge.to];
-      if (!a?.lit || !b?.lit || linked(a, b)) continue;
-      const association = associationFor(a.id, b.id);
+      if (!a?.lit || !b?.lit) continue;
+      const existing = linked(a,b);
+      if (existing) {
+        if (edge.bridgeBeads) existing.bridges = projectBridges(edge.bridgeBeads, existing.bridges);
+        continue;
+      }
+      const association = edge.bridgeBeads ? {} : associationFor(a.id, b.id);
       const info = edge.bridgeZh ? { ...association, bridge: [[edge.bridgeEn || '', edge.bridgeZh]] } : association;
-      attachConnection(a, b, info, !previous || !visible);
+      const thread = attachConnection(a, b, info, !previous || !visible, visible && paid);
+      if (edge.bridgeBeads) thread.bridges = projectBridges(edge.bridgeBeads, thread.bridges);
     }
     refreshRanks();
     spreadSatellites(!previous || !visible);
-    const recent = web.litNodes.map(id => byId[id]).filter(n => n?.tier === 'mind').at(-1);
-    if (recent) showRecent(recent);
-    else { recentEl.classList.remove('is-on'); recentEl.textContent = '—'; }
-    entry.classList.toggle('has-news', !visible && (web.pendingReveal.length > 0 || !!(web.lastDecay && !web.lastDecay.revealed)));
-    tally();
+    entry?.classList.toggle('has-news', !visible && (web.pendingReveal.length > 0 || !!(web.lastDecay && !web.lastDecay.revealed)));
+  }
+
+  function projectBridges(beads, previous = []) {
+    return beads.map(b => previous.find(p => p.id === b.id) ?? {
+      id:b.id, zh:b.name, en:'', s:.5, side:1, bornAt:-10, x:0, y:0, nx:0, ny:0, shown:0,
+    });
   }
 
   function light(id) {
+    if (!game.update) return false;
     const before = game.get();
     game.update(state => lightNode(state, id));
     return before !== game.get();
@@ -2240,30 +2724,41 @@ import { game, provider } from './runtime/browser/run.js';
     const cap = n.el.querySelector('.web__cap');
     if (n.lit) {
       name.textContent = n.zh;
-      cap.textContent = `${pad2(n.n)} / ${TIERS[n.tier].en}`;
+      cap.textContent = spectrum?.caption(n.id) ?? `${pad2(n.n)} · ${TIERS[n.tier].zh}`;
       n.el.setAttribute('aria-label', `${n.zh} ${n.en}, ${TIERS[n.tier].zh}`);
     } else {
       name.textContent = '';
       cap.textContent = '';
-      n.el.setAttribute('aria-label', n.extinguished ? n.zh + '，已熄灭' : `${n.sealed ? '封存' : '未点亮'}的${TIERS[n.tier].zh}节点`);
+      const bud = activeBuds.get(n.id);
+      const status = n.extinguished ? n.zh + '，已熄灭' : `${n.sealed ? '封存' : '未点亮'}的${TIERS[n.tier].zh}节点`;
+      n.el.setAttribute('aria-label', bud ? `${bud.title}，${chargeReading(bud.charge,bud.required)}` : status);
     }
   }
 
-  /** The counts at the foot: every lit node of each tier, its traces with it. */
-  function tally() {
-    Object.keys(TIERS).forEach((tier) => {
+  function tally(state, previous) {
+    for (const tier of Object.keys(TIERS)) {
       const sum = nodes.filter(n => n.lit && n.tier === tier).length;
-      countEls[tier].textContent = pad2(sum);
-    });
+      const el = countEls[tier];
+      const level = sum ? Math.min(3, 1 + Math.floor(Math.log2(sum))) : 0;
+      if (tier === 'mind' && previous && !Number(el.dataset.level) && sum &&
+          state.web.starBuds.some(bud => bud.hatched) && !previous.web.starBuds.some(bud => bud.hatched)) {
+        el.firstElementChild.dataset.arrival = 'hatch';
+      }
+      if (!sum) delete el.firstElementChild.dataset.arrival;
+      el.dataset.level = String(level);
+      el.setAttribute('aria-label', TIERS[tier].zh + ' · ' + ['未点亮','初现','渐多','繁盛'][level]);
+    }
+    playDockInk();
   }
 
-  function attachConnection(from, to, association, quiet) {
+  function attachConnection(from, to, association, quiet, paid) {
     const link = {
       a: from, b: to, born: quiet ? -10 : t, seed: 7 + links.length * 1.3,
-      pulse: quiet ? -10 : t + 0.2, rest: restOf(from, to),
+      paidAt: paid ? t : -10, pulse: quiet ? -10 : t + 0.2, rest: restOf(from, to),
     };
     links.push(link);
     if (association || (from.tier !== 'mind' && to.tier !== 'mind')) associate(link, association, quiet);
+    return link;
   }
 
   /** Resolve the bridge asynchronously, then commit it to the current run. */
@@ -2276,6 +2771,8 @@ import { game, provider } from './runtime/browser/run.js';
     drag = null;
     const existing = linked(from, to);
     if (existing) { existing.pulse = t; return; }
+    if (actions) { actions.connect(from.id,to.id); return; }
+    if (!provider) return;
     const before = game.get();
     if (before.inspiration <= 0) {
       retract = { from, x: to.x, y: to.y, t0: t };
@@ -2325,16 +2822,15 @@ import { game, provider } from './runtime/browser/run.js';
   }
 
   function frame(now, dt) {
+    if (document.hidden || L.store.get('mode') !== 'web') return;
     t = now;
-    const open = L.store.get('mode') === 'web';
-    if (!open && awake <= 0) return;
-    if (!open) awake -= dt;
 
     // The net settles a little more.
     physics(Math.min(dt, 1 / 30));
     mark('physics');
 
     // The camera: eased toward where it is asked to be; carried on after a drag; leaning after the pointer at rest.
+    guideSeasonTour();
     if (!pan) {
       cam.tx += cam.vx * dt;
       cam.ty += cam.vy * dt;
@@ -2371,6 +2867,18 @@ import { game, provider } from './runtime/browser/run.js';
     nodes.forEach((n) => {
       const s = toScreen(n.x, n.y);
       n.el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -50%)`;
+      if (n.lit) {
+        const halfWidth = Math.max(n.zh.length * 10, n === hovered || n === focused ? 62 : 22);
+        const lip = Math.min(dock.limitAt(s.x - halfWidth), dock.limitAt(s.x), dock.limitAt(s.x + halfWidth));
+        const nameHeight = n.el.classList.contains('is-season-star') ? 46 : 32;
+        const lowerName = s.y + radiusOf(n) * RING * z + nameHeight + (n === hovered || n === focused ? 21 : 0);
+        const above = lowerName + (n.labelAbove ? 12 : 0) >= lip;
+        if (above !== n.labelAbove) {
+          n.labelAbove = above;
+          n.el.classList.toggle('is-label-above', above);
+        }
+        n.el.classList.toggle('is-behind-rail', s.y >= dock.limitAt(s.x));
+      }
       if (resize) {
         const box = radiusOf(n) * RING * 2 * z;
         n.el.style.width = n.el.style.height = `${box.toFixed(1)}px`;
@@ -2406,19 +2914,10 @@ import { game, provider } from './runtime/browser/run.js';
     nodes.forEach((n) => {
       const off = dim(n) < 1;
       if (off !== n.el.classList.contains('is-dim')) n.el.classList.toggle('is-dim', off);
+      if ((n === anchor) !== n.el.classList.contains('is-anchor')) n.el.classList.toggle('is-anchor', n === anchor);
       const isFoc = !!(focus && focus.has(n));
       if (isFoc !== n.el.classList.contains('is-focus')) n.el.classList.toggle('is-focus', isFoc);
     });
-
-    // Active unhatched StarBud loop edges stay elevated in dense views.
-    const budEdges = new Set();
-    for (const bud of buds) {
-      if (bud.hatched) continue;
-      bud.loopNodeIds.forEach((u, i, ring) => {
-        const v = ring[(i + 1) % ring.length];
-        budEdges.add(u < v ? `${u}/${v}` : `${v}/${u}`);
-      });
-    }
 
     // The field, in stage px.
     ctx.setTransform(R, 0, 0, R, 0, 0);
@@ -2430,7 +2929,9 @@ import { game, provider } from './runtime/browser/run.js';
     ctx.setTransform(R * z, 0, 0, R * z, R * (width / 2 - cx * z), R * (HOME_Y - cy * z));
     ctx.lineCap = 'round';
 
-    nodes.forEach((n) => drawCluster(n, dim(n), dense));
+    topology?.beginFrame(t, true);
+    topology?.membranes();
+    nodes.forEach((n) => drawCluster(n, dim(n) * (topology?.companionsAlpha(n.id) ?? 1), dense));
     mark('clusters');
 
     blockers = blocking();
@@ -2438,11 +2939,11 @@ import { game, provider } from './runtime/browser/run.js';
     frameNo++;
     ports(dt);
     links.forEach((l) => {
-      const upto = ease((t - l.born) / 0.8);
+      const upto = ease((t - l.born) / (l.paidAt >= 0 ? .36 : .8));
       const hi = !!anchor && (l.a === anchor || l.b === anchor);
-      const ek = l.a.id < l.b.id ? `${l.a.id}/${l.b.id}` : `${l.b.id}/${l.a.id}`;
+      const centre = loopCentreOf(l);
       const on = focus ? (hi ? 1.3 : L.lerp(0.35, 0.22, dense)) : 1;
-      link(l, on, upto, { dense, highlight: hi, budEdge: budEdges.has(ek) });
+      link(l, on, Math.min(upto, topology?.edgeProgress(l) ?? 1), { dense, highlight: hi, budEdge: centre && activeBuds.has(centre.id) });
     });
 
     nodes.forEach((n) => {
@@ -2476,15 +2977,15 @@ import { game, provider } from './runtime/browser/run.js';
       if (!shown(n)) return;
       concept(
         n,
-        dim(n) * (drag && drag.target === n ? 1.25 : 1),
+        dim(n) * (topology?.nodeAlpha(n.id) ?? 1) * (drag && drag.target === n ? 1.25 : 1),
         n === hovered || n === focused || (drag && (drag.from === n || drag.target === n)),
         dense,
       );
     });
 
-    drawBuds();
     nodes.forEach(drawBirth);
     drawDecay();
+    topology?.foreground();
     mark('links+concepts');
     // The soft light: everything that glows, drawn again at a quarter of the resolution, softened, and added back.
     ctx.save();
@@ -2508,9 +3009,9 @@ import { game, provider } from './runtime/browser/run.js';
     ctx.setTransform(R, 0, 0, R, 0, 0);
     mark('glow');
     drawWords(dim, anchor);
+    drawSeasonTour();
     mark('words');
-
-
+    if (companionView) drawCompanionView(companionView);
   }
 
   /* ── The field, laid out once ─────────────────────────── */
@@ -2529,10 +3030,10 @@ import { game, provider } from './runtime/browser/run.js';
       for (const n of nodes) if (n.onChart && Math.hypot(x - n.x, y - n.y) < keep(n) + (n.sealed ? 20 : 36)) return false;
       for (const d of nameZones) if (Math.hypot(x - d.x, y - d.y) < d.cr + 8) return false;
       for (const s of sats) if (Math.hypot(x - s.x, y - s.y) < s.cr + 12) return false;
-      for (const f of field) if (Math.hypot(x - f.hx, y - f.hy) < 54) return false;
+      for (const f of field) if (Math.hypot(x - f.hx, y - f.hy) < 64) return false;
       return true;
     };
-    for (let tries = 0; tries < 15000 && field.length < 340; tries++) {
+    for (let tries = 0; tries < 15000 && field.length < 300; tries++) {
       const x = (rnd() - 0.5) * WORLD.w;
       const y = (rnd() - 0.5) * WORLD.h;
       if (!clear(x, y)) continue;
@@ -2585,6 +3086,7 @@ import { game, provider } from './runtime/browser/run.js';
 
   /** Glide the camera to a concept and a little closer; or, given nothing, back to the whole. */
   function focusOn(n) {
+    endSeasonTour();
     focused = n;
     L.WebInspector?.focus(n?.id ?? null);
     cam.vx = cam.vy = 0;
@@ -2600,7 +3102,8 @@ import { game, provider } from './runtime/browser/run.js';
 
   function onDown(e) {
     if (L.store.get('mode') !== 'web' || e.button) return;
-    if (e.target.closest('.w, .lobes, .entry, .console-tabs-crest, .console-wing')) return;
+    if (e.target.closest('.w, .lobes, .entry, .console-tabs-crest, .console-wing, .web__foot, [data-bud]')) return;
+    endSeasonTour(false);
     const el = e.target.closest('.web__node');
     const n = el ? nodes[Number(el.dataset.i)] : null;
     if (n && shown(n)) {
@@ -2673,9 +3176,10 @@ import { game, provider } from './runtime/browser/run.js';
 
   function onWheel(e) {
     if (L.store.get('mode') !== 'web') return;
-    if (e.target.closest('.w, .lobes, .entry')) return;
+    if (e.target.closest('.w, .lobes, .entry, .web__foot')) return;
     e.preventDefault();
     const s = toStage(e);
+    endSeasonTour(false);
     const before = toWorld(s.x, s.y);
     const [lo, hi] = zRange();
     const nz = L.clamp(cam.tz * Math.exp(-e.deltaY * 0.0016), lo, hi);
@@ -2698,40 +3202,13 @@ import { game, provider } from './runtime/browser/run.js';
     }
     if (!shown(n)) return;
     focusOn(n);
+    if (!provider && !actions?.canConnect()) return;
     drag = { from: n, px: n.x, py: n.y, qx: n.x, qy: n.y, sx: 0, sy: 0, held: false, moved: true, target: null, keys: true };
   }
 
   /* ── Building ─────────────────────────────────────────── */
 
-  function build(viewsEl) {
-    const icon = {
-      perception: '<i class="web__dot"></i>',
-      knowledge: '<i class="web__dot"></i>',
-      mind: '<i class="web__gem"></i>',
-    };
-    webEl.innerHTML =
-      '<p class="web__title">CONCEPT WEB</p>' +
-      '<canvas class="web__canvas" aria-hidden="true"></canvas>' +
-      '<div class="web__print" role="group" aria-label="Concept web"></div>' +
-      '<footer class="web__foot">' +
-        Object.entries(TIERS).map(([id, tier]) =>
-          `<span class="web__count" data-tier="${id}">${icon[id]}<b data-count="${id}">00</b><em>${tier.en}</em></span>`).join('') +
-        '<span class="web__rule" aria-hidden="true"></span>' +
-        '<span class="web__last"><em>RECENT EMERGENCE</em><span class="web__recent">—</span></span>' +
-      '</footer>';
-
-    canvas = L.$('.web__canvas', webEl);
-    ctx = canvas.getContext('2d');
-    soft = document.createElement('canvas');
-    gtx = soft.getContext('2d');
-    softBlur = 'filter' in ctx;
-    softer = document.createElement('canvas');
-    stx = softer.getContext('2d');
-    printEl = L.$('.web__print', webEl);
-    recentEl = L.$('.web__recent', webEl);
-    Object.keys(TIERS).forEach((id) => { countEls[id] = L.$(`[data-count="${id}"]`, webEl); });
-
-    nodes.forEach((n) => {
+  function mountNode(n) {
       const el = document.createElement('button');
       el.type = 'button';
       el.className = 'web__node';
@@ -2747,31 +3224,104 @@ import { game, provider } from './runtime/browser/run.js';
       n.el = el;
       label(n);
       printEl.append(el);
+  }
+
+  let topology;
+  function build() {
+    webEl.innerHTML =
+      '<p class="web__title">CONCEPT WEB</p>' +
+      '<div class="web__field"><canvas class="web__canvas" aria-hidden="true"></canvas>' +
+      '<div class="web__print" role="group" aria-label="认知概念网"></div></div>' +
+      '<footer class="web__foot" aria-label="星图观测">' +
+        '<div class="web__census" role="group" aria-label="已点亮节点">' +
+        Object.entries(TIERS).map(([id, tier]) =>
+          `<span class="web__count" data-tier="${id}"><i aria-hidden="true"></i><em>${tier.zh}</em></span>`).join('') +
+        '</div><div class="web__record"><button type="button" class="web__recent" hidden><em></em><b></b>' + L.Icons.ui('locate') + '</button>' +
+        '<span class="web__record-empty"><i aria-hidden="true"></i>暂无新发现</span></div>' +
+        '<span class="web-budget" role="group" aria-label="本季剩余连线灵感"><span class="web-gems" aria-hidden="true"></span><small>连线灵感</small></span>' +
+      '</footer>';
+
+    canvas = L.$('.web__canvas', webEl);
+    ctx = canvas.getContext('2d');
+    soft = document.createElement('canvas');
+    gtx = soft.getContext('2d');
+    softBlur = 'filter' in ctx;
+    softer = document.createElement('canvas');
+    stx = softer.getContext('2d');
+    printEl = L.$('.web__print', webEl);
+    foot = L.$('.web__foot', webEl);
+    budgetEl = L.$('.web-budget', foot);
+    recentEl = L.$('.web__recent', webEl);
+    recentEl.addEventListener('click', () => {
+      const host = byId[recentEl.dataset.host];
+      if (host?.lit) { drag = null; focusOn(host); }
     });
+    Object.keys(TIERS).forEach((id) => { countEls[id] = L.$(`.web__count[data-tier="${id}"]`, webEl); });
+
+    nodes.forEach(mountNode);
     finishButton = document.createElement('button');
     finishButton.type = 'button';
     finishButton.className = 'w web__finish';
-    finishButton.textContent = '结束本季 · 进入下一切面';
-    webEl.appendChild(finishButton);
+    finishButton.innerHTML = '<span class="web__key-label"><strong></strong>' + L.Icons.ui('next') + '</span>';
+    finishLabel = finishButton.querySelector('strong');
+    foot.append(finishButton);
+    const keyGlass = L.ConsoleOptics.bakePlate({
+      w: 214, h: 52, ratio: 2,
+      outer: 'M5 26 Q8 7 28 7 Q111 5.5 188 7 Q211 6 209 20 Q207 44 185 45 Q107 47 27 45 Q2 46 5 26 Z',
+      tint: ['rgba(33,83,101,.88)', 'rgba(11,46,64,.90)', 'rgba(23,70,83,.88)'],
+      rimWidth: 1.05, scatterWidth: 3, scatterStrength: .65, sheenAlpha: .14,
+      uniformBevel: { inset: 3, thickness: .8, alphaTop: .46, alphaMid: .12, alphaBot: .34 },
+      hotspots: [{ x: 27, y: 12, r: 78, width: 1.3, alpha: .78 }, { x: 192, y: 37, r: 52, width: 1, alpha: .55 }],
+      shadow: [4, 0, 2, .30],
+    });
+    keyGlass.className = 'optics-canvas glass__light';
+    keyGlass.setAttribute('aria-hidden', 'true');
+    finishButton.prepend(keyGlass);
+    dock = createWebDock(foot, L.$('.web__field', webEl));
     decayNote = document.createElement('p');
     decayNote.className = 'web__decay';
     decayNote.setAttribute('role', 'status');
-    webEl.append(decayNote);
+    const status = document.createElement('div');
+    status.className = 'web__status';
+    status.append(decayNote);
+    webEl.append(status);
     finishButton.addEventListener('click', () => {
       if (game.get().phase !== 'web_step') return;
-      game.update(finishWebStep);
-      close();
+      endSeasonTour();
+      L.Theatre.finish();
     });
-    syncRun(game.get());
-    game.subscribe(syncRun);
-
-    // The two readings, under the title. Hers does not answer yet.
-    const choice = L.Lobes.build('lobes2', 'Concept web view', ['YUMA', 'LUTIE'], 0);
-    const [, hers] = L.$$('button', choice.el);
-    hers.disabled = true;
-    hers.setAttribute('aria-disabled', 'true');
-    viewsEl.append(choice.el);
-    L.Glass.mountAll(viewsEl);
+    if (spectrum) {
+      finishButton.hidden = true;
+      topology = makeTopology?.({ctx, printEl, byId, links, satellites:() => sats, toScreen, radiusOf, drop, budGlass, halo, rim, actions, dock});
+      let previousSeason;
+      function syncProjection(next, prev, events = []) {
+        topology?.capture(events);
+        syncChart(next.web,prev?.web);
+        topology?.sync(next.topology, events);
+        if (!actions) return;
+        finishButton.hidden = next.phase !== 'web_step';
+        dock.setSeason(!finishButton.hidden);
+        finishLabel.textContent = '完成本季观测';
+        const season = actions.season();
+        inspirationInk(season, previousSeason);
+        previousSeason = season;
+        tally(next,prev);
+        const memory = next.snapshots.at(-1);
+        const frost = next.topology.decay;
+        const host = frost?.extinguishedNodeIds[0] ?? frost?.hitNodeIds[0] ?? memory?.nodeId;
+        recentEl.hidden = !byId[host]?.lit;
+        L.$('.web__record-empty',foot).hidden = !recentEl.hidden;
+        if (!recentEl.hidden) {
+          recentEl.dataset.host = host;
+          recentEl.querySelector('em').textContent = frost ? '潮前留意' : '最近留影';
+          recentEl.querySelector('b').textContent = byId[host].zh;
+        }
+      }
+      syncProjection(game.get()); game.subscribe(syncProjection);
+    } else {
+      syncRun(game.get());
+      game.subscribe(syncRun);
+    }
 
     // Let the net find its shape, then lay the field round it.
     settle(100);
@@ -2796,7 +3346,13 @@ import { game, provider } from './runtime/browser/run.js';
     entry = L.$('#webEntry', stage);
     const entryLabel = L.$('#webEntryLabel', stage);
 
-    build(L.$('#webViews', stage));
+    build();
+    function dockVisibility() {
+      foot.toggleAttribute('data-paused', document.hidden);
+      if (!document.hidden) playDockInk();
+    }
+    document.addEventListener('visibilitychange', dockVisibility);
+    dockVisibility();
     L.WebInspector.init(webEl);
 
     L.store.on('mode', (mode, prev) => {
@@ -2807,16 +3363,16 @@ import { game, provider } from './runtime/browser/run.js';
         entry.setAttribute('aria-label', on ? '关闭认知概念网' : '认知概念网');
       }
       if (on) {
-        awake = 1.2;
+        playDockInk(340);
         startDecay();
-        game.update(revealWeb);
-        entry.classList.remove('has-news');
+        if (game.update) { beginSeasonTour(game.get()); game.update(revealWeb); }
+        entry?.classList.remove('has-news');
         // Each opening starts from the whole web.
         focused = null;
         cam.tx = cam.x = 0;
         cam.ty = cam.y = 0;
         cam.tz = cam.fit;
-        cam.z = cam.fit * 0.92;
+        cam.z = L.reducedMotion ? cam.fit : cam.fit * 0.92;
         cam.vx = cam.vy = 0;
         // Concepts lit while the web was closed condense now, one after another, once it has come up.
         let k = 0;
@@ -2824,7 +3380,8 @@ import { game, provider } from './runtime/browser/run.js';
           if (n.lit && n.litAt === null) n.litAt = L.reducedMotion ? t : t + (n.birth?.kind === 'mind' ? 2.35 : 1.2) + .35 * k++;
         });
       } else if (prev === 'web') {
-        awake = 1.2;
+        endSeasonTour();
+        topology?.beginFrame(t, false);
         drag = null;
         retract = null;
         hovered = null;
@@ -2834,7 +3391,7 @@ import { game, provider } from './runtime/browser/run.js';
       }
     });
 
-    entry.addEventListener('click', () => {
+    entry?.addEventListener('click', () => {
       entry.classList.remove('is-popped');
       void entry.offsetWidth;
       entry.classList.add('is-popped');
@@ -2847,7 +3404,13 @@ import { game, provider } from './runtime/browser/run.js';
     window.addEventListener('pointerup', onUp);
     stage.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || L.store.get('mode') !== 'web') return;
+      if (L.store.get('mode') !== 'web') return;
+      if (tour && (e.key === 'Escape' || (['Enter', ' '].includes(e.key) && !e.target.closest?.('button')))) {
+        e.preventDefault();
+        endSeasonTour();
+        return;
+      }
+      if (e.key !== 'Escape') return;
       // Escape lets go of a thread, then of a close look, before it closes the web.
       if (drag) resolve(drag.from, null);
       else if (focused || Math.abs(cam.tz - cam.fit) > 0.02 || Math.hypot(cam.tx, cam.ty) > 4) focusOn(null);
@@ -2878,24 +3441,25 @@ import { game, provider } from './runtime/browser/run.js';
     shownZ = 0;
     const centre = `${Math.round(w / 2)}px`;
     L.$('.web__title', webEl).style.left = centre;
-    L.$('.web__foot', webEl).style.left = centre;
-    L.$('#webViews', stage).style.left = centre;
+    foot.style.left = centre;
   }
 
   /** The net is behind the port's glass, and is cut where the glass is: `port` is what frame.js built. */
   function fit(port) {
     canvas.style.clipPath = `path('${port.glass}')`;
     printEl.style.clipPath = `path('${port.glass}')`;
+    dock.fit(port);
   }
 
   L.Web = {
-    init, resize, fit, open, close, light, bench,
+    init, resize, fit, open, close, light, bench, paintCore, paintSpecimen, paintJournalSpecimen, inspectCompanions,
     focus: id => focusOn(byId[id] || null),
+    showReview: id => topology?.repair(id),
     stats: () => ({ nodes: nodes.filter(n => n.lit).length, satellites: sats.filter(s => s.kind === 'seed' || s.kind === 'ambient').length,
-      links: links.length, buds: buds.filter(b => !b.hatched && b.loopNodeIds.every(id => byId[id]?.lit)).length, zoom: cam.z / cam.fit,
+      links: links.length, buds: activeBuds.size, zoom: cam.z / cam.fit,
       decay: decay && { slice: decay.slice, nodes: decay.stars.length, leaves: decay.leaves.length,
         links: decay.threads.length, playing: decay.started !== null && !decay.seen } }),
     get autoRecord() { return game.autoRecord; },
     setAutoRecord: enabled => game.setAutoRecord(enabled),
   };
-})(window.Lutie);
+}

@@ -73,7 +73,6 @@
   let ratio = 1;                 // canvas pixels to one of the stage's
   let line = 1;                  // and how many of them a contour is wide
   let view = 0;
-  let awake = 0;                 // seconds left to keep drawing after the map closes
   let drawn = 0;                 // when the model was last drawn
   let ticked = 0;                // and when its fields last moved
   let hovered = -1;              // the zone whose name the pointer is on
@@ -247,23 +246,20 @@
   }
 
   function frame(t, dt) {
-    const on = L.store.get('mode') === 'map';
-    if (on) awake = 1.2;
-    else if (awake > 0) awake -= dt;
-    else return;
-    if (!model) return;
+    // The compositor can move the last drawn frame while the other tab starts.
+    if (!model || L.store.get('mode') !== 'map') return;
 
     // The view leans after the pointer, and comes closer to the zone that is held.
-    const lean = on && L.pointer && !L.reducedMotion;
+    const lean = L.pointer && !L.reducedMotion;
     model.aim(
       lean ? L.clamp((L.pointer.x / width) * 2 - 1, -1, 1) : 0,
       lean ? L.clamp((L.pointer.y / 1024) * 2 - 1, -1, 1) : 0,
-      on && held >= 0 ? ids[held] : null,
+      held >= 0 ? ids[held] : null,
     );
     const moved = model.step(dt);
     if (moved) place();
     const k = Math.min(1, dt * 4);
-    look(on, k);
+    look(true, k);
     for (let i = 0; i < weight.length; i++) weight[i] += ((i === view ? 1 : 0) - weight[i]) * k;
 
     // While the view is moving every frame is drawn. Otherwise only the water moves, slowly: thirty a second are enough.
@@ -369,6 +365,8 @@
       if (!on) {
         hold(-1);
         stage.classList.remove('is-over-zone');
+        seen = '';
+        if (model) look(false, 1);
       }
     });
 

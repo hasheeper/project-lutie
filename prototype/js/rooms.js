@@ -1,5 +1,8 @@
-import { game } from './runtime/browser/run.js';
-import { ROOMS as ROOM_ACCESS, canVisit, capOf, chooseAction, forecast } from './runtime/game/state.js';
+import { forecastRows, bindForecastIntent } from './forecast-display.js';
+import { briefAtmosphere, seasonStamp } from './season-brief.js';
+import { vitalMetrics } from './confirm.js';
+import { checkOuting, DESTINATIONS, outingForecast } from './runtime/game/outings.js';
+import { ROOMS as ROOM_ACCESS, capOf } from './runtime/game/state.js';
 import { createInstituteDesk, createOutingPanel } from './outing-panel.js';
 
 /* Where to meet her this quarter.
@@ -29,8 +32,7 @@ import { createInstituteDesk, createOutingPanel } from './outing-panel.js';
 
    The workbench supplies the projection. The game state supplies access
    and the forecast printed beside the chosen room.                          */
-(function (L) {
-  'use strict';
+export function installRooms(L, game, { canVisit, chooseAction, commitAction, forecast, depart, outingEstimate }) {
 
   /* Indices match the workbench. Both living-quarter visits share its fourth floor. */
   const ROOMS = [
@@ -125,10 +127,29 @@ import { createInstituteDesk, createOutingPanel } from './outing-panel.js';
   }
 
   /** Go in: the map closes, and the slice is played there — at the window, or through the lock and ashore. */
-  function enter() {
+  async function enter() {
     const room = picked();
     if (!room || L.Passage.busy() || !['brief','choose'].includes(game.get().phase)) return;
     const item = selectedItem;
+    const run = game.get();
+    if (depart) return depart({kind:'room', room:room.key, itemId:item || undefined}, bead);
+    const entered = commitAction(run, room.key, item);
+    if (entered === run) return;
+    const v = run.vitals, at = entered.vitals, end = forecast(run, room.key);
+    const dry = v.hyd > 0 && at.hyd === 0;
+    const overOnEntry = v.press < v.pressCap && at.press >= v.pressCap;
+    const overLater = at.press < v.pressCap && end.pressAt >= v.pressCap;
+    if (dry || overOnEntry || overLater) {
+      const later = !dry && !overOnEntry;
+      const risk = [dry && '凝润见底', (overOnEntry || later) && '压力触顶'].filter(Boolean).join('，');
+      const ok = await L.Confirm.ask({
+        title: '进入' + room.where.slice(3).split(' · ').at(-1) + '？', en: 'HABITAT ENTRY', icon: dry ? 'drop' : 'pressure',
+        note: later ? '按当前工况，季末预计会让她' + risk + '。' : '跨过这道门，就会让她' + risk + '。',
+        accept: '仍然进入', cancel: '重新选房', warning: true,
+        rows: vitalMetrics(v, later ? end.hydAt : at.hyd, later ? end.pressAt : at.press),
+      });
+      if (!ok || game.get() !== run || picked()?.key !== room.key || selectedItem !== item) return;
+    }
     L.Shore.fromMap(room.ashore ? room.key : '', bead, () => {
       L.Map.close();
       L.Theatre.arm(room.key, item);
@@ -224,15 +245,7 @@ import { createInstituteDesk, createOutingPanel } from './outing-panel.js';
     go = L.$('.room-go', rim);
     door = L.$('.rooms__door', rim);
     lookback = L.$('.rooms__lookback', rim);
-    lookback.addEventListener('click', () => {
-      const run = game.get();
-      if (L.Passage.busy() || run.slice !== 42 || run.caseRecalled || !['brief','choose'].includes(run.phase)) return;
-      choose(0);
-      L.Shore.fromMap('', lookback, () => {
-        L.Map.close();
-        L.Theatre.armLookback();
-      });
-    });
+    lookback.addEventListener('click', triggerLookback);
     livingChoices = L.$('.rooms__living', rim);
     for (const button of livingChoices.querySelectorAll('button')) {
       button.addEventListener('click', () => {
@@ -243,16 +256,10 @@ import { createInstituteDesk, createOutingPanel } from './outing-panel.js';
     L.deepen(go, 0.8);
 
     go.addEventListener('click', () => {
-      go.blur();
       enter();
     });
-    outingPanel = createOutingPanel(rim, door, game.get, (dest, mode) => {
-      if (L.Passage.busy()) return;
-      L.Shore.fromMap('', door, () => {
-        L.Map.close();
-        L.Theatre.armOuting(dest,mode);
-      });
-    });
+    bindForecastIntent(rim, '.room-go', () => L.ConsoleMap.selectedForecast(game.get()));
+    outingPanel = createOutingPanel(rim, door, game.get, departOuting, outingEstimate);
 
     // One line under the map's title, and only once the place has begun to draw in: how much of it is still hers.
     cap = document.createElement('p');
@@ -268,16 +275,16 @@ import { createInstituteDesk, createOutingPanel } from './outing-panel.js';
     const target = picked() || ROOMS[suggest()];
     const estimate = forecast(run, target.key);
     season.querySelector('b').textContent = run.seasonBrief.title;
-    season.querySelector('.season__slice').textContent = `切面 ${String(run.slice).padStart(2, '0')} / 42`;
-    season.querySelector('.season__summary').textContent = run.seasonBrief.summary;
-    season.querySelector('.season__forecast').textContent = `${target.where.slice(3)}预估　凝润 ${signed(estimate.hyd)}　压力 ${signed(estimate.press)}`;
+    season.querySelector('.season__slice').textContent = seasonStamp(run.slice);
+    season.querySelector('.season__summary').textContent = briefAtmosphere(run.seasonBrief);
+    season.querySelector('.season__forecast').innerHTML = forecastRows(run.vitals, estimate);
     if (!root) return;
     showItems(run.items);
     ROOMS.forEach((_, i) => {
       names[i].setAttribute('aria-pressed', String(i === chosen));
       names[i].setAttribute('aria-disabled', String(shut[i]));
       const need = ROOM_ACCESS[ROOMS[i].key].need;
-      const reason = run.vitals.hydCap < need ? `区域已封锁 · 凝润上限至少 ${need}` : '凝润偏低，请先回池休养';
+      const reason = run.vitals.hydCap < need ? '区域已封锁 · 她的容器已经收窄' : '凝润偏低，请先回池休养';
       names[i].title = shut[i] ? reason : '';
       for (const el of [names[i], leaders[i], pips[i]]) {
         el.classList.toggle('is-chosen', i === chosen);
@@ -309,20 +316,19 @@ import { createInstituteDesk, createOutingPanel } from './outing-panel.js';
       const item = run.items.find(i => i.id === selectedItem);
       L.$('.room-go__text', go).textContent = item ? `携${item.name}进入${room.where.slice(3)}` : `进入 ${room.where}`;
       go.title = L.$('.room-go__text', go).textContent;
-      L.$('.room-go__hint', go).textContent = `凝润 ${signed(estimate.hyd)} · 压力 ${signed(estimate.press)}`;
+      L.$('.room-go__hint', go).innerHTML = forecastRows(run.vitals, estimate);
     }
 
     outingPanel.render(run);
     instituteDesk(run);
 
-    lookback.hidden = run.slice !== 42 || !!run.caseRecalled || !selecting;
+    lookback.hidden = !!depart || run.slice !== 42 || !!run.caseRecalled || !selecting;
     const open = ROOMS.filter((_, i) => !shut[i]).map((r) => r.where.slice(0, 2));
     const nextCap = capOf(run.slice + 1);
     const nextClosed = ROOMS.find(r => ROOM_ACCESS[r.key].need > nextCap && ROOM_ACCESS[r.key].need <= run.vitals.hydCap);
     const nextDoorCloses = run.vitals.hydCap === 100 && nextCap < 100;
     cap.textContent = [
       open.length === 1 ? '仅余 01 水池' : '可活动 ' + open.join(' · '),
-      `凝润 / 压力上限 ${run.vitals.hydCap} / ${run.vitals.pressCap}`,
       nextDoorCloses ? '下季舱门封闭' : nextClosed ? `下季封锁 ${nextClosed.where.split(' · ')[0]}` : '',
     ].filter(Boolean).join('　·　');
     cap.classList.toggle('is-drawn-in', nextDoorCloses || run.cycle >= 7 || open.length < ROOMS.length);
@@ -493,18 +499,32 @@ import { createInstituteDesk, createOutingPanel } from './outing-panel.js';
   }
 
   /** Depart through the lock on an outing (solo or carry). */
-  function departOuting(dest, mode) {
-    if (L.Passage.busy()) return;
+  async function departOuting(dest, mode) {
+    if (depart) return depart({kind:'outing',dest,mode}, door);
+    const run = game.get();
+    if (L.Passage.busy() || !Object.hasOwn(DESTINATIONS, dest) || !checkOuting(run, mode).allowed) return false;
+    const end = outingForecast(run, dest, mode);
+    const carry = mode === 'carry';
+    const ok = await L.Confirm.ask({
+      title: DESTINATIONS[dest], caption: carry ? '提箱同行' : '独行采买', en: 'FIELD DEPARTURE', icon: 'door',
+      note: carry ? '水箱里的水，要撑到归舱。' : '你出门采买，她会留在水里等你。',
+      accept: carry ? '提箱出发' : '独自出发', cancel: '调整行程',
+      rows: vitalMetrics(run.vitals, end.hydAt, end.pressAt).map(row => ({ ...row, label: '归舱' + row.label })), warning: carry,
+    });
+    if (!ok || game.get() !== run || L.store.get('mode') !== 'map') return false;
     L.Shore.fromMap('', door || null, () => {
       L.Map.close();
       L.Theatre.armOuting(dest, mode);
     });
+    return true;
   }
 
   /** Slice 42 special lookback action at the waterfront deck. */
-  function triggerLookback() {
+  async function triggerLookback() {
     const run = game.get();
     if (L.Passage.busy() || run.slice !== 42 || run.caseRecalled || !['brief', 'choose'].includes(run.phase)) return;
+    const ok = await L.Confirm.lookback('留在地图');
+    if (!ok || game.get() !== run) return;
     choose(0);
     L.Shore.fromMap('', lookback || null, () => {
       L.Map.close();
@@ -528,10 +548,11 @@ import { createInstituteDesk, createOutingPanel } from './outing-panel.js';
     selectedItem: () => selectedItem,
     selectItem,
     departOuting,
+    outingForecast: run => outingPanel?.forecast(run),
     lookback: triggerLookback,
     receiveInstitute,
     onChange: (fn) => { watchers.push(fn); },
     /** Which rooms cannot be reached now, in ROOMS' order. */
     shut: () => shut.slice(),
   };
-})(window.Lutie);
+}

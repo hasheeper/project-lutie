@@ -46,42 +46,46 @@
 
   const VESICLE = {
     edge: 18, bend: 22, power: 2.4, blur: 0.8,
-    gloss: 100, spec: 1, haze: 0.1, sheen: 0.3, rim: 0.3, line: 0.36,
-    arcs: [[0.95, 0.74, 0.9, 1]],
+    gloss: 74, spec: 0.66, haze: 0.16, sheen: 0.27, rim: 0.28, line: 0.30,
+    arcs: [[0.54, 0.72, 0.9, 1]],
     caustic: 0.16, dark: 0.16,
     shadow: [0.34, 12, 14],
   };
 
-  // Upper left: one drop that hugs the corner of the port. Its head, on the
-  // right, holds the ether dial; the body lies along the top with the
-  // temperature in it; and it runs out down the left side into a tail. The
-  // hydration vein follows the inside of that curve.
+  // The crown and the rounded tail share the original optical shell. Its swept
+  // inner chamber leaves room for the readings above the lower water channel.
   const env = {
-    w: 368,
-    h: 218,
+    w: 460, h: 204,
     parts: [
-      tube([[304, 66, 60], [236, 74, 49], [150, 78, 51], [84, 96, 44], [40, 136, 30], [20, 178, 15]]),
-      bead(9, 208, 5.5, { k: 0 }),
+      tube([[30,177,14],[42,162,15],[64,147,21],[91,129,36],[147,123,39],
+        [211,111,40],[265,98,39],[308,84,38],[379,76,75]]),
+      tube([[49,141,7],[58,125,13],[64,108,20],[81,91,31],[117,92,48],
+        [163,82,52],[211,72,58],[242,68,61],[264,70,52]]),
     ],
-    optics: VESICLE,
+    inner: [
+      tube([[81,107,15],[118,96,29],[157,85,34],[202,72,40],[234,63,42],[258,66,33]]),
+    ],
+    optics: { ...VESICLE, skin: [.34,.035], caustic: .21 },
   };
-
-  // The vein's own channel, offset (18, 92) from that drop's corner. It is
-  // not liquid glass but a solid of its own (liquid.js); only its centre line
-  // and radii are used.
   const vein = {
-    w: 228,
-    h: 88,
-    parts: [tube([[218, 10, 6], [142, 14, 11], [80, 22, 12], [30, 50, 9], [9, 78, 5]])],
+    w: 319, h: 105, origin: [12,92],
+    parts: [tube([[307,12,3.8],[269,18,7.2],[217,29,10.8],[158,40,13.5],
+      [105,48,13.5],[65,56,11.7],[39,68,9],[22,81,6.8]])],
   };
 
-  // Lower left. A drop lying on the sill, drawn out to a tip that has just let go of a bead.
+  // A shallow fold inside the shared reading chamber. Only the outer part of its
+  // baked light is visible, so the temperature and hydration still share one skin.
+  const envTherm = {
+    w:119, h:83,
+    parts:[tube([[23,54,15],[43,45,23],[67,39,30],[82,36,25]])],
+    optics:{ ...VESICLE, bend:0 },
+  };
+
   const cycle = {
-    w: 334,
-    h: 116,
+    w: 307, h: 132,
     parts: [
-      tube([[52, 66, 46], [158, 68, 41], [250, 62, 31], [292, 54, 15]]),
-      bead(322, 46, 7, { k: 0 }),
+      tube([[61,75,52],[127,73,46],[186,68,39],[237,59,29],[279,50,13]]),
+      bead(299,45,4,{k:0}),
     ],
     optics: VESICLE,
   };
@@ -384,8 +388,27 @@
     optics: { ...lobes3.optics, edge: 13, line: 0.6 },
   };
 
+  function banner(w) {
+    return { w, h: 58, parts: [
+      tube([[34, 29, 24], [63, 29, 20], [w - 61, 28, 21], [w - 27, 28, 15]]),
+    ], inner: [bead(34, 29, 16)], optics: { ...AIR, bend: 0, edge: 8, skin: [.42, .06] } };
+  }
+
+  function confirmButton(w) {
+    return { w, h: 48, parts: [
+      tube([[25, 25, 19], [w * .53, 24, 17.8], [w - 26, 23, 19]]),
+    ], optics: { ...AIR, bend: 0, edge: 10 } };
+  }
+
   L.Shapes = {
-    env, vein, cycle, bubbleWater, bubbleLight, bubbleFeed, bubbleNext, view, dialog, nameTag,
+    bannerShort: banner(228), bannerMedium: banner(284), bannerLong: banner(348),
+    confirmAccept: confirmButton(178), confirmBack: confirmButton(132),
+    ledgerKey: {
+      w: 168, h: 48,
+      parts: [tube([[25, 26, 17], [78, 26, 18], [120, 24.5, 17], [146, 21, 14]])],
+      optics: { ...AIR, bend: 0, edge: 9, spec: 1, contact: [.50, 3, 2.2], shadow: [.34, 8, 11] },
+    },
+    env, envTherm, vein, cycle, bubbleWater, bubbleLight, bubbleFeed, bubbleNext, view, dialog, nameTag,
     sheet, tongue, NAV, nav0: nav[0], nav1: nav[1], nav2: nav[2], nav3: nav[3], entry,
     tracks, thumb, lobes2,
     entryMap, lobes3, pip,

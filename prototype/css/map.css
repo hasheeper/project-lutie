@@ -19,13 +19,6 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  visibility: hidden;
-  transition: visibility 0s linear 0.28s;
-}
-
-.stage[data-mode="map"] .map {
-  visibility: visible;
-  transition: visibility 0s;
 }
 
 /* ── 1 · Printed ──────────────────────────────────────── */
@@ -36,24 +29,7 @@
   top: 62px;
 }
 
-.map__head,
-.map__lines,
-.map__missing,
-.callout {
-  opacity: 0;
-  transition: opacity 0.22s ease-out;
-}
-
-.stage[data-mode="map"] .map__head {
-  opacity: 1;
-  transition: opacity 0.36s var(--ease) 0.08s;
-}
-
-.stage[data-mode="map"] .map__lines,
-.stage[data-mode="map"] .callout {
-  opacity: 1;
-  transition: opacity 0.38s var(--ease) 0.1s;
-}
+.map__missing { opacity: 0; }
 
 /* The model is behind the glass of the port, and is cut where the glass is
    (map.js: fit). Only the canvas is inside the cut: the bubbles on the marks
@@ -85,19 +61,10 @@
 
 /* The model's light is allowed to run out before the box does. */
 .map__canvas {
-  opacity: 0;
-  translate: 0 8px;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 5%, #000 95%, transparent);
   -webkit-mask-composite: source-in;
   mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 5%, #000 95%, transparent);
   mask-composite: intersect;
-  transition: opacity 0.22s ease-out, translate 0.26s ease-out;
-}
-
-.stage[data-mode="map"] .map__canvas {
-  opacity: 1;
-  translate: 0 0;
-  transition: opacity 0.42s var(--ease) 0.08s, translate 0.48s var(--ease) 0.08s;
 }
 
 /* Said only if the model could not be had (map.js: attach). */
@@ -113,7 +80,7 @@
   white-space: nowrap;
 }
 
-.stage[data-mode="map"] .map:not(.has-model) .map__missing {
+[data-console-page="map"] .map:not(.has-model) .map__missing {
   opacity: 1;
   transition: opacity 0.9s var(--ease) 0.5s;
 }
@@ -378,7 +345,7 @@
   transition: visibility 0s linear 0.8s;
 }
 
-.stage[data-mode="map"] .map__views {
+[data-console-page="map"] .map__views {
   visibility: visible;
   transition: visibility 0s;
 }
@@ -397,10 +364,10 @@
   transition: opacity 0.6s var(--ease), color 0.45s var(--ease), translate 0.6s var(--ease-soft), box-shadow 0.6s var(--ease);
 }
 
-.stage[data-mode="map"] .map__views .glass__body,
-.stage[data-mode="map"] .map__views .glass__light,
-.stage[data-mode="map"] .map__views button,
-.stage[data-mode="map"] .map__views .lobes__bead {
+[data-console-page="map"] .map__views .glass__body,
+[data-console-page="map"] .map__views .glass__light,
+[data-console-page="map"] .map__views button,
+[data-console-page="map"] .map__views .lobes__bead {
   opacity: 1;
   transition: opacity 0.9s var(--ease) 0.4s, color 0.45s var(--ease), translate 0.6s var(--ease-soft), box-shadow 0.6s var(--ease);
 }

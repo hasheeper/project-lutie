@@ -1,0 +1,157 @@
+import { birthStar, compareId, connect, findConcept, liveEdges, liveStar, liveStars, reinforce, semanticKey, starMetrics, validName } from './concept-graph.ts';
+import type { GameV3, Id, Loop, LoopContext, LoopVerdict, Place, WebV3 } from './core-types.ts';
+import { FRUIT_AXES, inheritSoil } from './soil.ts';
+import { clampPoints, dimensionCount, dominantAxis, effectiveMask, EPS, validPoints } from './spectrum.ts';
+
+export function scanLoops(web: WebV3): Loop[] {
+  const neighbors = new Map(liveStars(web).map(node => [node.id, new Set<Id>()]));
+  for (const { ends: [a, b] } of liveEdges(web)) {
+    if (!neighbors.has(a) || !neighbors.has(b)) continue;
+    neighbors.get(a)!.add(b);
+    neighbors.get(b)!.add(a);
+  }
+  const metrics = new Map([...neighbors.keys()].map(id => [id, starMetrics(web, id)]));
+  const loops: Loop[] = [];
+
+  function add(path: Id[]) {
+    if (compareId(path[1], path.at(-1)!) >= 0) return;
+    const values = path.map(id => metrics.get(id)!);
+    loops.push({
+      key: JSON.stringify(path), nodeIds: path,
+      mean: values.reduce((sum, node) => sum + node.reinforcement, 0) / path.length,
+      minimum: Math.min(...values.map(node => node.reinforcement)),
+      effectiveDimensions: values.map(node => effectiveMask(node.spectrum)),
+    });
+  }
+
+  for (const a of neighbors.keys()) {
+    const first = neighbors.get(a)!;
+    for (const b of first) {
+      if (compareId(b, a) <= 0) continue;
+      const second = neighbors.get(b)!;
+      for (const c of second) {
+        if (compareId(c, a) <= 0) continue;
+        if (first.has(c)) {
+          add([a, b, c]);
+          continue;
+        }
+        for (const d of neighbors.get(c)!) {
+          if (d !== b && compareId(d, a) > 0 && first.has(d) && !second.has(d)) add([a, b, c, d]);
+        }
+      }
+    }
+  }
+  return loops.sort((a, b) => b.mean - a.mean || compareId(a.key, b.key));
+}
+
+export function loopSleeping(web: WebV3, loop: Loop) {
+  const old = web.loopCooldowns[loop.key];
+  if (old === undefined || loop.mean + EPS >= old * 1.35) return false;
+  return !loop.effectiveDimensions.some((mask, i) =>
+    dimensionCount(mask) > 1 && (mask & ~(web.loopCooldownDimensions[loop.key]?.[i] ?? 0)) !== 0
+  );
+}
+
+export const readyLoop = (loop: Loop) => loop.mean + EPS >= 4 && loop.minimum + EPS >= 2;
+
+export function eligibleLoops(web: WebV3) {
+  if (web.buds.filter(bud => bud.status !== 'crystallized').length >= 2) return [];
+  const occupied = new Set([...web.completedLoops, ...web.buds.map(bud => bud.loopKey)]);
+  return scanLoops(web).filter(loop => readyLoop(loop) && !occupied.has(loop.key) && !loopSleeping(web, loop)).slice(0, 3);
+}
+
+export function localLoopVerdicts({ candidates, nodes }: LoopContext): readonly LoopVerdict[] {
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  return candidates.map(loop => {
+    const stars = loop.nodeIds.map(id => byId.get(id)!);
+    const axes = new Set(stars.map(node => dominantAxis(node.spectrum)));
+    if (axes.size < 2 || !loop.effectiveDimensions.some(mask => dimensionCount(mask) > 1)) {
+      return { key: loop.key, kind: 'PASS' };
+    }
+    const [a, b] = stars.slice().sort((x, y) => Number(x.role === 'dynamic') - Number(y.role === 'dynamic'));
+    const shortName = (name: string) => name.split(/[与的]/u)[0].slice(0, 8) || name.slice(0, 8);
+    const endings = ['之间', '的余响', '的回声', '的另一面'];
+    const variant = Array.from(loop.key).reduce((sum, ch) => sum + ch.codePointAt(0)!, 0) % endings.length;
+    return {
+      key: loop.key, kind: 'EMERGE',
+      concept: { name: shortName(a.name) + '与' + shortName(b.name) + endings[variant], points: { p: 5, k: 7, m: 25 } },
+      theme: '原本分开的感觉，在同一处有了回声。',
+    };
+  });
+}
+
+export function reviewLoops(state: GameV3, place: Place, candidates: readonly Loop[], verdicts: readonly LoopVerdict[]): GameV3 {
+  const { run } = state;
+  if (run.cycle >= 7 || !candidates.length || run.lastLoopReviewSlice === run.slice) return state;
+  let web = run.web;
+  let approved = false;
+  for (const loop of candidates) {
+    const verdict = verdicts.find(entry => entry?.key === loop.key);
+    if (!verdict) continue;
+    const duplicate = verdict.kind === 'EMERGE' && validName(verdict.concept?.name) &&
+      (findConcept(web, verdict.concept.name) || web.buds.some(bud => semanticKey(bud.concept.name) === semanticKey(verdict.concept.name)));
+    if (verdict.kind === 'PASS' || duplicate) {
+      web = {
+        ...web, loopCooldowns: { ...web.loopCooldowns, [loop.key]: loop.mean },
+        loopCooldownDimensions: { ...web.loopCooldownDimensions, [loop.key]: loop.effectiveDimensions },
+      };
+    } else if (!approved && verdict.kind === 'EMERGE' &&
+      validName(verdict.concept?.name) && validPoints(verdict.concept?.points) &&
+      validName(verdict.theme)) {
+      const id = 'bud-' + web.nextId;
+      web = {
+        ...web, nextId: web.nextId + 1,
+        buds: [...web.buds, {
+          id, loopKey: loop.key, parentIds: loop.nodeIds, eventId: 'insight-' + id, status: 'pending',
+          place, soilGene: inheritSoil(place, loop.nodeIds.map(nodeId => web.nodes[nodeId])),
+          concept: { name: verdict.concept.name.trim(), points: clampPoints(verdict.concept.points, 25, 40) },
+          theme: verdict.theme.trim(),
+        }],
+      };
+      approved = true;
+    }
+  }
+  return { ...state, run: { ...run, web, lastLoopReviewSlice: run.slice } };
+}
+
+export function crystallizeBud(state: GameV3, id: Id): WebV3 {
+  const { run } = state;
+  const bud = run.web.buds.find(entry => entry.id === id && entry.status === 'reserved');
+  if (run.cycle >= 7 || !bud) return run.web;
+  const existing = findConcept(run.web, bud.concept.name);
+  if (existing && !existing.alive) return run.web;
+  let web = existing ? reinforce(run.web, existing.id) : birthStar(run.web, bud.concept, bud.place, bud.parentIds, run.slice, run.runIndex, { soilGene: bud.soilGene });
+  const node = findConcept(web, bud.concept.name);
+  if (!node) return run.web;
+  for (const parent of bud.parentIds) {
+    if (liveStar(web, parent)) web = connect(web, parent, node.id, { zh: '一同想起' });
+  }
+  return {
+    ...web, buds: web.buds.map(entry => entry === bud ? { ...entry, status: 'crystallized' } : entry),
+    completedLoops: [...web.completedLoops, bud.loopKey],
+  };
+}
+
+export function matureFruits(state: GameV3, place: Place): WebV3 {
+  const { run } = state;
+  if (run.cycle < 4 || run.cycle >= 7) return run.web;
+  const inputs = liveStars(run.web).filter(node => !node.isInstinctBase && node.role !== 'fruit').map(node => ({
+    node, metrics: starMetrics(run.web, node.id),
+  }));
+  const names = { boundary: '边界', home: '依恋', identity: '自我', freedom: '远方' };
+  let web = run.web;
+  for (const id of Object.keys(FRUIT_AXES) as (keyof typeof FRUIT_AXES)[]) {
+    if (web.fruitMaturedAt[id] !== undefined) continue;
+    const axis = FRUIT_AXES[id];
+    const scored = inputs.map(({ node, metrics }) => ({
+      node, score: node.soilGene[axis] * metrics.reinforcement * (metrics.isMind && node.role === 'dynamic' ? 2 : 1),
+    }));
+    if (scored.reduce((sum, entry) => sum + entry.score, 0) + EPS < 12) continue;
+    const parents = scored.filter(entry => entry.score > 0).sort((a, b) => b.score - a.score || compareId(a.node.id, b.node.id))
+      .slice(0, 3).map(entry => entry.node.id);
+    const grown = birthStar(web, { name: names[id], points: { p: 0, k: 10, m: 30 } }, place, parents,
+      run.slice, run.runIndex, { id, role: 'fruit' });
+    if (grown !== web) web = { ...grown, fruitMaturedAt: { ...grown.fruitMaturedAt, [id]: run.slice } };
+  }
+  return web;
+}

@@ -12,5 +12,6 @@
     ],
     "paddingPx": 24
   },
-  "defaultState": "drift"
+  "poster": "./slices/reference.png",
+  "defaultState": "calm"
 }

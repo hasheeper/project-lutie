@@ -1,6 +1,6 @@
 import { AIR, changeVitals, climatePressure, cycleOf } from './state.ts';
+import { cycleOfV3 } from './season-v3.ts';
 import type { PlacedItem, RoomId, RunState } from './state.ts';
-import type { SliceContext } from './providers.ts';
 import { matchingSeeds } from './web-engine.ts';
 
 export const DESTINATIONS = { street: '法叶街生活区', shoal: '西北迷雾浅滩', institute: '生物研究所本部' };
@@ -14,15 +14,16 @@ export const SENSE_GLYPHS = { touch: '◆', light: '○', taste: '△', sound: '
 export const CARRY_MIN = 60;
 export const DISTANT_WORD: Record<Destination, string> = { street: 'crowd', shoal: 'sea', institute: 'sky' };
 
-export function checkOuting(s: RunState, mode: OutingMode) {
+export function checkOuting(s: Readonly<Pick<RunState, 'phase' | 'vitals' | 'cycle'>> & { history: readonly Pick<RunState['history'][number], 'outing' | 'slice'>[] }, mode: OutingMode) {
+  const yearOf = 'runIndex' in s ? cycleOfV3 : cycleOf;
   let reason = '';
   if (!Object.hasOwn(OUTING_MODES, mode)) reason = '未知外出模式';
   else if (s.phase !== 'brief' && s.phase !== 'choose') reason = '本季行动已选';
   else if (s.vitals.hydCap < 100) reason = '体力上限收缩，舱门已封';
-  else if (mode === 'carry' && s.vitals.hyd < CARRY_MIN) reason = '提箱需要至少 ' + CARRY_MIN + ' 凝润';
+  else if (mode === 'carry' && s.vitals.hyd < CARRY_MIN) reason = '凝润不足，需先回池补水';
   else if (
     mode === 'carry' &&
-    s.history.some((h) => h.outing?.mode === 'carry' && cycleOf(h.slice) === s.cycle)
+    s.history.some((h) => h.outing?.mode === 'carry' && yearOf(h.slice) === s.cycle)
   )
     reason = '本年已提箱远足';
   return { allowed: !reason, reason };
@@ -32,7 +33,7 @@ const DISTANCE: Record<Destination, { hyd: number; press: number }> = {
   shoal: { hyd: 48, press: 42 },
   institute: { hyd: 44, press: 40 },
 };
-export function outingCost(s: RunState, dest: Destination, mode: OutingMode) {
+export function outingCost(s: Readonly<Pick<RunState, 'air' | 'seasonBrief'>>, dest: Destination, mode: OutingMode) {
   if (mode === 'solo') return { hyd: 0, press: 3 };
   const trip = DISTANCE[dest];
   // The portable case retains most of its moisture. Air and seasonal weather still affect the journey.
@@ -47,12 +48,13 @@ export function outingForecast(s: RunState, dest: Destination, mode: OutingMode)
   const { hyd: hydAt, press: pressAt } = changeVitals(entered, { press: climatePressure(s) }).vitals;
   return { hyd: hydAt - s.vitals.hyd, press: pressAt - s.vitals.press, hydAt, pressAt };
 }
-export function instituteYear(s: RunState, outing?: Outing | null): InstituteYear | null {
+export function instituteYear(s: Readonly<Pick<RunState, 'cycle' | 'slice' | 'institute'>> & { history: readonly Pick<RunState['history'][number], 'slice'>[] }, outing?: Outing | null): InstituteYear | null {
+  const yearOf = 'runIndex' in s ? cycleOfV3 : cycleOf;
   const current = INSTITUTE_YEARS.find((y) => y === s.cycle);
   if (
     current &&
     s.institute.reports[current] === null &&
-    (outing?.dest === 'institute' || current === 7 || cycleOf(s.slice + 1) > current)
+    (outing?.dest === 'institute' || current === 7 || yearOf(s.slice + 1) > current)
   )
     return current;
   // A visitor displaced by another event stays available on subsequent turns.
@@ -61,7 +63,7 @@ export function instituteYear(s: RunState, outing?: Outing | null): InstituteYea
       (y) =>
         y < s.cycle &&
         s.institute.reports[y] === null &&
-        s.history.some((h) => cycleOf(h.slice) === y && cycleOf(h.slice + 1) > y),
+        s.history.some((h) => yearOf(h.slice) === y && yearOf(h.slice + 1) > y),
     ) ?? null
   );
 }
@@ -155,7 +157,7 @@ function placement(room: RoomId, index: number): [number, number, number] {
 export function drawOutingItem(
   dest: Destination,
   mode: OutingMode,
-  ctx: Pick<SliceContext, 'slice' | 'heldItems'>,
+  ctx: { slice: number; heldItems: readonly Pick<PlacedItem, 'templateId' | 'room'>[] },
 ): PlacedItem {
   const pool = STOCK[dest][mode];
   const count = (key: string) => ctx.heldItems.filter((i) => i.templateId === key).length;

@@ -17,6 +17,7 @@
     precision highp float;
     uniform vec2 uRes;
     uniform float uTime;
+    uniform float uPresence;
 
     const float TAU = 6.28318530718;
 
@@ -51,13 +52,26 @@
       float waterMask = 1.0 - smoothstep(0.55, 0.95, y) * 0.6;
 
       vec3 tint = vec3(0.52, 0.94, 1.0);
-      gl_FragColor = vec4(tint * (onFloor * floorMask * 0.5 + inWater * waterMask * 0.085), 1.0);
+      vec3 light = tint * (onFloor * floorMask * 0.5 + inWater * waterMask * 0.085);
+      if (uPresence > 0.5) {
+        // A broad oblique shaft lights suspended water between the stone and the text.
+        // The same folds that light the floor vary its density across the beam.
+        float crossBeam = uv.x - 0.46 + (y - 0.47) * 0.31;
+        vec2 volume = vec2(crossBeam / 0.31, (y - 0.46) / 0.30);
+        float shaft = exp(-dot(volume, volume));
+        float drift = uTime * 0.15;
+        float folds = sin(crossBeam * 38.0 + sin(y * 4.0 + drift) * 0.45 + drift);
+        float scatter = shaft * (0.74 + 0.13 * folds + 0.16 * min(inWater * 3.0, 1.0));
+        light += vec3(0.15, 0.47, 0.50) * scatter;
+      }
+      gl_FragColor = vec4(light, 1.0);
     }`;
 
   let gl = null;
   let glCanvas = null;
   let uRes = null;
   let uTime = null;
+  let uPresence = null;
 
   function compile(type, src) {
     const s = gl.createShader(type);
@@ -85,6 +99,7 @@
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       uRes = gl.getUniformLocation(prog, 'uRes');
       uTime = gl.getUniformLocation(prog, 'uTime');
+      uPresence = gl.getUniformLocation(prog, 'uPresence');
     } catch (err) {
       // The painted caustics in the artwork remain; only the motion is lost.
       console.warn('[water] caustics disabled:', err.message);
@@ -279,10 +294,16 @@
     }
   }
 
+  function whisper(cue) {
+    // A voice barely stirs the caustics; the stronger surge belongs to a room crossing.
+    flow = Math.max(flow, cue === 'ripple' ? 1.23 : 1.10);
+  }
+
   L.Water = {
     init,
     resize,
-    surge,
+    surge, whisper,
+    setPresenceLight(on) { if (gl) gl.uniform1f(uPresence, on ? 1 : 0); },
     /** The caustics as an image, for anything that wants the same water (the map's pools); null without WebGL. */
     caustics: () => (gl ? glCanvas : null),
   };

@@ -204,6 +204,20 @@
   white-space: nowrap;
 }
 
+.row .row__restart {
+  justify-self: start;
+  padding: 7px 17px;
+  border: 1px solid var(--ice-4);
+  border-radius: 18px;
+  font: 14px var(--font-label);
+  letter-spacing: .1em;
+  color: var(--ice-2);
+}
+.row .row__restart:hover, .row .row__restart:focus-visible {
+  border-color: var(--ice);
+  color: #fff;
+}
+
 /* The names of the pages, beside their bubbles. The chosen one lies in the
    tongue of the film; the others are printed on bare glass, so each has a
    breath of shade behind it and no more. */

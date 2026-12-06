@@ -14,6 +14,24 @@
   'use strict';
 
   const PAD = 28; // canvas padding around shape for clean outer contact shadow + tight optical scatter
+  let grainTile;
+
+  function getGrainTile() {
+    if (grainTile) return grainTile;
+    grainTile = document.createElement('canvas');
+    grainTile.width = grainTile.height = 128;
+    const ctx = grainTile.getContext('2d');
+    const pixels = ctx.createImageData(128, 128);
+    let seed = 0x51ae37;
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const level = seed >>> 24;
+      pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = level;
+      pixels.data[i + 3] = 255;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    return grainTile;
+  }
 
   function makeCanvas(w, h, ratio) {
     const c = document.createElement('canvas');
@@ -145,6 +163,52 @@
     ctx.restore();
   }
 
+  // The inner contour belongs to the page that obscures it. The outer glass is shared.
+  function bakeInset(cfg) {
+    const ratio = cfg.ratio;
+    const canvas = makeCanvas(cfg.w, cfg.h, ratio);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(ratio, ratio);
+    ctx.translate(PAD, PAD);
+    // 3. Optional recessed MAP bay ("凹槽"): slightly deeper calm optical well + physically lit lip with dock cutout
+    if (cfg.bay) {
+      const bayP = new Path2D(cfg.bay.outer);
+      ctx.save();
+      ctx.clip(bayP);
+      const wellTint = ctx.createLinearGradient(0, 145, 0, 890);
+      wellTint.addColorStop(0, 'rgba(2, 14, 24, 0.28)');
+      wellTint.addColorStop(0.2, 'rgba(4, 20, 34, 0.08)');
+      wellTint.addColorStop(0.84, 'rgba(4, 22, 36, 0.08)');
+      wellTint.addColorStop(1, 'rgba(8, 34, 52, 0.20)');
+      ctx.fillStyle = wellTint;
+      ctx.fill(bayP);
+      // Recessed top-left occlusion shadow cast inside the carved glass wall
+      ctx.strokeStyle = 'rgba(1, 10, 18, 0.56)';
+      ctx.lineWidth = 10;
+      ctx.filter = 'blur(5px)';
+      ctx.translate(2, 4);
+      ctx.stroke(bayP);
+      ctx.restore();
+
+      drawBayStrokesWithCutout(ctx, cfg.w, cfg.h, ratio, cfg.bay);
+    }
+
+    // 4. Optional explicit panoramic inner contour (e.g. `webInner` on WEB/ARCHIVE backplane)
+    //    OR mathematically uniform parallel inner bevel derived directly from `outerP` (for 3D wings!)
+    if (cfg.inner) {
+      const innerP = new Path2D(cfg.inner);
+      const wg = ctx.createLinearGradient(0, 0, cfg.w, cfg.h);
+      wg.addColorStop(0, 'rgba(214, 248, 255, 0.30)');
+      wg.addColorStop(0.38, 'rgba(132, 220, 246, 0.14)');
+      wg.addColorStop(0.72, 'rgba(132, 220, 246, 0.14)');
+      wg.addColorStop(1, 'rgba(196, 242, 255, 0.26)');
+      ctx.strokeStyle = wg;
+      ctx.lineWidth = 0.95;
+      ctx.stroke(innerP);
+    }
+    return canvas;
+  }
+
   /**
    * Bakes one luminous, edge-lit optical glass plate into a static transparent Canvas.
    * ALL highlights, edge scatter, and uniform inner bevels derive from the single `outer` Path2D.
@@ -190,6 +254,19 @@
       ctx.fill(outerP);
     }
 
+    if (cfg.centerClear > 0) {
+      ctx.save();
+      ctx.translate(cfg.w / 2, cfg.h / 2);
+      ctx.scale(cfg.w * .48, cfg.h * .44);
+      const clear = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      clear.addColorStop(0, `rgba(0, 0, 0, ${cfg.centerClear})`);
+      clear.addColorStop(1, 'transparent');
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = clear;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+
     // Subtle deep-marine glass edge absorption (gives edges real density without turning black)
     if (cfg.edgeAbsorb > 0) {
       ctx.save();
@@ -223,42 +300,22 @@
       ctx.fillRect(0, 0, cfg.w, cfg.h);
     }
 
-    // 3. Optional recessed MAP bay ("凹槽"): slightly deeper calm optical well + physically lit lip with dock cutout
-    if (cfg.bay) {
-      const bayP = new Path2D(cfg.bay.outer);
+    if (cfg.grainAlpha > 0) {
       ctx.save();
-      ctx.clip(bayP);
-      const wellTint = ctx.createLinearGradient(0, 145, 0, 890);
-      wellTint.addColorStop(0, 'rgba(2, 14, 24, 0.28)');
-      wellTint.addColorStop(0.2, 'rgba(4, 20, 34, 0.08)');
-      wellTint.addColorStop(0.84, 'rgba(4, 22, 36, 0.08)');
-      wellTint.addColorStop(1, 'rgba(8, 34, 52, 0.20)');
-      ctx.fillStyle = wellTint;
-      ctx.fill(bayP);
-      // Recessed top-left occlusion shadow cast inside the carved glass wall
-      ctx.strokeStyle = 'rgba(1, 10, 18, 0.56)';
-      ctx.lineWidth = 10;
-      ctx.filter = 'blur(5px)';
-      ctx.translate(2, 4);
-      ctx.stroke(bayP);
+      ctx.globalAlpha = cfg.grainAlpha;
+      ctx.fillStyle = ctx.createPattern(getGrainTile(), 'repeat');
+      ctx.fillRect(0, 0, cfg.w, cfg.h);
       ctx.restore();
-
-      drawBayStrokesWithCutout(ctx, cfg.w, cfg.h, ratio, cfg.bay);
     }
 
-    // 4. Optional explicit panoramic inner contour (e.g. `webInner` on WEB/ARCHIVE backplane)
-    //    OR mathematically uniform parallel inner bevel derived directly from `outerP` (for 3D wings!)
-    if (cfg.inner) {
-      const innerP = new Path2D(cfg.inner);
-      const wg = ctx.createLinearGradient(0, 0, cfg.w, cfg.h);
-      wg.addColorStop(0, 'rgba(214, 248, 255, 0.30)');
-      wg.addColorStop(0.38, 'rgba(132, 220, 246, 0.14)');
-      wg.addColorStop(0.72, 'rgba(132, 220, 246, 0.14)');
-      wg.addColorStop(1, 'rgba(196, 242, 255, 0.26)');
-      ctx.strokeStyle = wg;
-      ctx.lineWidth = 0.95;
-      ctx.stroke(innerP);
-    } else if (cfg.uniformBevel) {
+    // Plate-specific relief is baked behind the inner bevel, inside the same outer cut.
+    if (cfg.drawInterior) {
+      ctx.save();
+      cfg.drawInterior(ctx, outerP);
+      ctx.restore();
+    }
+
+    if (cfg.uniformBevel) {
       const b = cfg.uniformBevel;
       drawUniformInnerBevel(
         ctx, outerP, cfg.w, cfg.h, ratio,
@@ -289,21 +346,22 @@
     // 6. Delicate Dark Exterior Contrast Rim underneath the crisp main optical edge
     ctx.save();
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(1, 10, 18, 0.36)';
+    ctx.strokeStyle = `rgba(1, 10, 18, ${cfg.darkRimAlpha ?? .36})`;
     ctx.lineWidth = 2.4;
     ctx.stroke(outerP);
     ctx.restore();
 
-    // 7. Razor-Crisp Main Optical Edge along the EXACT `outerP` (side edges stay clearly visible >= 0.30!)
+    // 7. Directional optical edge along the original cut.
     ctx.save();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     const rimG = ctx.createLinearGradient(0, 0, cfg.w * 0.92, cfg.h);
-    rimG.addColorStop(0, 'rgba(232, 252, 255, 0.84)');
-    rimG.addColorStop(0.22, 'rgba(176, 240, 255, 0.52)');
-    rimG.addColorStop(0.52, 'rgba(134, 222, 248, 0.30)');
-    rimG.addColorStop(0.8, 'rgba(168, 236, 255, 0.42)');
-    rimG.addColorStop(1, 'rgba(218, 248, 255, 0.64)');
+    const rim = cfg.rimStops ?? [.84, .52, .30, .42, .64];
+    rimG.addColorStop(0, `rgba(232, 252, 255, ${rim[0]})`);
+    rimG.addColorStop(0.22, `rgba(176, 240, 255, ${rim[1]})`);
+    rimG.addColorStop(0.52, `rgba(134, 222, 248, ${rim[2]})`);
+    rimG.addColorStop(0.8, `rgba(168, 236, 255, ${rim[3]})`);
+    rimG.addColorStop(1, `rgba(218, 248, 255, ${rim[4]})`);
     ctx.strokeStyle = rimG;
     ctx.lineWidth = cfg.rimWidth || 1.3;
     ctx.stroke(outerP);
@@ -346,5 +404,5 @@
     return canvas;
   }
 
-  L.ConsoleOptics = { bakePlate, PAD };
+  L.ConsoleOptics = { bakePlate, bakeInset, PAD };
 })(window.Lutie);

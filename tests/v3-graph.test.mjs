@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  addSatellite, birthStar, connect, findConcept, lightSeed, newWeb, promoteSatellite, reinforce, starMetrics,
+} from '../src/game/concept-graph.ts';
+import { addLink, startNewRun, selectAir, readGame, diffAnimations, collectEligibleLoops, advanceSlice, reserveBud,
+  commitAction, playScene, applyChoice, settleSlice, enterWebStep } from '../src/game/engine-v3.ts';
+import { applyGrowth } from '../src/game/growth.ts';
+import { eligibleLoops, loopSleeping, matureFruits, reviewLoops, scanLoops } from '../src/game/loops.ts';
+import { readFullness, readMembrane, readStability, readTexture } from '../src/game/readings.ts';
+import { inheritSoil } from '../src/game/soil.ts';
+import { EPS, effectiveMask, spectrumOf, reinforcementOf, isMind } from '../src/game/spectrum.ts';
+
+const close = (actual, expected) => assert.ok(Math.abs(actual - expected) <= EPS, actual + ' differs from ' + expected);
+const graph = (web, options = {}) => {
+  const state = startNewRun();
+  return { ...state, run: { ...state.run, web, ...options } };
+};
+
+test('V3 spectrum fills empty space, conserves all four shares over capacity and withdraws contributions exactly', () => {
+  const web = newWeb();
+  const withK = addSatellite(web, 'water', { name: '一起记住', points: { p: 0, k: 12, m: 0 } }, 'event');
+  assert.deepEqual(starMetrics(withK, 'water').spectrum, { p: .3, k: .12, m: 0, empty: .58 });
+  const newLink = connect(withK, 'water', 'glass', { zh: '水迹' }, { points: { p: 9, k: 5, m: 10 }, source: 'link' });
+  const edge = Object.values(newLink.edges).find(entry => entry.bridgeZh === '水迹');
+  for (const id of edge.ends) {
+    const points = starMetrics(newLink, id).points;
+    assert.equal(points.m - starMetrics(withK, id).points.m, 10);
+  }
+  const lost = { ...newLink, satellites: {
+    ...newLink.satellites, [edge.satelliteId]: { ...newLink.satellites[edge.satelliteId], status: 'lost' },
+  } };
+  for (const id of edge.ends) assert.deepEqual(starMetrics(lost, id).spectrum, starMetrics(withK, id).spectrum);
+  for (const points of [{ p: 30, k: 10, m: 5 }, { p: 60, k: 20, m: 20 }, { p: 200, k: 77, m: 25 }]) {
+    close(Object.values(spectrumOf(points)).reduce((sum, value) => sum + value, 0), 1);
+  }
+  assert.equal(readFullness(spectrumOf({ p: 39, k: 0, m: 0 })).kind, 'hollow');
+  assert.equal(readFullness(spectrumOf({ p: 40, k: 0, m: 0 })).kind, 'filling');
+  assert.equal(readFullness(spectrumOf({ p: 60, k: 40, m: 0 })).kind, 'full');
+  assert.equal(effectiveMask(spectrumOf({ p: 10, k: 10, m: 9.99 })), 3);
+  assert.equal(isMind(spectrumOf({ p: 60, k: 20, m: 20 })), true);
+  assert.equal(isMind(spectrumOf({ p: 61, k: 20, m: 20 })), false);
+  close(reinforcementOf(spectrumOf({ p: 30, k: 10, m: 20 }), 1, 1, 1), 4.5 * 1.8);
+  assert.equal(readTexture(spectrumOf({ p: 30, k: 10, m: 10 })).kind, 'triple');
+  assert.equal(readStability(7).kind, 'rooted');
+});
+
+test('player links spend one inspiration and accept optional localized bridge text', () => {
+  const state = selectAir(startNewRun(), 'tide');
+  assert.equal(Object.values(state.run.web.nodes).every(node => node.intrinsic.m === 0), true);
+  const custom = addLink(state, 'light', 'glass', { zh: ' 雾后的一点光 ', en: 'a light beyond the mist' });
+  const edge = Object.values(custom.run.web.edges).find(entry => entry.bridgeZh === '雾后的一点光');
+  assert.equal(edge.bridgeEn, 'a light beyond the mist');
+  assert.equal(custom.run.inspiration, state.run.inspiration - 1);
+  assert.equal(addLink(custom, 'glass', 'light'), custom);
+  assert.equal(addLink(custom, 'ghost', 'light'), custom);
+  assert.equal(addLink(custom, 'light', 'light'), custom);
+  const defaultEdge = Object.values(addLink(state, 'light', 'glass').run.web.edges).at(-1);
+  assert.equal(defaultEdge.bridgeZh, '闪光');
+  assert.deepEqual(diffAnimations(state, custom).map(event => event.type), ['graph_changed']);
+  const view = readGame(custom);
+  view.edges.at(-1).ends[0] = 'edited-copy';
+  assert.equal(custom.run.web.edges[edge.id].ends.includes('edited-copy'), false);
+});
+
+test('both promotion topologies retain the specified endpoint weights and respect semantic and slice quotas', () => {
+  const blank = newWeb();
+  let web = addSatellite(blank, 'water', { name: '温度', points: { p: 12, k: 0, m: 0 } }, 'event');
+  const sat = Object.values(web.satellites)[0];
+  web = promoteSatellite(web, sat.id, { name: '温度', points: { p: 20, k: 0, m: 0 } }, 'pool', 2, 1);
+  const star = findConcept(web, '温度');
+  assert.equal(star.intrinsic.p, 25);
+  close(starMetrics(web, 'water').points.p, 30 + 12 * .9);
+  assert.ok(starMetrics(web, star.id).satellites.length >= 3);
+  const distilled = Object.values(web.edges).find(edge => edge.ends.includes(star.id) && edge.ends.includes('water'));
+  const oldPoints = web.satellites[distilled.satelliteId].contribution.p;
+  web = promoteSatellite(web, distilled.satelliteId, { name: '余温', points: { p: 45, k: 10, m: 0 } }, 'living', 3, 1);
+  const newStar = findConcept(web, '余温');
+  assert.equal(web.edges[distilled.id].status, 'split');
+  assert.equal(web.satellites[distilled.satelliteId].promotedTo, newStar.id);
+  close(starMetrics(web, 'water').points.p, 30 + oldPoints * .8);
+  assert.equal(Object.values(web.edges).filter(edge => edge.ends.includes(newStar.id)).length, 2);
+
+  web = addSatellite(web, 'water', { name: '探温', points: { p: 13, k: 0, m: 0 } }, 'event');
+  const second = Object.values(web.satellites).at(-1);
+  const quota = { added: 0, promoted: false };
+  const result = applyGrowth(graph(web), web, 'pool', [
+    { kind: 'promote', satelliteId: second.id, concept: { name: '热乎！', points: { p: 25, k: 0, m: 0 } } },
+    { kind: 'promote', satelliteId: second.id, concept: { name: '微温', points: { p: 25, k: 0, m: 0 } } },
+    ...['一', '二', '三'].map(name => ({ kind: 'add_satellite', nodeId: 'water', concept: { name, points: { p: 12, k: 0, m: 0 } } })),
+  ], quota);
+  assert.equal(result.satellites[second.id].status, 'attached');
+  assert.equal(result.nodes[star.id].repeatCount, 1);
+  assert.equal(findConcept(result, '微温'), undefined);
+  assert.deepEqual(quota, { added: 2, promoted: true });
+});
+
+test('unoriented loop keys are stable, chorded quads are absent and a dense 42-node graph yields only triangles', () => {
+  let web = { ...newWeb(), edges: {} };
+  const path = ['water', 'glass', 'light', 'pain'];
+  for (let i = 0; i < path.length; i++) web = connect(web, path[i], path[(i + 1) % path.length]);
+  const [loop] = scanLoops(web);
+  assert.equal(loop.nodeIds.length, 4);
+  const reversed = { ...web, edges: Object.fromEntries(Object.entries(web.edges).reverse()) };
+  assert.deepEqual(scanLoops(reversed), [loop]);
+  web = connect(web, 'water', 'light');
+  assert.deepEqual(scanLoops(web).map(entry => entry.nodeIds.length), [3, 3]);
+  assert.equal(readMembrane({ ...loop, mean: 2.79, minimum: 2 }), 'none');
+  assert.equal(readMembrane({ ...loop, mean: 2.8, minimum: 2 }), 'brewing');
+  assert.equal(readMembrane({ ...loop, mean: 4, minimum: 2 }), 'ready');
+
+  const ids = Array.from({ length: 42 }, (_, index) => 'n' + String(index).padStart(2, '0'));
+  const nodes = Object.fromEntries(ids.map(id => [id, { ...web.nodes.water, id }]));
+  const edges = Object.fromEntries(ids.flatMap((a, i) => ids.slice(i + 1).map(b => [a + b, { id: a + b, ends: [a, b], status: 'live' }])));
+  const dense = scanLoops({ ...web, nodes, edges });
+  assert.equal(dense.length, 42 * 41 * 40 / 6);
+  assert.ok(dense.every(entry => entry.nodeIds.length === 3));
+});
+
+test('sleeping loops free the Top-3 slots, reopen on a 35% gain or cross and yield at most two buds', () => {
+  let web = { ...newWeb(), edges: {} };
+  const ids = ['water', 'light', 'touch', 'pain', 'glass', 'name'];
+  for (const [i, a] of ids.entries()) {
+    web = reinforce(web, a, 4);
+    for (const b of ids.slice(i + 1)) web = connect(web, a, b);
+  }
+  const a = graph(web, { phase: 'web_step' });
+  const first = collectEligibleLoops(a).candidates;
+  assert.equal(first.length, 3);
+  const asleep = reviewLoops(a, 'pool', first, first.map(loop => ({ key: loop.key, kind: 'PASS' })));
+  const [original] = first;
+  assert.equal(loopSleeping(asleep.run.web, original), true);
+  assert.equal(loopSleeping(asleep.run.web, { ...original, mean: original.mean * 1.35 }), false);
+  assert.equal(loopSleeping(asleep.run.web, { ...original, effectiveDimensions: [3, 1, 1] }), false);
+  assert.ok(eligibleLoops(asleep.run.web).every(loop => !first.some(entry => entry.key === loop.key)));
+
+  const emergence = loops => loops.map((loop, i) => ({ key: loop.key, kind: 'EMERGE', theme: '回声。',
+    concept: { name: '岩间回声' + i, points: { p: 5, k: 5, m: 25 } } }));
+  let grown = advanceSlice(a, emergence(first));
+  assert.equal(grown.run.web.buds.length, 1);
+  grown = { ...grown, run: { ...grown.run, phase: 'web_step' } };
+  grown = advanceSlice(grown, emergence(collectEligibleLoops(grown).candidates).map((entry, i) =>
+    ({ ...entry, concept: { ...entry.concept, name: '海边回声' + i } })));
+  assert.equal(grown.run.web.buds.length, 2);
+  assert.equal(eligibleLoops(grown.run.web).length, 0);
+  const bud = grown.run.web.buds[0];
+  let reserved = reserveBud({ ...grown, run: { ...grown.run, web: { ...grown.run.web, edges: {} } } }, bud.id);
+  assert.equal(reserved.run.phase, 'prelude');
+  assert.equal(commitAction(reserved, { kind: 'room', room: 'pool' }), reserved);
+  assert.equal(findConcept(reserved.run.web, bud.concept.name), undefined);
+  reserved = applyChoice(playScene(reserved), 0);
+  const finished = settleSlice(reserved);
+  assert.ok(findConcept(finished.run.web, bud.concept.name));
+  assert.equal(finished.run.web.buds[0].status, 'crystallized');
+  assert.ok(finished.run.web.completedLoops.includes(bud.loopKey));
+  assert.equal(finished.run.inspirationBonus, 1);
+  const next = advanceSlice(enterWebStep(finished));
+  const later = settleSlice(applyChoice(playScene(reserveBud(next, grown.run.web.buds[1].id)), 0));
+  assert.equal(later.run.web.completedLoops.length, 2);
+  assert.equal(later.run.inspirationBonus, 0);
+  assert.equal(settleSlice(finished), finished);
+});
+
+test('soil averages its parents with the place and a fruit matures on the first matching settlement', () => {
+  const web = newWeb();
+  const onlyPlace = inheritSoil('living', []);
+  const inherited = inheritSoil('living', [web.nodes.water, web.nodes.glass]);
+  for (const key of Object.keys(inherited)) close(inherited[key],
+    .4 * onlyPlace[key] + .6 * (web.nodes.water.soilGene[key] + web.nodes.glass.soilGene[key]) / 2);
+  close(Object.values(inherited).reduce((sum, value) => sum + value, 0), 1);
+  const parent = birthStar(lightSeed(web, 'pudding', 3, 'living'),
+    { name: '回来的灯', points: { p: 0, k: 0, m: 40 } }, 'living', ['name'], 8, 1);
+  const rich = reinforce(parent, findConcept(parent, '回来的灯').id, 20);
+  const state = graph(rich, { cycle: 4, slice: 17 });
+  const mature = matureFruits(state, 'living');
+  assert.equal(mature.fruitMaturedAt.home, 17);
+  assert.ok(mature.nodes.home.alive);
+  assert.equal(matureFruits(graph(mature, { cycle: 4, slice: 18 }), 'living'), mature);
+});

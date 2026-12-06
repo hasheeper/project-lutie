@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <title>Lutie 3D Layout Reference Camera</title>
+  <style>
+    html, body { margin: 0; width: 1536px; height: 1024px; overflow: hidden; background: #071a2a; }
+    canvas { display: block; width: 1536px; height: 1024px; }
+    #badge {
+      position: fixed; left: 20px; top: 16px; padding: 6px 12px;
+      font: 500 13px/1.2 "Avenir Next", "PingFang SC", sans-serif;
+      letter-spacing: 0.12em; color: rgba(236, 252, 255, 0.86);
+      background: rgba(5, 18, 30, 0.65); border: 1px solid rgba(196, 238, 252, 0.25);
+      border-radius: 4px; pointer-events: none;
+    }
+    #badge[hidden] { display: none; }
+  </style>
+  <script type="importmap">{"imports":{"three":"../design-studio/vendor/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="c" width="1536" height="1024"></canvas>
+<div id="badge" hidden></div>
+<script type="module">
+import * as T from 'three';
+import { createFacility } from '../design-studio/model.js';
+import { tuneContours, cutTop } from '../design-studio/contours.js';
+import { createPresentation, createFloorReflection, addFloorReflection, createOpticalPanels, createLighting } from '../design-studio/rendering.js';
+import { DEFAULTS } from '../design-studio/space.mjs';
+
+const W = 1536, H = 1024, ASPECT = W / H;
+const canvas = document.getElementById('c');
+const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H, false);
+renderer.setClearColor(0x071a2a);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.localClippingEnabled = true;
+renderer.outputColorSpace = T.SRGBColorSpace;
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.16;
+
+const scene = new T.Scene();
+const lighting = createLighting(renderer);
+lighting.addTo(scene);
+const fpvFill = new T.AmbientLight(0xdce8f2, 0.42);
+scene.add(fpvFill);
+
+const presentation = createPresentation(renderer);
+const floorReflection = createFloorReflection(renderer);
+const opticalPanels = createOpticalPanels(renderer);
+presentation.setSize(W, H);
+floorReflection.setSize(W, H);
+opticalPanels.setSize(W, H);
+
+const facility = createFacility(DEFAULTS);
+scene.add(facility.root);
+opticalPanels.bind(facility.root);
+addFloorReflection(facility.root.getObjectByName('living-floor').material, floorReflection);
+
+// Hide diagram overlays & hologram human/Lutie proxies so AI sees pure architecture + furniture.
+for (const k of ['dimensions', 'human', 'lutie', 'plumbing', 'section', 'caps', 'selection']) {
+  facility.groups[k].visible = false;
+}
+facility.groups.furniture.children.forEach((child) => {
+  if (child.isMesh && child.material?.isShaderMaterial) child.visible = false;
+  if (child.isGroup && !child.userData?.type) {
+    let hasGel = false;
+    child.traverse((o) => { if (o.isMesh && o.material?.isShaderMaterial) hasGel = true; });
+    if (hasGel) child.visible = false;
+  }
+});
+
+const SHOTS = {
+  plan: {
+    mode: 'iso', halfH: 5.2, pos: [0, 25, 0.001], target: [0, 0, 0], up: [0, 0, -1], cutNear: [],
+    label: '00 · 全屋顶视平面图 (12.5m × 8.0m)',
+  },
+  iso_living_sofa: {
+    mode: 'iso', halfH: 3.55, pos: [-11.5, 10.5, -8.5], target: [-3.9, 0.25, 1.55], cutNear: ['west', 'north'],
+    label: '04-A · 客厅与亲水移门 (3D 剖切布局)',
+  },
+  fpv_living_sofa: {
+    mode: 'fpv', fov: 72, pos: [-2.15, 1.22, 2.38], target: [-4.65, 0.94, 2.22],
+    label: '04-A · 客厅与亲水移门 (第一人称 3D 机位)',
+  },
+  iso_dining_kitchen: {
+    mode: 'iso', halfH: 3.25, pos: [-6.5, 10.5, -9.5], target: [0.55, 0.25, 2.15], cutNear: ['west', 'north'],
+    label: '04-B · 开放式餐厨区 (3D 剖切布局)',
+  },
+  fpv_dining_kitchen: {
+    mode: 'fpv', fov: 72, pos: [0.65, 1.24, 0.85], target: [0.65, 0.92, 3.65],
+    label: '04-B · 开放式餐厨区 (第一人称 3D 机位)',
+  },
+  iso_life_support: {
+    mode: 'iso', halfH: 3.75, pos: [-4.8, 10.8, -11.8], target: [4.15, -0.15, -1.65], cutNear: ['west', 'north'],
+    label: '03 · 维生与培育区 (3D 剖切布局)',
+  },
+  fpv_life_support: {
+    mode: 'fpv', fov: 72, pos: [3.18, 1.15, 0.42], target: [3.75, 0.82, -2.55],
+    label: '03 · 维生与培育区 (第一人称 3D 机位)',
+  },
+  fpv_wet_deck: {
+    mode: 'fpv', fov: 70, pos: [-1.45, 1.18, 0.35], target: [-4.50, 0.55, -1.20],
+    label: '01 · 亲水台 (第一人称 3D 机位)',
+  },
+  fpv_bedroom: {
+    mode: 'fpv', fov: 68, pos: [3.08, 1.18, 2.45], target: [5.15, 0.86, 3.05],
+    label: '04-C · 卧室 (第一人称 3D 机位)',
+  },
+};
+
+const q = new URLSearchParams(location.search);
+const shotKey = q.get('shot') || 'iso_living_sofa';
+const spec = SHOTS[shotKey] || SHOTS.iso_living_sofa;
+const isIso = spec.mode === 'iso';
+
+const cuts = new Map();
+const cutAt = (h) => {
+  if (!cuts.has(h)) cuts.set(h, new T.Plane(new T.Vector3(0, -1, 0), h));
+  return cuts.get(h);
+};
+
+facility.groups.roof.visible = !isIso;
+facility.groups.wallCaps.visible = isIso;
+lighting.halo.visible = isIso && shotKey !== 'plan';
+fpvFill.visible = !isIso;
+
+for (const { material, cutawayHeight } of facility.clippingTargets) {
+  if (material.userData.presentationOpacity !== undefined) {
+    const tr = isIso;
+    material.transparent = tr;
+    material.opacity = tr ? material.userData.presentationOpacity : 1;
+    material.depthWrite = tr ? material.userData.presentationDepthWrite : true;
+    material.needsUpdate = true;
+  }
+  const planes = isIso && cutawayHeight !== null ? [cutAt(cutawayHeight)] : [];
+  material.clippingPlanes = planes;
+  material.clipShadows = true;
+  const light = material.userData.edgeLight;
+  if (light) {
+    light.gain.value = isIso ? light.strength : 0;
+    light.cut.value = cutTop(planes);
+  }
+}
+
+const wallCut = cutAt(1.1);
+for (const wall of facility.outerWalls) {
+  const cut = isIso && spec.cutNear.includes(wall.side);
+  const planes = isIso ? (cut ? [wallCut, wall.cut] : [wallCut]) : [];
+  wall.mesh.material.clippingPlanes = planes;
+  wall.edge.material.clippingPlanes = planes;
+  wall.mesh.material.clipShadows = true;
+  const light = wall.mesh.material.userData.edgeLight;
+  if (light) light.cut.value = cutTop(planes);
+}
+if (isIso) {
+  for (const item of facility.wallCaps) {
+    const height = item.outer && spec.cutNear.includes(item.outer.side) ? item.outer.cut.constant : item.cutawayHeight;
+    const half = item.source.geometry.parameters.height / 2;
+    item.cap.visible = height > item.source.position.y - half && height < item.source.position.y + half;
+    item.cap.position.y = height + 0.002;
+  }
+}
+
+tuneContours(facility.materials, { width: W, height: H, line: isIso ? 1.25 : 0.9, gain: isIso ? 1.15 : 0.65 });
+
+let cam;
+if (isIso) {
+  const h = spec.halfH;
+  cam = new T.OrthographicCamera(-h * ASPECT, h * ASPECT, h, -h, 0.05, 150);
+  if (spec.up) cam.up.set(...spec.up);
+} else {
+  cam = new T.PerspectiveCamera(spec.fov || 64, ASPECT, 0.04, 80);
+}
+cam.position.set(...spec.pos);
+cam.lookAt(...spec.target);
+cam.updateMatrixWorld();
+
+renderer.shadowMap.needsUpdate = true;
+opticalPanels.disable();
+floorReflection.render(scene, cam);
+opticalPanels.render(scene, cam);
+presentation.render(scene, cam, { bloom: shotKey !== 'plan' });
+
+if (q.get('label') === '1') {
+  const b = document.getElementById('badge');
+  b.textContent = spec.label;
+  b.hidden = false;
+}
+document.title = `READY:${shotKey}`;
+</script>
+</body>
+</html>

@@ -185,6 +185,21 @@
       "opacity": 1
     },
     {
+      "layerId": "arm_r_glass_upper",
+      "name": "贴玻璃右上臂",
+      "groups": [],
+      "texture": "textures/arm_r_glass_upper.png",
+      "sourceIndex": 101,
+      "rect": [
+        533,
+        805,
+        224,
+        352
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
       "layerId": "arm_l",
       "name": "手臂",
       "groups": [],
@@ -320,6 +335,40 @@
       "groupId": "grp_head"
     },
     {
+      "layerId": "expr_fx_blush",
+      "name": "透光颊晕",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_fx_blush.png",
+      "rect": [
+        672,
+        436,
+        352,
+        342
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_fx_strain",
+      "name": "深水额影",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_fx_strain.png",
+      "rect": [
+        672,
+        436,
+        352,
+        342
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
       "layerId": "lid_low_l",
       "name": "右眼皮",
       "groups": [
@@ -374,6 +423,159 @@
       "groupId": "grp_head"
     },
     {
+      "layerId": "expr_mouth_smile_open",
+      "name": "左侧微笑张嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_smile_open.png",
+      "rect": [
+        818,
+        687,
+        54,
+        30
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_small_o",
+      "name": "中间微张椭圆嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_small_o.png",
+      "rect": [
+        831,
+        690,
+        28,
+        32
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_cat_w",
+      "name": "右侧 w 猫嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_cat_w.png",
+      "rect": [
+        816,
+        691,
+        57,
+        16
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_flat",
+      "name": "简短水平青灰色小横线冷漠嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_flat.png",
+      "rect": [
+        828,
+        704,
+        31,
+        3
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_pout",
+      "name": "中间下弯撇嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_pout.png",
+      "rect": [
+        835,
+        698,
+        20,
+        9
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_wavy",
+      "name": "右侧波浪锯齿嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_wavy.png",
+      "rect": [
+        821,
+        698,
+        50,
+        11
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_sad",
+      "name": "左侧哭泣撇嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_sad.png",
+      "rect": [
+        827,
+        692,
+        31,
+        13
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_gasp_o",
+      "name": "中间惊呼椭圆张嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_gasp_o.png",
+      "rect": [
+        826,
+        682,
+        37,
+        46
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_yummy",
+      "name": "右侧微笑吐舌嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_yummy.png",
+      "rect": [
+        818,
+        686,
+        61,
+        27
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
       "layerId": "nose",
       "name": "鼻子与鼻头高光",
       "groups": [
@@ -426,6 +628,159 @@
       "visible": true,
       "opacity": 1,
       "groupId": "grp_head"
+    },
+    {
+      "layerId": "expr_brow_happy",
+      "name": "左侧双弯眉",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_brow_happy.png",
+      "rect": [
+        715,
+        563,
+        259,
+        40
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_brow_raised",
+      "name": "中间双挑眉",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_brow_raised.png",
+      "rect": [
+        716,
+        558,
+        255,
+        32
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_brow_squeeze",
+      "name": "右侧双平眉",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_brow_squeeze.png",
+      "rect": [
+        714,
+        572,
+        258,
+        29
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_brow_flat",
+      "name": "成对水平微弯细双平眉",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_brow_flat.png",
+      "rect": [
+        718,
+        561,
+        251,
+        15
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_brow_worried",
+      "name": "中间双八字眉",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_brow_worried.png",
+      "rect": [
+        759,
+        561,
+        169,
+        14
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_brow_dizzy",
+      "name": "右侧双八字微皱眉",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_brow_dizzy.png",
+      "rect": [
+        756,
+        558,
+        178,
+        13
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_brow_sad",
+      "name": "左侧双八字垂眉",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_brow_sad.png",
+      "rect": [
+        749,
+        552,
+        186,
+        26
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_brow_high",
+      "name": "中间双高挑眉",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_brow_high.png",
+      "rect": [
+        731,
+        535,
+        229,
+        34
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_brow_soft_droop",
+      "name": "右侧双八字微垂眉",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_brow_soft_droop.png",
+      "rect": [
+        716,
+        563,
+        256,
+        39
+      ],
+      "visible": false,
+      "opacity": 1
     },
     {
       "layerId": "eye_white_r",
@@ -608,6 +963,227 @@
       "groupId": "grp_head"
     },
     {
+      "layerId": "expr_sparkle_white",
+      "name": "中间双眼眼白",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_sparkle_white.png",
+      "rect": [
+        706,
+        584,
+        277,
+        80
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_sparkle_iris",
+      "name": "中间双眼瞳孔",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_sparkle_iris.png",
+      "rect": [
+        733,
+        584,
+        222,
+        80
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_sparkle_hi",
+      "name": "中间双眼高光",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_sparkle_hi.png",
+      "rect": [
+        739,
+        594,
+        206,
+        59
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_sparkle_lash",
+      "name": "中间双眼睫毛框",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_sparkle_lash.png",
+      "rect": [
+        672,
+        570,
+        348,
+        96
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_happy",
+      "name": "左侧眯眼笑弧",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_happy.png",
+      "rect": [
+        672,
+        623,
+        347,
+        37
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_squeeze",
+      "name": "右侧挤眼线条",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_squeeze.png",
+      "rect": [
+        717,
+        613,
+        254,
+        56
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_blank",
+      "name": "成对无高光冷漠半垂双眼",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_blank.png",
+      "rect": [
+        673,
+        575,
+        345,
+        95
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_worried",
+      "name": "中间委屈双眼",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_worried.png",
+      "rect": [
+        672,
+        578,
+        347,
+        91
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_dizzy",
+      "name": "右侧蚊香圈双眼",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_dizzy.png",
+      "rect": [
+        674,
+        580,
+        344,
+        91
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_teary",
+      "name": "左侧含泪大哭双眼",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_teary.png",
+      "rect": [
+        672,
+        580,
+        346,
+        93
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_shock",
+      "name": "中间惊吓睁圆双眼",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_shock.png",
+      "rect": [
+        672,
+        570,
+        347,
+        98
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_wet",
+      "name": "右侧含泪吐舌双眼",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_wet.png",
+      "rect": [
+        672,
+        579,
+        349,
+        87
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_blink_lashes",
+      "name": "闭合眼睑与睫毛",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_blink_lashes.png",
+      "rect": [
+        679,
+        623,
+        336,
+        35
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
       "layerId": "sidelock_l",
       "name": "左侧鬓发上段",
       "groups": [
@@ -750,6 +1326,36 @@
       "visible": true,
       "opacity": 1,
       "groupId": "grp_hair_front"
+    },
+    {
+      "layerId": "arm_r_glass_forearm",
+      "name": "贴玻璃右前臂",
+      "groups": [],
+      "texture": "textures/arm_r_glass_forearm.png",
+      "sourceIndex": 102,
+      "rect": [
+        530,
+        964,
+        200,
+        223
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "arm_r_glass_hand",
+      "name": "贴玻璃右手掌",
+      "groups": [],
+      "texture": "textures/arm_r_glass_hand.png",
+      "sourceIndex": 103,
+      "rect": [
+        625,
+        769,
+        188,
+        230
+      ],
+      "visible": false,
+      "opacity": 1
     }
   ],
   "groupTree": [

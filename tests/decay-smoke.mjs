@@ -5,7 +5,7 @@ import {
   nodeName, observationSummary, setBeat, settleSlice, startNewRun, withWeb,
 } from '../src/game/state.ts';
 import { previewWeb } from '../src/game/web-preview.ts';
-import { finishSeason, openJournal, performPlay, playerReady, snapshot } from './player.mjs';
+import { acceptConfirmation, finishSeason, openJournal, performPlay, playerReady, snapshot } from './player.mjs';
 
 // Create the first 31 dated memories with the ordinary rules, then install the
 // peak graph. Leaving pudding unshielded lets the next season demonstrate its loss.
@@ -46,22 +46,20 @@ export async function checkDecay(browser, url) {
       assert.equal(state.vitals.hydCap, cap);
       assert.equal(state.vitals.pressCap, cap);
       await map.click();
-      assert.equal(await page.locator('.rooms__door').isDisabled(), slice >= 33);
+      if (slice < 42) assert.equal(await page.locator('[data-map-action="open-outing"]').isDisabled(), slice >= 33);
       const zones = page.locator('.callout[data-zone]');
       const closed = await zones.evaluateAll(list => list.filter(el => el.getAttribute('aria-disabled') === 'true')
         .map(el => Number(el.dataset.zone)).sort());
       assert.deepEqual(closed, [1, 2, 3].filter(zone => slice >= 37 - zone));
-      if (slice >= 33) {
-        const label = await page.locator('.rooms__cap').innerText();
-        assert.ok(label.includes(cap + ' / ' + cap));
-        if (slice >= 36) assert.match(label, /仅余 01 水池/);
-      }
-      const lookback = page.getByRole('button', { name: '在亲水台提箱回望' });
-      if (slice === 42) await lookback.press('Enter');
-      else {
+      if (slice >= 36) assert.match(await page.locator('.cslot-brief-foot').innerText(), /仅余 01 水域/);
+      const lookback = page.locator('[data-map-action="lookback"]');
+      if (slice === 42) {
+        await lookback.press('Enter');
+        await acceptConfirmation(page);
+      } else {
         assert.equal(await lookback.count(), 0);
         await page.locator('.callout[data-zone="0"]').press('Enter');
-        await page.locator('.room-go').click();
+        await page.locator('[data-map-action="enter-room"]').click();
       }
       await page.locator('#stage[data-scene="prelude"]').waitFor();
       await page.locator('#dialog').click();
@@ -98,11 +96,11 @@ export async function checkDecay(browser, url) {
     const report = observationSummary(state);
     const checkReport = async () => {
       await summary.waitFor();
-      assert.equal(await summary.locator('[data-stat="slices"]').innerText(), '42');
-      assert.equal(await summary.locator('[data-stat="peak"]').innerText(), String(report.peakNodes));
-      assert.equal(await summary.locator('[data-stat="remaining"]').innerText(), String(report.survivors.length));
-      assert.equal(await summary.locator('[data-record="minds"]').innerText(), report.minds.map(nodeName).join('、'));
-      assert.equal(await summary.locator('[data-record="survivors"]').innerText(), report.survivors.map(nodeName).join('、'));
+      assert.equal(await summary.locator('[data-stat="years"]').innerText(), '8');
+      assert.equal(await summary.locator('[data-stat="snapshots"]').innerText(), String(state.snapshots.length));
+      assert.equal(await summary.locator('[data-record="minds"]').innerText(), report.minds.map(nodeName).join('、') || '本轮未觉醒心智。');
+      assert.equal(await summary.locator('[data-record="survivors"]').innerText(), report.survivors.map(nodeName).join('、') || '星点已全部熄灭。');
+      assert.doesNotMatch(await summary.innerText(), /切面\s*\d|\/\s*42|SLICE\s+42/);
       assert.deepEqual(await summary.locator('blockquote').allTextContents(), report.snapshots.map(m => '「' + m.quote + '」'));
     };
     await checkReport();
@@ -114,6 +112,7 @@ export async function checkDecay(browser, url) {
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'restartRun');
     await page.keyboard.press('Enter');
+    await acceptConfirmation(page);
     await summary.waitFor({ state: 'hidden' });
     const { savedAt, ...fresh } = await snapshot(page);
     assert.deepEqual(fresh, startNewRun());
@@ -123,9 +122,10 @@ export async function checkDecay(browser, url) {
     assert.match(await web.locator('.web__decay').innerText(), /布丁/);
     await page.goto(url + 'prototype/?preview=summary&demo=0');
     await summary.waitFor();
-    assert.equal(await summary.locator('[data-stat="slices"]').innerText(), '42');
+    assert.equal(await summary.locator('[data-stat="years"]').innerText(), '8');
     assert.match(await summary.locator('figcaption').last().innerText(), /水/);
     await page.locator('#restartRun').click();
+    await acceptConfirmation(page);
     assert.deepEqual(await snapshot(page), { ...fresh, savedAt });
     assert.deepEqual(errors, []);
     console.log('PASS M4 · S32–42, map closures, leaf animation, lost word, case recall, saved summary and fresh start');

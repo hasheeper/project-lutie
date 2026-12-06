@@ -1,3 +1,4 @@
+// Historical V2 browser suite. The current V3 smoke command is defined in package.json.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -106,25 +107,24 @@ async function checkSite(base) {
       .some(edge => edge.from === 'water' && edge.to === 'glass'));
     const before = await saved();
     assert.equal(before.web.links.filter(edge => edge.from === 'water' && edge.to === 'glass').length, 1);
-    const counts = await page.locator('[data-count]').allTextContents();
+    const counts = await page.locator('.web__count').evaluateAll(els => els.map(el => el.dataset.level));
     await page.reload();
     await waitForRig();
     assert.equal(await page.locator('#webEntry.has-news, .tap').count(), 0);
     assert.equal(await pulse.locator('.web__cap').textContent(), number);
-    assert.deepEqual(await page.locator('[data-count]').allTextContents(), counts);
+    assert.deepEqual(await page.locator('.web__count').evaluateAll(els => els.map(el => el.dataset.level)), counts);
     assert.deepEqual(await saved(), before);
     await page.locator('#webEntry').click({ force: true });
     await page.waitForFunction(() => getComputedStyle(document.querySelector('.web__canvas')).opacity === '1');
-    assert.equal(await page.getByRole('radio', { name: 'LUTIE', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole('radio', { name: /^(YUMA|LUTIE)$/ }).count(), 0);
     await capture('restored');
-    await page.locator('#webEntry').click({ force: true });
-    await page.locator('#mapEntry').click({ force: true });
+    await page.locator('[data-console-tab="map"]').press('Enter');
     const map = page.locator('#map.has-model[aria-hidden="false"] .map__canvas');
     await map.waitFor({ state: 'visible' });
     assert.ok(await map.evaluate(canvas => canvas.getContext('webgl2')?.drawingBufferWidth > 0));
     await page.waitForFunction(() => getComputedStyle(document.querySelector('.map__lines')).opacity === '1');
     await capture('map');
-    await page.locator('#mapEntry').click({ force: true });
+    await page.locator('#consoleBack').press('Enter');
 
     const settings = page.locator('#sysEntry');
     const sheet = page.locator('#sheet');
@@ -145,7 +145,7 @@ async function checkSite(base) {
     assert.equal(await caustics.getAttribute('aria-valuenow'), '0');
     assert.equal(await page.locator('#stage').evaluate(el => el.style.getPropertyValue('--fx-caustics')), '0.000');
     // Press the water channel itself to move the drop to its midpoint.
-    await caustics.click({ position: { x: 186, y: 15 } });
+    await caustics.click();
     assert.ok(Math.abs(Number(await caustics.getAttribute('aria-valuenow')) - 50) <= 2);
     await radio('扫描光栅', '关闭').click();
     assert.equal(await page.locator('#stage').getAttribute('data-raster'), 'off');
@@ -169,39 +169,28 @@ async function checkSite(base) {
     await page.keyboard.press('Escape');
     assert.equal(await settings.getAttribute('aria-expanded'), 'false');
 
-    const care = action => page.locator(`.w-actions [data-action="${action}"]`).click({ force: true });
-    await care('water');
-    await page.locator('#stage[data-mood="curious"]').waitFor();
-    await page.locator('#webEntry.has-news').waitFor();
-    const cold = page.locator('.web__node[aria-label^="冰凉 Cold"]');
-    const coldNumber = await cold.locator('.web__cap').textContent();
-    await care('water');
-    assert.equal(await cold.locator('.web__cap').textContent(), coldNumber);
-    assert.deepEqual(await saved(), pausedAt);
-    await care('light');
     const dial = page.locator('#dial');
-    assert.equal(await dial.getAttribute('aria-valuenow'), '96');
+    const light = Number(await dial.getAttribute('aria-valuenow'));
     await dial.press('ArrowLeft');
-    assert.equal(await dial.getAttribute('aria-valuenow'), '91');
-    await care('feed');
-    await page.locator('.offerings .jelly').waitFor({ state: 'attached' });
-    await page.locator('#stage[data-mood="curious"]').waitFor();
-    await page.waitForFunction(() => document.querySelector('#line').textContent.includes('甜的'));
-    await page.locator('#stage[data-mood="overload"]').waitFor();
+    assert.equal(Number(await dial.getAttribute('aria-valuenow')), Math.max(0, light - 5));
+    await page.locator('#webEntry').press('Enter');
+    for (const id of ['pain', 'glass']) await page.locator(`.web__node[data-concept="${id}"]`).press('Enter');
+    await page.locator('.web-budget.is-empty').waitFor();
+    assert.deepEqual(await saved(), pausedAt);
+    await page.locator('#consoleBack').press('Enter');
 
     await settings.click({ force: true });
     assert.equal(await tab('存档 SAVE').getAttribute('aria-selected'), 'true');
     assert.equal(await radio('自动记录', '关闭').getAttribute('aria-checked'), 'true');
     await radio('自动记录', '开启').click();
     const remembered = await saved();
-    assert.equal(remembered.web.litNodes.filter(id => id === 'cold').length, 1);
-    assert.deepEqual(remembered.web.pendingReveal, ['cold']);
-    assert.deepEqual(remembered.web.links, before.web.links);
+    assert.deepEqual(remembered.web.pendingReveal, pausedAt.web.pendingReveal);
+    assert.deepEqual(remembered.web.links.slice(0, -1), pausedAt.web.links);
+    assert.ok(remembered.web.links.some(edge => edge.from === 'pain' && edge.to === 'glass'));
     await page.reload();
     await waitForRig();
-    assert.equal(await cold.locator('.web__cap').textContent(), coldNumber);
     assert.deepEqual(await saved(), remembered);
-    assert.equal(await page.locator('#webEntry.has-news').count(), 1);
+    assert.equal(await page.locator('#webEntry.has-news').count(), 0);
 
     assert.deepEqual(portraitRequests, []);
     await page.keyboard.press('v');
@@ -217,7 +206,7 @@ async function checkSite(base) {
       assert.match(response.headers()['content-type'], /image\/png/);
     }
     assert.deepEqual(errors, []);
-    console.log(`PASS ${base} · loading, live rig, knock/care, WEB, pending/seen reload, system controls and save toggle, map, studio, sense · 0 errors`);
+    console.log(`PASS ${base} · loading, live rig, knock, WEB, pending/seen reload, system controls and save toggle, map, studio, sense · 0 errors`);
   } catch (error) {
     console.error(base, page.url(), errors);
     throw error;

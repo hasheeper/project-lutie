@@ -156,6 +156,10 @@
   opacity: 0 !important;
 }
 
+/* Keep the observation controls below the terminal while their glass fades in either direction. */
+.hud { isolation: isolate; }
+.hud__reach { z-index: -1; }
+
 .stage:not([data-mode="observe"]) .hud__reach {
   visibility: hidden;
   transition: visibility 0s linear 0.8s;
@@ -177,7 +181,6 @@
    both; the scale makes way for the sheet's thread. */
 .vein,
 .dial,
-.w-cycle__track,
 .plate {
   transition: opacity 0.8s var(--ease);
 }
@@ -188,8 +191,7 @@
 }
 
 .stage[data-mode="system"] .vein,
-.stage[data-mode="system"] .dial,
-.stage[data-mode="system"] .w-cycle__track {
+.stage[data-mode="system"] .dial {
   opacity: 0.45;
   pointer-events: none;
 }

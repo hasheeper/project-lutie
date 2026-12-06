@@ -1,19 +1,11 @@
-import { game } from './runtime/browser/run.js';
-import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectAir } from './runtime/game/state.js';
+import { fragility, hydBand, hydLabels, magnitude, pressBand, pressLabels } from './runtime/game/readings.js';
 
-(function (L) {
-  'use strict';
+import { AIRS, briefReading, pad, stageOf } from './season-brief.js';
+
+export function installVitals(L, game, { changeVitals, forecast: predict, previewSlice, selectAir }) {
 
   const FLOOR = 25;
-  const LADDER = [25, 40, 55, 70, 85, 100];
-  const LOW = 20;
-  const STAGES = ['LARVA', 'MIMICRY', 'SAPIENT', 'SAPIENT', 'SAPIENT', 'SAPIENT', 'SAPIENT', 'RETURN'];
-  const AIRS = [
-    { key: 'still', name: '静水恒温', note: '池内回复最强 · 岸上极干 · 压力 −30' },
-    { key: 'mist', name: '漫雾同居', note: '全屋加湿 · 岸上消耗减半 · 压力 +10' },
-    { key: 'tide', name: '以太潮汐', note: '连线灵感 +1 · 星蕾充能 ×2 · 压力 +25' },
-  ];
-
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
   function get() {
     const run = game.get();
     return { ...run.vitals, slice: run.slice, slices: 42, cycle: run.cycle,
@@ -23,7 +15,7 @@ import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectA
   // Last rendered readings and the easing targets. Only the game owns their values.
   let state = get();
   const shown = { hyd: state.hyd, hydCap: state.hydCap, press: state.press, pressCap: state.pressCap };
-  const EASE = [['hyd', 2.8], ['press', 2.8], ['hydCap', 1.5], ['pressCap', 1.5]];   // the water leaves before the gate closes
+  const EASE = [['hyd', 8], ['press', 8], ['hydCap', 1.5], ['pressCap', 1.5]];   // the water leaves before the gate closes
 
   /* The lens glass.js gives a body lifts what is behind it by a twelfth, which is
      right for a drop over dark water and wrong for a cell with print in it over
@@ -44,17 +36,10 @@ import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectA
   let stage = null;
   let lobes = null;
   let vein = null;
-  let plan = null;            // where this slice will leave both readings, while it has not begun
+  let intent = null;
   let dirty = true;
-  const etch = {};
-  const ring = {};
   const read = {};
   const watchers = [];
-
-  /* ── The vein's scale ─────────────────────────────────── */
-
-  const RAIL = 3;             // the rail stands this far off the channel's wall
-  const OUT = -1;             // on the vein's outer side, toward the vesicle's skin; the figures are on the other
 
   /** The vein as liquid.js fills it: from the tip of the tail up. */
   function track() {
@@ -95,140 +80,98 @@ import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectA
   function buildVein() {
     vein = track();
     const svg = L.$('#veinEtch');
-    svg.innerHTML =
-      '<path class="vein__lost"/><path class="vein__rail"/><path class="vein__ghost"/><path class="vein__ticks"/>' +
-      '<path class="vein__frost"/><path class="vein__next"/><path class="vein__jaw"/>';
-    etch.svg = svg;
-    for (const name of ['lost', 'rail', 'ghost', 'ticks', 'frost', 'next', 'jaw']) etch[name] = L.$(`.vein__${name}`, svg);
+    const { w, h, origin } = L.Shapes.vein;
+    const cell = svg.closest('.w-env');
+    cell.style.setProperty('--vein-x', origin[0] + 'px');
+    cell.style.setProperty('--vein-y', origin[1] + 'px');
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+    svg.innerHTML = '<path class="vein__jaw"/>';
+    read.jaw = svg.firstElementChild;
   }
 
-  /** A mark across the vein at `s`, from `a` to `b` px off its wall; `side` 1 is into the vesicle, -1 out of it. */
-  function rung(s, side, a, b) {
-    const p = vein.at(s);
-    return (
-      `M${f2(p.x + side * p.nx * (p.r + a))} ${f2(p.y + side * p.ny * (p.r + a))}` +
-      `L${f2(p.x + side * p.nx * (p.r + b))} ${f2(p.y + side * p.ny * (p.r + b))}`
-    );
+  function drawGate() {
+    const p = vein.at(vein.level(shown.hydCap)), r = p.r + 1.5;
+    read.jaw.setAttribute('d', `M${f2(p.x+p.nx*r)} ${f2(p.y+p.ny*r)}l${f2(-2*p.nx*r)} ${f2(-2*p.ny*r)}`);
+    read.jaw.style.opacity = shown.hydCap < 99.5 ? '1' : '.25';
   }
-
-  function rail(from, to) {
-    if (to - from < 0.5) return '';
-    const steps = Math.max(2, Math.ceil((to - from) / 6));
-    let d = '';
-    for (let i = 0; i <= steps; i++) {
-      const p = vein.at(L.lerp(from, to, i / steps));
-      d += `${i ? 'L' : 'M'}${f2(p.x + OUT * p.nx * (p.r + RAIL))} ${f2(p.y + OUT * p.ny * (p.r + RAIL))}`;
-    }
-    return d;
-  }
-
-  function drawVein() {
-    const cap = shown.hydCap;
-    const zero = vein.level(0);
-    const gate = vein.level(cap);
-    const full = vein.level(100);
-
-    etch.rail.setAttribute('d', rail(zero, gate));
-    etch.lost.setAttribute('d', rail(gate, full));
-
-    let kept = rung(zero, OUT, RAIL, RAIL + 5);
-    let gone = '';
-    for (const step of LADDER) {
-      const d = rung(vein.level(step), OUT, RAIL, RAIL + 3.2);
-      if (step <= cap + 0.5) kept += d;
-      else gone += d;
-    }
-    etch.ticks.setAttribute('d', kept);
-    etch.ghost.setAttribute('d', gone);
-
-    // Dry glass past the gate: fine strokes across the channel, a little aslant.
-    let frost = '';
-    for (let s = gate + 4; s < full; s += 4.6) {
-      const p = vein.at(s);
-      const h = Math.max(1.5, p.r - 3);
-      const tx = -p.ny * 1.8;
-      const ty = p.nx * 1.8;
-      frost += `M${f2(p.x + p.nx * h + tx)} ${f2(p.y + p.ny * h + ty)}L${f2(p.x - p.nx * h - tx)} ${f2(p.y - p.ny * h - ty)}`;
-    }
-    etch.frost.setAttribute('d', frost);
-
-    // The gate: across the channel, and out past the rail.
-    const j = vein.at(gate);
-    etch.jaw.setAttribute(
-      'd',
-      `M${f2(j.x + j.nx * (j.r + 2.5))} ${f2(j.y + j.ny * (j.r + 2.5))}L${f2(j.x + OUT * j.nx * (j.r + RAIL + 6))} ${f2(j.y + OUT * j.ny * (j.r + RAIL + 6))}`
-    );
-
-    // Where this slice will leave the water: a mint mark on the vein's inner side.
-    etch.next.setAttribute('d', plan ? rung(vein.level(plan.hydAt), 1, 1.5, 6) : '');
-  }
-
-  /* ── The pressure ring ────────────────────────────────── */
-
-  /* An organ of the vesicle, no bigger than the drop drawn above it: the
-     track is as long as her limit, its first stretch is what the nodes she
-     keeps cost her at rest, and the bright stretch is the rest of the load. */
-  const RING = { cx: 10, cy: 10, r: 7.4, from: 135, sweep: 270 };
-
-  function polar(r, v) {
-    const a = ((RING.from + (RING.sweep * v) / 100) * Math.PI) / 180;
-    return [RING.cx + r * Math.cos(a), RING.cy + r * Math.sin(a)];
-  }
-
-  function arc(r, from, to) {
-    if (to - from < 0.05) return '';
-    const [x0, y0] = polar(r, from);
-    const [x1, y1] = polar(r, to);
-    const large = ((to - from) * RING.sweep) / 100 > 180 ? 1 : 0;
-    return `M${f2(x0)} ${f2(y0)}A${r} ${r} 0 ${large} 1 ${f2(x1)} ${f2(y1)}`;
-  }
-
-  function buildRing() {
-    const svg = L.$('#pressRing');
-    svg.innerHTML =
-      '<path class="ring__lost"/><path class="ring__cap"/><path class="ring__base"/><path class="ring__value"/><path class="ring__jaw"/>' +
-      `<circle class="ring__core" cx="${RING.cx}" cy="${RING.cy}" r="1.6"/>`;
-    ring.svg = svg;
-    for (const name of ['lost', 'cap', 'base', 'value', 'jaw', 'core']) ring[name] = L.$(`.ring__${name}`, svg);
-  }
-
-  function drawRing() {
-    const cap = shown.pressCap;
-    const now = Math.min(shown.press, cap);
-    const base = Math.min(state.base, now);
-    ring.cap.setAttribute('d', arc(RING.r, 0, cap));
-    ring.lost.setAttribute('d', arc(RING.r, cap, 100));
-    ring.base.setAttribute('d', arc(RING.r, 0, base));
-    ring.value.setAttribute('d', arc(RING.r, base, now));
-    const [x0, y0] = polar(RING.r - 2.6, cap);
-    const [x1, y1] = polar(RING.r + 2.6, cap);
-    ring.jaw.setAttribute('d', `M${f2(x0)} ${f2(y0)}L${f2(x1)} ${f2(y1)}`);
-    ring.core.style.opacity = f2(0.3 + 0.7 * (cap ? now / cap : 0));
-  }
-
-  /* ── Readings ─────────────────────────────────────────── */
 
   function buildReadings() {
-    read.hyd = L.$('.w-env__temp');
-    read.press = L.$('.w-env__press');
-    read.hydNow = L.$('#hydNow');
-    read.hydCap = L.$('#hydCap');
-    read.pressNow = L.$('#pressNow');
-    read.pressCap = L.$('#pressCap');
+    read.face = L.$('#vitalFace');
+    read.face.style.clipPath = `path(evenodd, '${L.Glass.outline('env')}')`;
+    let timer;
+    const close = () => { clearTimeout(timer); read.face.setAttribute('aria-pressed', 'false'); };
+    read.face.addEventListener('click', () => {
+      const open = read.face.getAttribute('aria-pressed') !== 'true';
+      close();
+      if (open) {
+        read.face.setAttribute('aria-pressed', 'true');
+        timer = setTimeout(close, 1600);
+      }
+    });
+    read.face.addEventListener('blur', close);
+    read.face.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    read.hyd = L.$('.vital-hyd__band');
+    L.$('.vital-hyd__label').insertAdjacentHTML('afterbegin', L.Icons.ui('drop'));
+    read.press = L.$('.vital-inspection--press');
+    const [cx, cy, radius] = L.Shapes.env.parts[0].spine.at(-1);
+    const cell = read.cell = read.face.closest('.w-env');
+    read.ghost = L.$('.dial__forecast', cell);
+    if (new URLSearchParams(location.search).get('numbers') === '1') {
+      read.debug = document.createElement('span');
+      read.debug.className = 'vital-debug';
+      read.debug.setAttribute('aria-hidden', 'true');
+      cell.append(read.debug);
+    }
+    cell.style.setProperty('--dial-x', cx + 'px');
+    cell.style.setProperty('--dial-y', cy + 'px');
+    cell.style.setProperty('--dial-size', (radius * 1.76) + 'px');
+
     read.note = L.$('#airNote');
   }
 
-  /** Where the slice about to be entered will leave her, with the condition as it is now. */
-  function forecast() {
-    const room = L.Rooms?.chosen()?.key || 'office';
-    return predict(game.get(), room);
+  function paintPreview() {
+    if (!read.cell) return;
+    const mode = L.store.get('mode');
+    const run = game.get();
+    let target = null;
+    if (intent?.anchor && (!intent.anchor.isConnected || intent.anchor.disabled)) intent = null;
+    const hovered = intent?.resolve ? intent.resolve(intent.anchor) : intent;
+    if (mode === 'map' && ['choose', 'brief'].includes(run.phase)) {
+      target = hovered && hovered.source !== 'choice' ? hovered : L.ConsoleMap?.selectedForecast(run);
+    } else if (mode === 'observe' && stage.dataset.scene === 'choice' && hovered?.source === 'choice') {
+      target = hovered;
+    } else intent = null;
+    if (stage.hasAttribute('data-modal') || stage.hasAttribute('data-ceremony') || document.hidden) target = null;
+    L.Liquid.preview(target && target.hydAt !== state.hyd ? target.hydAt : null);
+    const visible = target != null && target.pressAt !== state.press;
+    read.cell.toggleAttribute('data-press-preview', visible);
+    read.cell.toggleAttribute('data-preview-overload', visible && target.pressAt >= state.pressCap);
+    if (target) {
+      read.cell.dataset.preview = target.source || 'room';
+      read.ghost.setAttribute('r', 12 + 16 * target.pressAt / state.pressCap);
+    } else delete read.cell.dataset.preview;
+    L.Shore?.preview?.(target);
   }
 
-  /** What follows from the readings without words: the mark on the vein, a figure that falters, a figure that burns. */
+  function preview(target) {
+    intent = target;
+    paintPreview();
+  }
+
   function paintState() {
-    plan = stage.dataset.scene === 'idle' ? forecast() : null;
-    read.hyd.classList.toggle('is-low', state.hyd <= LOW);
-    read.press.classList.toggle('is-over', state.press >= state.pressCap);
+    const hyd = hydBand(state), press = pressBand(state), cell = read.cell;
+    cell.dataset.hyd = hyd;
+    cell.dataset.press = press;
+    cell.dataset.fragility = fragility(state.hydCap);
+    read.hyd.textContent = hydLabels[hyd];
+    read.press.textContent = '心绪 · ' + pressLabels[press];
+    read.face.setAttribute('aria-label', '检视液囊，凝润' + read.hyd.textContent + '，' + read.press.textContent);
+    L.$('.dial__ember', cell).setAttribute('r', 1.4 + 4.2 * Math.sqrt(state.base / 100));
+    L.Liquid.band(hyd);
+    if (read.debug) read.debug.textContent = `HYD   ${state.hyd}/${state.hydCap}  ${hyd}\nPRESS ${state.press}/${state.pressCap}  ${press}`;
+    paintPreview();
     dirty = true;
   }
 
@@ -251,22 +194,48 @@ import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectA
     L.deepen(host);
   }
 
-  /* The life-cycle vesicle in the lower corner keeps the year (hud.js drew it once).
-     Only its print is changed: the store's own `cycle` is the game's, and is left alone. */
-  function paintCycle() {
-    const cycle = state.cycle;
-    const num = L.$('.w-cycle__head .num');
-    const name = L.$('#cycleStage');
-    const line = L.$('#cycleTrack');
-    if (num) num.textContent = String(cycle).padStart(2, '0');
-    if (name) name.textContent = STAGES[cycle - 1];
-    if (line) {
-      line.style.setProperty('--lived', cycle - 1);
-      L.$$('li', line).forEach((li, i) => {
-        li.classList.toggle('is-past', i + 1 < cycle);
-        li.classList.toggle('is-now', i + 1 === cycle);
-      });
+  let lastSlice = 0, lastBrief = null;
+  const seasonGlyphs = { fog: 'mist', rain: 'drop', supply: 'facility', 'ether-surge': 'tide' };
+  function buildClock() {
+    const trigger = L.$('#briefTrigger');
+    const outline = L.Glass.outline('cycle');
+    trigger.style.clipPath = `path(evenodd, '${outline}')`;
+    L.$('#cycleShell').setAttribute('d', outline);
+    trigger.addEventListener('click', () => L.Console.open('map'));
+    const stops = L.$('#cycleStops');
+    for (let i = 0; i < 8; i++) {
+      const mark = document.createElementNS(stops.namespaceURI, 'rect');
+      mark.setAttribute('transform', `rotate(${-70 + 140 * i / 7} 44 43)`);
+      stops.append(mark);
     }
+    L.store.on('view', paintCycle, true);
+    L.store.on('mode', paintCycle, true);
+  }
+
+  function paintCycle() {
+    const cycle = state.cycle, run = game.get();
+    const trigger = L.$('#briefTrigger');
+    const readable = L.store.get('view') === 'human' && L.store.get('mode') !== 'system';
+    read.face.disabled = !readable;
+    if (!readable) read.face.setAttribute('aria-pressed', 'false');
+    trigger.disabled = !readable || !['brief', 'choose', 'web_step'].includes(run.phase);
+    if (lastSlice === state.slice && lastBrief === run.seasonBrief) return;
+    lastSlice = state.slice;
+    lastBrief = run.seasonBrief;
+    L.$('#cycleYear').textContent = pad(cycle);
+    L.$('#cycleStage').textContent = stageOf(cycle);
+    L.$$('#cycleStops rect').forEach((stop, i) => {
+      stop.classList.toggle('is-past', i + 1 < cycle);
+      stop.classList.toggle('is-now', i + 1 === cycle);
+    });
+    trigger.dataset.season = lastBrief.id;
+    const name = L.$('#briefName');
+    name.textContent = lastBrief.title;
+    name.style.setProperty('--season-characters', String([...lastBrief.title].length || 1));
+    const reading = briefReading(lastBrief);
+    L.$('#briefGlyph').innerHTML = L.Icons.ui(seasonGlyphs[lastBrief.id] || 'still');
+    L.$('#briefModifier').textContent = reading.label;
+    trigger.setAttribute('aria-label', `第 ${cycle} 年，${stageOf(cycle)} · ${lastBrief.title}，打开当季简报`);
     stage.toggleAttribute('data-late', cycle >= 7);
     stage.dataset.cycle = String(cycle);
   }
@@ -381,24 +350,60 @@ import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectA
 
   /* ── Drawing ──────────────────────────────────────────── */
 
+  // Each changing column carries the old glyph on the reverse side of the roll.
+  function rollDigits(el, before, after) {
+    before = String(before);
+    after = String(after);
+    const delta = Number(after) - Number(before);
+    el.textContent = after;
+    if (!motion.matches && delta) {
+      const digits = Math.max(before.length, after.length);
+      const old = before.padStart(digits), next = after.padStart(digits);
+      el.replaceChildren();
+      for (let i = 0; i < digits; i++) {
+        const column = document.createElement('span'), strip = document.createElement('span');
+        column.className = 'vital-column';
+        if (next[i] === ' ') column.classList.add('is-retiring');
+        strip.textContent = next[i].trim();
+        column.append(strip);
+        el.append(column);
+        if (next[i] === old[i]) continue;
+        strip.dataset.old = old[i];
+        const direction = delta > 0 ? 1 : -1;
+        strip.style.setProperty('--former-y', (-100 * direction) + '%');
+        strip.animate([{ transform: 'translateY(' + (100 * direction) + '%)' }, { transform: 'none' }],
+          { duration: 420, easing: 'cubic-bezier(.22,.8,.24,1)' });
+      }
+    }
+  }
+
+  let lastVitals;
+  function readings(v, animate = false) {
+    if (animate && lastVitals && !motion.matches) {
+      const delta = v.hyd - lastVitals.hyd;
+      if (delta) L.Liquid.surge(Math.sign(delta), magnitude(delta, v.hydCap));
+      if (v.press !== lastVitals.press) L.$('.dial__organ').animate(
+        [{ opacity: .65 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' });
+    }
+    lastVitals = v;
+  }
+
   function draw() {
     // The vein's water (liquid.js reads this), never past the gate.
     L.store.set('hydration', Math.round(Math.min(shown.hyd, shown.hydCap) * 10) / 1000);
     stage.style.setProperty('--wane', f2((100 - shown.hydCap) / (100 - FLOOR)));
-    drawVein();
-    drawRing();
-    read.hydNow.textContent = Math.round(shown.hyd);
-    read.hydCap.textContent = Math.round(shown.hydCap);
-    read.pressNow.textContent = Math.round(shown.press);
-    read.pressCap.textContent = Math.round(shown.pressCap);
+    L.Liquid.capacity(shown.hydCap);
+    L.$('.dial__ring').setAttribute('stroke-dasharray', `${shown.pressCap} 100`);
+    drawGate();
   }
 
   function step(t, dt) {
     let moved = dirty;
     for (const [key, rate] of EASE) {
+      if (L.Passage?.busy()) break;
       const d = state[key] - shown[key];
       if (d === 0) continue;
-      shown[key] = Math.abs(d) < 0.04 ? state[key] : shown[key] + d * (1 - Math.exp(-dt * rate));
+      shown[key] = motion.matches || Math.abs(d) < 0.04 ? state[key] : shown[key] + d * (1 - Math.exp(-dt * rate));
       moved = true;
     }
     if (moved) {
@@ -414,18 +419,10 @@ import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectA
     stage.dataset.air = state.air;
     lobes.set(AIRS.findIndex(a => a.key === state.air), true);
     if (state.air === 'tide' && previous.air !== state.air) L.Water.surge();
-    if (state.hydCap < previous.hydCap) {
-      for (const el of [stage, etch.svg, ring.svg]) {
-        el.classList.remove('is-ebbing');
-        void el.offsetWidth;
-        el.classList.add('is-ebbing');
-      }
-      announce(`凝润上限 · 意识上限　−${previous.hydCap - state.hydCap}`, 5200);
-    } else if (state.press >= state.pressCap && previous.press < previous.pressCap) {
+    if (state.press >= state.pressCap && previous.press < previous.pressCap) {
       L.Hud.stir('overload', 7);
       announce('意识过载 · 蜷缩应激');
-    } else if (state.hyd <= LOW && previous.hyd > LOW) announce('凝润过低 · 岸上行动锁定');
-    if (state.cycle !== previous.cycle && state.cycle >= 7) L.Passage?.cue(state.cycle === 7 ? 'ebb' : 'return');
+    }
     paintCycle();
     paintState();
     L.syncVitals?.(state);
@@ -441,6 +438,7 @@ import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectA
   }
 
   function spend(delta) {
+    if (!changeVitals) return { hyd: 0, press: 0 };
     const before = get();
     game.update(s => changeVitals(s, delta));
     const after = get();
@@ -450,12 +448,12 @@ import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectA
   const cost = room => predict(game.get(), room.key);
   function jump(slice, values = {}) {
     game.preview();
-    game.update(s => previewSlice(s, slice, values));
+    L.Feedback.restore(() => game.update(s => previewSlice(s, slice, values)));
   }
 
   function endSlice() {
     const run = game.get();
-    if (run.phase === 'web_step') game.update(finishWebStep);
+    if (run.phase === 'web_step') return L.Theatre.finish();
     else if (game.isPreview) jump(Math.min(42, run.slice + 1));
     return get();
   }
@@ -463,10 +461,13 @@ import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectA
   function init(stageEl) {
     stage = stageEl;
     buildVein();
-    buildRing();
     buildReadings();
+    readings(state);
+    buildClock();
     buildAir();
     buildAtmosphere();
+    L.deepen(L.$('.w-env'));
+    L.deepen(L.$('.w-cycle'));
     L.deepen(L.$('#choices'));
     stage.dataset.air = state.air;
 
@@ -474,6 +475,24 @@ import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectA
     const water = L.$('.bubble[data-action="water"]');
     if (water) water.addEventListener('click', () => {
       if (['brief', 'choose'].includes(game.get().phase)) spend({ hyd: 14 });
+    });
+    const refreshPreview = () => preview(null);
+    L.store.on('mode', refreshPreview);
+    new MutationObserver(paintPreview).observe(stage, { attributes: true, attributeFilter: ['data-modal','data-ceremony'] });
+    const visibility = () => {
+      stage.toggleAttribute('data-paused', document.hidden);
+      if (document.hidden) intent = null;
+      paintPreview();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    L.Feedback?.subscribe?.((events, next) => {
+      if (!events.some(e => e.type === 'capShrink')) return;
+      if (!motion.matches) {
+        read.cell.animate([{scale:'1'}, {scale:'.985',offset:.55}, {scale:'1'}], {duration:1200});
+        read.jaw.animate([{opacity: .36}, {opacity:1,offset:.4}, {opacity:.65}], {duration:1200});
+      }
+      L.setExpression?.('drowsy', { holdMs: 1800 });
+      L.Feedback.banner('map', 'drop', '她的容器又收窄了一些');
     });
     game.subscribe(sync);
 
@@ -484,7 +503,10 @@ import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectA
   L.Vitals = {
     init,
     AIRS,
-    LOW,
+    readings,
+    rollDigits,
+    preview,
+    paintPreview,
     get,
     setAir,
     spend,
@@ -496,4 +518,4 @@ import { changeVitals, finishWebStep, forecast as predict, previewSlice, selectA
     /** Be told whenever the model changes. */
     on: (fn) => watchers.push(fn),
   };
-})(window.Lutie);
+}

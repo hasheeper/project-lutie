@@ -1,0 +1,53 @@
+import { BODY_CUES, EXPRESSIONS } from './runtime/game/providers.js';
+
+const speakers = new Set(['inner', 'yuma', 'lutie']);
+
+export function formatBeatText(text, { cycle, where, hydCap }) {
+  return text.replace('{cycle}', String(cycle).padStart(2, '0'))
+    .replace('{room}', where.replace(/^\d+\s*/, ''))
+    .replaceAll('{cap}', hydCap);
+}
+
+// Persist only what the AVG renderer needs. Choices and their effects never enter the recording.
+function presentation(beat) {
+  const { speaker, text, expression, body, glow, pulse, glassTouch, decision } = beat;
+  const touch = typeof glassTouch === 'boolean' ? glassTouch : typeof glassTouch?.active === 'boolean'
+    ? { active: glassTouch.active, ...(Number.isFinite(glassTouch.press) ? { press: glassTouch.press } : {}) }
+    : undefined;
+  return { speaker, text, expression,
+    ...(BODY_CUES.includes(body) ? { body } : {}),
+    ...(typeof glow === 'string' ? { glow } : {}),
+    ...(pulse === true ? { pulse } : {}),
+    ...(touch !== undefined ? { glassTouch: touch } : {}),
+    ...(decision === true ? { decision } : {}),
+  };
+}
+
+const decisionBeat = (text, expression = 'calm') => ({ speaker: 'inner', expression, text, decision: true });
+
+export function captureMemory(run) {
+  const { script, choice } = run.turn;
+  const fork = script.beats.findIndex(beat => beat.choices);
+  const selected = script.beats[fork].choices[choice];
+  const context = { cycle: run.cycle, where: script.where, hydCap: run.vitals.hydCap };
+  const beats = [...script.beats.slice(0, fork + 1), decisionBeat(selected.label, script.beats[fork].expression),
+    ...selected.then, ...script.close];
+  return { where: script.where, beats: beats.map(beat => ({ ...presentation(beat), text: formatBeatText(beat.text, context) })) };
+}
+
+function validBeat(beat) {
+  return beat && typeof beat.text === 'string' && speakers.has(beat.speaker) && EXPRESSIONS.includes(beat.expression);
+}
+
+export function readMemory(entry, run, place) {
+  const { replay } = entry;
+  if (typeof replay?.where === 'string' && Array.isArray(replay.beats) && replay.beats.length && replay.beats.every(validBeat)) {
+    return { slice: entry.slice, room: entry.room, where: replay.where, beats: replay.beats.map(presentation) };
+  }
+  const log = run.history.findLast(log => log.slice === entry.slice && log.room === entry.room && log.quote === entry.quote
+    && log.outing?.dest === entry.outing?.dest && log.outing?.mode === entry.outing?.mode);
+  const beats = [];
+  if (log?.choice) beats.push(decisionBeat(log.choice));
+  if (entry.quote) beats.push({ speaker: 'lutie', expression: 'calm', text: entry.quote });
+  return beats.length ? { slice: entry.slice, room: entry.room, where: place, beats, excerpt: true } : null;
+}

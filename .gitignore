@@ -9,6 +9,17 @@ slates/
 # 本机文件
 .DS_Store
 .claude/settings.local.json
+/.claude/skills/lutie-concept-ui/
+/.env
+/.env.*
+!/.env.example
+
+# 编辑器草稿、写入缓存与本地交接原稿
+.rig-draft.json
+.rig-write.sqlite*
+__pycache__/
+/docs/feibo-brief-shore-and-lutie.md
+/references/game-hud/backgrounds/source/observation-chamber.psd
 
 node_modules/
 dist/

@@ -1,8 +1,9 @@
 import { mountSystemPanel } from './runtime/system-panel.js';
+import { yearStamp } from './season-brief.js';
 
 /* Native drawing services for the Vue settings sheet. Glass, liquid and the
    port layout use the same stage coordinates as the observation chamber. */
-(function (L) {
+export function installSystem(L, game) {
   'use strict';
 
   const BOX = { left: 40, top: 172 };
@@ -62,10 +63,36 @@ import { mountSystemPanel } from './runtime/system-panel.js';
   function init(stageEl) {
     stage = stageEl;
     const sheet = L.$('#sheet', stage);
+    // Keep the settings sheet open until the player has confirmed the reset.
+    sheet.addEventListener('click', async e => {
+      if (!e.target.closest('.row__restart')) return;
+      e.stopImmediatePropagation();
+      const run = game.get();
+      if (await L.Confirm.restart('返回设置', game.demoStart) && game.get() === run) {
+        L.Feedback.restore(() => game.reset());
+        panel.close();
+      }
+    }, true);
     panel = mountSystemPanel(sheet, {
-      stage, store: L.store, web: L.Web, nav: L.Shapes.NAV, lobes: L.Shapes.lobes2,
+      stage, store: L.store, run: game, nav: L.Shapes.NAV, lobes: L.Shapes.lobes2,
       mountGlass: () => L.Glass.mountAll(sheet), createLevel, ...createFilm(sheet),
     });
+
+    // The shared settings panel owns its controls. This game's save row uses the archive stamp.
+    const sharedRecord = sheet.querySelector('.row--record .row__note');
+    const record = document.createElement('p');
+    record.className = 'row__note';
+    sharedRecord.hidden = true;
+    sharedRecord.after(record);
+    const clock = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' });
+    function printRecord(run) {
+      const reset = sheet.querySelector('.row__restart');
+      if (reset && game.canReset !== undefined) reset.disabled = !game.canReset;
+      const saved = game.savedAt === null ? '尚未保存' : '保存于 ' + clock.format(game.savedAt);
+      record.textContent = `${yearStamp(run.slice)} · 快照 ${run.snapshots.length} 段 · ${saved}`;
+    }
+    printRecord(game.get());
+    game.subscribe(printRecord);
   }
 
   /** Redraw what follows the port. Called whenever the port is rebuilt. */
@@ -95,4 +122,4 @@ import { mountSystemPanel } from './runtime/system-panel.js';
   }
 
   L.System = { init, attach, open: () => panel.open(), close: () => panel.close(), toggle: () => panel.toggle() };
-})(window.Lutie);
+}

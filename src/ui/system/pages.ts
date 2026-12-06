@@ -49,7 +49,7 @@ export interface ChoiceRow extends RowLabel {
   apply?: (value: number) => void;
 }
 
-type Row = LevelRow | ChoiceRow | (RowLabel & { kind: 'note'; text: string });
+type Row = LevelRow | ChoiceRow | (RowLabel & { kind: 'record' | 'restart' });
 
 interface Page {
   zh: string;
@@ -58,7 +58,7 @@ interface Page {
 }
 
 export function settingsPages(host: SystemHost): Page[] {
-  const { stage, store, web } = host;
+  const { stage, store, run } = host;
   return [
     {
       zh: '音频', en: 'AUDIO',
@@ -108,12 +108,13 @@ export function settingsPages(host: SystemHost): Page[] {
       sections: [
         { zh: '记忆晶核', en: 'MEMORY CORE', rows: [
           { kind: 'choice', zh: '自动记录', mark: 'drop', options: ['开启', '关闭'],
-            get value() { return web.autoRecord ? 0 : 1; },
-            apply: i => web.setAutoRecord(i === 0) },
+            get value() { return run.autoRecord ? 0 : 1; },
+            apply: i => run.setAutoRecord(i === 0) },
           { kind: 'level', zh: '记录间隔', mark: 'clock', track: 1, value: 0.2, read: (v) => [Math.round(5 + v * 25), 'MIN'] },
         ] },
         { zh: '当前记录', en: 'LAST WRITTEN', rows: [
-          { kind: 'note', zh: '第 04 年', mark: 'crystal', text: 'CYCLE 04 / 08 · DAY 112 · 02:14' },
+          { kind: 'record', zh: '观测进度', mark: 'crystal' },
+          { kind: 'restart', zh: '本轮观测', mark: 'clock' },
         ] },
       ],
     },

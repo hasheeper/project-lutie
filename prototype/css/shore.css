@@ -66,7 +66,6 @@
 .stage[data-place="shore"] .lutie__pool,
 .stage[data-place="shore"] .w-env,
 .stage[data-place="shore"] .w-cycle,
-.stage[data-place="shore"] .organelle,
 .stage[data-place="shore"] .w-actions,
 .stage[data-place="shore"] .w-view,
 .stage[data-place="shore"] .entry,
@@ -187,11 +186,11 @@
   bottom: 12.6%;
   width: calc(180px + 400px * var(--damp, 1));
   height: 44px;
-  translate: -50% 0;
+  translate: calc(-50% + var(--journal-portrait-offset, 0px)) 0;
   border-radius: 50%;
   background: radial-gradient(closest-side, rgba(var(--mint-rgb), 0.3), rgba(var(--mint-rgb), 0.09) 58%, transparent);
   mix-blend-mode: screen;
-  transition: width 1.6s var(--ease-soft);
+  transition: width 1.6s var(--ease-soft), translate var(--dur-long) var(--ease-soft);
 }
 
 .stage[data-art] .shore-near {
@@ -207,8 +206,9 @@
 
 /* Nearer: across a table, not across a room. And she is the only cool light in it. */
 .stage[data-place="shore"] .lutie {
+  --portrait-y: 15px;
   scale: 1.045;
-  translate: 0 15px;
+  translate: 0 var(--portrait-y);
   transition: none;
 }
 
@@ -347,25 +347,8 @@
   translate: none;
 }
 
-/* Left-wing settle journal ashore: same print-on-the-room layout */
-.stage[data-place="shore"] .notes {
-  left: 112px;
-  top: 184px;
-  width: 372px;
-}
-
-.stage[data-place="shore"] .notes__head::before {
-  background: linear-gradient(90deg, rgba(255, 252, 246, 0.62), rgba(255, 252, 246, 0.2) 50%, transparent);
-}
-
-.stage[data-place="shore"][data-room="support"] .notes__head::before {
-  background: linear-gradient(90deg, rgba(240, 245, 255, 0.62), rgba(240, 245, 255, 0.2) 50%, transparent);
-}
-
-.stage[data-place="shore"] .notes__cue {
-  fill: #fff8ec;
-  filter: drop-shadow(0 0 6px rgba(255, 244, 224, 0.65));
-}
+/* The journal sits beneath the compact shore readings. */
+.stage[data-place="shore"] .notes { top: 218px; }
 
 /* No glass drops ashore: two or three refined hairline choices on the right wing,
    backed by a subtle invisible-edged dark halo so sublines stay crisp over bright tanks. */
@@ -511,56 +494,18 @@
   letter-spacing: .12em;
 }
 
-.damp__read .num {
-  font-size: 17px;
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  color: var(--ink);
-}
-
-.damp__read--press,
-.damp__read--press .num {
-  color: var(--ink-amber);
-}
-
-.damp__read.is-warn .num {
-  animation: parch 2.4s ease-in-out infinite;
-}
-
-.damp__line {
-  position: relative;
-  width: 136px;
-  height: 7px;
-}
-
-.damp__line i {
-  position: absolute;
-  left: 0;
-  top: 3px;
-  height: 1px;
-  translate: none;
-  transition: width 1.2s var(--ease-soft);
-}
-
-/* All she could ever hold; then what she can hold now; then what she has. */
-.damp__all {
-  width: 100%;
-  background: repeating-linear-gradient(90deg, rgba(252, 240, 222, 0.34) 0 1px, transparent 1px 5px);
-}
-
-.damp__cap {
-  width: calc(var(--cap, 1) * 100%);
-  background: rgba(252, 240, 222, 0.5);
-}
-
-.damp__line .damp__now {
-  top: 3px;
-  height: 3px;
-  width: calc(var(--damp, 1) * 100%);
-  border-radius: 2px;
-  background: linear-gradient(90deg, rgba(var(--mint-rgb), 0.5), #eafffa 50%, rgba(var(--mint-rgb), 0.5));
-  box-shadow: 0 0 5px rgba(var(--mint-rgb), .45);
-}
+.damp__read { align-items:center; gap:10px; font:14px var(--font-journal); }
+.damp__line { position:relative; width:91px; height:6px; border-radius:50%; background:#25394085; }
+.damp__line i { position:absolute; inset:0 auto 0 0; border-radius:inherit; transition:width .45s; }
+.damp__all { width:100%; box-shadow:inset 0 1px 1px #e2ead94a; }
+.damp__cap { width:calc(var(--cap,1)*100%); background:#78938c66; }
+.damp__now { width:calc(var(--damp,1)*100%); background:linear-gradient(#cde8d9,#6eaaa4 65%,#345858); }
+.damp__ember { position:relative; width:9px; height:9px; border-radius:50%; background:radial-gradient(at 35% 28%,#ffe0a4,#bc8056 57%,#713d35); }
+.damp[data-press="strained"] .damp__ember,.damp[data-press="overload"] .damp__ember { box-shadow:0 0 7px #ef9576; background:#efac85; }
+.damp__ghost { display:none; width:calc(var(--ghost)*100%); border-bottom:1px dashed #d1eee3; }
+.damp[data-preview] .damp__ghost { display:block; }
+.damp[data-preview] .damp__ember::after { content:''; position:absolute; inset:-2px; border:1px dashed #dfc29e; border-radius:50%; transform:scale(calc(.8 + var(--ghost-press))); }
+.damp[data-hyd="critical"] .damp__now { background:#c39b75; }
 
 /* The destination supplies the light while the camera crosses the threshold. */
 .passage {
@@ -650,6 +595,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .shore-near::before { transition-property: width; }
   .passage { display: none; }
   .damp__read.is-warn .num, .stage[data-place="shore"] .w-dialog.is-ready .w-dialog__next { animation: none; }
   .stage[data-place="shore"][data-view="human"] .choices.is-open .choice,
@@ -660,3 +606,15 @@
   }
   .curtain { animation: none; opacity: 0; }
 }
+
+.stage[data-place="shore"][data-scene="idle"] #dialog[data-whisper-free],
+.stage[data-place="shore"] #dialog[data-whisper-free] #line { visibility: visible; }
+.stage[data-place="shore"] #dialog[data-whisper-free] { --voice-ink: #e4d8bf; }
+.stage[data-place="shore"] #dialog[data-whisper-free] :is(#line,.whisper-input,.whisper-letters) {
+  left: 59px; right: 75px; top: 55px; color: #f6f2e8; text-shadow: 0 1px 4px #1c1918;
+}
+.stage[data-place="shore"] #dialog .whisper-input { width: calc(100% - 134px); }
+.stage[data-place="shore"] .whisper-input::placeholder { color: #f3e8d5; }
+.stage[data-place="shore"] .whisper-trace { top: 16px; }
+.stage[data-place="shore"] .whisper-letters i { border: 0; background: #bab09a; width: 3px; height: 3px; }
+.stage[data-place="shore"] #dialog[data-whisper="input"] .w-dialog__tag::after { left: 0; font-size: 15px; }

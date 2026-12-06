@@ -9,6 +9,20 @@ const { host, sheet } = defineProps<{ host: SystemHost; sheet: HTMLElement }>();
 const pages = settingsPages(host);
 const current = ref(0);
 const livePage = ref<number | null>(null);
+const savedRecord = ref('');
+const pad = (value: number) => String(value).padStart(2, '0');
+const saveTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' });
+
+function refreshRecord() {
+  const { cycle, slice } = host.run.get();
+  const timestamp = host.run.savedAt;
+  const saved = timestamp === null ? '尚未保存' : `保存于 ${saveTime.format(timestamp)}`;
+  savedRecord.value = `CYCLE ${pad(cycle)} / 08 · SLICE ${pad(slice)} / 42 · ${saved}`;
+}
+function restart() {
+  host.run.reset();
+  close();
+}
 const entry = host.stage.querySelector<HTMLButtonElement>('#sysEntry')!;
 const entryLabel = host.stage.querySelector<HTMLElement>('#sysEntryLabel')!;
 const tabs = host.nav.map(([x, y, r], i) => ({
@@ -52,6 +66,7 @@ function onKey(event: KeyboardEvent) {
 }
 
 let unsubscribe: () => void;
+let unsubscribeRun: () => void;
 let resting: number;
 let warmTimer: number;
 let idle: number;
@@ -68,6 +83,8 @@ function scheduleFace() {
 
 onMounted(() => {
   host.mountGlass();
+  refreshRecord();
+  unsubscribeRun = host.run.subscribe(refreshRecord);
   unsubscribe = host.store.on('mode', mode => {
     const on = mode === 'system';
     sheet.setAttribute('aria-hidden', String(!on));
@@ -75,7 +92,7 @@ onMounted(() => {
     entry.setAttribute('aria-label', on ? 'Close' : 'System');
     entryLabel.textContent = on ? 'CLOSE' : 'SYSTEM';
     window.clearTimeout(resting);
-    if (on) select(current.value);
+    if (on) { refreshRecord(); select(current.value); }
     else resting = window.setTimeout(() => { livePage.value = null; }, 900);
   });
   entry.addEventListener('click', onEntry);
@@ -84,6 +101,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   unsubscribe();
+  unsubscribeRun();
   entry.removeEventListener('click', onEntry);
   window.removeEventListener('keydown', onKey);
   window.clearTimeout(resting);
@@ -120,7 +138,8 @@ onBeforeUnmount(() => {
           <span class="row__name">{{ row.zh }}</span>
           <SystemLevel v-if="row.kind === 'level'" :row="row" :live="livePage === i" :create-level="host.createLevel" />
           <SystemChoice v-else-if="row.kind === 'choice'" :row="row" :shape="host.lobes" />
-          <p v-else class="row__note">{{ row.text }}</p>
+          <p v-else-if="row.kind === 'record'" class="row__note">{{ savedRecord }}</p>
+          <button v-else class="row__restart" type="button" @click="restart">重置本轮 · 返回 CYCLE 01</button>
         </div>
       </template>
     </div>

@@ -40,6 +40,10 @@
 
 在仓库根目录执行 `npm ci` 和 `npm run dev`，打开开发服务器显示的地址即可进入观察舱。空间工作台位于同一地址的 `/design-studio/`。执行 `npm run build` 可生成供静态托管的 `dist/`。玩法测试、浏览器冒烟检查和截图位置见[网页游戏重构计划](docs/web-game-refactor-plan.md)。
 
+[多周目试玩](prototype/?preview=v3-showcase)从第八周目第四年「暖流经过」的地图开始，沿用档案样本里的信物、星图和留影。确认进场或完成本季观测时会显示 Agent，随后进入对白或切季演出。试玩进度保存在当前页面，刷新可回到同一个起点。
+
+`npm test` 检查玩法规则。执行 `npm run build` 后运行 `npm run smoke`，可检查 V3 生产页面的切页、进场、Agent 交接和试玩复位。
+
 ## 实机截图
 
 以下是 2026 年 11 月 18 日从可运行的 [网页原型](prototype/)（`225c908`）直接截取的画面，统一放在 `refs/in-game/`。AI 概念稿与场景素材仍保留在 `references/game-hud/`。

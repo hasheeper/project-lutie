@@ -1,8 +1,3 @@
-import { game } from './runtime/browser/run.js';
-import { finishWebStep } from './runtime/game/state.js';
-import { instituteYear } from './runtime/game/outings.js';
-import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
-
 /* LUTIE OS — Pure Unified Curved-Glass Console Framework (Stage 1: Frame Only).
    Builds ONLY the cohesive cockpit glass backplane, integrated wave-crest 3-tab bar,
    3D-tilted curved side-wing shells, and clean mode routing — zero bloated business HTML. */
@@ -10,35 +5,28 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
   'use strict';
 
   const CONSOLE_MODES = new Set(['map', 'web', 'archive']);
+  const rightWingSizes = {
+    map: { w: 356, h: 688 },
+    web: { w: 452, h: 756, sillInset: 62 },
+    archive: { w: 624, h: 696 },
+  };
   const TABS = [
     { key: 'map', icon: 'facility', zh: '空间调度', en: 'FACILITY' },
     { key: 'web', icon: 'cognition', zh: '认知概念网', en: 'COGNITION' },
     { key: 'archive', icon: 'archive', zh: '信物与档案', en: 'ARCHIVE' },
   ];
-  const pad2 = (n) => String(n).padStart(2, '0');
 
   let stage = null;
   let backplaneEl = null;
   let consoleEl = null;
-  let sliceEl = null;
-  let cachedPort = null;
   let webClipPath = '';
   let nextSliceBtn = null;
-  let leftWingEl = null;
-  let rightWingEl = null;
-  let leftWingFrost = null;
-  let rightWingFrost = null;
-  let leftWingCanvasSlot = null;
-  let rightWingCanvasSlot = null;
-  let leftWingBody = null;
-  let mapRightBody = null;
-  let archiveRightBody = null;
+  const pages = {};
+  let pageRevision = 0;
   let tabEls = {};
   let mapEntry = null;
   let webEntry = null;
   let archiveEntry = null;
-  let lastMode = 'observe';
-  let morphTimer = 0;
   const wingCache = new Map();
 
   /* ── Superellipse-Conforming Organic Curved Glass Backplane + Sculpted Recessed Bays ─── */
@@ -134,26 +122,22 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
       'Z',
     ].join(' ');
 
-    // Sculpted central recessed bay ("凹槽") for MAP:
-    // Generous rounded corners tuck gracefully behind the flared organic lobes of Left & Right 3D Wings
-    // (foreground wings softly diffuse the overlapped bay contour via selective frosted blur!).
-    const mapBay = roundedBay(344, 152, W - 370, 882, 56, 8, 12);
+    // Allow for the wings' projected shoulders as well as the bay's outward bow.
+    const mapBay = roundedBay(386, 152, W - 418, 882, 56, 8, 12);
 
     const midBot = outerHull[Math.floor(outerHull.length / 2)];
     const botY = midBot ? midBot.y - 3 : 938;
 
-    return {
-      outer, webInner, mapBay,
-      crestL, crestR, yCrest, yShelf, botY,
-    };
+    return { outer, webInner, mapBay, yCrest, botY };
   }
 
   /**
    * Generates ONLY the single exact outer silhouette for a 3D-tilted wing, then bakes it ONCE
    * into a crisp 2x static transparent optical Canvas (0 runtime blur, 0 misaligned secondary paths!).
    */
-  function getWingCanvas(side, w, h) {
-    const key = `${side}-${w}x${h}`;
+  function getWingCanvas(side, w, h, sillInset = 0, mode = 'map') {
+    const material = mode === 'web' ? 'web' : 'clear';
+    const key = `${side}-${w}x${h}-${sillInset}-${material}`;
     if (wingCache.has(key)) return wingCache.get(key);
 
     const f = (n) => n.toFixed(1);
@@ -162,7 +146,6 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
     const outerBow = 12;
 
     let outer;
-    let hotspots;
 
     if (side === 'left') {
       const ix = w - 2;
@@ -179,11 +162,6 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
         `C 10 38, 16 14, ${r + 8} 6`,
         'Z',
       ].join(' ');
-
-      hotspots = [
-        { x: w * 0.24, y: 14, r: 210, width: 1.75, alpha: 0.94, glow: 0.32 },
-        { x: w * 0.84, y: h - 24, r: 170, color: '188, 244, 255', width: 1.35, alpha: 0.54, glow: 0.18 },
-      ];
     } else {
       const ix = 2;
       const wx = 2 + waist;
@@ -191,39 +169,53 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
         `M ${f(w - r - 8)} 6`,
         `C ${f(w * 0.58)} -2, ${f(w * 0.22)} 8, ${f(ix + 22)} 18`,
         `C ${f(ix - 4)} 28, ${f(ix - 3)} 64, ${f(ix + 4)} 104`,
-        `C ${f(wx + 4)} ${f(h * 0.34)}, ${f(wx + 4)} ${f(h * 0.66)}, ${f(ix + 4)} ${f(h - 112)}`,
-        `C ${f(ix - 3)} ${f(h - 62)}, ${f(ix - 2)} ${f(h - 24)}, ${f(ix + 26)} ${f(h - 14)}`,
+        // The wide web plate curves around the season key on the instrument sill.
+        `C ${f(wx + 4)} ${f(h * 0.34)}, ${f(wx + 4)} ${f(h * 0.66)}, ${f(ix + 4 + sillInset * .5)} ${f(h - 112)}`,
+        `C ${f(ix - 3 + sillInset * .8)} ${f(h - 62)}, ${f(ix - 2 + sillInset)} ${f(h - 24)}, ${f(ix + 26 + sillInset)} ${f(h - 14)}`,
         `C ${f(w * 0.32)} ${f(h - 2)}, ${f(w * 0.68)} ${f(h + 2)}, ${f(w - r - 8)} ${f(h - 10)}`,
         `C ${f(w - 14)} ${f(h - 18)}, ${f(w - 10)} ${f(h - 44)}, ${f(w - 10)} ${f(h - 86)}`,
         `C ${f(w - 10 + outerBow)} ${f(h * 0.5)}, ${f(w - 10)} 92, ${f(w - 10)} 86`,
         `C ${f(w - 10)} 38, ${f(w - 16)} 14, ${f(w - r - 8)} 6`,
         'Z',
       ].join(' ');
-
-      hotspots = [
-        { x: w * 0.22, y: 18, r: 240, width: 1.75, alpha: 0.94, glow: 0.32 },
-        { x: w * 0.72, y: h - 18, r: 210, color: '188, 244, 255', width: 1.35, alpha: 0.54, glow: 0.18 },
-      ];
     }
 
-    // Luminous marine-teal optical glass paired with selective frosted blur (`.cwing__frost`):
-    // airy translucent body + crisp edge-lit rim so overlapped background lines melt into soft depth!
+    const left = side === 'left';
     const canvas = L.ConsoleOptics.bakePlate({
       w,
       h,
       ratio: 2,
       outer,
-      uniformBevel: { inset: 9, thickness: 0.9, alphaTop: 0.34, alphaMid: 0.16, alphaBot: 0.26 },
-      tint: ['rgba(12, 50, 76, 0.46)', 'rgba(7, 32, 52, 0.40)', 'rgba(6, 28, 46, 0.52)'],
-      edgeAbsorb: 0.45,
-      edgeWidth: 22,
-      innerEdgeLight: 0.12,
-      sheenAlpha: 0.11,
-      shadow: [18, side === 'left' ? 4 : -4, 8, 0.48],
-      rimWidth: 1.35,
-      scatterWidth: 5.0,
-      scatterStrength: 1.0,
-      hotspots,
+      tint: material === 'web'
+        ? ['rgba(11,36,52,.74)', 'rgba(6,24,38,.70)', 'rgba(5,20,33,.78)']
+        : ['rgba(12,40,58,.58)', 'rgba(7,27,41,.52)', 'rgba(6,23,36,.62)'],
+      centerClear: material === 'web' ? .05 : .09,
+      grainAlpha: .018,
+      drawInterior(ctx, cut) {
+        const wall = ctx.createLinearGradient(0, 0, w, h);
+        wall.addColorStop(0, 'rgba(190,238,248,.20)');
+        wall.addColorStop(.22, 'rgba(176,230,244,.04)');
+        wall.addColorStop(.52, 'transparent');
+        wall.addColorStop(1, 'rgba(2,16,26,.42)');
+        ctx.strokeStyle = wall;
+        ctx.lineWidth = 14; // The outer clip leaves 7 stage pixels of glass inside the cut.
+        ctx.stroke(cut);
+
+        const glint = ctx.createLinearGradient(w * .18, 0, w * .26, h * .15);
+        glint.addColorStop(0, 'rgba(188,232,242,.035)');
+        glint.addColorStop(1, 'rgba(188,232,242,0)');
+        ctx.fillStyle = glint;
+        ctx.fill(cut);
+      },
+      uniformBevel: { inset: 7, thickness: .85, alphaTop: .22, alphaMid: .04, alphaBot: .13 },
+      edgeAbsorb: .42, edgeWidth: 24, innerEdgeLight: .045, sheenAlpha: .055,
+      shadow: [22, left ? 5 : -5, 10, .38],
+      rimWidth: 1.05, rimStops: [.54, .26, .11, .20, .34], darkRimAlpha: .26,
+      scatterWidth: 2.8, scatterStrength: .34,
+      hotspots: [
+        { x: w * (left ? .24 : .22), y: 16, r: 164, width: 1.45, alpha: .58, glow: .10 },
+        { x: w * (left ? .84 : .72), y: h - 22, r: 134, width: 1.1, alpha: .32, glow: .05, color: '188, 244, 255' },
+      ],
     });
     canvas.className = 'optics-canvas';
     const entry = { canvas, outer };
@@ -231,41 +223,20 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
     return entry;
   }
 
-  function layoutRightWing(mode) {
-    const isArchive = mode === 'archive';
-    const rw = isArchive ? 568 : 356;
-    const rh = isArchive ? 672 : 688;
-    if (rightWingEl && rightWingCanvasSlot) {
-      rightWingEl.dataset.wingMode = mode;
-      rightWingEl.classList.toggle('console-wing--archive', isArchive);
-      rightWingEl.style.width = `${rw}px`;
-      rightWingEl.style.height = `${rh}px`;
-      const { canvas, outer } = getWingCanvas('right', rw, rh);
-      if (rightWingFrost) rightWingFrost.style.clipPath = `path('${outer}')`;
-      if (rightWingCanvasSlot.firstChild !== canvas) {
-        rightWingCanvasSlot.replaceChildren(canvas);
-      }
-    }
-  }
-
   function layoutWings() {
-    const lw = 326;
-    const lh = 626;
-    if (leftWingEl && leftWingCanvasSlot) {
-      leftWingEl.style.width = `${lw}px`;
-      leftWingEl.style.height = `${lh}px`;
-      const { canvas, outer } = getWingCanvas('left', lw, lh);
-      if (leftWingFrost) leftWingFrost.style.clipPath = `path('${outer}')`;
-      if (leftWingCanvasSlot.firstChild !== canvas) {
-        leftWingCanvasSlot.replaceChildren(canvas);
-      }
+    for (const wing of consoleEl.querySelectorAll('.console-wing')) {
+      const left = wing.classList.contains('console-wing--left');
+      const { w, h, sillInset } = left ? { w: 326, h: 626 } : rightWingSizes[wing.dataset.wingMode];
+      const { canvas, outer } = getWingCanvas(left ? 'left' : 'right', w, h, sillInset, wing.dataset.wingMode);
+      wing.style.width = w + 'px';
+      wing.style.height = h + 'px';
+      wing.style.setProperty('--wing-outline', `path('${outer}')`);
+      wing.prepend(canvas);
     }
-    layoutRightWing(L.store.get('mode'));
   }
 
   function renderBackplane(port) {
     if (!backplaneEl || !port) return;
-    cachedPort = port;
     const W = port.width;
     const H = port.height;
     const cx = W / 2;
@@ -288,23 +259,8 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
       { x: cx, y: p.botY, r: 440, color: '176, 240, 255', width: 1.4, alpha: 0.56, glow: 0.22 },
     ];
 
-    // Bake 2 static transparent backplane optical plates ONCE (0 runtime backdrop-filter / SVG blur!):
-    //  1) MAP plate: luminous clear marine-cyan quartz + decoupled recessed bay ("凹槽") with bottom dock cutout
-    const mapCanvas = L.ConsoleOptics.bakePlate({
-      w: W,
-      h: H,
-      ratio: 1.25,
-      outer: p.outer,
-      tint: ['rgba(10, 44, 68, 0.28)', 'rgba(6, 28, 46, 0.18)', 'rgba(7, 32, 52, 0.28)'],
-      edgeAbsorb: 0.42,
-      edgeWidth: 30,
-      innerEdgeLight: 0.1,
-      sheenAlpha: 0.085,
-      shadow: [18, 0, 8, 0.44],
-      rimWidth: 1.35,
-      scatterWidth: 5.5,
-      scatterStrength: 1.0,
-      hotspots: commonHotspots,
+    const mapInset = L.ConsoleOptics.bakeInset({
+      w: W, h: H, ratio: 1.25,
       bay: {
         outer: p.mapBay,
         dockCutout: { x: cx - 252, y: 854, width: 504, height: 68, feather: 34 },
@@ -312,15 +268,12 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
         dots: [[cx - 328, 892], [cx + 328, 892]],
       },
     });
-    mapCanvas.className = 'optics-canvas bp__plate bp__plate--map';
-
-    //  2) Panorama plate (WEB & ARCHIVE): clear luminous marine-cyan glass + full-width inner optical contour
-    const panoCanvas = L.ConsoleOptics.bakePlate({
+    mapInset.className = 'optics-canvas';
+    const glass = L.ConsoleOptics.bakePlate({
       w: W,
       h: H,
       ratio: 1.25,
       outer: p.outer,
-      inner: p.webInner,
       tint: ['rgba(10, 42, 66, 0.22)', 'rgba(5, 24, 40, 0.14)', 'rgba(6, 28, 46, 0.24)'],
       edgeAbsorb: 0.38,
       edgeWidth: 28,
@@ -332,19 +285,25 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
       scatterStrength: 1.0,
       hotspots: commonHotspots,
     });
-    panoCanvas.className = 'optics-canvas bp__plate bp__plate--panorama';
+    glass.className = 'optics-canvas bp__plate';
 
     const etched = document.createElement('div');
     etched.className = 'bp__map-etched';
     etched.setAttribute('aria-hidden', 'true');
     etched.innerHTML = '<div class="bp__map-title"><b>设施空间视图</b><i>FACILITY OVERVIEW</i><span>100 m²</span></div>';
 
-    backplaneEl.replaceChildren(mapCanvas, panoCanvas, etched);
+    backplaneEl.replaceChildren(glass);
+    pages.map.querySelector('.console-page__inset').replaceChildren(mapInset, etched);
+    for (const mode of ['web', 'archive']) {
+      const rim = L.ConsoleOptics.bakeInset({ w: W, h: H, ratio: 1.25, inner: p.webInner });
+      rim.className = 'optics-canvas';
+      pages[mode].querySelector('.console-page__inset').replaceChildren(rim);
+    }
   }
 
   /* ── Pure Console Framework DOM ───────────────────────── */
 
-  function buildFrame() {
+  function buildFrame(navigate, back) {
     consoleEl = L.$('#console', stage);
     if (!consoleEl) return;
 
@@ -363,40 +322,38 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
           `<span class="console-back__orb" aria-hidden="true">${L.Icons.ui('back')}</span>` +
           '<span class="console-back__stack"><span class="console-back__zh">返回观察窗</span><span class="console-back__en">BACK TO OBSERVATION</span></span>' +
         '</button>' +
-      '</div>' +
-      '<span class="console-slice" id="consoleSlice">切面 <b>01</b><small>/ 42</small></span>' +
-      '<div class="console-cockpit">' +
-        '<aside class="console-wing console-wing--left" id="consoleWingLeft" aria-label="左侧控制翼">' +
-          '<div class="cwing__frost"></div>' +
-          '<div class="cwing__canvas-slot"></div>' +
-          '<div class="cwing__body" id="consoleLeftSlot"></div>' +
-        '</aside>' +
-        '<div class="console-canvas-left" id="consoleArchiveLeft"></div>' +
-        '<aside class="console-wing console-wing--right" id="consoleWingRight" aria-label="右侧详情翼">' +
-          '<div class="cwing__frost"></div>' +
-          '<div class="cwing__canvas-slot"></div>' +
-          '<div class="cwing__body cwing__map" id="consoleMapRightSlot"></div>' +
-          '<div class="cwing__body cwing__archive" id="consoleArchiveRightSlot"></div>' +
-          '<div class="cwing__web" id="consoleWebSlot"></div>' +
-        '</aside>' +
       '</div>';
 
-    sliceEl = L.$('#consoleSlice', consoleEl);
-    leftWingEl = L.$('#consoleWingLeft', consoleEl);
-    rightWingEl = L.$('#consoleWingRight', consoleEl);
-    leftWingFrost = L.$('.cwing__frost', leftWingEl);
-    rightWingFrost = L.$('.cwing__frost', rightWingEl);
-    leftWingCanvasSlot = L.$('.cwing__canvas-slot', leftWingEl);
-    rightWingCanvasSlot = L.$('.cwing__canvas-slot', rightWingEl);
-    leftWingBody = L.$('#consoleLeftSlot', consoleEl);
-    mapRightBody = L.$('#consoleMapRightSlot', consoleEl);
-    archiveRightBody = L.$('#consoleArchiveRightSlot', consoleEl);
+    // Each tab keeps its own artwork, controls and opaque wing, including during exit.
+    // Only page content moves. Navigation and the shared outer glass stay on the hull.
+    const slots = {
+      map: '<aside class="console-wing console-wing--left" id="consoleWingLeft" aria-label="左侧控制翼"><div class="cwing__body" id="consoleLeftSlot"></div></aside>' +
+        '<aside class="console-wing console-wing--right" data-wing-mode="map" id="consoleWingRight" aria-label="区域详情"><div class="cwing__body" id="consoleMapRightSlot"></div></aside>',
+      web: '<aside class="console-wing console-wing--right" data-wing-mode="web" aria-label="概念详情"><div class="cwing__web" id="consoleWebSlot"></div></aside>',
+      archive: '<div class="console-canvas-left" id="consoleArchiveLeft"></div>' +
+        '<aside class="console-wing console-wing--right console-wing--archive" data-wing-mode="archive" aria-label="档案详情"><div class="cwing__body" id="consoleArchiveRightSlot"></div></aside>',
+    };
+    for (const { key } of TABS) {
+      const page = document.createElement('div');
+      page.className = 'console-page';
+      page.dataset.consolePage = key;
+      page.inert = true;
+      page.innerHTML = '<div class="console-page__inset" aria-hidden="true"></div><div class="console-cockpit">' + slots[key] + '</div>';
+      const display = L.$('#' + key, stage);
+      if (display) page.querySelector('.console-cockpit').before(display);
+      if (key === 'map') {
+        const views = L.$('#mapViews', stage);
+        if (views) page.append(views);
+      }
+      consoleEl.append(page);
+      pages[key] = page;
+    }
 
     TABS.forEach((t) => {
       tabEls[t.key] = L.$(`[data-console-tab="${t.key}"]`, consoleEl);
-      tabEls[t.key].addEventListener('click', () => open(t.key));
+      tabEls[t.key].addEventListener('click', () => navigate(t.key));
     });
-    L.$('#consoleBack', consoleEl).addEventListener('click', close);
+    L.$('#consoleBack', consoleEl).addEventListener('click', back);
   }
 
   function renderFrameSlots(mode) {
@@ -427,19 +384,8 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
     else open(tab);
   }
 
-  function prepareWebWing() {
-    clearTimeout(morphTimer);
-    rightWingEl?.classList.remove('is-morphing');
-    if (rightWingEl?.dataset.wingMode !== 'web') {
-      layoutRightWing('web');
-    }
-  }
-
-  function syncMode(mode) {
-    const prev = lastMode;
-    lastMode = mode;
+  async function syncMode(mode) {
     const on = CONSOLE_MODES.has(mode);
-    clearTimeout(morphTimer);
     stage.dataset.console = on ? 'open' : '';
     stage.dataset.tab = on ? mode : '';
     if (backplaneEl) backplaneEl.setAttribute('aria-hidden', String(!on));
@@ -450,63 +396,38 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
       btn.setAttribute('aria-selected', String(mode === key));
     });
 
-    if (!on) {
-      rightWingEl?.classList.remove('is-morphing');
-      return;
+    const revision = ++pageRevision;
+    for (const [key, page] of Object.entries(pages)) if (key !== mode) page.inert = true;
+    renderFrameSlots(mode);
+    if (on) {
+      // Other mode subscribers may select a room and replace its thumbnail in this turn.
+      await Promise.resolve();
+      if (revision !== pageRevision) return;
+      const images = [...pages[mode].querySelectorAll('img')];
+      const sky = mode === 'web' && stage.querySelector('.scene__web');
+      if (sky) images.push(sky);
+      const ready = images.map(img => img.decode());
+      if (mode === 'map' && L.Map.ready) ready.push(L.Map.ready);
+      await Promise.allSettled(ready);
+      if (revision !== pageRevision) return;
+      // Give the map or chart a frame to draw its canvas before its first visible pixel.
+      if (!document.hidden && (mode === 'map' || mode === 'web')) await new Promise(requestAnimationFrame);
+      if (revision !== pageRevision) return;
     }
-
-    const wasVisible = prev === 'map' || prev === 'archive' || (prev === 'web' && stage.dataset.webFocus === 'open');
-
-    // Entering WEB (with no star focused yet): NEVER mutate Right Wing while it is fading out from MAP/ARCHIVE!
-    // Let it fade out cleanly as its current shape, then silently prep the 356px WEB shell once invisible.
-    if (mode === 'web' && stage.dataset.webFocus !== 'open') {
-      rightWingEl?.classList.remove('is-morphing');
-      if (wasVisible) {
-        morphTimer = setTimeout(() => {
-          if (L.store.get('mode') === 'web' && stage.dataset.webFocus !== 'open') layoutRightWing('web');
-        }, 250);
-      } else {
-        layoutRightWing('web');
-      }
-      return;
+    const index = TABS.findIndex(tab => tab.key === mode);
+    for (const [i, { key }] of TABS.entries()) {
+      if (i !== index) pages[key].style.setProperty('--page-offset', i < index ? '-22px' : '22px');
+      pages[key].inert = key !== mode;
+      pages[key].classList.toggle('is-current', key === mode);
     }
-
-    // Switching directly between narrow (MAP 356px) and wide (ARCHIVE 568px): fade out cleanly, swap geometry while invisible, fade back in!
-    const willBeVisible = mode === 'map' || mode === 'archive';
-    const geometryChanges = (prev === 'archive') !== (mode === 'archive');
-
-    if (rightWingEl && wasVisible && willBeVisible && geometryChanges) {
-      rightWingEl.classList.add('is-morphing');
-      if (mode === 'map') L.ConsoleMap?.render?.();
-      else if (mode === 'archive') L.ConsoleArchive?.render?.();
-      morphTimer = setTimeout(() => {
-        if (L.store.get('mode') !== mode) return;
-        layoutRightWing(mode);
-        requestAnimationFrame(() => rightWingEl?.classList.remove('is-morphing'));
-      }, 145);
-    } else {
-      rightWingEl?.classList.remove('is-morphing');
-      layoutRightWing(mode);
-      renderFrameSlots(mode);
-    }
+    stage.toggleAttribute('data-web-sky', mode === 'web');
   }
 
-  function syncRun() {
-    const run = game.get();
-    if (sliceEl) sliceEl.innerHTML = `切面 <b>${pad2(run.slice)}</b><small>/ 42</small>`;
-
+  function indicate({ canAdvance, selecting, visitDue, budReady, webPending, hasResonance }) {
     if (nextSliceBtn) {
-      const canAdvance = run.phase === 'web_step';
       nextSliceBtn.hidden = !canAdvance;
       nextSliceBtn.classList.toggle('has-news', canAdvance);
     }
-
-    const selecting = ['brief', 'choose'].includes(run.phase);
-    const budReady = !!readyBud(run.web);
-    const visitDue = !!instituteYear(run);
-    const webPending = run.phase === 'web_step' || run.web.pendingReveal.length > 0 || budReady;
-    const hasResonance = run.items.some((it) => matchingSeeds(run.web, { item: it }).length > 0);
-
     tabEls.map?.classList.toggle('has-pip', selecting || visitDue || budReady);
     tabEls.map?.classList.toggle('has-pip--amber', visitDue || budReady);
     tabEls.web?.classList.toggle('has-pip', webPending);
@@ -523,28 +444,29 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
 
   function fit(port) {
     renderBackplane(port);
-    layoutWings(port.width);
+    layoutWings();
   }
 
-  function init(stageEl) {
+  function init(stageEl, { navigate = open, back = close, watch, finish } = {}) {
     stage = stageEl;
+    stage.style.setProperty('--web-wing-width', rightWingSizes.web.w + 'px');
     backplaneEl = L.$('#consoleBackplane', stage);
     mapEntry = L.$('#mapEntry', stage);
     webEntry = L.$('#webEntry', stage);
     archiveEntry = L.$('#archiveEntry', stage);
     nextSliceBtn = L.$('#nextSliceBtn', stage);
 
-    buildFrame();
-    L.ConsoleMap?.attach?.(leftWingBody, mapRightBody);
-    L.ConsoleArchive?.attach?.(L.$('#consoleArchiveLeft', consoleEl), archiveRightBody);
+    buildFrame(navigate, back);
+    L.ConsoleMap?.attach?.(L.$('#consoleLeftSlot', consoleEl), L.$('#consoleMapRightSlot', consoleEl));
+    L.ConsoleArchive?.attach?.(L.$('#consoleArchiveLeft', consoleEl), L.$('#consoleArchiveRightSlot', consoleEl));
     L.WebInspector?.attach?.(L.$('#consoleWebSlot', consoleEl));
 
     nextSliceBtn?.addEventListener('click', () => {
-      if (game.get().phase !== 'web_step') return;
+      if (nextSliceBtn.hidden || !finish) return;
       nextSliceBtn.classList.remove('is-popped');
       void nextSliceBtn.offsetWidth;
       nextSliceBtn.classList.add('is-popped');
-      game.update(finishWebStep);
+      finish();
     });
 
     archiveEntry?.addEventListener('click', () => {
@@ -559,8 +481,7 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
     });
 
     L.store.on('mode', syncMode);
-    game.subscribe(syncRun);
-    syncRun();
+    watch?.(indicate);
   }
 
   L.Console = {
@@ -570,7 +491,6 @@ import { matchingSeeds, readyBud } from './runtime/game/web-engine.js';
     close,
     toggle,
     isOpen,
-    prepareWebWing,
     webClip: () => webClipPath,
     tab: () => (isOpen() ? L.store.get('mode') : null),
   };

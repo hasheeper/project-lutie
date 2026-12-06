@@ -213,8 +213,8 @@
 /* Temperature is felt as a patch of comfortable warmth; the lamp as a small sun. */
 .stage[data-view="sense"] .w-env > .glass__body {
   background:
-    radial-gradient(34% 90% at 83% 50%, rgba(var(--amber-rgb), 0.5), transparent 70%),
-    radial-gradient(60% 110% at 30% 50%, rgba(126, 245, 220, 0.3), transparent 72%);
+    radial-gradient(34% 90% at 81% 34%, rgba(var(--amber-rgb), 0.5), transparent 70%),
+    radial-gradient(60% 110% at 42% 46%, rgba(126, 245, 220, 0.3), transparent 72%);
 }
 
 .dial__track,
@@ -234,7 +234,6 @@
 .stage[data-view="sense"] .dial__knob,
 .stage[data-view="sense"] .etch__dome,
 .stage[data-view="sense"] .plate::before,
-.stage[data-view="sense"] .w-cycle__track::before,
 .stage[data-view="sense"] .view__chev,
 .stage[data-view="sense"] .gem__halo {
   opacity: 0;

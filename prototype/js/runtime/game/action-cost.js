@@ -1,0 +1,70 @@
+import { DESTINATIONS, checkOuting, outingCost } from "./outings.js";
+import { changeReading, hydBand, pressBand } from "./readings.js";
+import { AIR, ROOMS, clamp } from "./state.js";
+export const actionPhase = (phase) => phase === 'brief' || phase === 'choose';
+export function actionProblem(run, action) {
+    if (!actionPhase(run.phase))
+        return '本季行动已选';
+    if (action.kind === 'outing') {
+        if (!Object.hasOwn(DESTINATIONS, action.dest))
+            return '未知外出地点';
+        return checkOuting(run, action.mode).reason || undefined;
+    }
+    if (action.kind !== 'room' || !Object.hasOwn(ROOMS, action.room))
+        return '未知观测区域';
+    const room = ROOMS[action.room];
+    if (run.vitals.hydCap < room.need || (room.shore && run.vitals.hyd <= 20))
+        return '凝润不足';
+    if (action.itemId && !run.items.some(item => item.id === action.itemId && item.room === action.room))
+        return '信物不在此处';
+}
+export function entryDelta(run, action) {
+    if (action.kind === 'outing') {
+        const cost = outingCost(run, action.dest, action.mode);
+        return action.mode === 'carry' && run.research.claimed.includes('soundproof_carrier')
+            ? { ...cost, press: cost.press - 8 } : cost;
+    }
+    const room = ROOMS[action.room];
+    const air = AIR[run.air];
+    const mist = room.shore && run.research.claimed.includes('local_mist_seat') ? 0.8 : 1;
+    return {
+        hyd: action.room === 'pool' ? air.pool + (run.seasonBrief.modifiers.poolRefillBonus ?? 0)
+            : Math.round(room.hyd * air.shore * (run.seasonBrief.modifiers.shoreHydMul ?? 1) * mist),
+        press: room.press,
+    };
+}
+export function climateDelta(run, target) {
+    const air = run.air === 'still' && target !== 'pool' ? 0 : AIR[run.air].press;
+    const fork = run.air === 'tide' && run.research.claimed.includes('ether_tuning_fork') ? 8 : 0;
+    return { press: air - fork + (run.seasonBrief.modifiers.pressDelta ?? 0) + 2 * run.institute.scrutiny };
+}
+export function applyVitalDelta(vitals, delta) {
+    const hyd = clamp(vitals.hyd + (delta.hyd ?? 0), 0, vitals.hydCap);
+    const press = clamp(vitals.press + (delta.press ?? 0), vitals.basePress, vitals.pressCap);
+    return {
+        ...vitals, hyd, press,
+        zeroHydTriggered: vitals.zeroHydTriggered || (hyd === 0 && vitals.hyd > 0),
+        overloadTriggered: vitals.overloadTriggered || press === vitals.pressCap,
+    };
+}
+export function readImpact(before, ...steps) {
+    const after = steps.at(-1) ?? before;
+    const hyd = changeReading('hyd', after.hyd - before.hyd, after.hydCap);
+    const press = changeReading('press', after.press - before.press, after.pressCap);
+    const critical = steps.some(step => hydBand(step) === 'critical');
+    const overload = steps.some(step => pressBand(step) === 'overload');
+    const risk = critical && overload ? 'both' : critical ? 'critical' : overload ? 'overload' : undefined;
+    return {
+        hydration: { kind: hyd.tone, label: hyd.label }, pressure: { kind: press.tone, label: press.label },
+        hydrationFill: after.hyd / after.hydCap, pressureFill: after.press / after.pressCap,
+        hydrationMagnitude: hyd.level, pressureMagnitude: press.level, ...(risk ? { risk } : {}),
+    };
+}
+export function forecastAction({ run }, action) {
+    const reason = actionProblem(run, action);
+    if (reason)
+        return { allowed: false, reason };
+    const entered = applyVitalDelta(run.vitals, entryDelta(run, action));
+    const settled = applyVitalDelta(entered, climateDelta(run, action.kind === 'room' ? action.room : 'outing'));
+    return { allowed: true, impact: readImpact(run.vitals, entered, settled) };
+}

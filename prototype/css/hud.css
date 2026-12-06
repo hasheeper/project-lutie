@@ -249,8 +249,8 @@
   pointer-events: none;
 }
 
-.dial,
-.w-cycle__track {
+.hud .vital-face:enabled,
+.hud .cycle-face:enabled {
   pointer-events: auto;
 }
 
@@ -262,91 +262,99 @@
     linear-gradient(180deg, rgba(8, 46, 72, 0.3), rgba(3, 22, 40, 0.52));
 }
 
-/* And never quite still. */
-.w-env,
-.w-cycle {
-  animation: drift 12s ease-in-out infinite;
+/* The engraved faces use the outline of their own glass as the hit area. */
+.hud .vital-face,
+.hud .cycle-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  text-align: left;
+  white-space: nowrap;
+  font-family: var(--font-label);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 1.5px rgba(2, 16, 24, .62);
 }
 
-.w-cycle {
-  animation-delay: -5s;
+/* Both reading faces already clip to the exact outline used for hit testing. */
+.vital-face::after,
+.cycle-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 52% 75% at 33% 1%, rgba(192, 233, 238, .09), transparent 86%),
+    radial-gradient(ellipse 51% 68% at 72% 109%, rgba(112, 187, 198, .055), transparent 85%);
 }
 
-@keyframes drift {
-  0%, 100% { translate: 0 1.5px; rotate: -0.2deg; }
-  50%      { translate: 0 -1.5px; rotate: 0.2deg; }
-}
-
-/* Life support, in the upper-left corner of the port. */
 .w-env {
   left: 18px;
   top: 16px;
 }
 
-/* Beads of air caught in it, rising and settling. */
-.organelle {
+.vital-debug {
   position: absolute;
-  left: var(--x);
-  top: var(--y);
-  width: var(--s);
-  height: var(--s);
-  margin: calc(var(--s) / -2);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.95) 0 9%, transparent 17%),
-    radial-gradient(circle, transparent 50%, rgba(190, 240, 255, 0.45) 76%, rgba(232, 252, 255, 0.9) 92%, transparent 100%);
-  box-shadow: 0 0 6px rgba(var(--cyan-rgb), 0.35);
-  animation: organelle 8s ease-in-out var(--d) infinite;
+  left: 120px;
+  top: 82%;
+  color: var(--ice-2);
+  font: 9px/1.4 ui-monospace, monospace;
+  white-space: pre;
+  text-shadow: 0 1px 3px #061b24;
+  pointer-events: none;
+  user-select: none;
 }
 
-@keyframes organelle {
-  0%, 100% { translate: 0 2px; }
-  50%      { translate: 1.5px -3px; }
+.w-env > .glass__body {
+  background: radial-gradient(ellipse 37% 36% at 41% 39%,rgba(4,31,43,.72),transparent),
+    radial-gradient(ellipse 23% 40% at 84% 37%,rgba(130,103,62,.17),transparent),
+    linear-gradient(154deg,rgba(11,51,66,.48),rgba(4,27,39,.72));
 }
-
-.w-env__temp {
-  position: absolute;
-  left: 112px;
-  top: 44px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 26px;
-  letter-spacing: 0.07em;
-  white-space: nowrap;
-  text-shadow: 0 0 14px rgba(var(--cyan-rgb), 0.45);
+.w-env[data-press="overload"] > .glass__body {
+  background: radial-gradient(ellipse at 83% 27%,rgba(195,76,51,.22),transparent 43%),linear-gradient(154deg,rgba(12,53,70,.38),rgba(4,26,41,.64));
 }
-
-.ico-drop {
-  width: 15px;
-  height: 19px;
-  margin-right: 12px;
-  fill: none;
-  stroke: var(--ice);
-  stroke-width: 1.3;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 4px rgba(var(--cyan-rgb), 0.7));
+.vital-hyd, .vital-temperature, .vital-inspection {
+  position:absolute; width:max-content; translate:-50% -50%; pointer-events:none;
 }
-
-.ico-drop__glint {
-  stroke-width: 1;
-  opacity: 0.7;
+.vital-hyd { left:219px; top:68px; display:grid; justify-items:center; gap:5px; }
+.vital-hyd__label { display:flex; align-items:center; gap:6px; color:#8ec4be; font:400 18px/1.05 var(--font-label); letter-spacing:.12em; }
+.vital-hyd__label svg { width:18px; height:18px; }
+.vital-hyd__band { color:#cde6e0; font:400 36px/1.03 var(--font-journal); letter-spacing:.08em; text-indent:.08em; }
+.vital-hyd__band, #briefName {
+  text-shadow: 0 1px 1px rgba(2, 16, 24, .55), 0 0 8px rgba(138, 224, 212, .10);
 }
-
-.w-env .unit {
-  font-weight: 300;
-  margin-left: 1px;
+.vital-temperature { left:116px; top:93px; display:grid; gap:4px; justify-items:center; color:#b8d2d2;
+  font:400 22px/1.05 var(--font-label); font-variant-numeric:tabular-nums; letter-spacing:.025em; }
+.vital-thermometer-label { color:#a3bebb; font:400 17px/1 var(--font-label); letter-spacing:.12em; }
+.vital-temperature small { margin-inline-start:2px; font-size:15px; }
+.vital-therm-fold {
+  position:absolute; left:56px; top:43px; pointer-events:none; opacity:.45;
+  mask-image:linear-gradient(108deg,#000 8%,#000c 41%,#0002 82%,transparent 95%);
 }
+.vital-therm-fold > .glass__body {
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+  background:linear-gradient(165deg,#082c3410,#031b2b65);
+}
+.vital-inspection { opacity:0; font:400 18px/1 var(--font-journal); transition:opacity .18s; }
+.vital-inspection--press { left:var(--dial-x); top:120px; color:#f2d8af; }
+.vital-face[aria-pressed="true"] .vital-inspection { opacity:1; }
+.w-env:is([data-press="strained"],[data-press="overload"]) .vital-inspection--press { opacity:1; }
+.w-env[data-hyd="critical"] .vital-hyd__band { color:#efd9bb; }
+.vital-face:focus-visible .vital-temperature { color:var(--mint); }
+.vital-fractures { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; fill:none; stroke:#d4eced; stroke-width:.85; }
+.vital-fractures path { opacity:0; }
+.w-env:not([data-fragility="0"]) .vital-fractures path:first-child,
+.w-env:is([data-fragility="2"],[data-fragility="3"]) .vital-fractures path:nth-child(2),
+.w-env[data-fragility="3"] .vital-fractures path:last-child { opacity:.45; }
 
 /* The hydration vein: a channel inside the drop with her water moving in it.
    The canvas is a rendered solid (liquid.js); this only places it and lets
    the water glow a little into the drop around it. */
 .vein {
   position: absolute;
-  left: 18px;
-  top: 92px;
+  left: var(--vein-x);
+  top: var(--vein-y);
 }
 
 .vein__liquid {
@@ -354,105 +362,52 @@
   filter: drop-shadow(0 0 6px rgba(var(--mint-rgb), 0.45));
 }
 
-/* The ether dial, in the head of the drop. */
-.dial {
-  position: absolute;
-  left: 248px;
-  top: 10px;
-  width: 112px;
-  height: 112px;
-  border-radius: 50%;
-  cursor: grab;
-  touch-action: none;
+/* The captured pearl moves on an etched rim. Pressure lives inside its dark annulus. */
+.dial { position:absolute; left:var(--dial-x); top:var(--dial-y); translate:-50% -50%;
+  width:var(--dial-size); height:var(--dial-size); pointer-events:none; touch-action:none; }
+.dial svg { display:block; width:100%; height:100%; overflow:visible; fill:none; }
+.dial__hit,.dial__knob { cursor:grab; touch-action:none; }
+.dial__hit { stroke:transparent; stroke-width:15; pointer-events:stroke; }
+.dial__knob { pointer-events:all; fill:#fff3d5; stroke:#f4d9aa; stroke-width:1.15; filter:drop-shadow(0 0 3px #e9c595); }
+.dial:active :is(.dial__hit,.dial__knob) { cursor:grabbing; }
+.dial:focus-visible .dial__track,.dial:has(.dial__hit:hover) .dial__track { stroke:#c5e3dc; }
+.dial__track,.dial__value { stroke-linecap:round; }
+.dial__track { stroke:#829796; stroke-width:1; stroke-dasharray:75 25; }
+.dial__value { stroke:#e8c994; stroke-width:2; }
+.w-env { --heat:#e6af70; --orbit:40s; --breath:6s; --glow:2px; --radiance:.62; }
+.w-env[data-press="lively"] { --heat:#f1b76a; --orbit:18s; --breath:3.5s; --glow:4px; --radiance:.82; }
+.w-env[data-press="strained"] { --heat:#f39b70; --orbit:7s; --breath:1.6s; --glow:6px; --radiance:.95; }
+.w-env[data-press="overload"] { --heat:#ff805f; --orbit:2.6s; --breath:1.2s; --glow:8px; --radiance:1; }
+.dial__halo { fill:url(#g-sun-halo); opacity:calc(var(--radiance) * .38); }
+.dial__orbit { transform-origin:56px 56px; animation:spin var(--orbit) linear infinite; }
+.dial__orbit circle:first-child { stroke:var(--heat); stroke-opacity:.32; stroke-width:.7; }
+.dial__moon { fill:var(--heat); }
+.dial__tail { stroke:var(--heat); stroke-width:1.2; opacity:.65; }
+.w-env[data-press="calm"] .dial__tail { opacity:0; }
+.dial__missing { stroke:#a4b6bd; stroke-dasharray:1 3; opacity:.55; }
+.dial__ring { stroke:var(--heat); stroke-width:1.4; }
+.dial__core { fill:url(#g-sun); opacity:var(--radiance); filter:drop-shadow(0 0 var(--glow) var(--heat)); transform-origin:56px 56px;
+  animation:core-breath var(--breath) ease-in-out infinite; transition:opacity .6s,filter .6s; }
+.w-env[data-press="lively"] .dial__core { r:11px; }
+.w-env[data-press="strained"] .dial__core { r:12px; }
+.w-env[data-press="overload"] .dial__core { r:13px; }
+.dial__ember { fill:#9c5143; opacity:.9; }
+.dial__organ { transform-origin:56px 56px; }
+.w-env[data-press="strained"] .dial__organ { animation:core-tremor .13s linear infinite; }
+.w-env[data-press="overload"] .dial__organ { animation:core-tremor .1s linear infinite; }
+.w-env[data-press="overload"] .dial__orbit { animation-timing-function:cubic-bezier(.75,.02,.94,.28); }
+.w-env[data-press="overload"] .dial__core { fill:#ffccaa; animation:core-flare 1.8s ease-in-out infinite; }
+.w-env[data-hyd="critical"] > .glass__body {
+  box-shadow: inset 0 -5px 16px rgba(158,112,73,.16);
 }
-
-.dial:active {
-  cursor: grabbing;
-}
-
-.dial svg {
-  display: block;
-  overflow: visible;
-}
-
-.dial circle {
-  fill: none;
-}
-
-.dial__halo {
-  fill: url(#g-sun-halo) !important;
-  opacity: calc(0.35 + var(--light) * 0.65);
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: breathe 5s ease-in-out infinite;
-}
-
-.dial__track {
-  stroke: var(--ice-4);
-  stroke-width: 1;
-  stroke-dasharray: 75 25;
-}
-
-.dial__value {
-  stroke: var(--amber);
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-dasharray: 46.5 100;
-  filter: drop-shadow(0 0 5px rgba(var(--amber-rgb), 0.85));
-}
-
-/* One orbit, carrying its two bodies slowly round. */
-.dial__orbit {
-  transform-origin: 56px 56px;
-  animation: spin 30s linear infinite;
-}
-
-.dial__orbit circle:first-child {
-  stroke: rgba(255, 228, 178, 0.32);
-  stroke-width: 0.8;
-}
-
-.dial__ring {
-  stroke: rgba(255, 226, 170, 0.8);
-  stroke-width: 1.3;
-}
-
-.dial__moon {
-  fill: var(--warm) !important;
-  filter: drop-shadow(0 0 4px rgba(var(--amber-rgb), 1));
-}
-
-/* The sun swells and settles, and burns brighter as the setting rises. */
-.dial__core {
-  fill: url(#g-sun) !important;
-  transform-box: fill-box;
-  transform-origin: center;
-  filter: drop-shadow(0 0 calc(4px + var(--light) * 9px) rgba(var(--amber-rgb), 0.95));
-  animation: pulse 3.6s ease-in-out infinite;
-}
-
-/* The handle: the bright body at the end of the arc. */
-.dial__knob {
-  fill: #fff6e0 !important;
-  stroke: rgba(var(--amber-rgb), 0.9);
-  stroke-width: 1.2;
-  filter: drop-shadow(0 0 7px rgba(var(--amber-rgb), 1)) drop-shadow(0 0 2px #fff);
-  transition: r 0.25s var(--ease);
-}
-
-.dial:hover .dial__knob,
-.dial:focus-visible .dial__knob {
-  r: 6.8;
-}
-
-@keyframes pulse {
-  0%, 100% { transform: scale(0.94); }
-  50%      { transform: scale(1.08); }
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
+.dial__forecast { stroke:#d1e3d8; stroke-width:1.35; stroke-dasharray:1.3 3.1; opacity:0; transition:opacity .22s,r .18s; }
+.w-env[data-press-preview] .dial__forecast { opacity:.7; transition-duration:.18s; animation:ghost-breath 1.4s ease-in-out infinite; }
+.w-env[data-preview-overload] .dial__forecast { stroke:#f6a28e; }
+@keyframes core-breath { 50% { transform:scale(1.09); } }
+@keyframes core-flare { 0%,38%,100% { opacity:.82; } 18%,52% { opacity:1; transform:scale(1.12); } }
+@keyframes core-tremor { 25% { transform:translate(.4px,-.2px) scale(.94); } 0%,75%,100% { transform:translate(-.3px,.2px) scale(.94); } }
+@keyframes ghost-breath { 50% { stroke-opacity:.55; } }
+@keyframes spin { to { transform:rotate(360deg); } }
 
 /* Life cycle, lying on the sill in the lower-left corner. */
 .w-cycle {
@@ -460,120 +415,134 @@
   top: 838px;
 }
 
-.w-cycle__head {
+/* The engravings and the reading share the optical centre of the round heel. */
+.cycle-crown {
   position: absolute;
-  left: 46px;
-  width: 190px;
-  top: 30px;
+  left: 18px;
+  top: 35px;
+  width: 88px;
+  height: 86px;
+  text-align: center;
+  color: #cadcda;
+}
+
+.cycle-crown svg { position: absolute; inset: 0; fill: none; }
+.cycle-crown__arc { stroke: rgba(170, 210, 215, .34); stroke-width: .9; }
+#cycleStops rect {
+  x: 42.8px; y: 4px; width: 2.4px; height: 6.3px; rx: 1.2px;
+  fill: #17343e;
+  stroke: #7e9da5;
+  stroke-width: .8;
+}
+#cycleStops .is-past { fill: #a1c5c5; stroke: #a1c5c5; }
+#cycleStops .is-now {
+  x: 42.4px; y: 1.5px; width: 3.2px; height: 9px; rx: 1.6px;
+  fill: #b5ebdc;
+  stroke: var(--mint);
+  filter: drop-shadow(0 0 2px rgba(126, 245, 220, .72));
+  animation: year-glint 3.6s ease-in-out infinite;
+}
+@keyframes year-glint { 50% { opacity: .72; } }
+
+.cycle-crown .num,
+.cycle-crown__label {
+  position: absolute;
+  inset-inline: 0;
+}
+
+.cycle-crown .num {
+  top: 26px;
+  color: #b9d2d4;
+  font: 400 29px/1 var(--font-label);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .025em;
+  text-indent: .025em;
+}
+.cycle-crown__label {
+  top: 57px;
+  color: #98b1b5;
+  font: 400 12.5px/1 var(--font-label);
+  letter-spacing: .15em;
+  text-indent: .15em;
+}
+
+/* The shoulder is widest at the title. The quieter line stays in the deep part. */
+.cycle-season {
+  position: absolute;
+  top: 45px;
+  left: 103px;
+  display: grid;
+  grid-template-columns: 22px max-content;
+  align-items: center;
+  gap: 7px 10px;
+  color: #c4dad8;
+}
+#briefGlyph { display: grid; place-items: center; color: #90bab5; }
+#briefGlyph svg { width: 100%; height: auto; }
+#briefName {
+  /* Keep the entire season on the broad shoulder, inside the narrowing bevel. */
+  font: 400 min(22px, calc(120px / var(--season-characters, 4))) / 1.12 var(--font-journal);
+  letter-spacing: .025em;
+}
+.cycle-stage {
+  grid-column: 2;
+  color: #9eb5b8;
+  font: 400 15.5px/1.15 var(--font-label);
+  letter-spacing: .09em;
+}
+.cycle-rail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: #a2d1ca;
+}
+[data-season="cold-front"] .cycle-rail { color: #d2eaf5; --current-period: 12s; }
+[data-season="warm-current"] .cycle-rail { color: #e0c29a; --current-period: 10s; }
+[data-season="ether-surge"] .cycle-rail { color: #e8c674; --current-period: 5s; }
+.cycle-rail__flow {
+  opacity: .30;
+  animation: season-current var(--current-period, 8s) ease-in-out infinite;
+}
+@keyframes season-current {
+  0%   { transform: translateX(-50px); opacity: 0; }
+  35%  { opacity: .34; }
+  100% { transform: translateX(112px); opacity: 0; }
+}
+.cycle-focus { fill: none; stroke: #b7f5e6; stroke-width: 4; opacity: 0; }
+.cycle-face:enabled:focus-visible .cycle-focus { opacity: .8; }
+
+[data-paused] :is(.dial__organ,.dial__orbit,.dial__core,.dial__forecast,.cycle-rail__flow,#cycleStops .is-now,.forecast-beads i) { animation-play-state:paused !important; }
+@media (prefers-reduced-motion:reduce) {
+  .w-env[data-press] :is(.dial__organ,.dial__orbit,.dial__core,.dial__forecast), .w-cycle :is(.cycle-rail__flow,#cycleStops .is-now) { animation:none; transition:none; }
+}
+
+.season-brief-tip {
+  position: absolute;
+  left: 40px;
+  bottom: 116px;
   display: flex;
   align-items: baseline;
+  gap: 16px;
+  padding: 6px 12px;
+  border-inline-start: 1px solid var(--ice-3);
+  background: linear-gradient(90deg, rgba(4, 27, 39, .88), rgba(4, 27, 39, .67) 84%, transparent);
+  color: var(--ice);
+  font: 14px/1.4 var(--font-label);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--dur-short) var(--ease);
 }
 
-.w-cycle__head .num {
-  margin-left: 20px;
-  font-size: 18px;
-  letter-spacing: 0.08em;
-  line-height: 1;
-}
-
-.w-cycle__head .den {
-  margin-left: 2px;
-  font-size: 12px;
-  font-weight: 300;
-  letter-spacing: 0.08em;
-  color: var(--ice-2);
-}
-
-.w-cycle__stage {
-  margin-left: auto;
-  font-size: 7.5px;
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  color: var(--ice-3);
-}
-
-.w-cycle__track {
-  position: absolute;
-  left: 44px;
-  width: 206px;
-  top: 66px;
-  height: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.w-cycle__track::before {
-  content: "";
-  position: absolute;
-  left: 4px;
-  right: 4px;
-  top: 50%;
-  height: 1px;
-  background: var(--ice-4);
-  transition: opacity 0.9s var(--ease);
-}
-
-/* Lived years are drawn in; the remainder stays a hairline. */
-.w-cycle__track::after {
-  content: "";
-  position: absolute;
-  left: 4px;
-  top: 50%;
-  width: calc((100% - 8px) * 3 / 7);
-  height: 1px;
-  background: linear-gradient(90deg, rgba(var(--mint-rgb), 0.25), rgba(var(--mint-rgb), 0.9));
-}
-
-.w-cycle__track li {
-  position: relative;
-  z-index: 1;
-  width: 14px;
-  height: 14px;
-  display: grid;
-  place-items: center;
-}
-
-.w-cycle__track li::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  box-sizing: border-box;
-  border: 1px solid var(--ice-3);
-  background: rgba(4, 22, 36, 0.6);
-  transition: transform 0.3s var(--ease);
-}
-
-.w-cycle__track li:hover::before {
-  transform: scale(1.5);
-}
-
-.w-cycle__track li.is-past::before {
-  border-color: transparent;
-  background: var(--mint);
-  box-shadow: 0 0 6px rgba(var(--mint-rgb), 0.8);
-}
-
-.w-cycle__track li.is-now::before {
-  width: 11px;
-  height: 11px;
-  border: 1.5px solid var(--ice);
-  background: radial-gradient(circle, var(--mint) 0 28%, transparent 34%);
-  box-shadow: 0 0 10px rgba(var(--mint-rgb), 0.95);
-}
-
-.w-cycle__track li.is-now::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border: 1px solid rgba(var(--mint-rgb), 0.7);
-  border-radius: 50%;
-  animation: ring 3.6s ease-out infinite;
+.season-brief-tip b { font-weight: 500; }
+.cycle-face:enabled:focus-visible + .season-brief-tip { visibility: visible; opacity: 1; }
+@media (hover: hover) {
+  .cycle-face:enabled:hover + .season-brief-tip { visibility: visible; opacity: 1; }
+  .cycle-face:enabled:hover .cycle-crown__arc { stroke: var(--mint); }
 }
 
 /* ── 3 · In reach ─────────────────────────────────────── */
@@ -1085,3 +1054,53 @@
     animation: none !important;
   }
 }
+
+/* Free speech is inscribed inside the existing reading cell. Its right-hand
+   control occupies the same pocket as the story's advance glint. */
+#dialog { --voice-ink: #cbebe9; }
+#dialog[data-whisper-free] .w-dialog__next { visibility: hidden; }
+.hud #dialog .whisper-key {
+  position: absolute; right: 26px; bottom: 12px; width: 44px; height: 44px; padding: 0;
+  display: grid; place-items: center; color: var(--voice-ink); background: transparent;
+  cursor: pointer; opacity: .61; border-radius: 50%; transition: opacity .16s;
+}
+.hud #dialog .whisper-key[hidden], #dialog .whisper-input[hidden] { display: none; }
+.whisper-key svg { width: 18px; height: 18px; stroke-width: 1.65; }
+.whisper-key::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; opacity: 0; border: 1px solid currentColor; pointer-events: none; }
+.hud #dialog .whisper-key:is(:hover,:focus-visible), .hud #dialog[data-whisper="input"] .whisper-key[aria-disabled="false"] { opacity: 1; }
+.hud #dialog .whisper-key:focus-visible { outline: 1px solid currentColor; outline-offset: -6px; }
+#dialog[data-whisper="input"] .whisper-key[aria-disabled="true"] { opacity: .35; }
+.whisper-send, [data-whisper="input"] .whisper-wave { display: none; }
+[data-whisper="input"] .whisper-send { display: block; }
+#dialog[data-whisper="input"] .w-dialog__drop { opacity: 0; }
+#dialog[data-whisper="input"] .w-dialog__tag::after {
+  content: '∿'; position: absolute; left: 23px; color: var(--voice-ink); font: 22px/1 var(--font-label);
+}
+#dialog .whisper-input, #dialog .whisper-letters {
+  position: absolute; left: 72px; right: 77px; top: 30px; height: 35px; width: auto; box-sizing: border-box;
+  padding: 0; margin: 0; border: 0; outline: none; box-shadow: none; border-radius: 0; background: transparent;
+  font: var(--font-dialog-weight) 21px/1.62 var(--font-dialog); letter-spacing: .08em;
+  color: #e4f2f1; caret-color: var(--voice-ink); text-shadow: 0 1px 3px #061018bd;
+}
+#dialog .whisper-input { width: calc(100% - 149px); }
+.whisper-input::placeholder { color: #c0d6d7; opacity: .68; }
+.whisper-trace { position: absolute; pointer-events: none; top: 4px; left: 12%; right: 12%; height: 1px;
+  background: linear-gradient(90deg, transparent,var(--voice-ink),transparent); opacity: 0; transform-origin: var(--voice-origin, 15%) center; }
+.whisper-letters { pointer-events: none; white-space: pre; }
+.whisper-letters span { display: inline-block; }
+.whisper-letters i { position: absolute; top: 6px; opacity: 0; width: 5px; height: 6px; border: 1px solid #b8e9e2; border-radius: 50%; }
+#dialog #line { transition: opacity .16s ease-out; }
+#dialog:is([data-whisper="input"],[data-whisper="sending"],[data-whisper="listening"]) #line { opacity: 0; }
+#dialog[data-whisper="settling"] #line { opacity: .4; transition-duration: .4s; }
+#dialog[data-whisper="listening"] .w-dialog__dots { opacity: 1; }
+#dialog[data-whisper="listening"] .w-dialog__dots i { background: var(--voice-ink); border-color: transparent; opacity: .6; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-whisper="idle"] .whisper-key::after { animation: voice-ring 9s ease-out infinite; }
+  [data-whisper="listening"] .w-dialog__dots i { animation: voice-listen .75s ease-in-out infinite alternate; }
+  [data-whisper="listening"] .w-dialog__dots i:nth-child(2) { animation-delay: -.24s; }
+  [data-whisper="listening"] .w-dialog__dots i:nth-child(3) { animation-delay: -.48s; }
+  .stage[data-whisper-glow="pulse"] .lutie__flare { animation: flare-pulse 2.6s ease-in-out infinite; }
+  .stage[data-whisper-glow="flicker"] .lutie__flare { animation: flare-flicker 3.4s linear infinite; }
+}
+@keyframes voice-ring { 0%,82% { transform: scale(.55); opacity: 0; } 86% { opacity: .4; } 100% { transform: scale(1.2); opacity: 0; } }
+@keyframes voice-listen { to { opacity: .2; } }

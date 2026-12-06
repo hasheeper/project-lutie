@@ -1,0 +1,264 @@
+// Run against the production build with: node --test tests/passage-smoke.mjs
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+
+let server, browser, url;
+before(async () => {
+  server = await preview({ base: '/project-lutie/', logLevel: 'error', preview: { host: '127.0.0.1', port: 0 } });
+  url = `http://127.0.0.1:${server.httpServer.address().port}/project-lutie/prototype/`;
+  browser = await chromium.launch({
+    args: process.platform === 'darwin' ? ['--use-gl=angle', '--use-angle=metal', '--enable-gpu'] : [],
+  });
+});
+after(async () => { await browser?.close(); await server?.close(); });
+
+async function openChamber(t, reducedMotion = 'no-preference', query = '') {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion });
+  t.after(() => page.close());
+  await page.goto(url + query, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.Lutie?.Rooms && document.querySelector('.callout[data-zone="3"]'));
+  return page;
+}
+
+async function openMap(t, reducedMotion, query) {
+  const page = await openChamber(t, reducedMotion, query);
+  await page.locator('#mapEntry').press('Enter');
+  return page;
+}
+
+async function acceptLivingWithSlowArt(page) {
+  await page.locator('.callout[data-zone="3"]').click();
+  await page.locator('[data-map-action="enter-room"]').click();
+  // A cached thumbnail must not let the transition outrun the full-size background.
+  await page.evaluate(() => {
+    const decode = HTMLImageElement.prototype.decode;
+    const gate = new Promise(resolve => { window.releaseBackground = resolve; });
+    HTMLImageElement.prototype.decode = async function () {
+      await decode.call(this);
+      if (this.src.includes('shore-living')) await gate;
+    };
+  });
+  await page.locator('[data-answer="accept"]').click();
+  await page.waitForFunction(() => {
+    const veil = document.querySelector('.passage__veil');
+    return getComputedStyle(veil).opacity === '1' && veil.getAnimations().some(a => a.playState === 'finished');
+  });
+  assert.equal(await page.locator('#stage').getAttribute('data-mode'), 'map');
+}
+
+async function assertShot(page, phase, room) {
+  await page.waitForFunction(phase => window.Lutie?.Theatre?.phase() === phase && !Lutie.Passage.busy(), phase);
+  const shot = await page.locator('#stage').evaluate(el => ({
+    room: el.dataset.room ?? 'pool',
+    windowVisible: getComputedStyle(el.querySelector('.scene')).visibility === 'visible',
+    roomVisible: getComputedStyle(el.querySelector('.shore__art')).visibility === 'visible' && el.hasAttribute('data-art'),
+  }));
+  assert.deepEqual(shot, { room, windowVisible: room === 'pool', roomVisible: room !== 'pool' });
+}
+
+const readRun = page => page.evaluate(() => JSON.parse(localStorage.getItem('lutie.game.core.v3')).run);
+
+test('the foreground canvas covers the portrait with corner rocks only', async t => {
+  const page = await openChamber(t);
+  const sample = await page.waitForFunction(() => {
+    const canvas = document.querySelector('[data-chamber-layers] .chamber__near');
+    if (!canvas) return;
+    const gl = canvas.getContext('webgl');
+    const cover = Math.max(canvas.width / 2496, canvas.height / 1664);
+    function alpha(x, y) {
+      const dx = (2496 * cover - canvas.width) * .5;
+      const dy = (1664 * cover - canvas.height) * .44;
+      const pixel = new Uint8Array(4);
+      gl.readPixels(Math.floor(x * cover - dx), canvas.height - 1 - Math.floor(y * cover - dy),
+        1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      return pixel[3];
+    }
+    // Sample inside the small tuft from the report and inside the solid right rock,
+    // on a frame in which WebGL has drawn and the browser has not yet cleared the buffer.
+    if (alpha(2380, 1220) === 255) return { grass: alpha(862, 1150) };
+  });
+  assert.deepEqual(await sample.jsonValue(), { grass: 0 });
+});
+
+test('the displaced observation backdrop recenters through the map blur before handing off to the still plate', async t => {
+  const page = await openChamber(t);
+  await page.locator('#stage[data-chamber-layers]').waitFor();
+  await page.mouse.move(1310, 390);
+  await page.waitForFunction(() => {
+    const camera = document.querySelector('.chamber-camera');
+    return new DOMMatrix(getComputedStyle(camera).transform).m41 < -18;
+  });
+  const { before, opened, frames } = await page.evaluate(async () => {
+    const stage = document.querySelector('#stage');
+    const camera = stage.querySelector('.chamber-camera');
+    const scene = stage.querySelector('.scene');
+    const canvas = scene.querySelector('.chamber__back');
+    const staticPlate = scene.querySelector('.scene__bg');
+    function shot() {
+      const style = getComputedStyle(scene);
+      const x = new DOMMatrix(getComputedStyle(camera).transform).m41 + new DOMMatrix(style.transform).m41;
+      return { x, mode: stage.dataset.mode, filter: style.filter, layered: canvas.checkVisibility(),
+        mix: Number(getComputedStyle(canvas).opacity), still: getComputedStyle(staticPlate).visibility };
+    }
+    const before = shot();
+    stage.querySelector('#mapEntry').click();
+    await Promise.resolve();
+    const opened = shot(), frames = [];
+    const end = performance.now() + 4000;
+    do {
+      await new Promise(requestAnimationFrame);
+      frames.push(shot());
+    } while (frames.at(-1).layered && performance.now() < end);
+    return { before, opened, frames };
+  });
+  assert.equal(opened.mode, 'map');
+  assert.equal(opened.layered, true);
+  assert.equal(opened.x, before.x);
+  assert.ok(frames.some(frame => frame.layered && frame.x < -2 && frame.x > before.x + 3 && frame.filter.includes('blur(')));
+  const blend = frames.find(frame => frame.layered && frame.mix > 0 && frame.mix < 1);
+  assert.ok(blend && Math.abs(blend.x) < 1 && blend.still === 'visible');
+  assert.equal(frames.at(-1).layered, false);
+  assert.ok(Math.abs(frames.at(-1).x) < .4);
+});
+
+test('all three tabs move and fade their prepared contents while the common frame stays put', async t => {
+  const page = await openChamber(t);
+  const tabBar = page.locator('.console-tabs-crest');
+  const panel = mode => page.locator(`[data-console-page="${mode}"]`);
+  const geometry = el => {
+    const style = getComputedStyle(el);
+    return { alpha: Number(style.opacity), x: new DOMMatrix(style.transform).m41 };
+  };
+  const read = mode => panel(mode).evaluate(geometry);
+  async function switchTo(from, to) {
+    await page.evaluate(({ from, to }) => {
+      const next = document.querySelector(`[data-console-page="${to}"]`);
+      const prev = document.querySelector(`[data-console-page="${from}"]`);
+      window.pageMotion = null;
+      const watch = new MutationObserver(() => {
+        if (!next.classList.contains('is-current')) return;
+        watch.disconnect();
+        window.pageMotion = [next, prev].filter(Boolean).flatMap(el => el.getAnimations());
+        for (const a of window.pageMotion) { a.pause(); a.currentTime = a.effect.getComputedTiming().endTime / 2; }
+      });
+      watch.observe(next, { attributes: true, attributeFilter: ['class'] });
+    }, { from, to });
+    await page.locator(from ? `[data-console-tab="${to}"]` : '#mapEntry').press('Enter');
+    await page.waitForFunction(() => window.pageMotion?.length);
+  }
+  async function finish() {
+    await page.evaluate(() => window.pageMotion.forEach(a => a.finish()));
+  }
+
+  await switchTo(null, 'map');
+  const wing = page.locator('#consoleWingRight');
+  const mid = await read('map');
+  assert.ok(Math.abs(mid.alpha - .5) < .01 && mid.x > 0);
+  assert.match(await wing.innerText(), /区域详情/);
+  assert.ok(await wing.locator('.cslot-thumb img').evaluate(img => img.complete && img.naturalWidth > 0));
+  // Check the baked recess at the projected inner edges of both glass wings.
+  const recess = await panel('map').locator('.console-page__inset canvas').evaluate(canvas => {
+    const box = canvas.getBoundingClientRect(), ctx = canvas.getContext('2d');
+    const toX = x => Math.floor((x - box.left) / box.width * canvas.width);
+    const toY = y => Math.floor((y - box.top) / box.height * canvas.height);
+    const left = document.querySelector('#consoleWingLeft').getBoundingClientRect();
+    const right = document.querySelector('#consoleWingRight').getBoundingClientRect();
+    function paints(x, top, bottom) {
+      const y = toY(top);
+      const pixels = ctx.getImageData(toX(x), y, 1, Math.max(1, toY(bottom) - y)).data;
+      return pixels.some((channel, index) => index % 4 === 3 && channel > 0);
+    }
+    return {
+      center: paints(box.left + box.width / 2, left.top, left.bottom),
+      left: paints(left.right - 2, left.top, left.bottom),
+      right: paints(right.left + 2, right.top, right.bottom),
+    };
+  });
+  assert.deepEqual(recess, { center: true, left: false, right: false });
+  await finish();
+
+  const bar = await tabBar.boundingBox();
+  for (const [from, to] of [['map', 'web'], ['web', 'archive'], ['archive', 'map']]) {
+    await switchTo(from, to);
+    for (const time of [.25, .5, .75]) {
+      await page.evaluate(f => window.pageMotion.forEach(a => { a.currentTime = f * a.effect.getComputedTiming().endTime; }), time);
+      const old = await read(from), incoming = await read(to);
+      assert.ok(Math.abs(old.alpha + incoming.alpha - 1) < .02);
+      assert.ok(incoming.alpha > 0 && incoming.alpha < 1);
+      assert.ok(time === .5 ? Math.abs(incoming.alpha - .5) < .01 : (incoming.alpha < .5) === (time < .5));
+      assert.ok(old.x * incoming.x < 0 && Math.abs(incoming.x) < 22);
+      assert.equal(await panel(from).evaluate(el => getComputedStyle(el).visibility), 'visible');
+    }
+    assert.deepEqual(await tabBar.boundingBox(), bar);
+    assert.equal(await tabBar.evaluate(el => getComputedStyle(el).opacity), '1');
+    assert.equal(await page.locator('#stage').evaluate(el => getComputedStyle(el).opacity), '1');
+    await finish();
+  }
+  await page.evaluate(() => {
+    for (const tab of ['archive', 'web', 'archive', 'map']) document.querySelector(`[data-console-tab="${tab}"]`).click();
+  });
+  await page.waitForFunction(() => [...document.querySelectorAll('.console-page')].every(el => {
+    const selected = el.dataset.consolePage === 'map';
+    return el.inert !== selected && Number(getComputedStyle(el).opacity) === Number(selected);
+  }));
+  await page.locator('[data-map-action="enter-room"]').click();
+  await page.locator('#actionConfirm [data-answer="cancel"]').click();
+});
+
+test('the map reveals the living room in the prelude and keeps it through reload and the first line', async t => {
+  const page = await openMap(t);
+  await acceptLivingWithSlowArt(page);
+  const revealed = await page.evaluate(async () => {
+    const stage = document.querySelector('#stage'), veil = stage.querySelector('.passage__veil');
+    const rooms = new Set();
+    window.releaseBackground();
+    while (Lutie.Passage.busy()) {
+      await new Promise(requestAnimationFrame);
+      if (stage.dataset.mode === 'observe' && Number(getComputedStyle(veil).opacity) < 1) {
+        rooms.add(stage.dataset.room ?? 'pool');
+      }
+    }
+    return [...rooms];
+  });
+  assert.deepEqual(revealed, ['living']);
+  await assertShot(page, 'prelude', 'living');
+  const paid = await readRun(page);
+  assert.equal(paid.turn.script, null);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await assertShot(page, 'prelude', 'living');
+  await page.locator('#dialog').press('Enter');
+  await assertShot(page, 'act', 'living');
+  assert.deepEqual((await readRun(page)).vitals, paid.vitals);
+});
+
+test('leaving the map during decode cancels the pending room and its cost', async t => {
+  const page = await openMap(t);
+  const before = await readRun(page);
+  await acceptLivingWithSlowArt(page);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => Lutie.store.get('mode') === 'observe');
+  await page.evaluate(() => window.releaseBackground());
+  await assertShot(page, 'idle', 'pool');
+  assert.deepEqual(await readRun(page), before);
+});
+
+for (const [mode, dest, query, room] of [
+  ['carry', 'shoal', '', 'shoal'],
+  ['solo', 'street', '', 'pool'],
+  ['carry', 'institute', '?preview=v3-play&scenario=growth-year3', 'pool'],
+]) {
+  test(`${mode} to ${dest} uses the scripted camera (${room}) with reduced motion`, async t => {
+    const page = await openMap(t, 'reduce', query);
+    await page.locator('[data-map-action="open-outing"]').click();
+    await page.locator(`[data-outing-mode="${mode}"]`).click();
+    await page.locator(`[data-outing-dest="${dest}"]`).click();
+    await page.locator('[data-map-action="depart-outing"]').click();
+    await page.locator('[data-answer="accept"]').click();
+    await assertShot(page, 'prelude', room);
+    await page.locator('#dialog').click();
+    await assertShot(page, 'act', room);
+  });
+}

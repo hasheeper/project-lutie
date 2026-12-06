@@ -41,6 +41,12 @@ body {
   overflow: hidden;
 }
 
+.chamber-camera { position: absolute; inset: 0; }
+.stage[data-chamber-layers] .chamber-camera { will-change: transform; }
+.stage[data-chamber-layers] :is(.caustics,.motes,.airs,.rays,.ebb) {
+  inset: -3%; width: 106%; height: 106%;
+}
+
 /* ── Room ─────────────────────────────────────────────── */
 
 .scene {
@@ -49,7 +55,10 @@ body {
   will-change: transform;
 }
 
-.scene__bg {
+.scene__bg,
+.scene__web,
+.chamber__back,
+.chamber__near {
   display: block;
   width: 100%;
   height: 100%;
@@ -58,8 +67,21 @@ body {
   filter: brightness(calc(0.66 + var(--light) * 0.36)) saturate(1.16) contrast(1.04);
 }
 
+.chamber__back, .chamber__near {
+  position: absolute;
+  pointer-events: none;
+  display: none;
+  opacity: var(--chamber-opacity, 1);
+}
+.chamber__back { inset: 0; }
+.chamber__near { inset: -3%; width: 106%; height: 106%; }
+.stage[data-chamber-layers] .chamber__back,
+.stage[data-chamber-layers] .chamber__near { display: block; }
+.stage[data-chamber-layers]:not([data-chamber-blend]) .scene__bg { visibility: hidden; }
+
 /* Depth haze: quiets the far wall so the figure reads first. */
 .scene::after {
+  z-index: 2;
   content: "";
   position: absolute;
   inset: 0;

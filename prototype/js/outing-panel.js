@@ -1,6 +1,7 @@
-import { DESTINATIONS, OUTING_MODES, checkOuting, instituteYear, outingCost, outingForecast } from './runtime/game/outings.js';
+import { bindForecastIntent, forecastRows } from './forecast-display.js';
+import { yearStamp } from './season-brief.js';
+import { DESTINATIONS, OUTING_MODES, checkOuting, instituteYear, outingForecast } from './runtime/game/outings.js';
 
-const signed = n => n > 0 ? '+' + n : n < 0 ? '−' + Math.abs(n) : '±0';
 const selecting = state => state.phase === 'brief' || state.phase === 'choose';
 
 function options(entries, attribute) {
@@ -9,7 +10,7 @@ function options(entries, attribute) {
   ).join('');
 }
 
-export function createOutingPanel(rim, door, read, depart) {
+export function createOutingPanel(rim, door, read, depart, estimate = outingForecast) {
   const pane = document.createElement('section');
   pane.className = 'w outing-panel';
   pane.id = 'outingPanel';
@@ -26,8 +27,10 @@ export function createOutingPanel(rim, door, read, depart) {
   let mode = 'solo', dest = 'street';
 
   function close(restoreFocus = false) {
+    const wasOpen = !pane.hidden;
     pane.hidden = true;
     door.setAttribute('aria-expanded','false');
+    if (wasOpen) window.Lutie.Vitals.preview(null);
     if (restoreFocus) door.focus({preventScroll:true});
   }
   function render(state = read()) {
@@ -44,7 +47,7 @@ export function createOutingPanel(rim, door, read, depart) {
       const key = button.dataset.travelMode;
       const gate = key === 'carry' ? carry : solo;
       button.disabled = !gate.allowed;
-      button.title = gate.reason || '';
+      button.title = gate.reason;
       button.setAttribute('aria-pressed', String(key === mode));
     }
     for (const button of pane.querySelectorAll('[data-dest]'))
@@ -58,9 +61,9 @@ export function createOutingPanel(rim, door, read, depart) {
     const route = pane.querySelector('.outing-panel__route');
     route.textContent = visit ? `第 ${visit} 年 · 研究所将询问露缇的认知表现。` : '';
     route.hidden = !visit;
-    const cost = outingCost(state, dest, mode), total = outingForecast(state,dest,mode);
-    pane.querySelector('.outing-panel__cost').textContent =
-      `出门　凝润 ${signed(cost.hyd)} · 压力 ${signed(cost.press)}。归舱预计凝润 ${total.hydAt}、压力 ${total.pressAt}。`;
+    const total = estimate(state,dest,mode);
+    pane.querySelector('.outing-panel__cost').innerHTML = forecastRows(state.vitals,total);
+    window.Lutie.Vitals.paintPreview();
     pane.querySelector('.outing-panel__depart').disabled = !(mode === 'solo' ? solo : carry).allowed;
   }
   door.addEventListener('click', () => {
@@ -70,14 +73,14 @@ export function createOutingPanel(rim, door, read, depart) {
     render();
     pane.querySelector('[data-travel-mode][aria-pressed="true"]')?.focus({preventScroll:true});
   });
-  pane.addEventListener('click', event => {
+  bindForecastIntent(pane, '.outing-panel__depart', () => ({...estimate(read(),dest,mode),source:'outing'}));
+  pane.addEventListener('click', async event => {
     const button = event.target.closest('button');
     if (!button || button.disabled) return;
     if (button.classList.contains('outing-panel__close')) return close(true);
     if (button.classList.contains('outing-panel__depart')) {
       if (!selecting(read()) || !checkOuting(read(),mode).allowed) return render();
-      close();
-      depart(dest,mode);
+      if (await depart(dest,mode)) close();
       return;
     }
     if (button.dataset.travelMode) mode = button.dataset.travelMode;
@@ -88,7 +91,7 @@ export function createOutingPanel(rim, door, read, depart) {
     if (event.key === 'Escape') { event.stopPropagation(); close(true); }
   });
   close();
-  return {render, close};
+  return { render, close, forecast: state => pane.hidden ? null : { ...estimate(state, dest, mode), source: 'outing' } };
 }
 
 export function createInstituteDesk(head, receive) {
@@ -115,7 +118,7 @@ export function createInstituteDesk(head, receive) {
       for (const [cycle, choice] of reports) lines.push(`第 ${cycle} 年　${choice === 'hide' ? '隐瞒了她的智慧' : '如实上报'}`);
     }
     for (const item of [...state.items].reverse()) {
-      const origin = [item.slice && `切面 ${String(item.slice).padStart(2,'0')}`, DESTINATIONS[item.dest]].filter(Boolean).join(' · ');
+      const origin = [item.slice && yearStamp(item.slice), DESTINATIONS[item.dest]].filter(Boolean).join(' · ');
       lines.push([origin, item.name].filter(Boolean).join('　'));
     }
     entries.replaceChildren(...lines.map(text => {

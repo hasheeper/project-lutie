@@ -1,4 +1,5 @@
 import { care, clampLight, lightFeedback } from './runtime/game/care.js';
+import { hydBand } from './runtime/game/readings.js';
 
 /* HUD behaviour. Each instrument is a small function that binds one widget to the store. */
 (function (L) {
@@ -49,17 +50,47 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
     ],
   };
   const cursor = {};
+  const SEASON_LINES = {
+    'cold-front': ['……外面，变冷了吗？', 'curious'],
+    'warm-current': ['水，暖暖地流进来了。', 'happy'],
+    'ether-surge': ['……亮亮的。在动。', 'sparkle'],
+    'deep-pressure': ['……下面，好重。', 'puzzled'],
+    fog: ['……玻璃那边，白白的。', 'curious'],
+    supply: ['……听见了。门那边。', 'curious'],
+    rain: ['……滴答。又一滴。', 'happy'],
+    'calm-sea': ['……水，安静了。', 'calm'],
+    dry: ['……干干的。想回水里。', 'drowsy'],
+    year: ['……又过了，好久。', 'calm'],
+    silent: ['……', 'hollow'],
+  };
+
+  function seasonReaction(run, newYear) {
+    const key = !run.web.litNodes.length ? 'silent' : hydBand(run.vitals) === 'critical' ? 'dry' : newYear ? 'year' : run.seasonBrief.id;
+    const [text, face] = SEASON_LINES[key] || SEASON_LINES['calm-sea'];
+    if (L.setExpression) L.setExpression(face, { quietBody: L.reducedMotion });
+    else stir(face, 4);
+    say('season', { text, quietMood: true });
+  }
+
   const PAUSE = { '…': 80, '，': 140, '、': 110, '。': 170, '？': 170, '！': 170 };
 
   let dialogEl = null;
   let lineEl = null;
   let typing = 0;
 
+  let typeTimer;
+  function stopSpeech() {
+    typing++;
+    clearTimeout(typeTimer);
+    if (L.Theatre?.phase() === 'idle') L.setSpeaking?.(false);
+  }
   function say(kind, opts) {
+    if (kind !== 'whisper' && kind !== 'season' && dialogEl.dataset.whisper && dialogEl.dataset.whisper !== 'idle') return;
+    clearTimeout(typeTimer);
     const set = LINES[kind] || LINES.idle;
     cursor[kind] = ((cursor[kind] === undefined ? -1 : cursor[kind]) + 1) % set.length;
     const idx = cursor[kind];
-    const text = set[idx];
+    const text = opts?.text ?? set[idx];
     const chars = Array.from(text);
     const run = ++typing;
     const isIdle = !L.Theatre || L.Theatre.phase() === 'idle';
@@ -85,6 +116,7 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
     if (immediate) {
       if (isIdle) L.setSpeaking?.(false);
       dialogEl.classList.add('is-idle');
+      opts?.onComplete?.();
       return;
     }
 
@@ -96,12 +128,13 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
       if (i >= spans.length) {
         if (liveIdle) L.setSpeaking?.(false);
         dialogEl.classList.add('is-idle');
+        opts?.onComplete?.();
         return;
       }
       spans[i].classList.add('is-on');
       const ch = chars[i++];
       if (liveIdle) L.setSpeaking?.(!Object.hasOwn(PAUSE, ch));
-      setTimeout(next, (PAUSE[ch] || 46) * pace);
+      typeTimer = setTimeout(next, (PAUSE[ch] || 46) * pace);
     })();
   }
 
@@ -112,7 +145,7 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
       if (!L.Theatre || L.Theatre.phase() === 'idle') say('idle');
     });
     setTimeout(() => {
-      if (!L.Theatre || L.Theatre.phase() === 'idle') say('idle', { quietMood: true });
+      if (typing === 0 && (!L.Theatre || L.Theatre.phase() === 'idle')) say('idle', { quietMood: true });
     }, 1900);
   }
 
@@ -168,13 +201,15 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
     }
 
     dial.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('.dial__hit, .dial__knob')) return;
+      dial.focus({ preventScroll: true });
       dial.setPointerCapture(e.pointerId);
       fromPointer(e);
     });
     dial.addEventListener('pointermove', (e) => {
       if (dial.hasPointerCapture(e.pointerId)) fromPointer(e);
     });
-    dial.addEventListener('pointerup', settle);
+    dial.addEventListener('pointerup', e => { if (dial.hasPointerCapture(e.pointerId)) settle(); });
     dial.addEventListener('keydown', (e) => {
       const step = { ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05 }[e.key];
       if (!step) return;
@@ -276,30 +311,6 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
     plate.style.top = `${RULER.rule - 56}px`;
   }
 
-  /* ── Life cycle ───────────────────────────────────────── */
-
-  const STAGES = ['LARVA', 'MIMICRY', 'SAPIENT', 'SAPIENT', 'SAPIENT', 'SAPIENT', 'SAPIENT', 'RETURN'];
-
-  function initCycle() {
-    const track = L.$('#cycleTrack');
-    const label = L.$('#cycleStage');
-    const now = L.store.get('cycle');
-    const rest = STAGES[now - 1];
-
-    STAGES.forEach((name, i) => {
-      const li = document.createElement('li');
-      const year = i + 1;
-      li.className = year < now ? 'is-past' : year === now ? 'is-now' : '';
-      li.addEventListener('pointerenter', () => {
-        label.textContent = `Y${String(year).padStart(2, '0')} · ${name}`;
-      });
-      li.addEventListener('pointerleave', () => {
-        label.textContent = rest;
-      });
-      track.appendChild(li);
-    });
-  }
-
   /* ── Care bubbles ─────────────────────────────────────── */
 
   function initBubbles(dial) {
@@ -363,7 +374,6 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
     initDialog();
     const dial = initDial();
     L.Liquid.init(L.$('#veinLiquid'));
-    initCycle();
     initBubbles(dial);
     initDrift();
     L.store.on('humidity', placeHumidity);
@@ -378,5 +388,5 @@ import { care, clampLight, lightFeedback } from './runtime/game/care.js';
     L.$('#viewSwitch').addEventListener('click', L.Sense.toggle);
   }
 
-  L.Hud = { init, attach, say, stir };
+  L.Hud = { init, attach, say, stopSpeech, stir, seasonReaction };
 })(window.Lutie);

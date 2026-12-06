@@ -27,6 +27,7 @@
       '<circle cx="12" cy="12" r="7.4" stroke-dasharray="2.6 2.8" opacity=".62"/>',
     back: '<path d="M15.4 5.4L8.6 12l6.8 6.6"/>',
     next: '<path d="M8.6 5.4L15.4 12l-6.8 6.6"/>',
+    play: '<path d="M8 5.8L18.4 12 8 18.2z"/>',
     enter:
       '<path d="M5.2 2.8h9v18.4h-9z" opacity=".52"/>' +
       '<path d="M14.2 2.8l5 1.9v14.6l-5 1.9"/>' +
@@ -289,10 +290,11 @@
     const [b3x, b3y] = p(84, a3);
 
     let ticks = '';
-    for (let i = 0; i < 36; i++) {
-      const ang = (i * 10 * Math.PI) / 180;
+    const divisions = opts.partialScale ? 45 : 36;
+    for (let i = 0; i < divisions; i++) {
+      const ang = ((opts.partialScale ? -42 + 6 * i : i * 10) * Math.PI) / 180;
       const major = i % 9 === 0;
-      const r0 = major ? 58 : 61;
+      const r0 = opts.partialScale ? (i % 5 === 0 ? 57 : i % 2 === 0 ? 60 : 63) : major ? 58 : 61;
       const r1 = 66;
       ticks += `M${(100 + Math.cos(ang) * r0).toFixed(1)} ${(100 + Math.sin(ang) * r0).toFixed(1)}` +
         `L${(100 + Math.cos(ang) * r1).toFixed(1)} ${(100 + Math.sin(ang) * r1).toFixed(1)}`;

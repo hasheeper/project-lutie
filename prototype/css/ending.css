@@ -1,0 +1,1117 @@
+/* Optical glass & liquid-ether specimen language for Finale Folios & Cross-Run Archive Shelves. */
+
+/* ── 1. Finale 3-Chapter Folio (Seal / Record / Cradle) ────────────────── */
+.run-folio[data-chapter] { min-height: min(512px, 84dvh); }
+.run-folio[data-chapter] footer { justify-content: space-between; gap: 14px; padding-right: 6px; }
+.run-folio[data-chapter] footer > :last-child { margin-left: auto; }
+.run-folio[data-chapter] .run-folio__pages { padding-inline: 8px; }
+.run-folio[data-chapter] .run-folio__pages h2 { margin: 16px 2px 10px; }
+.run-folio[data-chapter] .run-folio__pages h2:first-child { margin-top: 2px; }
+
+.folio-note {
+  margin: 8px 2px 10px;
+  font: 13px/1.55 var(--font-journal);
+  color: rgba(176, 206, 210, 0.84);
+}
+
+.folio-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(174, 224, 238, 0.22);
+  background: linear-gradient(180deg, rgba(12, 42, 58, 0.56), rgba(6, 24, 36, 0.68));
+  color: rgba(206, 230, 234, 0.88);
+  font: 13px/1.3 var(--font-label);
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: border-color 0.24s var(--ease), color 0.24s var(--ease), background 0.24s var(--ease);
+}
+.folio-back[hidden] { display: none; }
+.folio-back:hover {
+  border-color: rgba(196, 242, 255, 0.48);
+  color: #eef8fa;
+  background: linear-gradient(180deg, rgba(20, 62, 82, 0.66), rgba(9, 32, 46, 0.78));
+}
+
+.folio-subtitle {
+  margin: 0 2px 12px;
+  font: 400 15px/1.5 var(--console-serif);
+  letter-spacing: 0.06em;
+  color: rgba(186, 214, 218, 0.86);
+}
+
+/* Concept Candidate Chips */
+.folio-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 1px 4px;
+}
+.folio-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(164, 218, 232, 0.22);
+  background: linear-gradient(180deg, rgba(10, 38, 52, 0.62), rgba(6, 24, 36, 0.72));
+  box-shadow: inset 0 1px 0 rgba(210, 244, 252, 0.10);
+  color: #c6dadc;
+  font: 14px/1.35 var(--font-journal);
+  cursor: pointer;
+  transition: border-color 0.22s var(--ease), background 0.22s var(--ease), color 0.22s var(--ease), box-shadow 0.22s var(--ease);
+}
+.folio-pick:hover:not(:disabled) {
+  border-color: rgba(196, 240, 252, 0.46);
+  color: #eff9fa;
+}
+.folio-pick__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(146, 216, 236, 0.62);
+  box-shadow: 0 0 6px rgba(130, 218, 244, 0.4);
+  flex: none;
+}
+.folio-pick.is-mind .folio-pick__dot {
+  border-radius: 1px;
+  transform: rotate(45deg);
+  background: rgba(226, 206, 248, 0.85);
+  box-shadow: 0 0 7px rgba(214, 192, 248, 0.55);
+}
+.folio-pick small {
+  margin-left: 1px;
+  padding-left: 6px;
+  border-left: 1px solid rgba(176, 218, 228, 0.2);
+  font: 10.5px/1 var(--font-label);
+  letter-spacing: 0.08em;
+  color: rgba(162, 194, 198, 0.84);
+}
+.folio-pick[aria-pressed="true"] {
+  border-color: rgba(196, 246, 255, 0.68);
+  background:
+    radial-gradient(96% 120% at 30% 0%, rgba(182, 244, 255, 0.24), rgba(72, 194, 228, 0.10) 58%, transparent),
+    linear-gradient(180deg, rgba(22, 74, 100, 0.68), rgba(8, 34, 50, 0.80));
+  box-shadow: inset 0 1px 0 rgba(242, 252, 255, 0.56), 0 0 12px rgba(108, 224, 255, 0.18);
+  color: #f4fbff;
+}
+.folio-pick[aria-pressed="true"] .folio-pick__dot {
+  background: #d8f4ff;
+  box-shadow: 0 0 8px rgba(154, 234, 255, 0.8);
+}
+.folio-pick[aria-pressed="true"] small {
+  color: rgba(212, 240, 250, 0.86);
+  border-left-color: rgba(196, 240, 252, 0.34);
+}
+
+/* Final Intention 2-Column Tactile Grid */
+.folio-intents {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  padding: 2px 1px;
+}
+.folio-intent {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(160, 214, 228, 0.18);
+  background: linear-gradient(180deg, rgba(8, 32, 46, 0.56), rgba(5, 20, 32, 0.68));
+  color: #bfd4d6;
+  font: 13.5px/1.35 var(--font-journal);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.22s var(--ease), background 0.22s var(--ease), color 0.22s var(--ease), box-shadow 0.22s var(--ease);
+}
+.folio-intent:hover {
+  border-color: rgba(190, 236, 248, 0.42);
+  color: #eaf6f7;
+}
+.folio-intent__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid rgba(168, 214, 226, 0.5);
+  background: transparent;
+  flex: none;
+  transition: background 0.22s var(--ease), border-color 0.22s var(--ease), box-shadow 0.22s var(--ease);
+}
+.folio-intent[aria-pressed="true"] {
+  border-color: rgba(196, 246, 255, 0.66);
+  background:
+    radial-gradient(90% 130% at 12% 50%, rgba(164, 236, 252, 0.18), transparent 68%),
+    linear-gradient(180deg, rgba(20, 68, 94, 0.70), rgba(8, 32, 48, 0.82));
+  box-shadow: inset 0 1px 0 rgba(240, 252, 255, 0.44), 0 0 12px rgba(108, 224, 255, 0.16);
+  color: #f2fbff;
+}
+.folio-intent[aria-pressed="true"] .folio-intent__dot {
+  border-color: #d8f4ff;
+  background: #d8f4ff;
+  box-shadow: 0 0 8px rgba(154, 234, 255, 0.8);
+}
+
+.run-folio[data-chapter] button:disabled,
+.folio-pager button:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+/* Resonance Wells (Seal & Cradle) */
+.cradle-seats {
+  display: flex;
+  justify-content: space-evenly;
+  align-items: start;
+  gap: 10px;
+  padding: 12px 10px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(154, 212, 226, 0.14);
+  background:
+    radial-gradient(ellipse at 50% 88%, rgba(44, 126, 140, 0.22), transparent 68%),
+    linear-gradient(180deg, rgba(4, 22, 32, 0.56), rgba(8, 32, 44, 0.42));
+  box-shadow: inset 0 2px 6px rgba(1, 10, 18, 0.45), inset 0 -1px 0 rgba(190, 234, 242, 0.14);
+}
+.cradle-seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 30%;
+  padding: 0;
+  gap: 7px;
+  background: none;
+  border: 0;
+  color: rgba(176, 204, 208, 0.78);
+  font: 14px/1.35 var(--font-journal);
+}
+.cradle-seat.is-filled { color: #e2eeea; }
+.cradle-seat:only-child { width: 54%; }
+.cradle-seat span,
+.folio-tube-btn span { overflow-wrap: anywhere; }
+button.cradle-seat { cursor: pointer; }
+
+.cradle-well {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 1px solid rgba(164, 216, 228, 0.22);
+  background:
+    radial-gradient(circle at 50% 62%, rgba(40, 106, 120, 0.24), transparent 62%),
+    linear-gradient(160deg, rgba(4, 20, 30, 0.92), rgba(14, 44, 56, 0.86) 76%, rgba(48, 92, 106, 0.65));
+  box-shadow:
+    inset 0 4px 10px rgba(1, 10, 18, 0.78),
+    inset 0 -1px 2px rgba(192, 232, 240, 0.32),
+    0 1px 0 rgba(166, 220, 230, 0.22);
+  transition: border-color 0.24s var(--ease), box-shadow 0.24s var(--ease), transform 0.24s var(--ease);
+}
+.cradle-well::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1px dashed rgba(162, 216, 228, 0.22);
+  pointer-events: none;
+}
+.cradle-well__num {
+  font-style: normal;
+  font: 400 11px/1 var(--console-latin);
+  letter-spacing: 0.14em;
+  color: rgba(154, 196, 204, 0.44);
+}
+.cradle-well.is-filled {
+  border-color: rgba(190, 238, 248, 0.46);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(110, 204, 224, 0.28), rgba(14, 46, 62, 0.82) 66%, rgba(42, 86, 102, 0.72));
+  box-shadow:
+    inset 0 3px 8px rgba(2, 14, 24, 0.62),
+    inset 0 -1px 2px rgba(214, 246, 252, 0.46),
+    0 0 14px rgba(112, 214, 238, 0.2);
+}
+.cradle-well.is-filled.is-mind {
+  border-color: rgba(214, 206, 246, 0.54);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(212, 202, 244, 0.24), rgba(18, 46, 62, 0.84) 68%, rgba(56, 86, 104, 0.68));
+  box-shadow:
+    inset 0 3px 8px rgba(4, 16, 26, 0.62),
+    0 0 16px rgba(196, 188, 238, 0.24);
+}
+.cradle-well.is-ready {
+  border-color: rgba(164, 232, 248, 0.64);
+  box-shadow:
+    inset 0 3px 8px rgba(2, 14, 24, 0.62),
+    0 0 16px rgba(126, 224, 248, 0.30);
+}
+button.cradle-seat:hover .cradle-well {
+  border-color: rgba(214, 246, 255, 0.66);
+  transform: translateY(-1px);
+}
+.cradle-well canvas { width: 54px; height: 54px; position: relative; z-index: 1; }
+.cradle-seat:only-child .cradle-well { width: 78px; height: 78px; }
+.cradle-seat:only-child .cradle-well canvas { width: 66px; height: 66px; }
+
+/* Cradle Upper Specimen Sampling Tray */
+.folio-tubes {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-evenly;
+  gap: 8px;
+  min-height: 112px;
+  padding: 10px 8px 10px;
+  border-radius: 16px;
+  border: 1px solid rgba(154, 212, 226, 0.14);
+  background: linear-gradient(180deg, rgba(4, 22, 32, 0.5), rgba(8, 34, 46, 0.34));
+  box-shadow: inset 0 2px 6px rgba(1, 10, 18, 0.42), inset 0 -1px 0 rgba(190, 234, 242, 0.12);
+}
+.folio-tube-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  padding: 6px 4px 5px;
+  gap: 2px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbdcd9;
+  font: 13.5px/1.35 var(--font-journal);
+  cursor: pointer;
+  transition: border-color 0.22s var(--ease), background 0.22s var(--ease), color 0.22s var(--ease);
+}
+.folio-tube-btn small {
+  color: rgba(154, 188, 194, 0.78);
+  font: 11px/1.35 var(--font-label);
+}
+.folio-tube-btn:hover {
+  border-color: rgba(180, 230, 242, 0.28);
+  background: rgba(18, 56, 72, 0.32);
+}
+.folio-tube-btn.is-seated small {
+  color: #b4e2ef;
+}
+.folio-tube-btn[aria-pressed="true"] {
+  border-color: rgba(196, 246, 255, 0.64);
+  background: radial-gradient(90% 100% at 50% 20%, rgba(164, 234, 252, 0.16), rgba(10, 40, 56, 0.56));
+  color: #f2fbff;
+}
+
+/* ── 2. ConsoleOptics 2× Retina Thick-Glass Optical Specimen Well (.ether-well) ── */
+.ether-well {
+  position: relative;
+  display: block;
+  width: 138px;
+  height: 138px;
+  margin: 0 auto;
+  overflow: visible;
+}
+.ether-well__plate {
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 0.36s var(--ease);
+}
+.ether-well__plate--rest { opacity: 1; }
+.ether-well__plate--lit  { opacity: 0; }
+
+.ether-well__fx,
+.ether-well__dome {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ether-well__fx   { z-index: 1; }
+.ether-well__dome { z-index: 3; }
+
+.ether-well__core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 80px;
+  height: 80px;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  pointer-events: none;
+}
+.ether-well__core canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Compact optical medallions inside Cradle upper sampling tray */
+.folio-tubes .ether-well {
+  width: 76px;
+  height: 76px;
+  margin: 6px auto 8px;
+}
+.folio-tubes .ether-well__core {
+  width: 46px;
+  height: 46px;
+}
+.folio-tube-btn:hover .ether-well__plate--lit,
+.folio-tube-btn[aria-pressed="true"] .ether-well__plate--lit {
+  opacity: 1;
+}
+.folio-tube-btn[aria-pressed="true"] .ether-well__plate--rest {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ether-well__core canvas {
+    animation: ether-bob calc(5.2s + var(--slot-i, 0) * 0.45s) ease-in-out calc(var(--slot-i, 0) * -1.3s) infinite;
+  }
+  @keyframes ether-bob {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-3.2px); }
+  }
+}
+
+/* ── 3. Cross-Run Archive Track (.cslot-filter-groove--shelves) ────────── */
+.cslot-filter-groove.cslot-filter-groove--shelves {
+  grid-template-columns: repeat(3, 1fr);
+  height: 54px;
+}
+.console-frame .cslot-chip--shelf {
+  justify-content: center;
+  padding: 0 14px;
+}
+.cslot-chip--shelf .cslot-chip__text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  gap: 3px;
+}
+.cslot-chip--shelf b {
+  font-size: 15.5px;
+  font-weight: 300;
+  letter-spacing: 0.14em;
+}
+.cslot-chip--shelf i {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: rgba(206, 236, 248, 0.6);
+}
+
+/* ── 4. Left Cross-Run Display Shelves — Architectural Museum Vitrine ──── */
+.shelf-display {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 16px;
+  padding: 8px 6px 18px;
+  margin: 0;
+}
+
+.shelf-rack {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-evenly;
+}
+
+/* Recessed Dark-Glass 4-Bay Museum Showcase (quiet matte depth, grand 138px medallions) */
+.shelf-display[data-shelf="cabinet"] {
+  justify-content: flex-start;
+  padding: 6px 2px 12px;
+}
+
+.cabinet-case {
+  position: relative;
+  width: 100%;
+  border-radius: 22px;
+  border: 1px solid rgba(182, 232, 246, 0.18);
+  background:
+    radial-gradient(85% 65% at 24% 0%, rgba(112, 206, 232, 0.12), transparent 68%),
+    linear-gradient(180deg, rgba(10, 42, 62, 0.24) 0%, rgba(7, 32, 48, 0.18) 56%, rgba(6, 28, 44, 0.28) 100%);
+  box-shadow:
+    inset 0 8px 20px rgba(2, 16, 26, 0.22),
+    inset 0 1px 0 rgba(218, 248, 255, 0.14),
+    0 10px 24px rgba(1, 12, 22, 0.18);
+  overflow: hidden;
+}
+
+.shelf-rack--cabinet {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+}
+
+.console-frame .cabinet-bay,
+.cabinet-bay--empty {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(206, 232, 238, 0.80);
+  text-align: center;
+  transition: color 0.3s var(--ease);
+}
+.console-frame .cabinet-bay {
+  cursor: pointer;
+}
+.cabinet-bay--empty {
+  pointer-events: none;
+}
+
+/* Quiet smoked-glass vertical bay dividers inside the showcase */
+.cabinet-bay + .cabinet-bay::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 16px;
+  bottom: 14px;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, rgba(182, 230, 244, 0.12) 24%, rgba(182, 230, 244, 0.18) 76%, rgba(182, 230, 244, 0.06));
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Upper recessed specimen alcove */
+.cabinet-bay__chamber {
+  position: relative;
+  height: 244px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 6px 20px;
+  box-sizing: border-box;
+}
+
+/* Top-down volumetric museum spotlight on hover / active bay */
+.cabinet-bay__spot {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(66% 74% at 50% 6%, rgba(var(--tube-rgb, 146, 224, 248), 0.22), transparent 74%),
+    radial-gradient(64% 56% at 50% 56%, rgba(var(--tube-rgb, 146, 224, 248), 0.12), transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.36s var(--ease);
+}
+
+.cabinet-bay__num {
+  position: absolute;
+  top: 13px;
+  left: 15px;
+  font-style: normal;
+  font-family: var(--console-latin);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: rgba(176, 218, 234, 0.48);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transition: color 0.3s var(--ease);
+}
+
+.vitrine-bay__vessel {
+  position: relative;
+  z-index: 2;
+  transition: transform 0.36s var(--ease);
+}
+
+/* Refracted spectral caustic pool cast directly onto the smoked-glass shelf ledge */
+.cabinet-bay__pool {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 116px;
+  height: 18px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 58%, rgba(var(--tube-rgb, 146, 224, 248), 0.28), rgba(var(--tube-rgb, 146, 224, 248), 0.06) 56%, transparent 78%);
+  opacity: 0.65;
+  pointer-events: none;
+  transition: opacity 0.36s var(--ease), transform 0.36s var(--ease);
+}
+
+/* Continuous translucent marine-glass lower nameplate plinth & shelf ledge */
+.cabinet-bay__plinth {
+  position: relative;
+  height: 82px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 10px 8px;
+  border-top: 1px solid rgba(192, 236, 248, 0.18);
+  background: linear-gradient(180deg, rgba(14, 52, 74, 0.30), rgba(7, 30, 46, 0.38));
+  box-shadow: inset 0 1px 0 rgba(226, 250, 255, 0.12);
+  transition: background 0.32s var(--ease), border-top-color 0.32s var(--ease);
+}
+
+/* Active illuminated shelf-lip bar tucked directly along the ledge */
+.cabinet-bay__plinth::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: 0;
+  height: 2px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(226, 250, 255, 0.92);
+  box-shadow: 0 0 10px rgba(136, 228, 252, 0.78);
+  transition: width 0.32s var(--ease);
+}
+
+.vitrine-bay__name {
+  font: 400 18px/1.3 var(--console-serif);
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 158px;
+}
+.cabinet-bay__plinth small {
+  font: 400 12.5px/1.25 var(--font-label);
+  color: rgba(168, 206, 214, 0.68);
+}
+
+.cabinet-bay__vacant {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 1px dashed rgba(164, 214, 232, 0.14);
+  background: radial-gradient(circle, rgba(4, 22, 34, 0.24), transparent 70%);
+}
+.cabinet-bay__dash {
+  width: 18px;
+  height: 1px;
+  background: rgba(164, 212, 228, 0.18);
+}
+
+.console-frame .cabinet-bay:hover {
+  color: #edf8fb;
+}
+.console-frame .cabinet-bay:hover .cabinet-bay__spot {
+  opacity: 0.55;
+}
+.console-frame .cabinet-bay:hover .cabinet-bay__num {
+  color: rgba(206, 240, 252, 0.68);
+}
+.console-frame .cabinet-bay:hover .vitrine-bay__vessel {
+  transform: translateY(-4px);
+}
+.console-frame .cabinet-bay:hover .ether-well__plate--lit {
+  opacity: 0.52;
+}
+.console-frame .cabinet-bay:hover .cabinet-bay__pool {
+  opacity: 0.9;
+  transform: translateX(-50%) scaleX(1.08);
+}
+
+.console-frame .cabinet-bay[aria-pressed="true"] {
+  color: #ffffff;
+}
+.console-frame .cabinet-bay[aria-pressed="true"] .cabinet-bay__spot {
+  opacity: 1;
+}
+.console-frame .cabinet-bay[aria-pressed="true"] .cabinet-bay__num {
+  color: rgba(226, 250, 255, 0.84);
+}
+.console-frame .cabinet-bay[aria-pressed="true"] .vitrine-bay__vessel {
+  transform: translateY(-6px);
+}
+.console-frame .cabinet-bay[aria-pressed="true"] .ether-well__plate--rest {
+  opacity: 0;
+}
+.console-frame .cabinet-bay[aria-pressed="true"] .ether-well__plate--lit {
+  opacity: 1;
+}
+.console-frame .cabinet-bay[aria-pressed="true"] .cabinet-bay__pool {
+  opacity: 1;
+  transform: translateX(-50%) scaleX(1.18);
+}
+.console-frame .cabinet-bay[aria-pressed="true"] .cabinet-bay__plinth {
+  border-top-color: rgba(208, 246, 255, 0.38);
+  background: linear-gradient(180deg, rgba(22, 74, 102, 0.40), rgba(10, 38, 56, 0.44));
+}
+.console-frame .cabinet-bay[aria-pressed="true"] .cabinet-bay__plinth::before {
+  width: 64px;
+}
+.console-frame .cabinet-bay[aria-pressed="true"] .cabinet-bay__plinth small {
+  color: rgba(212, 240, 248, 0.92);
+}
+
+/* Finale Folio (6-Stage Porthole Grid) */
+.shelf-rack--canon {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 14px;
+  padding: 6px 4px;
+}
+.console-frame .canon-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 14px 12px 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(174, 226, 240, 0.15);
+  background: linear-gradient(180deg, rgba(10, 38, 54, 0.28), rgba(5, 22, 36, 0.34));
+  box-shadow: inset 0 1px 0 rgba(212, 244, 252, 0.08);
+  color: rgba(212, 232, 236, 0.88);
+  cursor: pointer;
+  transition: border-color 0.24s var(--ease), background 0.24s var(--ease), box-shadow 0.24s var(--ease), transform 0.24s var(--ease);
+}
+.console-frame .canon-card.is-empty {
+  opacity: 0.72;
+}
+.console-frame .canon-card:hover {
+  opacity: 1;
+  border-color: rgba(196, 240, 252, 0.42);
+  background: linear-gradient(180deg, rgba(14, 48, 66, 0.66), rgba(6, 26, 40, 0.78));
+  transform: translateY(-1px);
+}
+.console-frame .canon-card[aria-pressed="true"] {
+  opacity: 1;
+  border-color: rgba(196, 244, 255, 0.62);
+  background:
+    radial-gradient(100% 90% at 50% 0%, rgba(164, 236, 252, 0.16), transparent 68%),
+    linear-gradient(180deg, rgba(20, 68, 92, 0.56), rgba(8, 30, 46, 0.68));
+  box-shadow:
+    inset 0 1px 0 rgba(238, 252, 255, 0.48),
+    0 0 16px rgba(108, 224, 255, 0.16);
+  color: #f4fbff;
+}
+.canon-card__title {
+  font: 400 18.5px/1.3 var(--console-serif);
+  letter-spacing: 0.06em;
+}
+.canon-card small {
+  font: 400 13.5px/1.25 var(--font-label);
+  color: rgba(168, 204, 212, 0.8);
+}
+
+.shelf-aperture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 128px;
+  height: 74px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(176, 228, 240, 0.28);
+  background: radial-gradient(ellipse at 50% 55%, rgba(36, 86, 102, 0.34), rgba(5, 22, 32, 0.86));
+  box-shadow:
+    inset 0 2px 6px rgba(2, 12, 20, 0.72),
+    0 2px 8px rgba(1, 10, 18, 0.45);
+}
+.shelf-aperture.is-unreached .ico {
+  width: 24px;
+  height: 24px;
+  color: rgba(162, 206, 218, 0.36);
+}
+.shelf-aperture img,
+.shelf-paper img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.84) brightness(0.92);
+}
+.shelf-aperture[data-theme]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(155deg, rgba(214, 244, 248, 0.22), transparent 34%, transparent 66%, rgba(6, 22, 34, 0.52));
+  box-shadow: inset 0 1px 1px rgba(226, 248, 252, 0.36), inset 0 -2px 5px rgba(2, 14, 24, 0.65);
+}
+.shelf-aperture[data-theme="afterglow"] img { filter: sepia(0.28) brightness(0.96); }
+.shelf-aperture[data-theme="turning-tide"] img { filter: contrast(1.08) saturate(1.12); }
+
+/* Uncatalogued Echoes Ledger List */
+.shelf-rack--wild {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 12px;
+  padding: 4px 2px;
+}
+.console-frame .wild-card {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 13px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(174, 224, 238, 0.16);
+  background: linear-gradient(180deg, rgba(10, 38, 54, 0.32), rgba(5, 22, 36, 0.36));
+  color: #d0e2e4;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.24s var(--ease), background 0.24s var(--ease), box-shadow 0.24s var(--ease);
+}
+.console-frame .wild-card:hover {
+  border-color: rgba(196, 240, 252, 0.42);
+  background: linear-gradient(180deg, rgba(14, 48, 66, 0.66), rgba(6, 26, 40, 0.78));
+}
+.console-frame .wild-card[aria-pressed="true"] {
+  border-color: rgba(196, 244, 255, 0.60);
+  background:
+    radial-gradient(80% 120% at 10% 50%, rgba(154, 232, 250, 0.14), transparent 65%),
+    linear-gradient(180deg, rgba(20, 68, 92, 0.54), rgba(8, 30, 46, 0.66));
+  box-shadow: inset 0 1px 0 rgba(238, 252, 255, 0.44), 0 4px 14px rgba(1, 12, 20, 0.36);
+}
+.shelf-paper {
+  display: block;
+  flex: none;
+  width: 78px;
+  height: 60px;
+  overflow: hidden;
+  rotate: -2deg;
+  border: 3px solid #c6d0c7;
+  border-bottom-width: 11px;
+  border-radius: 2px;
+  background: radial-gradient(ellipse at 30% 26%, #6a8f92, #1d434c 58%, #122d38);
+  box-shadow: 2px 4px 10px rgba(1, 12, 20, 0.56);
+}
+.wild-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.wild-card__tag {
+  font-style: normal;
+  font: 500 10px/1 var(--console-latin);
+  letter-spacing: 0.16em;
+  color: rgba(222, 166, 136, 0.86);
+}
+.wild-card__meta b {
+  font: 400 19.5px/1.35 var(--console-serif);
+  letter-spacing: 0.05em;
+  color: #eaf2ee;
+}
+.wild-card__meta small {
+  font: 400 14px/1.45 var(--font-journal);
+  color: rgba(174, 208, 214, 0.82);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shelf-footnote {
+  margin: 0 6px;
+  font: 13px/1.6 var(--font-journal);
+  color: rgba(154, 190, 196, 0.68);
+}
+.shelf-empty {
+  margin: auto;
+  font: 16px/1.6 var(--console-serif);
+  color: rgba(176, 208, 214, 0.76);
+  text-align: center;
+}
+
+.folio-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding-top: 4px;
+  font: 12px/1 var(--console-latin);
+  color: rgba(164, 202, 210, 0.68);
+}
+.console-frame .folio-pager button,
+.folio-pager button {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(170, 222, 236, 0.2);
+  background: rgba(8, 34, 48, 0.52);
+  color: #b8d4d8;
+  font: 13px/1.3 var(--console-serif);
+  cursor: pointer;
+}
+.console-frame .folio-pager button:hover:not(:disabled),
+.folio-pager button:hover:not(:disabled) {
+  border-color: rgba(200, 242, 252, 0.46);
+  color: #eef8fa;
+}
+
+/* ── 5. Right Detail Sheet (.shelf-detail) ─────────────────────────────── */
+.shelf-detail .archive-sheet__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 4px 0;
+}
+
+/* Cabinet Specimen Detail (unified centered reticle + clean 3-column hairline ledger) */
+.shelf-core-lens .console-reticle__core canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 72px;
+  height: 72px;
+  display: block;
+}
+
+.shelf-detail h2 {
+  margin: 0;
+  font: 400 28px/1.35 var(--console-serif);
+  letter-spacing: 0.05em;
+  color: #edf6f4;
+}
+
+/* Ending Detail Header & Volume Pager */
+.shelf-detail-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 6px 8px;
+  border-bottom: 1px solid rgba(196, 236, 248, 0.14);
+}
+.shelf-detail-head__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.shelf-detail-head__meta small {
+  font: 400 15px/1.3 var(--font-label);
+  letter-spacing: 0.08em;
+  color: rgba(176, 210, 218, 0.86);
+}
+.shelf-vol-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 13px/1 var(--font-label);
+  color: rgba(174, 210, 218, 0.84);
+}
+.shelf-vol-pager button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(174, 224, 238, 0.24);
+  background: rgba(8, 34, 48, 0.56);
+  color: #cbe2e6;
+  cursor: pointer;
+}
+.shelf-vol-pager button:disabled { opacity: 0.34; cursor: default; }
+
+/* Clean single-row sealed core readout (razor-aligned, no crooked cutout or pill badge) */
+.shelf-sealed-line {
+  display: grid;
+  grid-template-columns: minmax(100px, .32fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin: 2px 6px 0;
+  padding: 12px 4px 2px;
+  border-top: 1px solid rgba(196, 236, 248, 0.14);
+}
+.shelf-sealed-line__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--archive-label);
+  font: 400 17px/1.4 var(--console-sans);
+  letter-spacing: 0.04em;
+}
+.shelf-sealed-line__label .ico {
+  width: 17px;
+  height: 17px;
+  color: #89acb8;
+  flex: none;
+}
+.shelf-sealed-line__value {
+  color: var(--archive-reading);
+  font: 400 21px/1.4 var(--console-serif);
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+
+.shelf-empty-detail {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+  padding: 16px 8px;
+}
+.shelf-provenance {
+  margin: 0;
+  font: 15.5px/1.6 var(--console-serif);
+  color: rgba(168, 202, 208, 0.8);
+}
+
+/* ── 6. Cohesive Polaroid Ending Prints (de-boxed, larger crisp type) ──── */
+.ending-prints {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 4px;
+}
+.ending-print {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 0;
+  padding: 10px 4px;
+  min-width: 0;
+}
+.ending-print + .ending-print {
+  border-top: 1px solid rgba(190, 232, 244, 0.09);
+}
+.ending-print__frame {
+  flex: none;
+  display: block;
+  box-sizing: border-box;
+  width: 106px;
+  height: 74px;
+  padding: 3px 3px 12px;
+  border-radius: 2px;
+  background: linear-gradient(155deg, #d0d9ce, #adbcb3 68%, #bcc6bb);
+  box-shadow:
+    inset 1px 1px 0 rgba(238, 246, 242, 0.62),
+    1px 3px 6px rgba(2, 16, 24, 0.62);
+  transform: rotate(-1.5deg);
+}
+.ending-print:nth-child(2) .ending-print__frame { transform: rotate(0.9deg); }
+.ending-print:nth-child(3) .ending-print__frame { transform: rotate(-0.8deg); }
+.ending-print__frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ending-print figcaption {
+  min-width: 0;
+  flex: 1;
+}
+.ending-print small {
+  display: block;
+  font: 400 14.5px/1.35 var(--font-label);
+  letter-spacing: 0.06em;
+  color: rgba(170, 206, 214, 0.88);
+}
+.ending-print blockquote {
+  margin: 5px 0 0;
+  font: 400 19px/1.55 var(--font-journal);
+  color: #e4eee8;
+  overflow-wrap: anywhere;
+}
+
+/* Record chapter: give the 3rd snapshot a slightly elevated hero presence */
+.ending-prints--folio .ending-print:last-child .ending-print__frame {
+  width: 110px;
+  height: 76px;
+  padding: 4px 4px 13px;
+}
+.ending-prints--folio .ending-print:last-child blockquote {
+  color: #f0ece2;
+  font-size: 19px;
+}
+
+/* ── 7. Replay Curtain Floating Polaroid & Reunion Keys ────────────────── */
+.ending-exposure {
+  position: absolute;
+  pointer-events: none;
+  right: 11%;
+  top: 26%;
+  width: 274px;
+  transform: rotate(2deg);
+  color: #34494b;
+  z-index: 5;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #cfd8ce, #a9bab2);
+  box-shadow: 2px 8px 20px rgba(4, 18, 26, 0.62);
+}
+.ending-exposure[hidden],
+.reunion-keys[hidden] { display: none; }
+.ending-exposure .ending-print {
+  display: block;
+  padding: 10px 11px 14px;
+  background: transparent;
+  border: 0;
+}
+.ending-exposure .ending-print__frame {
+  width: 100%;
+  height: 112px;
+  padding: 0;
+  transform: none;
+  background: none;
+  box-shadow: none;
+}
+.ending-exposure .ending-print figcaption { padding: 9px 4px 0; }
+.ending-exposure .ending-print small { color: #405c60; }
+.ending-exposure .ending-print blockquote { color: #263b3e; font-size: 17px; }
+
+.stage[data-ending-theme="afterglow"] .world--human { filter: sepia(0.14); }
+.stage[data-ending-theme="still-water"] .world--human { filter: saturate(0.83); }
+.stage[data-ending-theme="turning-tide"] .world--human { filter: contrast(1.04) saturate(1.09); }
+.stage[data-ending-theme="wild-memory"] .world--human { filter: sepia(0.10) saturate(0.9); }
+
+.reunion-keys {
+  position: absolute;
+  bottom: 16%;
+  left: 16%;
+  z-index: 3;
+  display: flex;
+  gap: 12px;
+}
+.web .reunion-keys button {
+  pointer-events: auto;
+  background: rgba(16, 47, 62, 0.92);
+  border: 1px solid rgba(154, 212, 224, 0.44);
+  color: #d4e4e2;
+  border-radius: 22px 15px;
+  padding: 9px 18px;
+  cursor: pointer;
+  font: 17px var(--font-journal);
+  box-shadow: 0 4px 12px rgba(2, 12, 20, 0.45);
+}
+
+/* Tailored Optical Focus States (replacing jarring raw white outlines) */
+.cradle-seat:focus-visible,
+.folio-tube-btn:focus-visible,
+.vitrine-bay:focus-visible,
+.canon-card:focus-visible,
+.wild-card:focus-visible {
+  outline: 0;
+}
+.cradle-seat:focus-visible .cradle-well {
+  border-color: rgba(216, 246, 255, 0.86);
+  box-shadow: 0 0 0 2px rgba(146, 224, 242, 0.34), 0 0 18px rgba(128, 222, 246, 0.36);
+}
+.vitrine-bay:focus-visible .ether-well__plate--lit {
+  opacity: 1;
+}
+.folio-tube-btn:focus-visible,
+.canon-card:focus-visible,
+.wild-card:focus-visible {
+  box-shadow: 0 0 0 1.5px rgba(196, 240, 252, 0.62), 0 0 14px rgba(128, 222, 246, 0.24);
+}
+
+@media (max-width: 760px) {
+  .run-folio[data-chapter] { min-height: 0; }
+  .folio-intents { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ending-exposure:not([hidden]) .ending-print { animation: paper-surface 0.58s ease-out both; }
+  @keyframes paper-surface { from { opacity: 0.16; } to { opacity: 1; } }
+}
