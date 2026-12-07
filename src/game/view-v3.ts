@@ -16,7 +16,7 @@ export function readStar(web: WebV3, node: Star): StarView {
   const { spectrum, reinforcement, isMind, satellites } = starMetrics(web, id);
   const stability = readStability(reinforcement);
   return {
-    id, name, role, alive, isInstinctBase, parentIds: [...parentIds], isMind, spectrum,
+    id, name, role, alive, isInstinctBase, ...(node.yumaNote ? {yumaNote:node.yumaNote} : {}), parentIds: [...parentIds], isMind, spectrum,
     halo: stability.kind === 'rooted' ? 3 : stability.kind === 'steady' ? 2 : 1,
     satelliteIds: satellites.map(sat => sat.id), fullness: readFullness(spectrum),
     texture: readTexture(spectrum), stability,
@@ -54,7 +54,7 @@ function readScene(state: GameV3): RunView['scene'] {
       const chosen = applyVitalDelta(run.vitals, { hyd: choice.hyd, press });
       const settled = applyVitalDelta(chosen, climateDelta(run, turn.target));
       return {
-        index, label: choice.label, hint: choice.hint.split('·').map(part => part.trim())
+        index, label: choice.label, ...(choice.tendency ? {tendency:choice.tendency} : {}), hint: choice.hint.split('·').map(part => part.trim())
           .filter(part => !/(凝润|压力|灵感)\s*[+−-]?\d/u.test(part)).join(' · '),
         impact: readImpact(run.vitals, chosen, settled),
       };
@@ -79,6 +79,7 @@ export function readGame(state: GameV3): RunView {
     satellites: Object.values(web.satellites).map(({ id, name, status, source, attachment, promotedTo }) =>
       ({ id, name, status, source, attachment, ...(promotedTo ? { promotedTo } : {}) })),
     edges: Object.values(web.edges),
+    ...(run.brewingPool ? {brewingPool:run.brewingPool} : {}),
     loops: scanLoops(web).map(loop => ({ key: loop.key, nodeIds: loop.nodeIds, membrane: readMembrane(loop, catalyzed),
       sleeping: loopSleeping(web, loop, catalyzed), budId: web.buds.find(bud => bud.loopKey === loop.key)?.id })),
     buds: web.buds.map(bud => ({

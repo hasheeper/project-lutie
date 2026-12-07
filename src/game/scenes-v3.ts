@@ -3,7 +3,7 @@ import type { EndingBeat, Frozen, GameV3, RunV3, SceneLocation, SceneTurn } from
 import { activeCatalysts } from './growth.ts';
 import { drawOutingItem, instituteYear } from './outings.ts';
 import { instituteScene, itemScene, outingScene, reportEcho, withOutingFrame } from './outing-scenes.ts';
-import type { Choice, SliceContext, SliceScript } from './providers.ts';
+import type { Choice, OpeningChoice, SliceContext, AuthoredScript, SliceScript } from './providers.ts';
 import { roomScript } from './scripts.ts';
 import { ROOMS, type SeedSat } from './state.ts';
 import { seasonalStudy } from './studies.ts';
@@ -58,12 +58,12 @@ export function sceneLocation(turn: SceneTurn): SceneLocation {
   return { kind: 'room', room: target };
 }
 
-export function sceneBeats(script: Frozen<SliceScript>, choice?: Frozen<Choice>): EndingBeat[] {
-  const beats = choice ? [...script.beats, ...choice.then, ...script.close] : script.beats;
+export function sceneBeats(script: Frozen<SliceScript>, choice?: Frozen<OpeningChoice>): EndingBeat[] {
+  const beats = choice ? [...script.beats, ...(choice.then ?? []), ...(script.close ?? [])] : script.beats;
   return beats.map(({ choices: _choices, ...beat }) => beat);
 }
 
-function specialScene(state: GameV3): SliceScript | null {
+function specialScene(state: GameV3): AuthoredScript | null {
   const { run, profile } = state;
   const special = run.turn?.special;
   if (!special) return null;
@@ -91,7 +91,7 @@ function specialScene(state: GameV3): SliceScript | null {
   };
 }
 
-export function prepareScene(state: GameV3): SliceScript | null {
+export function prepareScene(state: GameV3): AuthoredScript | null {
   const ctx = sceneContext(state.run);
   if (state.run.turn?.special) return specialScene(state);
   const trip = ctx.outing;

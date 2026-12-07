@@ -163,3 +163,18 @@ export function matureFruits(state, place) {
     }
     return web;
 }
+export function addBud(state, bud) {
+    const { run } = state, { web } = run;
+    if (run.phase !== 'web_step' || run.cycle >= 7 || run.lastLoopReviewSlice === run.slice ||
+        !validName(bud?.concept?.name) || !validPoints(bud.concept.points) || !validName(bud.theme) ||
+        !Array.isArray(bud.parentIds) || bud.parentIds.length < 2 || new Set(bud.parentIds).size !== bud.parentIds.length ||
+        !bud.parentIds.every(id => liveStar(web, id)) || findConcept(web, bud.concept.name) ||
+        web.buds.some(b => semanticKey(b.concept.name) === semanticKey(bud.concept.name)) ||
+        web.buds.filter(b => b.status !== 'crystallized').length >= 2)
+        return state;
+    const place = web.nodes[bud.parentIds[0]].place, id = 'bud-' + web.nextId;
+    const entry = { id, loopKey: 'pool-' + id, parentIds: [...bud.parentIds], eventId: 'insight-' + id,
+        status: 'pending', place, soilGene: inheritSoil(place, bud.parentIds.map(i => web.nodes[i])),
+        concept: { name: bud.concept.name.trim(), points: clampPoints(bud.concept.points, 25, 40) }, theme: bud.theme.trim() };
+    return { ...state, run: { ...run, lastLoopReviewSlice: run.slice, web: { ...web, nextId: web.nextId + 1, buds: [...web.buds, entry] } } };
+}

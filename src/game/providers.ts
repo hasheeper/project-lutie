@@ -76,6 +76,7 @@ export interface Beat {
 }
 export interface Choice {
   id?: string;
+  tendency?: 'gentle' | 'guide' | 'bold';
   label: string;
   hint: string;
   then: Beat[];
@@ -85,7 +86,17 @@ export interface Choice {
   press?: number;
   effects: Effect[];
 }
+export type OpeningChoice = Omit<Choice, 'then' | 'effects' | 'snapshotQuote'> &
+  Partial<Pick<Choice, 'then' | 'effects' | 'snapshotQuote'>>;
 export interface SliceScript {
+  id: string;
+  where: string;
+  outingItem?: PlacedItem;
+  beats: (Omit<Beat, 'choices'> & { choices?: OpeningChoice[] })[];
+  close?: Beat[];
+  journal?: { entry: string | string[] };
+}
+export interface AuthoredScript extends SliceScript {
   id: string;
   where: string;
   outingItem?: PlacedItem;
@@ -120,7 +131,7 @@ export interface Bridge {
   wakeSeedId?: string;
 }
 export interface ContentProvider {
-  generateSlice(ctx: SliceContext): Promise<SliceScript>;
+  generateSlice(ctx: SliceContext): Promise<AuthoredScript>;
   resolveLinkBridge(a: string, b: string, ctx: SliceContext): Promise<Bridge>;
   generateAmbientSat(
     hostId: string,
@@ -130,9 +141,9 @@ export interface ContentProvider {
   resolveOutingItem(dest: Destination, mode: OutingMode, ctx: SliceContext): Promise<PlacedItem>;
 }
 export class StaticContentProvider implements ContentProvider {
-  async generateSlice(ctx: SliceContext): Promise<SliceScript> {
+  async generateSlice(ctx: SliceContext): Promise<AuthoredScript> {
     const item = ctx.outing ? await this.resolveOutingItem(ctx.outing.dest, ctx.outing.mode, ctx) : null;
-    let script: SliceScript;
+    let script: AuthoredScript;
     if (ctx.singularity)
       script = ctx.instituteYear
         ? witnessedReport(ctx.singularity, ctx.instituteYear)

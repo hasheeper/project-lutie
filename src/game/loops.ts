@@ -1,5 +1,5 @@
 import { birthStar, compareId, connect, findConcept, liveEdges, liveStar, liveStars, reinforce, semanticKey, starMetrics, validName } from './concept-graph.ts';
-import type { GameV3, Id, Loop, LoopContext, LoopVerdict, Place, RunV3, WebV3 } from './core-types.ts';
+import type { BudProposal, GameV3, Id, Loop, LoopContext, LoopVerdict, Place, RunV3, WebV3 } from './core-types.ts';
 import { FRUIT_AXES, inheritSoil } from './soil.ts';
 import { clampPoints, dimensionCount, dominantAxis, effectiveMask, EPS, validPoints } from './spectrum.ts';
 
@@ -161,4 +161,19 @@ export function matureFruits(state: GameV3, place: Place): WebV3 {
     if (grown !== web) web = { ...grown, fruitMaturedAt: { ...grown.fruitMaturedAt, [id]: run.slice } };
   }
   return web;
+}
+
+export function addBud(state: GameV3, bud: BudProposal): GameV3 {
+  const { run } = state, { web } = run;
+  if (run.phase !== 'web_step' || run.cycle >= 7 || run.lastLoopReviewSlice === run.slice ||
+      !validName(bud?.concept?.name) || !validPoints(bud.concept.points) || !validName(bud.theme) ||
+      !Array.isArray(bud.parentIds) || bud.parentIds.length < 2 || new Set(bud.parentIds).size !== bud.parentIds.length ||
+      !bud.parentIds.every(id => liveStar(web,id)) || findConcept(web,bud.concept.name) ||
+      web.buds.some(b => semanticKey(b.concept.name) === semanticKey(bud.concept.name)) ||
+      web.buds.filter(b => b.status !== 'crystallized').length >= 2) return state;
+  const place = web.nodes[bud.parentIds[0]].place, id = 'bud-' + web.nextId;
+  const entry = { id, loopKey: 'pool-' + id, parentIds:[...bud.parentIds], eventId:'insight-'+id,
+    status:'pending' as const, place, soilGene:inheritSoil(place,bud.parentIds.map(i=>web.nodes[i])),
+    concept:{ name:bud.concept.name.trim(), points:clampPoints(bud.concept.points,25,40) }, theme:bud.theme.trim() };
+  return { ...state, run:{ ...run, lastLoopReviewSlice:run.slice, web:{...web, nextId:web.nextId+1, buds:[...web.buds,entry]} } };
 }

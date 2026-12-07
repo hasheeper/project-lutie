@@ -79,13 +79,27 @@ import { hydBand } from './runtime/game/readings.js';
   let typing = 0;
 
   let typeTimer;
+  let streaming = false;
+  function appendStream(chunk) {
+    if (!lineEl || typeof chunk !== 'string' || !chunk || (L.Theatre && L.Theatre.phase() !== 'idle')) return;
+    if (!streaming) {
+      stopSpeech(); streaming=true; lineEl.replaceChildren(); dialogEl.classList.remove('is-idle');
+    }
+    lineEl.append(document.createTextNode(chunk)); L.setSpeaking?.(true);
+  }
+  function finishStream() {
+    if (!streaming) return;
+    stopSpeech(); dialogEl.classList.add('is-idle');
+  }
   function stopSpeech() {
+    streaming=false;
     typing++;
     clearTimeout(typeTimer);
     if (L.Theatre?.phase() === 'idle') L.setSpeaking?.(false);
   }
   function say(kind, opts) {
     if (kind !== 'whisper' && kind !== 'season' && dialogEl.dataset.whisper && dialogEl.dataset.whisper !== 'idle') return;
+    streaming=false;
     clearTimeout(typeTimer);
     const set = LINES[kind] || LINES.idle;
     cursor[kind] = ((cursor[kind] === undefined ? -1 : cursor[kind]) + 1) % set.length;
@@ -388,5 +402,5 @@ import { hydBand } from './runtime/game/readings.js';
     L.$('#viewSwitch').addEventListener('click', L.Sense.toggle);
   }
 
-  L.Hud = { init, attach, say, stopSpeech, stir, seasonReaction };
+  L.Hud = { init, attach, say, appendStream, finishStream, stopSpeech, stir, seasonReaction };
 })(window.Lutie);

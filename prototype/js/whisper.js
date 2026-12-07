@@ -1,9 +1,9 @@
 import { hydBand, pressBand } from './runtime/game/readings.js';
 import { LocalWhisperProvider } from './runtime/game/whisper.js';
 
-export function installWhisper(game) {
+export function installWhisper(game, provider = new LocalWhisperProvider()) {
 const L = window.Lutie;
-const provider = new LocalWhisperProvider();
+let ticket;
 const stage = document.querySelector('#stage');
 const dialog = stage.querySelector('#dialog'), line = dialog.querySelector('#line');
 const field = dialog.querySelector('#whisperInput'), key = dialog.querySelector('.whisper-key');
@@ -50,6 +50,7 @@ function change(next) {
 }
 function restore(giveFocus = false) {
   if (state === 'idle') return;
+  ticket?.abort(); ticket = undefined;
   session++;
   if (state === 'responding') L.Hud.stopSpeech();
   if (L.Theatre.phase() === 'idle') {
@@ -115,7 +116,11 @@ function send() {
     ...(run.extinguishedStars ? {extinguishedStars:run.extinguishedStars} : {}),
     recent:[...recent]};
   const tired = sent.length >= 3 && context.hydBand !== 'critical' && context.pressBand !== 'overload';
-  const reply = tired ? Promise.resolve({text:'……', expression:'drowsy', glow:'steady'}) : provider.reply(input, context);
+  ticket = new AbortController();
+  const signal = ticket.signal;
+  const reply = tired ? Promise.resolve({text:'……', expression:'drowsy', glow:'steady'}) : Promise.resolve().then(()=>provider.reply(input,context,signal));
+  // The listening animation can outlast an immediate rejection. Observe it in the same turn.
+  const outcome = reply.then(value=>({value}),error=>({error}));
   const live = expected => token === session && state === expected && available();
   change('sending');
   field.value = '';
@@ -145,9 +150,11 @@ function send() {
     touchingGlass = !place;
     L.setExpression?.('curious', {glassTouch:touchingGlass, holdMs:850, quietBody:motion.matches});
     timer = setTimeout(async () => {
-      let result;
-      try { result = await reply; } catch { if (live('listening')) restore(); return; }
+      const response = await outcome;
       if (!live('listening')) return;
+      if ('error' in response) { restore(); L.Feedback?.banner('archive','archive','低语未能送达'); return; }
+      const result = response.value;
+      game.recordWhisper?.(input,result.text);
       change('responding');
       recent = [...recent.slice(-5), result.text];
       stage.dataset.whisperGlow = motion.matches ? 'steady' : result.glow || 'steady';

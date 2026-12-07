@@ -1,5 +1,5 @@
 import { NODES } from './catalog.ts';
-import type { Beat, Choice, SliceContext, SliceScript } from './providers.ts';
+import type { Beat, Choice, SliceContext, AuthoredScript as SliceScript } from './providers.ts';
 
 const caseLine =
   '过去，装满她的黄铜水箱足有二十公斤。如今在亲水台边托起它，轻如一捧水。舱门仍合着，我把箱口贴回池面。';

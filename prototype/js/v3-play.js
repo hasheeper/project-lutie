@@ -61,7 +61,12 @@ const sample=presenceDemo ? presenceDemo.sample(presencePreview, params) :
   preview || showcase ? (await import('./v3-play-samples.js')).playSample(showcase ? 'archive' : params.get('scenario')) : {};
 const storage=params.has('preview') ? undefined : localStorage;
 setSeasonCalendar(E.cycleOfV3);
-const game=createGame({initial:sample.initial,storage,onError:message=>queueMicrotask(()=>L.Feedback?.banner('archive','archive',message))});
+const game=createGame({initial:sample.initial,storage,onError:message=>queueMicrotask(()=>{
+  if (L.Title?.isOpen()) {
+    void L.Confirm.ask({title:'记录未能写入',note:message,accept:'返回标题',cancel:'关闭',warning:true});
+  } else L.Feedback?.banner('archive','archive',message);
+})});
+if (game.settings.reducedMotion) L.reducedMotion = true;
 const chart=spectrumProjection(game);
 const getRun=() => game.select(s=>s.run);
 const runListeners=new Set();
@@ -290,7 +295,8 @@ installFeedback(runPort,(prev,next,events)=>{
 L.Vitals.init(stage); L.Shore.init(stage); L.Theatre.init(stage); L.Rooms.init(stage);
 const readingPort={get:()=>{const v=game.get(); return {...getRun(),web:chart.get().web,
   liveStars:v.nodes.filter(n=>n.alive).map(n=>({id:n.id,name:n.name})),
-  extinguishedStars:v.nodes.filter(n=>!n.alive).map(n=>({id:n.id,name:n.name}))};},subscribe:runPort.subscribe};
+  extinguishedStars:v.nodes.filter(n=>!n.alive).map(n=>({id:n.id,name:n.name}))};},subscribe:runPort.subscribe,
+  recordWhisper(input,reply) { game.update(s=>E.recordWhisper(s,input,reply)); }};
 installWhisper(readingPort);
 if(!preview) installSeason(readingPort, { beforeReveal:showcaseFlow?.revealSeason });
 installFinale(game,{cradle:sample.cradle});

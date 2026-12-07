@@ -1,4 +1,4 @@
-import { choiceHint, bindForecastIntent } from './forecast-display.js';
+import { choiceHint, bindForecastIntent, tendencyPreview } from './forecast-display.js';
 import { yearStamp, seasonStamp } from './season-brief.js';
 import { renderLedger, flyLedger, skipLedgerFlight } from './settle-ledger.js';
 import { formatBeatText } from './memory-record.js';
@@ -32,6 +32,8 @@ export function installTheatre(L, game, {
 
   let auto = false, autoTimer = 0;
   let backlog, autoKey;
+  const streamedLines = new Map();
+  let transcriptVisit;
   function setAuto(on) {
     clearTimeout(autoTimer);
     auto = !!on;
@@ -58,7 +60,7 @@ export function installTheatre(L, game, {
     };
     for (const [i,b] of beats.slice(0,index+1).entries()) {
       const text = i === index && !ready && phase !== 'choice'
-        ? activeSpans.filter(span=>span.classList.contains('is-on')).map(span=>span.textContent).join('') : fill(b.text);
+        ? activeSpans.filter(span=>span.classList.contains('is-on')).map(span=>span.textContent).join('') : streamedLines.get(i) ?? fill(b.text);
       if(text) append(({inner:'YUMA · 独白',yuma:'YUMA',lutie:'LUTIE'})[b.speaker],text);
       if(i === fork && picked >= 0) append('已选回应',b.choices[picked].label);
     }
@@ -110,6 +112,7 @@ export function installTheatre(L, game, {
     L.setSpeaking?.(false);
     typing += 1;
     finishTyping = null;
+    streaming = false;
     timers.forEach(clearTimeout);
     timers.clear();
   }
@@ -159,9 +162,11 @@ export function installTheatre(L, game, {
   /* ── Zero-reflow character-fade AVG typewriter ─────────── */
 
   let activeSpans = [];
+  let streaming = false;
   let finishTyping = null;
 
   function revealAll() {
+    if (streaming) return;
     L.setSpeaking?.(false);
     typing += 1;
     for (let i = 0; i < activeSpans.length; i++) activeSpans[i].classList.add('is-on');
@@ -170,7 +175,27 @@ export function installTheatre(L, game, {
     if (cb) cb();
   }
 
+  function appendStream(chunk) {
+    if (phase !== 'act' || replay || typeof chunk !== 'string' || !chunk) return;
+    if (!streaming) {
+      typing++; streaming = true; setReady(false); activeSpans = []; whisperEl.replaceChildren();
+      finishTyping = () => arrive(beats[index]);
+    }
+    const fragment = document.createDocumentFragment();
+    for (const ch of chunk) {
+      const span = document.createElement('span'); span.className='ch is-on'; span.textContent=ch;
+      activeSpans.push(span);fragment.append(span);
+    }
+    whisperEl.append(fragment); L.setSpeaking?.(dialogEl.dataset.speaker === 'lutie');
+  }
+  function finishStream() {
+    if (!streaming) return;
+    streamedLines.set(index, whisperEl.textContent);
+    streaming=false; L.setSpeaking?.(false);
+    const done=finishTyping; finishTyping=null; done?.();
+  }
   function say(text, instant, onDone) {
+    streaming=false;
     const run = ++typing;
     const full = replay ? text : fill(text);
     const chars = Array.from(full);
@@ -408,6 +433,7 @@ export function installTheatre(L, game, {
       if (!ok || game.get() !== run) return;
     }
     drops[k].blur();
+    let resolution;
     if (prepareReply) {
       const ticket = new AbortController();
       reply = ticket;
@@ -415,7 +441,7 @@ export function installTheatre(L, game, {
       L.AgentPresence.showDialogLoading();
       let received = false;
       try {
-        await prepareReply(ticket.signal);
+        resolution = await prepareReply(ticket.signal, k, run);
         if (ticket.signal.aborted || game.get() !== run) return;
         received = true;
       } finally {
@@ -427,7 +453,7 @@ export function installTheatre(L, game, {
       }
     }
     if (!L.Shore.place()) L.Water.surge();
-    game.update(s => applyChoice(s, k));
+    game.update(s => applyChoice(s, k, resolution));
   }
 
   /* ── Retrospective left-wing journal (settle) ─────────── */
@@ -591,6 +617,11 @@ export function installTheatre(L, game, {
   function render(instant = false) {
     const run = game.get();
     const turn = run.turn;
+    // The entry vitals belong to this visit across both halves and change on restore.
+    if (transcriptVisit !== turn?.before) {
+      streamedLines.clear();
+      transcriptVisit = turn?.before;
+    }
     const visibleScript = run.phase === 'prelude' ? null : turn?.script?.id;
     const cursor = [run.slice, run.phase, turn?.target, visibleScript, turn?.beat, turn?.choice, turn?.script];
     if (frame && cursor.every((v, i) => v === frame[i])) return;
@@ -620,7 +651,7 @@ export function installTheatre(L, game, {
     fork = play.beats.findIndex(b => b.choices);
     picked = turn.choice ?? -1;
     const follow = picked >= 0 ? play.beats[fork].choices[picked].then : [];
-    beats = [...play.beats, ...follow, ...play.close];
+    beats = [...play.beats, ...(follow ?? []), ...(play.close ?? [])];
     paintHead();
     if (run.phase === 'settle') settle(instant);
     else {
@@ -750,7 +781,10 @@ export function installTheatre(L, game, {
     }, true);
     bindForecastIntent(choicesEl, '.choice', drop => {
       if (phase !== 'choice' || picked >= 0 || replay) return null;
-      const run = game.get(), next = previewChoice(run, drops.indexOf(drop));
+      const run = game.get(), k = drops.indexOf(drop);
+      const tendency = tendencyPreview(run.vitals,beats[fork]?.choices?.[k]?.tendency);
+      if (tendency) return tendency;
+      const next = previewChoice(run, k);
       return {hydAt:next.vitals.hyd, pressAt:next.vitals.press, source:'choice'};
     });
     drops.forEach((drop, k) => drop.addEventListener('click', () => pick(k)));
@@ -800,7 +834,7 @@ export function installTheatre(L, game, {
   L.Theatre = {
     init,
     scene,
-    replayMemory,
+    appendStream, finishStream, replayMemory,
     restorePlace,
     arm,
     armOuting,

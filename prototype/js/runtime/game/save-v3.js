@@ -1,7 +1,7 @@
 import { isInstinct, semanticKey, validName } from "./concept-graph.js";
 import { validEndingBeats } from "./endings.js";
 import { DESTINATIONS, OUTING_MODES } from "./outings.js";
-import { EXPRESSIONS } from "./providers.js";
+import { BODY_CUES, EXPRESSIONS } from "./providers.js";
 import { SOIL_AXES } from "./soil.js";
 import { EPS, validPoints } from "./spectrum.js";
 import { cycleOfV3, inspirationSupply } from "./season-v3.js";
@@ -16,8 +16,13 @@ const safeId = (value) => typeof value === 'string' && !!value &&
 const integer = (value, min = 0) => typeof value === 'number' && Number.isSafeInteger(value) && value >= min;
 const strings = (value) => Array.isArray(value) && value.every(safeId);
 const unique = (values) => new Set(values).size === values.length;
-const line = (value) => record(value) && typeof value.text === 'string' && !!value.text.trim() &&
-    ['inner', 'yuma', 'lutie'].includes(String(value.speaker)) && EXPRESSIONS.some(expression => expression === value.expression);
+export const validBeat = (value) => record(value) && typeof value.text === 'string' && !!value.text.trim() &&
+    ['inner', 'yuma', 'lutie'].includes(String(value.speaker)) && EXPRESSIONS.some(expression => expression === value.expression) &&
+    (value.body === undefined || BODY_CUES.some(body => body === value.body)) &&
+    (value.glow === undefined || typeof value.glow === 'string') &&
+    (value.pulse === undefined || typeof value.pulse === 'boolean') &&
+    (value.glassTouch === undefined || typeof value.glassTouch === 'boolean' || (record(value.glassTouch) &&
+        typeof value.glassTouch.active === 'boolean' && (value.glassTouch.press === undefined || Number.isFinite(value.glassTouch.press))));
 const includesOnly = (value, allowed) => strings(value) && unique(value) && value.every(item => allowed.includes(item));
 const gene = (value) => record(value) &&
     SOIL_AXES.every(axis => typeof value[axis] === 'number' && value[axis] >= 0 && value[axis] <= 1) &&
@@ -36,6 +41,7 @@ function validWeb(input) {
             !validPoints(node.intrinsic) || !integer(node.repeatCount) || !gene(node.soilGene) ||
             !strings(node.parentIds) || !node.parentIds.every(parent => Object.hasOwn(nodes, parent)) ||
             !['pool', 'office', 'support', 'living', 'outing'].includes(String(node.place)) ||
+            (node.yumaNote !== undefined && !text(node.yumaNote, 240)) ||
             (node.bodyShield !== undefined && !integer(node.bodyShield)))
             return false;
     }
@@ -119,7 +125,31 @@ function validMemory(memory) {
     return replay === undefined || (record(replay) && safeId(replay.sceneId) && typeof replay.where === 'string' &&
         record(replay.choice) && integer(replay.choice.index) && typeof replay.choice.label === 'string' &&
         Array.isArray(replay.beats) && replay.beats.length > 0 &&
-        replay.beats.every(beat => line(beat) && beat.choices === undefined));
+        replay.beats.every(beat => validBeat(beat) && beat.choices === undefined));
+}
+const text = (v, max) => typeof v === 'string' && !!v.trim() && v.length <= max;
+export const validJournal = (v) => record(v) &&
+    (typeof v.entry === 'string' || (Array.isArray(v.entry) && v.entry.every(s => typeof s === 'string')));
+export function validScript(script) {
+    if (!record(script) || !safeId(script.id) || typeof script.where !== 'string' ||
+        !Array.isArray(script.beats) || script.beats.length !== 3 || !script.beats.every(validBeat) ||
+        script.beats.slice(0, 2).some(b => b.choices !== undefined) ||
+        (script.close !== undefined && (!Array.isArray(script.close) || !script.close.every(b => validBeat(b) && b.choices === undefined))) ||
+        (script.journal !== undefined && !validJournal(script.journal)))
+        return false;
+    const choices = script.beats[2].choices;
+    return Array.isArray(choices) && choices.length > 0 && choices.every(c => record(c) &&
+        typeof c.label === 'string' && typeof c.hint === 'string' && safeId(c.nodeId) &&
+        (c.tendency === undefined || ['gentle', 'guide', 'bold'].includes(String(c.tendency))) &&
+        (c.then === undefined || (Array.isArray(c.then) && c.then.every(b => validBeat(b) && b.choices === undefined))) &&
+        (c.snapshotQuote === undefined || typeof c.snapshotQuote === 'string') &&
+        (c.hyd === undefined || Number.isFinite(c.hyd)) && (c.press === undefined || Number.isFinite(c.press)) &&
+        (c.effects === undefined || (Array.isArray(c.effects) && c.effects.every(e => record(e) && typeof e.kind === 'string'))));
+}
+export function validPool(pool, known) {
+    return Array.isArray(pool) && pool.length <= 5 && pool.every(e => record(e) && safeId(e.id) &&
+        strings(e.nodeIds) && unique(e.nodeIds) && e.nodeIds.length >= 2 && e.nodeIds.every(known) &&
+        text(e.note, 240)) && unique(pool.map(e => e.id));
 }
 function validTurn(turn, phase) {
     if (phase === 'brief' || phase === 'choose' || phase === 'summary')
@@ -135,22 +165,22 @@ function validTurn(turn, phase) {
         return false;
     if (phase === 'prelude')
         return turn.script === null && turn.choice === null && turn.beat === 0;
-    if (!record(turn.script) || !safeId(turn.script.id) || !Array.isArray(turn.script.beats) ||
-        turn.script.beats.length !== 3 || !turn.script.beats.every(line) ||
-        !Array.isArray(turn.script.close) || !turn.script.close.every(line))
+    if ((turn.externalScript !== undefined && typeof turn.externalScript !== 'boolean') ||
+        (turn.growthQuota !== undefined && (!record(turn.growthQuota) || !integer(turn.growthQuota.added) ||
+            turn.growthQuota.added > 2 || typeof turn.growthQuota.promoted !== 'boolean')))
         return false;
-    const choices = turn.script.beats[2]?.choices;
-    if (!Array.isArray(choices) || !choices.length || !choices.every(choice => record(choice) &&
-        typeof choice.label === 'string' && typeof choice.hint === 'string' && typeof choice.snapshotQuote === 'string' &&
-        safeId(choice.nodeId) && Array.isArray(choice.then) && choice.then.every(line) &&
-        (choice.hyd === undefined || Number.isFinite(choice.hyd)) &&
-        (choice.press === undefined || Number.isFinite(choice.press)) &&
-        Array.isArray(choice.effects) && choice.effects.every(effect => record(effect) && typeof effect.kind === 'string')))
+    const script = turn.script;
+    if (!record(script) || !validScript(script) || !Array.isArray(script.beats))
         return false;
+    const choices = script.beats[2].choices;
     if (turn.choice === null)
         return phase === 'theatre' && turn.beat <= 2;
-    return integer(turn.choice) && turn.choice < choices.length &&
-        turn.beat < 3 + choices[turn.choice].then.length + turn.script.close.length;
+    if (!integer(turn.choice) || turn.choice >= choices.length)
+        return false;
+    const picked = choices[turn.choice];
+    return Array.isArray(picked.then) && Array.isArray(script.close) && validJournal(script.journal) &&
+        Array.isArray(picked.effects) && typeof picked.snapshotQuote === 'string' &&
+        turn.beat < 3 + picked.then.length + script.close.length;
 }
 function validEnd(end, stageId) {
     return record(end) && integer(end.runIndex, 1) && Number.isFinite(end.completedAt) && strings(end.coreIds) &&
@@ -178,6 +208,11 @@ function validSave(input) {
         !record(run.institute.reports) || !integer(run.institute.supportLevel) || !integer(run.institute.scrutiny) ||
         !record(run.research) || !includesOnly(run.research.eligible, instruments) || !includesOnly(run.research.claimed, instruments))
         return false;
+    if ((run.nextSeasonMemo !== undefined && (typeof run.nextSeasonMemo !== 'string' || run.nextSeasonMemo.length > 100)) ||
+        (run.brewingPool !== undefined && !validPool(run.brewingPool, id => Object.hasOwn(run.web.nodes, id))) ||
+        (run.whispersThisSlice !== undefined && (!Array.isArray(run.whispersThisSlice) ||
+            !run.whispersThisSlice.every(e => record(e) && text(e.input, 112) && text(e.reply, 1000)))))
+        return false;
     const supply = { cycle: run.cycle, air: run.air,
         inspirationCarried: run.inspirationCarried, inspirationBonus: run.inspirationBonus };
     if (run.inspiration !== Math.max(0, inspirationSupply(supply) - run.inspirationSpent) ||
@@ -198,7 +233,8 @@ function validSave(input) {
         run.lastDecay.slice > run.slice || !['hitNodeIds', 'extinguishedNodeIds', 'hitSatelliteIds', 'extinguishedSatelliteIds',
         'brokenEdgeIds', 'resetInstinctIds'].every(key => strings(run.lastDecay[key]))))
         return false;
-    if (run.review !== null && (!record(run.review) || run.review.slice !== run.slice || !safeId(run.review.nodeId) ||
+    if (run.review !== null && (!record(run.review) || run.review.slice !== run.slice ||
+        (run.review.added !== undefined && (!integer(run.review.added) || run.review.added > 2)) || !safeId(run.review.nodeId) ||
         !['block_lethal', 'repair_body', 'grow_shield'].includes(String(run.review.kind))))
         return false;
     if (!Array.isArray(profile.cabinet) || !profile.cabinet.every(core => record(core) && safeId(core.id) && validName(core.name) &&

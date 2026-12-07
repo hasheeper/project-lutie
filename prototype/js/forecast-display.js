@@ -76,3 +76,10 @@ export function choiceHint(host, choice, vitals, projected) {
     host.insertAdjacentHTML('beforeend',beads(reading));
   }
 }
+
+// A direction for the hover instrument while the second half is still unwritten.
+export function tendencyPreview(vitals, tendency) {
+  const shift = {gentle:-1,guide:0,bold:1}[tendency];
+  return shift === undefined ? null : {hydAt:vitals.hyd, pressAt:Math.max(vitals.basePress,
+    Math.min(vitals.pressCap,vitals.press + shift * vitals.pressCap * .05)), source:'choice'};
+}

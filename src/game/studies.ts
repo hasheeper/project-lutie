@@ -1,5 +1,5 @@
 import { NODES } from './catalog.ts';
-import type { Effect, SliceContext, SliceScript } from './providers.ts';
+import type { Effect, SliceContext, AuthoredScript as SliceScript } from './providers.ts';
 import type { RoomId, StarBud } from './state.ts';
 
 interface Study {

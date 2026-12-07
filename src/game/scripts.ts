@@ -1,4 +1,4 @@
-import type { SliceContext, SliceScript } from './providers.ts';
+import type { SliceContext, AuthoredScript as SliceScript } from './providers.ts';
 
 const scripts: Record<string, SliceScript> = {
   office: {

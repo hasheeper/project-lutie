@@ -55,7 +55,7 @@ export function sceneLocation(turn) {
     return { kind: 'room', room: target };
 }
 export function sceneBeats(script, choice) {
-    const beats = choice ? [...script.beats, ...choice.then, ...script.close] : script.beats;
+    const beats = choice ? [...script.beats, ...(choice.then ?? []), ...(script.close ?? [])] : script.beats;
     return beats.map(({ choices: _choices, ...beat }) => beat);
 }
 function specialScene(state) {

@@ -24,7 +24,7 @@ export interface WhisperReply {
   water?: 'ripple' | 'warm' | 'none';
 }
 export interface WhisperProvider {
-  reply(input: string, ctx: WhisperContext): Promise<WhisperReply>;
+  reply(input: string, ctx: WhisperContext, signal?: AbortSignal): Promise<WhisperReply>;
 }
 
 interface Word {
@@ -59,7 +59,8 @@ function pick(lines: readonly string[], recent: readonly string[]) {
 }
 
 export class LocalWhisperProvider implements WhisperProvider {
-  async reply(input: string, ctx: WhisperContext): Promise<WhisperReply> {
+  async reply(input: string, ctx: WhisperContext, signal?: AbortSignal): Promise<WhisperReply> {
+    signal?.throwIfAborted();
     const answer = (lines: string[], extra: Partial<WhisperReply> = {}): WhisperReply =>
       ({ text: pick(lines, ctx.recent), expression: 'curious', glow: 'steady', water: 'none', ...extra });
     if (ctx.pressBand === 'overload') return answer(['……唔……','……停……'], {expression:'overload', body:'flinch', glow:'flicker'});

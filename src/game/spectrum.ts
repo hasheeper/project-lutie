@@ -15,7 +15,12 @@ export function validPoints(value: unknown): value is Points {
 
 export function clampPoints(points: Points, min: number, max: number): Points {
   const total = totalPoints(points);
-  return total > 0 ? scalePoints(points, Math.min(max, Math.max(min, total)) / total) : { p: min, k: 0, m: 0 };
+  if (!total) return { p:min, k:0, m:0 };
+  const target = Math.min(max, Math.max(min,total));
+  // Normalize before scaling so even a finite subnormal model weight cannot overflow.
+  const factor = target / total;
+  if (!Number.isFinite(factor)) return { p:points.p/total*target, k:points.k/total*target, m:points.m/total*target };
+  return scalePoints(points,factor);
 }
 
 export function spectrumOf(points: Points): Spectrum {

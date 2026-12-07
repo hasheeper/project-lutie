@@ -1,5 +1,5 @@
 import { NODES } from './catalog.ts';
-import { addSatellite, liveStar, promoteSatellite, reinforce, starMetrics } from './concept-graph.ts';
+import { addSatellite, findConcept, validName, liveStar, promoteSatellite, reinforce, starMetrics } from './concept-graph.ts';
 import type { Concept, GameV3, GrowthContext, GrowthProposal, Id, Place, Satellite, WebV3 } from './core-types.ts';
 import { clampPoints, dominantAxis, ZERO } from './spectrum.ts';
 
@@ -16,7 +16,7 @@ export function localGrowth(context: GrowthContext): readonly GrowthProposal[] {
   const focus = context.focus.find(node => node.id === choice.nodeId) ?? context.focus[0];
   if (!focus) return [];
   // Authored seed, light, and catalyst effects are applied separately.
-  const authored = choice.effects.some(effect => effect.kind === 'light' || effect.kind === 'seed' || effect.kind === 'promote');
+  const authored = choice.effects?.some(effect => effect.kind === 'light' || effect.kind === 'seed' || effect.kind === 'promote');
   if (!authored) {
     proposals.push({ kind: 'reinforce', nodeId: focus.id });
     if (context.cycle >= 2 && context.slice % 3 === 0) {
@@ -50,18 +50,33 @@ export function seedCompanion(web: WebV3, hostId: Id, targetId: Id): WebV3 {
   });
 }
 
+export function resolveLive(web: WebV3, value: Id) {
+  if (!validName(value)) return undefined;
+  const id = value.trim().replace(/^[（(]|[）)]$/gu,'').trim();
+  const node = liveStar(web,id) ?? findConcept(web,id);
+  return node?.alive ? node.id : undefined;
+}
+
 export function applyGrowth(state: GameV3, web: WebV3, place: Place, proposals: readonly GrowthProposal[],
   quota: { added: number; promoted: boolean }): WebV3 {
   for (const proposal of proposals) {
     if (!proposal || typeof proposal !== 'object') continue;
     let next = web;
-    if (proposal.kind === 'reinforce') {
-      next = reinforce(web, proposal.nodeId);
-    } else if (proposal.kind === 'add_satellite' && quota.added < 2 && proposal.concept) {
-      next = addSatellite(web, proposal.nodeId, proposal.concept, 'event');
+    const nodeId = 'nodeId' in proposal ? resolveLive(web,proposal.nodeId) : undefined;
+    if (state.run.cycle >= 7) {
+      if (quota.added < 2 && proposal.kind === 'add_satellite' && proposal.concept && nodeId &&
+          state.run.review?.nodeId === nodeId) {
+        next = addSatellite(web,nodeId,proposal.concept,'review');
+        if (next !== web) quota.added++;
+      }
+    } else if (proposal.kind === 'reinforce' && nodeId) {
+      next = reinforce(web, nodeId);
+    } else if (proposal.kind === 'add_satellite' && nodeId && quota.added < 2 && proposal.concept) {
+      next = addSatellite(web, nodeId, proposal.concept, 'event');
       if (next !== web) quota.added++;
     } else if (proposal.kind === 'promote' && !quota.promoted && proposal.concept) {
-      next = promoteSatellite(web, proposal.satelliteId, proposal.concept, place, state.run.slice, state.run.runIndex);
+      next = promoteSatellite(web, proposal.satelliteId, proposal.concept, place, state.run.slice, state.run.runIndex, undefined,
+        proposal.bridgeZh, Array.isArray(proposal.companions) ? proposal.companions : undefined);
       if (next !== web) quota.promoted = true;
     }
     web = next;

@@ -1,4 +1,4 @@
-import { addSatellite, compareId, liveEdges, liveStar, liveStars, starMetrics, INSTINCT_POINTS } from './concept-graph.ts';
+import { validName, addSatellite, compareId, liveEdges, liveStar, liveStars, starMetrics, INSTINCT_POINTS } from './concept-graph.ts';
 import type { DecayReport, GameV3, Id, Review, WebV3 } from './core-types.ts';
 import { eventPoints } from './growth.ts';
 import { EPS, totalPoints } from './spectrum.ts';
@@ -116,7 +116,7 @@ export function previewNextDecay(state: GameV3): DecayReport | null {
   return decayBudget(slice) ? simulateDecay(run.web, slice, run.review).report : null;
 }
 
-export function lingerReview(state: GameV3, id: Id): GameV3 {
+export function lingerReview(state: GameV3, id: Id, customLabel?: string): GameV3 {
   if (!reviewAvailable(state)) return state;
   const { run } = state;
   let web = run.web;
@@ -124,6 +124,7 @@ export function lingerReview(state: GameV3, id: Id): GameV3 {
   if (!node) return state;
   const metrics = starMetrics(web, id);
   const capacity = bodyCapacity(metrics.reinforcement);
+  let added = 0;
   let kind: Review['kind'];
   if (previewNextDecay(state)?.extinguishedNodeIds.includes(id)) {
     kind = 'block_lethal';
@@ -133,11 +134,18 @@ export function lingerReview(state: GameV3, id: Id): GameV3 {
   } else {
     kind = 'grow_shield';
     const existing = metrics.satellites.filter(sat => sat.source === 'review').length;
-    const count = Math.min(2 - existing, metrics.satellites.length ? 1 : 2);
+    const remaining = 2 - (run.turn?.growthQuota?.added ?? 0);
+    const count = Math.min(remaining, 2 - existing, metrics.satellites.length ? 1 : 2);
     if (count <= 0) return state;
-    for (let i = 0; i < count; i++) web = addSatellite(web, id, {
-      name: node.name + '的重温', points: eventPoints(web, id),
-    }, 'review');
+    const name = validName(customLabel) ? customLabel.trim() : node.name.slice(0, 110) + '的重温';
+    for (let i = 0; i < count; i++) {
+      web = addSatellite(web, id, { name, points: eventPoints(web, id) }, 'review');
+      added++;
+    }
   }
-  return { ...state, run: { ...run, web, review: { slice: run.slice, nodeId: id, kind } } };
+  // A player can review during the second half, after Turn 2 has opened the season's quota.
+  const turn = run.turn?.growthQuota && added ? { ...run.turn,
+    growthQuota: { ...run.turn.growthQuota, added: run.turn.growthQuota.added + added },
+  } : run.turn;
+  return { ...state, run: { ...run, turn, web, review: { slice: run.slice, nodeId: id, kind, added } } };
 }

@@ -1,6 +1,6 @@
-import type { ActionTarget, AirMode, CurrentTurn, RoomId, RunState, SliceLogEntry,
+import type { ActionTarget, AirMode, CurrentTurn, PlacedItem, RoomId, RunState, SliceLogEntry,
   SnapshotMemory } from './state.ts';
-import type { Beat, SliceScript } from './providers.ts';
+import type { Beat, Choice, SliceScript } from './providers.ts';
 import type { Destination, Outing, OutingMode } from './outings.ts';
 
 export type Id = string;
@@ -21,7 +21,7 @@ export type Star = Readonly<{
   role: 'seed' | 'dynamic' | 'fruit';
   isInstinctBase: boolean; alive: boolean; bornSlice: number;
   intrinsic: Points; repeatCount: number; bodyShield?: number;
-  soilGene: SoilGene; place: Place; parentIds: readonly Id[];
+  yumaNote?: string; soilGene: SoilGene; place: Place; parentIds: readonly Id[];
 }>;
 export type Attachment = Readonly<{ kind: 'star'; starId: Id } | { kind: 'edge'; edgeId: Id }>;
 export type Satellite = Readonly<{
@@ -65,7 +65,7 @@ export type DecayReport = Readonly<{
   brokenEdgeIds: readonly Id[]; resetInstinctIds: readonly Id[];
 }>;
 export type Review = Readonly<{
-  slice: number; nodeId: Id; kind: 'block_lethal' | 'repair_body' | 'grow_shield';
+  slice: number; nodeId: Id; added?: number; kind: 'block_lethal' | 'repair_body' | 'grow_shield';
 }>;
 export type Core = Readonly<{
   id: Id; runIndex: number; name: string; isWild: boolean; isMind: boolean;
@@ -118,13 +118,33 @@ export type Memory = Frozen<Omit<SnapshotMemory, 'room'> & {
   id: Id; room: SceneTarget; anchorKeys: readonly string[];
   location?: SceneLocation; replay?: SceneReplay;
 }>;
-export type SceneTurn = Frozen<Omit<CurrentTurn, 'target'> & {
-  target: SceneTarget;
+export type SceneTurn = Frozen<Omit<CurrentTurn, 'target' | 'script'> & {
+  target: SceneTarget; script: SliceScript | null;
+  externalScript?: boolean;
+  growthQuota?: { added: number; promoted: boolean };
   special?: { kind: 'bud'; budId: Id } | { kind: 'reunion'; coreId: Id };
   resonance?: { coreId: Id; anchor: string; nodeId: Id };
 }>;
+export type BrewingEntry = Readonly<{ id: Id; nodeIds: readonly Id[]; note: string }>;
+export type WhisperEntry = Readonly<{ input: string; reply: string }>;
+export type ChoicePick = number | Readonly<{ kind: 'custom'; text: string }>;
+export type ChoiceResolution = Frozen<{
+  then: Beat[]; close: Beat[]; snapshotQuote: string; journal: { entry: string | string[] };
+  pressureDelta?: number; satellite?: { nodeId: Id; concept: Concept };
+  outingItem?: Pick<PlacedItem, 'name' | 'kind' | 'room' | 'tags'>;
+  fixedChoice?: number;
+}>;
+export type BudProposal = Readonly<{ parentIds: readonly Id[]; concept: Concept; theme: string }>;
+export type SeasonSettlement = Frozen<{
+  growth?: GrowthProposal[]; bud?: BudProposal;
+  rename?: { satelliteId: Id; name: string }[];
+  notes?: { nodeId: Id; text: string }[];
+  reunion?: { coreId: Id; ready: boolean };
+  brewingPool?: BrewingEntry[]; nextSeasonMemo?: string;
+}>;
 export type RunV3 = Frozen<Omit<RunState,
   'version' | 'web' | 'turn' | 'snapshots' | 'history'> & {
+  brewingPool?: readonly BrewingEntry[]; nextSeasonMemo?: string; whispersThisSlice?: readonly WhisperEntry[];
   inspirationCarried: number; inspirationBonus: number;
   runIndex: number; web: WebV3; turn: SceneTurn | null;
   snapshots: readonly Memory[];
@@ -141,7 +161,7 @@ export type Fullness = 'hollow' | 'filling' | 'full';
 export type Texture = 'perception' | 'knowledge' | 'blended' | 'triple' | 'mind' | 'latent_mind' | 'unformed';
 export type Stability = 'flickering' | 'steady' | 'rooted';
 export type Membrane = 'none' | 'brewing' | 'ready';
-export type StarView = Readonly<Pick<Star, 'id' | 'name' | 'role' | 'alive' | 'isInstinctBase' | 'parentIds'> & {
+export type StarView = Readonly<Pick<Star, 'id' | 'name' | 'role' | 'alive' | 'isInstinctBase' | 'parentIds' | 'yumaNote'> & {
   isMind: boolean; spectrum: Spectrum; halo: 1 | 2 | 3; satelliteIds: readonly Id[];
   fullness: Reading<Fullness>; texture: Reading<Texture>; stability: Reading<Stability>;
 }>;
@@ -167,12 +187,12 @@ export type RunView = Readonly<{
   scene: Readonly<{
     id: Id; where: string; beat: number; choice: number | null; beats: readonly EndingBeat[];
     target: SceneTarget; location: SceneLocation; outing: Readonly<Outing> | null;
-    choices: readonly Readonly<{ index: number; label: string; hint: string; impact: Impact }>[];
+    choices: readonly Readonly<{ index: number; label: string; hint: string; tendency?: Choice['tendency']; impact: Impact }>[];
   }> | null;
   nodes: readonly StarView[];
   satellites: readonly Pick<Satellite, 'id' | 'name' | 'status' | 'source' | 'attachment' | 'promotedTo'>[];
   edges: readonly Edge[];
-  loops: readonly LoopView[];
+  brewingPool?: readonly BrewingEntry[]; loops: readonly LoopView[];
   buds: readonly Readonly<Pick<Bud, 'id' | 'parentIds' | 'status'> & { title: string; available: boolean }>[];
   decay: Omit<DecayReport, 'slice'> | null;
   reviewAvailable: boolean;
@@ -204,7 +224,7 @@ export type AnimationEvent =
 export type GrowthProposal = Readonly<
   { kind: 'reinforce'; nodeId: Id }
   | { kind: 'add_satellite'; nodeId: Id; concept: Concept }
-  | { kind: 'promote'; satelliteId: Id; concept: Concept }
+  | { kind: 'promote'; satelliteId: Id; concept: Concept; bridgeZh?: string; companions?: readonly Concept[] }
 >;
 export type GrowthContext = Readonly<{
   slice: number; cycle: number; place: Place; script: Frozen<SliceScript>; branch: number;

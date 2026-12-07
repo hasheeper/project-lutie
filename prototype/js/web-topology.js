@@ -116,13 +116,23 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
     indexBodies();
     edgesById = new Map(view.edges.filter(e=>e.status==='live').map(e=>[e.id,threads.get(pair(...e.ends))]));
     forecast = view.decay;
-    loops = view.loops.flatMap(loop => {
+    const pool = (view.brewingPool ?? []).flatMap(entry => {
+      const members = entry.nodeIds.map(id=>byId[id]);
+      if (members.some(n=>!n?.lit)) return [];
+      const middle = centre(members);
+      members.sort((a,b)=>Math.atan2(a.y-middle.y,a.x-middle.x)-Math.atan2(b.y-middle.y,b.x-middle.x));
+      const key = [...entry.nodeIds].sort().join('|');
+      const bud = view.buds.find(b=>b.status==='pending' && [...b.parentIds].sort().join('|')===key);
+      return [{members,sides:[],bud,pool:true,key}];
+    });
+    loops = [...pool,...view.loops.flatMap(loop => {
+      if (pool.some(p=>p.key === [...loop.nodeIds].sort().join('|') && (!loop.budId || p.bud?.id === loop.budId))) return [];
       const bud = view.buds.find(b => b.id === loop.budId && b.status === 'pending');
       if (loop.membrane === 'none' && !bud || loop.sleeping && !bud || loop.budId && !bud) return [];
       const members = loop.nodeIds.map(id => byId[id]);
       if (members.some(n => !n?.lit)) return [];
       return [{members, bud, sides:members.map((n,i) => threads.get(pair(n.id,members[(i+1)%members.length].id)))}];
-    });
+    })];
     // A bud outlives a broken circuit. Keep its archive/inspection address without inventing missing threads.
     for (const bud of view.buds.filter(b=>b.status==='pending' && !loops.some(l=>l.bud?.id===b.id))) {
       const survivors=bud.parentIds.map(id=>byId[id]).filter(n=>n?.lit);
@@ -182,6 +192,10 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
         // Match the original bent thread, reversing its samples when the circuit traverses it backwards.
         for(let k=0;k<line.length;k+=5) points.push(line[side.a===n ? k : line.length-1-k]);
       });
+      if (loop.pool && members.length===2) {
+        const [a,b]=members, dx=(b.x-a.x)*.12, dy=(b.y-a.y)*.12;
+        points.splice(1,0,{x:middle.x-dy,y:middle.y+dx}); points.push({x:middle.x+dy,y:middle.y-dx});
+      }
       const valid=!loop.broken && sides.every(side=>side?.membranePath) && simple(points);
       if (valid) {
         const winding=points.reduce((a,p,i)=>a+cross({x:0,y:0},p,points[(i+1)%points.length]),0);

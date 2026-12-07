@@ -1,4 +1,4 @@
-import type { SliceContext, SliceScript } from './providers.ts';
+import type { SliceContext, AuthoredScript as SliceScript } from './providers.ts';
 import { DESTINATIONS, DISTANT_WORD, type Destination, type InstituteYear, type Outing } from './outings.ts';
 import type { PlacedItem, SeedSat, StarBud } from './state.ts';
 import { NODES } from './catalog.ts';

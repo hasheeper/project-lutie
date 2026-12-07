@@ -168,16 +168,32 @@ export function birthStar(web, concept, place, parentIds, slice, runIndex, optio
         soilGene: options.soilGene ? { ...options.soilGene } : inheritSoil(place, parents.map(parent => web.nodes[parent])),
     };
     let next = insertStar({ ...web, nextId: web.nextId + 1 }, node);
+    let companionCount = 0;
+    function attach(companion) {
+        const grown = addSatellite(next, id, companion, 'emergence');
+        if (grown !== next) {
+            next = grown;
+            companionCount++;
+        }
+    }
+    for (const companion of options.companions ?? []) {
+        if (companionCount === 3)
+            break;
+        if (companion)
+            attach(companion);
+    }
     const label = node.name.slice(0, 110);
     const names = [label + '的第一眼', label + '的余响', label + '的另一面'];
-    const count = (node.name.codePointAt(0) ?? 0) % 2 + 2;
+    const count = options.companions ? 2 : (node.name.codePointAt(0) ?? 0) % 2 + 2;
     const axis = dominantAxis(intrinsic);
-    for (const name of names.slice(0, count)) {
-        next = addSatellite(next, id, { name, points: { ...ZERO, [axis]: 10 } }, 'emergence');
+    for (const name of names) {
+        if (companionCount >= count)
+            break;
+        attach({ name, points: { ...ZERO, [axis]: 10 } });
     }
     return next;
 }
-export function promoteSatellite(web, satelliteId, concept, place, slice, runIndex, fixedId) {
+export function promoteSatellite(web, satelliteId, concept, place, slice, runIndex, fixedId, bridgeZh, companions) {
     const sat = Object.hasOwn(web.satellites, satelliteId) ? web.satellites[satelliteId] : undefined;
     if (!sat || sat.status !== 'attached' || !validName(concept.name) || !validPoints(concept.points))
         return web;
@@ -187,13 +203,14 @@ export function promoteSatellite(web, satelliteId, concept, place, slice, runInd
     const parents = sat.attachment.kind === 'star' ? [sat.attachment.starId] : edge.ends;
     if (parents.some(id => !liveStar(web, id)))
         return web;
-    const existing = findConcept(web, concept.name);
+    const literal = (name) => semanticKey(name).replace(/[的了]/gu, '');
+    const existing = findConcept(web, concept.name) ?? liveStars(web).find(node => literal(node.name) === literal(concept.name));
     if (existing)
         return existing.alive ? reinforce(web, existing.id) : web;
     if (liveStars(web).length >= 42)
         return web;
     const nodeId = fixedId ?? 'run-' + runIndex + '-star-' + web.nextId;
-    let next = birthStar(web, concept, place, parents, slice, runIndex, { id: nodeId, role: fixedId ? 'seed' : 'dynamic' });
+    let next = birthStar(web, concept, place, parents, slice, runIndex, { id: nodeId, role: fixedId ? 'seed' : 'dynamic', companions });
     if (next === web)
         return web;
     next = { ...next, satellites: { ...next.satellites, [sat.id]: { ...sat, status: 'promoted', promotedTo: nodeId } } };
@@ -201,6 +218,6 @@ export function promoteSatellite(web, satelliteId, concept, place, slice, runInd
         next = { ...next, edges: { ...next.edges, [edge.id]: { ...edge, status: 'split' } } };
     const points = scalePoints(sat.contribution, edge ? .8 : .9);
     for (const parent of parents)
-        next = connect(next, parent, nodeId, { zh: '由此想起' }, { points, source: 'distillation' });
+        next = connect(next, parent, nodeId, { zh: validName(bridgeZh) ? bridgeZh.trim() : '由此想起' }, { points, source: 'distillation' });
     return next;
 }

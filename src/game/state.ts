@@ -1,6 +1,6 @@
 import { NODES, LINKS } from './catalog.ts';
 import { decayWeb, type DecayEvent } from './decay.ts';
-import type { Bridge, Effect, SliceContext, SliceScript } from './providers.ts';
+import type { Bridge, Effect, SliceContext, AuthoredScript as SliceScript } from './providers.ts';
 import { applyWebEffect, chargeBuds, connectNodes, readyBud, shedAmbient, THEMES } from './web-engine.ts';
 
 import {

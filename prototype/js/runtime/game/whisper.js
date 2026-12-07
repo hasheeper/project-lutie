@@ -21,7 +21,8 @@ function pick(lines, recent) {
         [...lines].sort((a, b) => recent.lastIndexOf(a) - recent.lastIndexOf(b))[0];
 }
 export class LocalWhisperProvider {
-    async reply(input, ctx) {
+    async reply(input, ctx, signal) {
+        signal?.throwIfAborted();
         const answer = (lines, extra = {}) => ({ text: pick(lines, ctx.recent), expression: 'curious', glow: 'steady', water: 'none', ...extra });
         if (ctx.pressBand === 'overload')
             return answer(['……唔……', '……停……'], { expression: 'overload', body: 'flinch', glow: 'flicker' });

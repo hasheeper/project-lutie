@@ -2,7 +2,7 @@ import { NODES } from './catalog.ts';
 import { birthStar, compareId, findConcept, liveEdges, liveStar, reinforce, semanticKey, starMetrics } from './concept-graph.ts';
 import type { Core, CradleSlot, Frozen, GameV3, Id, InstrumentId, Place, Profile, ResearchFact, RunV3, WebV3 } from './core-types.ts';
 import { instituteYear } from './outings.ts';
-import type { Choice } from './providers.ts';
+import type { OpeningChoice } from './providers.ts';
 
 export const instrumentNames: Record<InstrumentId, string> = {
   soundproof_carrier: '隔音手提罐',
@@ -45,9 +45,9 @@ export function claimInstrument(state: GameV3, id: InstrumentId): GameV3 {
 
 const entryFor = (id: Id) => NODES.find(entry => entry.id === id);
 
-export function branchAnchors(run: RunV3, choice: Frozen<Choice>): ReadonlyMap<string, Id> {
+export function branchAnchors(run: RunV3, choice: Frozen<OpeningChoice>): ReadonlyMap<string, Id> {
   const ids = [choice.nodeId];
-  for (const effect of choice.effects) {
+  for (const effect of choice.effects ?? []) {
     if ('hostId' in effect) ids.push(effect.hostId);
     if ('nodeId' in effect) ids.push(effect.nodeId);
   }
@@ -92,7 +92,7 @@ export function buildCore(run: RunV3, nodeId: Id, createdAt: number): Core | nul
   };
 }
 
-export function prepareResonance(state: GameV3, choice: Frozen<Choice>) {
+export function prepareResonance(state: GameV3, choice: Frozen<OpeningChoice>) {
   const { run, profile } = state;
   if (run.cycle >= 7 || run.turn?.special) return undefined;
   const anchors = branchAnchors(run, choice);
@@ -120,7 +120,7 @@ function awakenCore(run: RunV3, web: WebV3, core: Core, place: Place): { web: We
   return node ? { web: next, nodeId: node.id } : null;
 }
 
-export function settleCradle(state: GameV3, initial: WebV3, choice: Frozen<Choice>, place: Place) {
+export function settleCradle(state: GameV3, initial: WebV3, choice: Frozen<OpeningChoice>, place: Place) {
   const { run, profile } = state;
   let web = initial;
   if (run.cycle >= 7 || !run.cradle.length) return { web, cradle: run.cradle };

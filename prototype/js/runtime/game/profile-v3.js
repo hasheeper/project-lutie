@@ -38,7 +38,7 @@ export function claimInstrument(state, id) {
 const entryFor = (id) => NODES.find(entry => entry.id === id);
 export function branchAnchors(run, choice) {
     const ids = [choice.nodeId];
-    for (const effect of choice.effects) {
+    for (const effect of choice.effects ?? []) {
         if ('hostId' in effect)
             ids.push(effect.hostId);
         if ('nodeId' in effect)
