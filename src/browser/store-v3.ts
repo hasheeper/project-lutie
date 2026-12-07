@@ -1,17 +1,35 @@
-import { DEMO_START_SLICE, diffAnimations, readGame, startNewRun, startNextRun } from '../game/engine-v3.ts';
+import { DEMO_START_SLICE, diffAnimations, playScene, readGame, startNewRun, startNextRun } from '../game/engine-v3.ts';
+import { sceneBeats, sceneLocation } from '../game/scenes-v3.ts';
+import { starMetrics } from '../game/concept-graph.ts';
+import { hydBand } from '../game/readings.ts';
 import type { AnimationEvent, CanonStage, GameV3, Profile, RunV3, RunView } from '../game/core-types.ts';
 import { parseGame } from '../game/save-v3.ts';
 import { defaults, emptyConfig, validConfig, type Config, type Settings } from './preferences.ts';
 
 export const keys = { core: 'lutie.game.core.v3', slots: 'lutie.game.slots.v3', settings: 'lutie.settings.v1', config: 'lutie.llm.config.v1' };
 export const slotIds = Array.from({ length: 6 }, (_, i) => 'slot-' + (i + 1));
+export const slotNoteLimit = 28;
 type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 type Auto = GameV3 & { savedAt: number | null; folio: { opening: RunV3 | null } };
-type Slot = { id: string; savedAt: number; state: Auto; meta: ReturnType<typeof metadata> };
+export type Slot = { id: string; savedAt: number; state: Auto; meta: ReturnType<typeof metadata>; note?: string };
 type Listener = (view: RunView, previous: RunView, events: readonly AnimationEvent[]) => void;
-function metadata({run}: GameV3, mode: Config['mode']) {
+function cleanNote(value: unknown): string {
+  return typeof value === 'string' ? Array.from(value.replace(/[\s\u0000-\u001f\u007f]+/gu,' ').trim()).slice(0,slotNoteLimit).join('') : '';
+}
+function metadata(state: GameV3, mode: Config['mode']) {
+  const { run } = state;
+  const turn = run.phase === 'prelude' ? playScene(state).run.turn : run.turn;
+  const shot = turn && sceneLocation(turn);
+  const locationKey = shot?.kind === 'room' ? shot.room : shot?.kind === 'outing' ? shot.dest : 'pool';
+  const script = turn?.script;
+  const choice = turn?.choice != null ? script?.beats[2]?.choices?.[turn.choice] : undefined;
+  const line = run.phase === 'theatre' && script && turn ? sceneBeats(script,choice)[turn.beat]?.text.trim() : '';
+  const quote = line || run.snapshots.at(-1)?.quote?.trim() || run.seasonBrief.summary.split(/[，。]/u,1)[0] + '。';
+  const excerpt = Array.from(quote.replaceAll('{cycle}',String(run.cycle).padStart(2,'0'))
+    .replaceAll('{room}',script?.where.replace(/^\d+\s*/u,'') ?? '观察窗').replaceAll('{cap}','已收窄')).slice(0,34).join('');
   return { runIndex: run.runIndex, cycle: run.cycle, slice: run.slice, seasonTitle: run.seasonBrief.title,
-    locationKey: run.turn?.outing?.dest ?? run.turn?.target ?? 'pool', snapshotCount: run.snapshots.length, mode };
+    locationKey, snapshotCount: run.snapshots.length, mode, excerpt, phase: run.phase, hydKind: hydBand(run.vitals),
+    hasMind: Object.values(run.web.nodes).some(node => node.alive && starMetrics(run.web,node.id).isMind) };
 }
 function decodeAuto(value: Auto): Auto {
   const state = parseGame(JSON.stringify(value));
@@ -29,7 +47,8 @@ function decodeSlots(input: Slot[]): Slot[] {
     if (!slotIds.includes(slot.id) || !Number.isFinite(slot.savedAt) || !['online','offline'].includes(slot.meta?.mode))
       throw Error('槽位标识、模式或时间无效');
     const state = decodeAuto(slot.state);
-    return { id: slot.id, savedAt: slot.savedAt, state, meta: metadata(state, slot.meta.mode) };
+    const note = cleanNote(slot.note);
+    return { id: slot.id, savedAt: slot.savedAt, state, meta: metadata(state, slot.meta.mode), ...(note ? {note} : {}) };
   });
 }
 export function parseBackup(text: string) {
@@ -113,6 +132,8 @@ export function createGame({ initial, storage, onError = () => {} }: {
   const starting = (s: GameV3) => [1, DEMO_START_SLICE].includes(s.run.slice) && s.run.phase === 'brief' ? s.run : null;
   let opening = auto?.folio.opening ?? starting(current);
   const listeners = new Set<Listener>(), pending: Parameters<Listener>[] = [];
+  const recordListeners = new Set<() => void>();
+  const recordsChanged = () => { for (const notify of recordListeners) notify(); };
   let delivering = false;
   function publish(next: GameV3, restored = false) {
     const old = view;
@@ -127,6 +148,7 @@ export function createGame({ initial, storage, onError = () => {} }: {
         }
       } finally { delivering = false; }
     }
+    recordsChanged();
     return view;
   }
   const pack = (s = current, start = opening): Auto => ({ version:3, run:s.run, profile:s.profile, savedAt:Date.now(), folio:{ opening:start } });
@@ -139,7 +161,7 @@ export function createGame({ initial, storage, onError = () => {} }: {
   function writeSlots(next: Slot[]) {
     if (badSlots) return failure(Error('手动槽位数据损坏'));
     if (!write([[keys.slots,JSON.stringify(next)]])) return false;
-    slots = next; return true;
+    slots = next; recordsChanged(); return true;
   }
   function restore(saved: Auto) {
     const next = { version:3 as const, run:saved.run, profile:mergeProfile(current.profile,saved.profile) };
@@ -151,20 +173,22 @@ export function createGame({ initial, storage, onError = () => {} }: {
     get: () => view, select: <T>(fn: (s: GameV3) => T) => fn(current),
     get settings(): Readonly<Settings> { return {...settings}; }, get config() { return structuredClone(config); },
     setSetting<K extends keyof Settings>(k: K,v: Settings[K]) {
-      if (!validSetting(k,v) || !write([[keys.settings,JSON.stringify({...settings,[k]:v})]])) return false;
-      settings[k] = v; return true;
+      if (!validSetting(k,v)) return false;
+      if (settings[k] === v) return true;
+      if (!write([[keys.settings,JSON.stringify({...settings,[k]:v})]])) return false;
+      settings[k] = v; recordsChanged(); return true;
     },
     setConfig(value: Config) {
       if (!validConfig(value) || !write([[keys.config,JSON.stringify(value)]])) return false;
-      config = JSON.parse(JSON.stringify(value)); return true;
+      config = JSON.parse(JSON.stringify(value)); recordsChanged(); return true;
     },
     get saveFailed() { return saveFailed; }, get savedAt() { return auto?.savedAt ?? null; },
     get hasAuto() { return auto !== null; }, get autoRecord() { return settings.autoRecord; },
-    setAutoRecord(on: boolean) { return port.setSetting('autoRecord',on) && (!on || persist()); },
+    setAutoRecord(on: boolean) { return port.setSetting('autoRecord',on) && (!on || port.saveNow()); },
     get corrupt() { return corrupt; },
     ignoreCorrupt() {
       if (corrupt === null || !write([[keys.core+'.corrupt',corrupt],[keys.core,null]])) return false;
-      corrupt = null; return true;
+      corrupt = null; recordsChanged(); return true;
     },
     get demoStart() { return (opening?.slice ?? DEMO_START_SLICE) === DEMO_START_SLICE; },
     get canReset() { return !current.run.ending && (!!opening || current.run.runIndex === 1); },
@@ -177,13 +201,22 @@ export function createGame({ initial, storage, onError = () => {} }: {
       const next = current.run.ending ? startNextRun(current,[]) : {...startNewRun(),profile:current.profile};
       return restore(pack(next,next.run));
     },
-    saveNow: () => persist(), get slots(): readonly Slot[] { return slots; },
+    get currentMeta() { return metadata(current,config.mode); },
+    get autoMeta() { return auto && metadata(auto,config.mode); },
+    saveNow() { if (!persist()) return false; recordsChanged(); return true; },
+    get slots(): readonly Slot[] { return slots; },
     saveSlot(id: string) {
       if (!slotIds.includes(id)) return false;
       const state = pack();
       return writeSlots([...slots.filter(s => s.id !== id), {id, savedAt:state.savedAt!, meta:metadata(state,config.mode), state}]);
     },
     deleteSlot: (id: string) => slots.some(s => s.id === id) && writeSlots(slots.filter(s => s.id !== id)),
+    setSlotNote(id: string, value: string) {
+      const slot = slots.find(s => s.id === id);
+      if (!slot || typeof value !== 'string') return false;
+      const note = cleanNote(value);
+      return note === (slot.note ?? '') || writeSlots(slots.map(s => s === slot ? {...s, note:note || undefined} : s));
+    },
     load(id: string) {
       const saved = id === 'auto' ? auto : slots.find(s => s.id === id)?.state;
       return !!saved && restore(saved);
@@ -209,6 +242,7 @@ export function createGame({ initial, storage, onError = () => {} }: {
       auto = null; slots = []; corrupt = null; badSlots = false; opening = fresh.run; publish(fresh,true); return true;
     },
     subscribe(listener: Listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    onRecordsChanged(listener: () => void) { recordListeners.add(listener); return () => recordListeners.delete(listener); },
     update(reduce: (s: GameV3) => GameV3, force = false) {
       const next = reduce(current);
       if (next === current) return view;

@@ -3,6 +3,25 @@ export const heading = document.getElementById('summaryHeading');
 export const folio = dialog.querySelector('.run-folio');
 export const pages = folio.querySelector('.run-folio__pages');
 const L = window.Lutie;
+let locked = [];
+
+export function openSummaryDialog() {
+  if (dialog.open) return;
+  const stage = dialog.parentElement;
+  if (stage) {
+    locked = Array.from(stage.children).filter(el => el !== dialog && el.id !== 'actionConfirm' && !el.inert);
+    locked.forEach(el => { el.inert = true; });
+  }
+  dialog.show();
+  L.Glass.mountAll(folio);
+}
+
+export function closeSummaryDialog() {
+  if (!dialog.open) return;
+  dialog.close();
+  locked.forEach(el => { el.inert = false; });
+  locked = [];
+}
 
 // Trace the shoulder, bevel and key light from the same cut as the console wings.
 // Bake at the displayed size so the bevel also keeps its thickness on a narrow pane.

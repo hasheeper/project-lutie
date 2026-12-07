@@ -5,31 +5,80 @@ import { EPS } from "./spectrum.js";
 const stages = {
     STILL_WATER: {
         title: '静水归初', theme: 'still-water',
-        lines: ['最后一股水纹绕过了空置的手记。', '她的伞缘随着水流缓慢开合。', '我把手贴回玻璃，她向那点暖意转去。', '……光。', '窗外的亮色一点点落到水底。', '我在这里坐了一会儿，听水回到原来的声音。'],
+        beats: [
+            { speaker: 'inner', text: '最后一股水纹绕过了空置的手记，循环泵回到最轻的低鸣。', expression: 'drowsy', body: 'sway', glow: 'soft' },
+            { speaker: 'inner', text: '她的伞缘随着水流缓慢开合，透明的边沿接住一丝淡蓝的天光。', expression: 'calm', body: 'rest' },
+            { speaker: 'inner', text: '我把手贴回玻璃，她向那点熟悉的暖意慢慢转过身来。', expression: 'curious', body: 'peek', glassTouch: { active: true, press: 0.76 } },
+            { speaker: 'lutie', text: '……光。暖暖的。', expression: 'calm', body: 'open', glow: 'soft', glassTouch: { active: true, press: 0.82 } },
+            { speaker: 'inner', text: '窗外的亮色一点点落到水底，不再需要任何词去命名。', expression: 'drowsy', body: 'sleep' },
+            { speaker: 'inner', text: '我在这里坐了很久，听水回到最初的声音。', expression: 'calm', body: 'rest' },
+        ],
     },
     LETTING_GO: {
         title: '释怀与余响', theme: 'afterglow',
-        lines: ['我把提箱放在桌边，搭扣轻得几乎没有声响。', '我翻开手记，念到那一页的时候停了下来。', '她在水里转了一圈，经过曾经贴过手掌的位置。', '……还在。这里。', '我让那一页敞着，直到纸面上只剩窗光。', '后来每次听到水声，我都会多站一会儿。'],
+        beats: [
+            { speaker: 'inner', text: '我把提箱放在桌边，搭扣落下的声响轻得几乎融进水声里。', expression: 'calm', body: 'pause' },
+            { speaker: 'inner', text: '翻开手记念到那一页时，我停了下来，听见池水拍过玻璃的回音。', expression: 'puzzled', body: 'peek', glow: 'soft' },
+            { speaker: 'inner', text: '她在水里缓缓转了一圈，又停在曾经贴过手掌的那一小块光晕前。', expression: 'happy', body: 'sway', glassTouch: { active: true, press: 0.84 } },
+            { speaker: 'lutie', text: '……还在。这里，我都记得一点。', expression: 'happy', body: 'nod', pulse: true, glow: 'warm', glassTouch: { active: true, press: 0.88 } },
+            { speaker: 'inner', text: '我让那一页一直敞着，直到晚潮退去，纸面上只剩下柔和的窗光。', expression: 'squeeze', body: 'nestle', glow: 'soft' },
+            { speaker: 'inner', text: '后来每次听见水波晃动的声音，我都会在玻璃前多站一会儿。', expression: 'calm', body: 'open' },
+        ],
     },
     PRIVATE_GARDEN: {
         title: '箱庭私藏', theme: 'lamplight',
-        lines: ['这一晚，客厅的灯留在她习惯的亮度。', '我把勺子搁在桌上，柄朝着她。', '帘子外的人来过，又从楼梯另一头走远了。', '……是回来的灯。', '我把私记留在她够得到的地方。', '这里仍有一盏灯，等着一双认路的手。'],
+        beats: [
+            { speaker: 'inner', text: '这一晚，客厅的落地灯留在了她最习惯的那一格亮度。', expression: 'calm', body: 'rest', glow: 'warm' },
+            { speaker: 'inner', text: '我把盛过果冻的小勺搁在桌沿，柄轻轻朝向她靠近的方向。', expression: 'curious', body: 'peek' },
+            { speaker: 'inner', text: '门帘外的人来过一次，又顺着楼梯另一头慢慢走远，没有再敲门。', expression: 'puzzled', body: 'pause' },
+            { speaker: 'lutie', text: '……是回来的灯。你没有走远。', expression: 'happy', body: 'nestle', pulse: true, glow: 'warm', glassTouch: { active: true, press: 0.86 } },
+            { speaker: 'inner', text: '我把写满私记的那一册留在她一眼就能望见的地方。', expression: 'squeeze', body: 'open', glow: 'warm' },
+            { speaker: 'inner', text: '深湾外面雾色正浓，而这里仍有一盏灯，等着一双认路的手。', expression: 'happy', body: 'sway' },
+        ],
     },
     NORLENS: {
         title: '献给诺伦斯', theme: 'institute',
-        lines: ['研究所的接应灯穿过雾，缓缓停在门外。', '交接单上，我把她的名字写在了样本编号之前。', '新水槽调到她习惯的温度，记录仪隔在另一间房。', '……你也，记得这里？', '我听见另一位研究员逐字读出她的名字。', '离开时，我把下一次来访写进了自己的手记。'],
+        beats: [
+            { speaker: 'inner', text: '研究所的接应灯穿过薄雾，沿着栈道缓缓停在观察舱门外。', expression: 'curious', body: 'pause' },
+            { speaker: 'inner', text: '递出交接单之前，我把她的名字工整地写在了样本编号前面。', expression: 'calm', body: 'peek' },
+            { speaker: 'inner', text: '新水槽调到她习惯的水温，记录仪被妥善隔在了玻璃另一侧。', expression: 'puzzled', body: 'sway', glassTouch: { active: true, press: 0.78 } },
+            { speaker: 'lutie', text: '……你也，会再来这里看我吗？', expression: 'sparkle', body: 'peek', pulse: true, glow: 'bright', glassTouch: { active: true, press: 0.9 } },
+            { speaker: 'inner', text: '我听见另一位研究员放轻声音，逐字读出了她的名字。', expression: 'happy', body: 'nod', glow: 'soft' },
+            { speaker: 'inner', text: '离开时，我把下一次来访的日期写进了自己手记的新一页。', expression: 'calm', body: 'open' },
+        ],
     },
     FOG_SEA: {
         title: '放归迷雾海', theme: 'fog-sea',
-        lines: ['浅滩浮着雾，水线比上次更靠近栈桥。', '我把提箱的口朝向潮水，松开搭扣。', '她在淡水与海水相遇的地方停了一停。', '……那边，也在动。', '水中有一小点亮色，随潮影走远。', '我站在岸上，把她最后停过的地方记了下来。'],
+        beats: [
+            { speaker: 'inner', text: '西北浅滩浮着低雾，涨起的潮水比上一次更贴近栈桥木柱。', expression: 'curious', body: 'open', glow: 'soft' },
+            { speaker: 'inner', text: '我半蹲下来，把便携水箱的开口朝向海面，轻轻拨开最后一道搭扣。', expression: 'calm', body: 'pause' },
+            { speaker: 'inner', text: '她在淡水与海水交汇的那条清亮水线边停了一停，回头望向岸上。', expression: 'sparkle', body: 'sway', glow: 'bright' },
+            { speaker: 'lutie', text: '……那边的水，也在动。没有玻璃边了。', expression: 'sparkle', body: 'open', pulse: true, glow: 'bright' },
+            { speaker: 'inner', text: '海面下亮起一小点轻盈的荧光，随着远潮缓缓游向开阔处。', expression: 'happy', body: 'bounce', glow: 'soft' },
+            { speaker: 'inner', text: '我站在雾气里没有催促，只把她最后回望的地方记进了手记。', expression: 'calm', body: 'rest' },
+        ],
     },
     REVERSAL: {
         title: '逆转之刹那', theme: 'turning-tide',
-        lines: ['清潮过后，暗处还有不止一粒光。', '我重新核对记录，把手放到能改变水流的阀门上。', '另一侧的玻璃亮起时，我等她看向我。', '……下一次，还在吗？', '阀针越过平常停住的地方，水面退了一寸。', '我把这次选择写在空页上，连同尚不能回答的事。'],
+        beats: [
+            { speaker: 'inner', text: '第八年的清潮退去后，水底暗处竟还亮着不止一粒微光。', expression: 'puzzled', body: 'pause', glow: 'soft' },
+            { speaker: 'inner', text: '我重新核对全部观测记录，把手稳稳按在足以改写水流的阀门上。', expression: 'curious', body: 'peek', glassTouch: { active: true, press: 0.86 } },
+            { speaker: 'inner', text: '另一侧的玻璃微微亮起，我停住呼吸，等她自己决定要不要游过来。', expression: 'sparkle', body: 'open', pulse: true, glow: 'bright' },
+            { speaker: 'lutie', text: '……下一次醒来的时候，你还在玻璃那边吗？', expression: 'sparkle', body: 'peek', pulse: true, glow: 'bright', glassTouch: { active: true, press: 0.95 } },
+            { speaker: 'inner', text: '阀针越过平日止步的刻度，水面退开一寸，旧周期的回声随之停住。', expression: 'happy', body: 'nod', glow: 'warm' },
+            { speaker: 'inner', text: '我把这一次逆潮的选择写在空白页首，连同所有尚待回答的明天。', expression: 'calm', body: 'open' },
+        ],
     },
     UNCLASSIFIED: {
         title: '未归档的余响', theme: 'wild-memory',
-        lines: ['归档表翻到最后，仍找不到与她留下的词相合的一栏。', '我沿着手记回到它第一次被说出的地方。', '那一点光穿过旧页，在她面前停住。', '……这个。我记得。', '我把原来的标签揭了下来，留出一块空白。', '那片空白里，写的是她自己的词。'],
+        beats: [
+            { speaker: 'inner', text: '归档表翻到最后一页，仍找不到与她留下的词相合的任何一栏。', expression: 'curious', body: 'peek', glow: 'soft' },
+            { speaker: 'inner', text: '我沿着手记一页页往回找，回到那个词第一次在水中发亮的下午。', expression: 'puzzled', body: 'sway' },
+            { speaker: 'inner', text: '那一点不按目录生长的微光穿过旧页，安静地停在了她指尖之前。', expression: 'sparkle', body: 'open', glassTouch: { active: true, press: 0.82 } },
+            { speaker: 'lutie', text: '……这个。不是书上的，是我自己的。', expression: 'sparkle', body: 'nod', pulse: true, glow: 'warm', glassTouch: { active: true, press: 0.9 } },
+            { speaker: 'inner', text: '我把原先印好的分类标签慢慢揭下来，在封面留出一块干干净净的空白。', expression: 'happy', body: 'nestle', glow: 'warm' },
+            { speaker: 'inner', text: '那片空白里不再写编号，只写下属于她自己的词。', expression: 'calm', body: 'open' },
+        ],
     },
 };
 const stageForIntent = {
@@ -84,7 +133,7 @@ function snapshotCards({ run }, nodeId, stage) {
         .slice(0, 3).sort((a, b) => a.slice - b.slice);
     const cards = selected.map(entry => ({ quote: entry.quote, source: 'observation', memoryId: entry.id, ...(entry.location && { location: entry.location }) }));
     while (cards.length < 3)
-        cards.push({ quote: stage.lines[cards.length], source: 'fallback' });
+        cards.push({ quote: stage.beats[cards.length].text, source: 'fallback' });
     return [cards[0], cards[1], cards[2]];
 }
 function routeEnding(state, choice) {
@@ -108,7 +157,7 @@ function routeEnding(state, choice) {
         subtitleNode: subtitle ? { id: subtitle.id, name: subtitle.name } : null,
         visualTheme: stage.theme, toneGuardrail: '保留露缇的选择与感官经验，让告别、照护及干预各自承担情感重量。',
         keySnapshots: snapshotCards(state, subtitle?.id, stage),
-        fallbackBeats: stage.lines.map((text, index) => ({ text, speaker: index === 3 ? 'lutie' : 'inner', expression: 'calm' })),
+        fallbackBeats: stage.beats,
     };
 }
 export function previewEnding(state, choice) {

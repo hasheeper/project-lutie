@@ -71,23 +71,92 @@ function specialScene(state: GameV3): AuthoredScript | null {
   const core = special.kind === 'reunion' ? profile.cabinet.find(entry => entry.id === special.coreId) : undefined;
   const name = bud?.concept.name ?? core?.name;
   if (!name) return null;
+  const live = liveStars(run.web);
   const related = bud?.parentIds.find(id => liveStar(run.web, id)) ??
-    liveStars(run.web).find(node => core?.parentAnchors.includes(node.semanticKey))?.id ?? 'water';
-  const opening = bud?.theme ?? '露缇在池底停住，辨认那一点久违的光。';
-  const choices: Choice[] = ['顺着那一点光想下去', '把这个名字轻轻念一遍'].map((label, index) => {
-    const quote = index === 0 ? '……' + name + '。原来在这里。' : '……' + name + '。我想记住。';
-    return { label, nodeId: related, hint: '留住当下的领悟', snapshotQuote: quote, effects: [],
-      then: [{ speaker: 'lutie', text: quote, expression: 'calm' }] };
-  });
+    live.find(node => core?.parentAnchors.includes(node.semanticKey))?.id ?? 'water';
+  if (bud) {
+    const parents = bud.parentIds.map(id => liveStar(run.web, id)?.name).filter((v): v is string => !!v).slice(0, 3);
+    const parentText = parents.length >= 2 ? `「${parents.join('」与「')}」` : parents[0] ? `「${parents[0]}」` : '几道微弱的光丝';
+    const opening = bud.theme || `水底的折射慢了下来，${parentText}在她伞缘下悄悄合拢成一粒新光。`;
+    const choices: Choice[] = [
+      {
+        label: '顺着那束合拢的光问下去',
+        nodeId: related,
+        hint: '把正在成形的念头留给她自己说出来',
+        snapshotQuote: `……${name}。原来它们，连在一起。`,
+        effects: [],
+        then: [
+          { speaker: 'yuma', text: '你刚才停住的时候，想到什么了？', expression: 'curious', body: 'peek', glassTouch: { active: true, press: 0.78 } },
+          { speaker: 'lutie', text: `……${name}。原来它们，连在一起。`, expression: 'sparkle', body: 'open', pulse: true, glow: 'bright', glassTouch: { active: true, press: 0.92 } },
+        ],
+      },
+      {
+        label: '轻轻念出这个正在成形的词',
+        nodeId: related,
+        hint: '隔着玻璃把声音借给她',
+        snapshotQuote: `……${name}。这个声音，刚刚好。`,
+        effects: [],
+        then: [
+          { speaker: 'yuma', text: `像是「${name}」，对吗？`, expression: 'curious', body: 'nod', glassTouch: { active: true, press: 0.82 } },
+          { speaker: 'lutie', text: `……${name}。这个声音，刚刚好。`, expression: 'happy', body: 'nestle', pulse: true, glow: 'warm', glassTouch: { active: true, press: 0.9 } },
+        ],
+      },
+    ];
+    return {
+      id: bud.eventId,
+      where: '顿悟',
+      beats: [
+        { speaker: 'inner', text: opening, expression: 'curious', body: 'sway', glow: 'soft' },
+        { speaker: 'lutie', text: `……${parents[0] ?? '那边'}，和刚才不一样了。在发光。`, expression: 'puzzled', body: 'peek', glassTouch: { active: true, press: 0.74 } },
+        { speaker: 'inner', text: `我没有打断水流，只把笔搁在手记旁，等她把${parentText}拼成自己的词。`, expression: 'curious', body: 'pause', choices },
+      ],
+      close: [
+        { speaker: 'inner', text: `新凝成的微光在她额前停留了片刻，才缓缓沉进透明的伞盖。`, expression: 'happy', body: 'sway', glow: 'soft' },
+        { speaker: 'inner', text: `我在空白页角写下「${name}」，墨迹干得很慢。`, expression: 'calm', body: 'rest' },
+      ],
+      journal: { entry: [opening, `她自己说出了「${name}」，那一瞬水里的光比平时更亮。`] },
+    };
+  }
+  const anchors = live.filter(node => core?.parentAnchors.includes(node.semanticKey)).map(node => node.name).slice(0, 2);
+  const anchorText = anchors.length ? `「${anchors.join('」「')}」` : '几颗熟悉的星点';
+  const opening = `池底忽然静了一拍。${anchorText}之间浮起一缕极轻的旧光，像某个尚未说出口的回声。`;
+  const choices: Choice[] = [
+    {
+      label: '把手掌贴回她停住的位置',
+      nodeId: related,
+      hint: '用温度接住那点熟悉感',
+      snapshotQuote: `……${name}。以前，是不是也这样？`,
+      effects: [],
+      then: [
+        { speaker: 'inner', text: '我隔着玻璃贴住她指尖落下的地方，水温顺着掌心微微回暖。', expression: 'curious', body: 'peek', glassTouch: { active: true, press: 0.88 } },
+        { speaker: 'lutie', text: `……${name}。以前，是不是也这样？`, expression: 'sparkle', body: 'nestle', pulse: true, glow: 'warm', glassTouch: { active: true, press: 0.94 } },
+      ],
+    },
+    {
+      label: '轻声唤出那枚熟悉的词',
+      nodeId: related,
+      hint: '把旧日留影轻轻放回水里',
+      snapshotQuote: `……${name}。我好像，一直记得。`,
+      effects: [],
+      then: [
+        { speaker: 'yuma', text: `「${name}」——听起来耳熟吗？`, expression: 'puzzled', body: 'nod', glassTouch: { active: true, press: 0.8 } },
+        { speaker: 'lutie', text: `……${name}。我好像，一直记得。`, expression: 'happy', body: 'open', pulse: true, glow: 'bright', glassTouch: { active: true, press: 0.9 } },
+      ],
+    },
+  ];
   return {
-    id: bud?.eventId ?? 'reunion-' + core!.id, where: bud ? '顿悟' : '重逢',
+    id: 'reunion-' + core!.id,
+    where: '重逢',
     beats: [
-      { speaker: 'inner', text: opening, expression: 'calm' },
-      { speaker: 'lutie', text: '……我听见了。', expression: 'curious' },
-      { speaker: 'inner', text: '我等她自己把那一点感觉辨认出来。', expression: 'calm', choices },
+      { speaker: 'inner', text: opening, expression: 'curious', body: 'pause', glow: 'soft' },
+      { speaker: 'lutie', text: '……等等。刚才那一下，好像在哪里见过。', expression: 'puzzled', body: 'peek', glassTouch: { active: true, press: 0.84 } },
+      { speaker: 'inner', text: '她没有退开，只是偏过头，安静地隔着玻璃端详我的手。', expression: 'calm', body: 'sway', choices },
     ],
-    close: [{ speaker: 'inner', text: '我用手指托住纸角，把这一刻记了下来。', expression: 'calm' }],
-    journal: { entry: opening },
+    close: [
+      { speaker: 'inner', text: `那点跨越潮汐的微光重新落稳在她身边，像从来没有离开过。`, expression: 'happy', body: 'nestle', glow: 'warm' },
+      { speaker: 'inner', text: `我合上手记，把「${name}」重返水中的时刻留在了这一页。`, expression: 'calm', body: 'rest' },
+    ],
+    journal: { entry: [opening, `在重逢的片刻里，她重新认出了「${name}」。`] },
   };
 }
 

@@ -22,6 +22,12 @@ export interface SystemHost {
   restore(fn: () => boolean): boolean;
   notify(text: string): void;
   enterLoaded(): void;
+  inTitleMenu(): boolean;
+  refreshTitle(): void;
+  resolveScene(key: string): { src: string; place: string };
+  openSaveFolio(mode?: 'save' | 'load', options?: { fromTitle?: boolean }): void;
+  bakeFolio(fromTitle: boolean): HTMLCanvasElement;
+  validateBackup(text: string): void;
   download(text: string, filename: string): void;
   applySettings(): void;
   nav: [x: number, y: number, radius: number][];

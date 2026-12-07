@@ -1,0 +1,252 @@
+.save-folio {
+  position: absolute; inset: 0; z-index: 12; display: grid; place-items: center;
+  background: radial-gradient(82% 76% at 50% 46%, rgba(2,13,23,.56), rgba(1,7,14,.84));
+  color: #dceef2; font: 13px/1.5 var(--font-label);
+}
+.save-folio[hidden] { display: none; }
+.stage[data-modal="folio"] :is(#dialog, #choices, .dialog-tools) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .22s var(--ease);
+}
+/* The title is already optically dimmed, including when arriving via Settings. */
+.stage:is([data-title="open"],[data-title="system"]) .save-folio { background: transparent; }
+
+.folio-plate {
+  --folio-accent: 163, 240, 224;
+  position: relative; isolation: isolate; box-sizing: border-box; width: 1180px; height: 716px;
+  display: grid; grid-template-rows: 54px 112px minmax(0,1fr) 42px; row-gap: 12px;
+  padding: 22px 44px 18px;
+  animation: folio-appear .36s var(--ease) both;
+}
+@keyframes folio-appear { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.save-folio[data-mode="load"] .folio-plate { --folio-accent: 174, 234, 250; }
+.stage:is([data-title="open"],[data-title="system"]) .folio-plate { scale: 1.04; }
+.folio-glass { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+
+.folio-plate button {
+  appearance: none; position: relative; padding: 6px 0;
+  border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit;
+}
+.folio-plate button:disabled { cursor: default; }
+.folio-plate button:focus-visible, .folio-note-editor input:focus-visible {
+  outline: 1px solid rgb(var(--folio-accent)); outline-offset: 4px;
+}
+.folio-plate button:enabled:not(.folio-main):is(:hover,:focus-visible) { color: #f6ffff; }
+
+:is(.folio-modes,.folio-auto,.folio-foot,.folio-note-editor) button::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.5px; opacity: 0;
+  background: linear-gradient(90deg, transparent, rgb(var(--folio-accent)), transparent);
+  transition: opacity .24s var(--ease);
+}
+:is(.folio-modes,.folio-auto,.folio-foot,.folio-note-editor) button:enabled:is(:hover,:focus-visible)::after,
+.folio-modes button[aria-pressed="true"]::after { opacity: .95; }
+
+/* ── Stratum A · Elevated Header Crown ─────────────────── */
+
+.folio-head, .folio-auto, .folio-foot { position: relative; display: flex; align-items: center; gap: 22px; min-width: 0; }
+.folio-head { padding-inline: 6px; }
+.folio-head h2 {
+  display: inline-flex; align-items: center; gap: 12px;
+  margin: 0;
+  font: 600 25px/1.25 var(--font-dialog); letter-spacing: .2em;
+  color: #f4fdff;
+  text-shadow: 0 2px 16px rgba(142, 232, 248, .26);
+}
+.folio-head h2::before {
+  content: ""; width: 9px; height: 9px; flex: none;
+  background: rgb(var(--folio-accent));
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  filter: drop-shadow(0 0 6px rgba(var(--folio-accent), .75));
+}
+.folio-head h2::after {
+  content: ""; display: inline-block; width: 72px; height: 1px; margin-left: 8px;
+  background: linear-gradient(90deg, rgba(var(--folio-accent), .46), transparent);
+}
+
+.folio-modes { display: flex; align-items: center; gap: 32px; margin-left: auto; }
+.folio-modes button {
+  padding-left: 15px;
+  font: 300 14.5px/1.3 var(--font-dialog); letter-spacing: .16em;
+  color: #9ec0cc;
+  transition: color .24s var(--ease), text-shadow .24s var(--ease);
+}
+.folio-modes::before, .folio-foot button + button::before {
+  content: ""; width: 1px; height: 14px; background: rgba(193,233,245,.22);
+}
+.folio-modes::before { order: 1; margin-inline: -16px; }
+.folio-modes button:last-child { order: 2; }
+.folio-modes button[aria-pressed="true"] {
+  font-weight: 500;
+  color: #f4feff;
+  text-shadow: 0 0 14px rgba(var(--folio-accent), .52);
+}
+.folio-modes button[aria-pressed="true"]::before {
+  content: ""; position: absolute; left: 0; top: calc(50% - 3.5px); width: 7px; height: 7px;
+  background: rgb(var(--folio-accent));
+  clip-path: polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);
+  filter: drop-shadow(0 0 5px rgba(var(--folio-accent), .8));
+}
+.folio-modes button:disabled, .folio-auto > button:disabled { opacity: .45; }
+.folio-plate .folio-close { display: grid; place-items: center; width: 34px; height: 34px; margin-left: 12px; color: #cce6ee; }
+.folio-close svg, .folio-tools svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ── Stratum B · Carved Auto-Exposure Optical Trough ───── */
+
+.folio-auto { padding-inline: 18px 22px; gap: 20px; }
+.folio-auto__text, .folio-auto.is-corrupt > div { min-width: 0; flex: 1; }
+.folio-auto h3 {
+  display: flex; align-items: baseline; flex-wrap: nowrap; gap: 0;
+  margin: 0 0 6px;
+  font: 600 18.5px/1.35 var(--font-dialog); letter-spacing: .06em;
+  color: #f3fcff;
+}
+.folio-auto h3 > small:first-child {
+  display: inline-flex; align-items: center; margin-right: 14px;
+  font: 300 12px/1.3 var(--font-label); letter-spacing: .16em;
+  color: #9ec8c5;
+}
+.folio-auto p { margin: 0; }
+.folio-auto > time { color: #94bac7; font: 300 11.5px/1.4 var(--font-label); letter-spacing: .05em; }
+.folio-auto > button {
+  padding: 7px 2px;
+  font: 400 14px/1.3 var(--font-dialog); letter-spacing: .14em;
+  color: #d6eff5;
+  text-shadow: 0 1px 10px rgba(var(--folio-accent), .18);
+}
+.folio-auto .folio-photo { width: 144px; height: 81px; flex: none; }
+
+.folio-place { font-weight: 600; color: #f4fdff; }
+.folio-season__sub { font-style: normal; font-weight: 300; font-size: .86em; color: #a7cfdc; }
+
+.folio-plate small { color: #9ec2ce; font: 300 12px/1.4 var(--font-label); }
+.folio-plate time { color: #92b8c6; font: 300 11.5px/1.4 var(--font-label); letter-spacing: .05em; font-variant-numeric: tabular-nums; }
+.folio-number { color: #eefaff; font: 400 11.5px/1 var(--font-label); font-variant-numeric: tabular-nums; }
+.folio-dot { display: inline-block; width: 6.5px; height: 6.5px; margin-left: 6px; vertical-align: .08em; border-radius: 50%; background: #9fc6c2; }
+.folio-dot[data-recording="true"] { background: #a8f5dd; box-shadow: 0 0 8px rgba(168, 245, 221, .75); animation: folio-pulse 3.8s ease-in-out infinite; }
+@keyframes folio-pulse { 50% { box-shadow: 0 0 11px #bffbe6; } }
+.folio-dot[data-recording="false"] { box-sizing: border-box; background: none; border: 1px solid #a1bbc2; }
+.folio-dot[data-hyd="brim"] { background: #98dcf2; box-shadow: 0 0 6px rgba(152, 220, 242, .55); }
+.folio-dot[data-hyd="parched"] { background: #dcbf90; box-shadow: 0 0 6px rgba(220, 191, 144, .45); }
+.folio-dot[data-hyd="critical"] { background: #e3a29c; box-shadow: 0 0 6px rgba(227, 162, 156, .55); }
+.folio-mind { margin-left: 6px; font-style: normal; color: #f1dbb5; text-shadow: 0 0 8px rgba(241, 219, 181, .5); }
+
+/* ── Stratum C · 2×3 Carved Film Bays ──────────────────── */
+
+.folio-grid {
+  display: grid;
+  grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  row-gap: 12px; column-gap: 20px;
+}
+.folio-card { position: relative; min-width: 0; }
+.folio-card .folio-main {
+  box-sizing: border-box; width: 100%; height: 100%; display: grid; align-items: center;
+  grid-template-columns: 192px minmax(0,1fr); column-gap: 18px; padding: 0 16px; text-align: left;
+}
+.folio-main::before {
+  content: ""; position: absolute; inset: 4px 2px; border-radius: 10px; pointer-events: none; opacity: 0;
+  background: radial-gradient(82% 96% at 26% 50%, rgba(var(--folio-accent), .10), transparent 74%);
+  transition: opacity .28s var(--ease);
+}
+.folio-card:focus-within .folio-main::before, .folio-main:hover:enabled::before { opacity: 1; }
+.folio-card .folio-main:focus-visible { outline: none; }
+.folio-card .folio-main:focus-visible .folio-photo { outline: 1px solid rgb(var(--folio-accent)); outline-offset: 3px; }
+
+/* ── Tactile Silver-Halide Slide Mount & Unexposed Bed ─── */
+
+.folio-photo { position: relative; }
+.folio-main .folio-photo { width: 192px; height: 108px; transition: transform .28s var(--ease), box-shadow .28s var(--ease); }
+
+.folio-plate .save-photo {
+  padding: 3px; border-radius: 7px;
+  background: linear-gradient(148deg, rgba(226, 248, 255, .40), rgba(114, 166, 184, .16) 52%, rgba(186, 232, 244, .26));
+  box-shadow:
+    inset 0 1px 0 rgba(238, 253, 255, .44),
+    0 10px 22px rgba(1, 8, 16, .62),
+    0 2px 5px rgba(1, 8, 16, .48);
+}
+.folio-print { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 4.5px; }
+.folio-print::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(135deg, rgba(3, 14, 24, .74) 0%, rgba(3, 14, 24, .32) 26%, transparent 52%),
+    linear-gradient(180deg, rgba(214, 246, 255, .08) 0%, transparent 22%, rgba(1, 10, 18, .22) 100%);
+}
+.folio-print img { transition: transform .38s var(--ease); }
+.folio-main:enabled:is(:hover,:focus-visible) .save-photo {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(244, 254, 255, .58),
+    0 12px 26px rgba(1, 8, 16, .66),
+    0 0 0 1px rgba(var(--folio-accent), .46);
+}
+.folio-main:enabled:is(:hover,:focus-visible) img { transform: scale(1.04); }
+
+.folio-number {
+  position: absolute; top: 7px; left: 9px;
+  font: 500 12px/1 var(--font-label); letter-spacing: .12em;
+  color: #f0fbff;
+  text-shadow: 0 1px 5px rgba(2, 12, 22, .92);
+}
+
+.folio-copy { display: grid; gap: 7px; min-width: 0; }
+.folio-season, .folio-quote, .folio-hand { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.folio-season { font: 600 18px/1.35 var(--font-dialog); letter-spacing: .05em; color: #f4fdff; }
+.folio-season small { margin-left: 5px; letter-spacing: .04em; color: #9bc0cc; }
+.folio-quote { color: #e5dcc8; font: 400 13.5px/1.55 var(--font-dialog); letter-spacing: .03em; }
+.folio-hand { color: #c0f2e5; font: 400 14.5px/1.55 var(--font-journal); letter-spacing: .04em; }
+.folio-imprints {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
+  color: #9ec2ce; font: 300 12px/1.4 var(--font-label); letter-spacing: .05em;
+}
+
+.is-unexposed {
+  display: grid; place-items: center; border-radius: 6px;
+  background: linear-gradient(155deg, rgba(1, 11, 20, .38), rgba(5, 24, 38, .12));
+  box-shadow: inset 1px 2px 6px rgba(1, 8, 15, .48), inset -1px -1px 0 rgba(174, 232, 248, .10);
+}
+.is-unexposed::before {
+  --corner: linear-gradient(rgb(166 226 242 / .30) 0 0);
+  content: ""; position: absolute; inset: 5px;
+  background: var(--corner) left top/10px 1px, var(--corner) left top/1px 9px,
+    var(--corner) right top/10px 1px, var(--corner) right top/1px 9px,
+    var(--corner) left bottom/10px 1px, var(--corner) left bottom/1px 9px,
+    var(--corner) right bottom/10px 1px, var(--corner) right bottom/1px 9px;
+  background-repeat: no-repeat;
+}
+.folio-watermark { width: 32px; height: 39px; stroke: #a8d4de; stroke-width: 1.05; opacity: .34; transition: opacity .26s var(--ease), transform .26s var(--ease); }
+.folio-main:enabled:is(:hover,:focus-visible) .folio-watermark { opacity: .74; transform: scale(1.04); }
+.is-unexposed .folio-number { color: #92b6c3; text-shadow: none; top: 8px; left: 10px; font-weight: 300; }
+.folio-empty { font: 300 15px/1.4 var(--font-dialog); letter-spacing: .16em; color: #9cbcc8; }
+.folio-empty__action, .folio-main:enabled:is(:hover,:focus-visible) .folio-empty > :first-child { display: none; }
+.folio-main:enabled:is(:hover,:focus-visible) .folio-empty__action { display: inline; color: #eefeff; text-shadow: 0 0 12px rgba(var(--folio-accent), .45); }
+
+.folio-tools { display: flex; position: absolute; top: 10px; right: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.folio-card:is(:hover,:focus-within) .folio-tools { opacity: 1; pointer-events: auto; }
+.folio-tools button { display: grid; place-items: center; width: 28px; height: 26px; color: #cfe8f0; }
+.folio-tools button:last-child { color: #ebbda8; }
+
+.folio-note-editor { position: absolute; left: 226px; right: 16px; top: 50%; translate: 0 -50%; display: grid; gap: 7px; }
+.folio-note-editor label { font: 500 13.5px var(--font-dialog); letter-spacing: .08em; color: #dcf4f8; }
+.folio-note-editor input {
+  min-width: 0; border: 0; border-bottom: 1px solid rgba(var(--folio-accent), .56);
+  border-radius: 0; padding: 5px 0; background: none; color: #eefcff; font: 14.5px var(--font-journal);
+}
+.folio-note-editor input::placeholder { color: #bdd8de; }
+.folio-note-editor div { display: flex; justify-content: flex-end; gap: 18px; font: 500 13.5px var(--font-dialog); letter-spacing: .1em; }
+
+/* ── Stratum D · Quiet Lower Optical Sill ──────────────── */
+
+.folio-foot { gap: 28px; padding-inline: 10px; }
+.folio-foot [role="status"] { margin-right: auto; font: 400 13.5px var(--font-dialog); letter-spacing: .08em; color: #c8f2e8; }
+.folio-foot button {
+  font: 400 13.5px/1.3 var(--font-dialog); letter-spacing: .14em;
+  color: #b8d8e2;
+}
+.folio-foot button + button::before { position: absolute; left: -14px; top: calc(50% - 7px); }
+
+@media (hover:none) { .folio-tools { opacity: 1; pointer-events: auto; } }
+@media (prefers-reduced-motion:reduce) {
+  .folio-plate, .folio-plate * { animation: none !important; transition: none !important; }
+}
+.stage[data-reduced-motion] :is(.folio-plate,.folio-plate *) { animation: none !important; transition: none !important; }

@@ -1,4 +1,4 @@
-import { dialog, heading, folio, pages, mountGlass, scrollEdges } from './run-folio.js';
+import { dialog, heading, folio, pages, mountGlass, scrollEdges, openSummaryDialog, closeSummaryDialog } from './run-folio.js';
 import { coreCanvas, esc, playEnding, printCard, printCores, stamp, titleOf, tube } from './ending-exhibit.js';
 import { finalizeRun, previewEnding, startNextRun } from './runtime/game/engine-v3.js';
 
@@ -33,9 +33,7 @@ export function installFinale(game, { cradle = false } = {}) {
   function paint(remember) {
     const view = game.get(), ending = view.finale?.ending;
     const cores = view.cabinet;
-    if (!dialog.open) {
-      dialog.showModal(); L.Glass.mountAll(folio);
-    }
+    if (!dialog.open) openSummaryDialog();
     folio.dataset.chapter = chapter;
     register.textContent = stamp(view.runIndex)+'　·　观测 '+view.cycle+' 年　·　快照 '+view.snapshotCount+' 段';
     back.hidden = chapter === 'seal';
@@ -88,7 +86,7 @@ export function installFinale(game, { cradle = false } = {}) {
   function show(page) { chapter=page; paint(); }
   function screenEnding(record) {
     if (L.Passage.busy()) return;
-    dialog.close(); chapter='performance';
+    closeSummaryDialog(); chapter='performance';
     if (!playEnding(record,game,null,()=>show('record'),'收起尾声')) show('record');
   }
   function place(i,id) {
@@ -136,7 +134,7 @@ export function installFinale(game, { cradle = false } = {}) {
   dialog.addEventListener('keydown',e=>e.stopPropagation());
   function sync(v,prev) {
     if (v.phase!=='summary') {
-      if (dialog.open) dialog.close();
+      if (dialog.open) closeSummaryDialog();
       chapter=''; return;
     }
     if (prev?.phase==='summary' && chapter) return;

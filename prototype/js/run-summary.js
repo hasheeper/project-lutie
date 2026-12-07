@@ -2,7 +2,7 @@ import { snapshotPrint } from './snapshot-print.js';
 import { game } from './runtime/browser/run.js';
 import { nodeName, observationSummary } from './runtime/game/state.js';
 
-import { dialog, heading, folio, mountGlass, scrollEdges } from './run-folio.js';
+import { dialog, heading, folio, mountGlass, scrollEdges, openSummaryDialog, closeSummaryDialog } from './run-folio.js';
 const L = window.Lutie;
 
 function showMemory(memory) {
@@ -13,7 +13,7 @@ function showMemory(memory) {
 function render(run) {
   if (run.phase !== 'summary') {
     if (dialog.open) {
-      dialog.close();
+      closeSummaryDialog();
       document.getElementById('mapEntry').focus({ preventScroll: true });
     }
     return;
@@ -27,8 +27,7 @@ function render(run) {
   memories.replaceChildren(...summary.snapshots.map(showMemory));
   if (!summary.snapshots.length) memories.textContent = '本轮没有留存的台词。';
   if (!dialog.open) {
-    L.Glass.mountAll(folio);
-    dialog.showModal();
+    openSummaryDialog();
     mountGlass();
     heading.focus({ preventScroll: true });
   }
@@ -41,8 +40,7 @@ const restart = document.getElementById('restartRun');
 restart.addEventListener('click', async () => {
   const run = game.get();
   if (run.phase !== 'summary') return;
-  // Return from the summary's native top layer to the scaled glass stage.
-  dialog.close();
+  closeSummaryDialog();
   const ok = await window.Lutie.Confirm.restart('回到汇总');
   if (game.get() !== run) return;
   if (ok) { window.Lutie.Feedback.restore(() => game.reset()); document.getElementById('mapEntry').focus({ preventScroll: true }); }

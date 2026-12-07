@@ -52,7 +52,7 @@
   filter: brightness(0.72) saturate(1.16) contrast(1.04);
 }
 .stage[data-mode="observe"][data-play] .chamber__near {
-  filter: brightness(calc((0.66 + var(--light) * 0.36) * 0.72)) saturate(1.16) contrast(1.04) saturate(1.16) contrast(1.04);
+  filter: brightness(calc((0.66 + var(--light) * 0.36) * 0.72)) saturate(1.16) contrast(1.04);
 }
 
 /* The same sums as modes.css, with the air, the ebb and the house lights in them. */
@@ -926,15 +926,235 @@
   }
 }
 
-.dialog-tools {display:none;position:absolute;right:52px;top:15px;z-index:3;gap:12px;}
-.stage:is([data-scene="act"],[data-scene="choice"]):not([data-memory-replay]) .dialog-tools {display:flex;}
-.dialog-tools button {padding:3px 4px;font:12px var(--font-label);letter-spacing:.12em;color:#c7dbdc;text-shadow:0 1px 4px #10232d;}
-.dialog-tools [aria-pressed="true"] {color:#aaf4db;border-bottom:1px solid currentColor;}
-.dialog-backlog {width:min(560px,78vw);margin:auto;padding:24px;color:#d9edec;background:rgba(5,27,39,.97);border:1px solid rgba(163,221,224,.28);border-radius:16px;}
-.dialog-backlog::backdrop {background:rgba(3,16,25,.5);}
-.dialog-backlog header {display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
-.dialog-backlog header strong {font:18px var(--font-dialog);}
-.dialog-backlog button {color:#c5e2df;border-bottom:1px solid #658d92;padding:4px;}
-.dialog-backlog__lines {max-height:52vh;overflow:auto;overscroll-behavior:contain;}
-.dialog-backlog p {font:16px/1.7 var(--font-dialog);margin:0;padding:8px 0;border-top:1px solid rgba(170,224,242,.12);}
-.dialog-backlog small {display:block;font:11px var(--font-label);color:#a5d9ce;letter-spacing:.12em;}
+/* Reading controls hang from the sill, outside the area that advances a line. */
+.dialog-tools, .dialog-backlog {
+  --reading-light: 174, 222, 235;
+  --reading-accent: 153, 230, 218;
+  --reading-top: rgba(9, 28, 41, .91);
+  --reading-bottom: rgba(4, 17, 29, .95);
+  --reading-ink: #c8e0e5;
+}
+.dialog-tools {
+  position: absolute;
+  display: none;
+  right: 44px;
+  bottom: -34px;
+  z-index: 3;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid rgba(var(--reading-light), .20);
+  border-radius: 999px;
+  background: linear-gradient(var(--reading-top), var(--reading-bottom));
+  box-shadow: inset 0 1px rgba(var(--reading-light), .13), 0 3px 9px rgba(2, 10, 18, .32);
+  color: var(--reading-ink);
+  opacity: .72;
+  transition: opacity .28s var(--ease);
+}
+.stage[data-mode="observe"]:is([data-scene="act"], [data-scene="choice"]):not([data-memory-replay], [data-presence], [data-modal]) .dialog-tools { display: inline-flex; }
+#dialog:hover .dialog-tools, .dialog-tools:focus-within, .dialog-tools:has([aria-pressed="true"]) { opacity: 1; }
+.dialog-tools button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font: 400 12px/1 var(--font-label);
+  letter-spacing: .14em;
+}
+.dialog-tools button + button::before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  width: 1px;
+  height: 10px;
+  background: rgba(var(--reading-light), .22);
+}
+.dialog-tools svg, .dialog-backlog__close svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dialog-tools button:is(:hover, :focus-visible) {
+  color: var(--reading-ink);
+  background: rgba(var(--reading-light), .14);
+}
+.dialog-tools button:focus-visible {
+  outline: 1px solid rgba(var(--reading-light), .72);
+  outline-offset: -2px;
+}
+.dialog-backlog:focus, .dialog-backlog__lines:focus { outline: none; }
+.dialog-backlog__lines:focus-visible {
+  outline: 1px solid rgba(var(--reading-light), .32);
+  outline-offset: 6px;
+}
+.dialog-tools button:disabled { opacity: .45; cursor: default; }
+.dialog-tools [aria-pressed="true"] {
+  color: rgb(var(--reading-accent));
+  background: rgba(var(--reading-accent), .14);
+}
+[data-dialog-auto].is-counting::after {
+  content: '';
+  position: absolute;
+  inset: auto 9px 1px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: rgba(var(--reading-accent), .84);
+  transform-origin: left;
+  animation: dialog-dwell var(--auto-dwell) linear both;
+}
+@keyframes dialog-dwell { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* A transparent native modal owns the entire wake-up gesture, including its click. */
+.dialog-restore, .dialog-restore::backdrop, .dialog-restore button { background: transparent; }
+.dialog-restore {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dialog-restore button { display: block; width: 100%; height: 100%; border: 0; outline: 0; }
+.stage[data-play][data-mode="observe"] :is(.hud__layer, .imprint, .feedback-rack, .shade) { transition: opacity .28s var(--ease); }
+.stage[data-hud-hidden] :is(.hud__layer, .imprint, .feedback-rack, .shade) { opacity: 0; }
+
+.stage[data-backlog="open"] :is(#dialog, #choices, .dialog-tools) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .26s var(--ease);
+}
+.dialog-backlog {
+  --veil-edge: rgba(2,10,18,.78);
+  --veil-mid: rgba(3,15,24,.90);
+  --veil-ink: rgba(3,17,27,.94);
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  box-sizing: border-box;
+  width: 100%; height: 100%;
+  max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; border-radius: 0;
+  overflow: hidden;
+  color: var(--reading-ink);
+  pointer-events: auto;
+  background: radial-gradient(78% 82% at 50% 48%, var(--veil-ink) 0%, var(--veil-mid) 62%, var(--veil-edge) 100%);
+  animation: backlog-veil .28s var(--ease) both;
+}
+@keyframes backlog-veil { from { opacity: 0; } to { opacity: 1; } }
+.dialog-backlog[open] { display: grid; place-items: center; }
+.dialog-backlog::backdrop { background: transparent; }
+.dialog-backlog__stage {
+  width: 960px;
+  height: 732px;
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr);
+}
+.dialog-backlog__head {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(var(--reading-light), .14);
+}
+.dialog-backlog__head h2 {
+  margin: 0;
+  font: 500 28px/1.3 var(--font-dialog);
+  letter-spacing: .18em;
+  color: var(--reading-title, #eefaff);
+  text-shadow: 0 2px 14px rgba(var(--reading-light), .22);
+}
+.dialog-backlog__scene {
+  color: rgba(var(--reading-light), .78);
+  font: 400 14px/1.4 var(--font-label);
+  letter-spacing: .14em;
+}
+.dialog-backlog__head::after {
+  content: ""; flex: 1; align-self: center; height: 1px;
+  background: linear-gradient(90deg, rgba(var(--reading-light), .28), transparent 76%);
+}
+.dialog-backlog .dialog-backlog__close {
+  position: relative;
+  order: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px;
+  border: 0;
+  background: transparent;
+  font: 500 15px/1.3 var(--font-dialog);
+  letter-spacing: .14em;
+  color: rgba(var(--reading-light), .9);
+  cursor: pointer;
+  transition: color .24s var(--ease);
+}
+.dialog-backlog .dialog-backlog__close::after {
+  content: "";
+  position: absolute;
+  left: 4px; right: 4px; bottom: 2px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(var(--reading-accent), .9), transparent);
+  transform: scaleX(.2);
+  opacity: 0;
+  transition: transform .28s var(--ease), opacity .24s var(--ease);
+}
+.dialog-backlog .dialog-backlog__close:is(:hover, :focus-visible) {
+  color: #f4feff;
+  outline: none;
+  text-decoration: none;
+}
+.dialog-backlog .dialog-backlog__close:is(:hover, :focus-visible)::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+.dialog-backlog__lines {
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px 18px 18px 0;
+  scrollbar-width: thin; scrollbar-color: rgba(var(--reading-light),.32) transparent;
+  --fade-top: 0px; --fade-bottom: 0px;
+  mask-image: linear-gradient(transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
+}
+.dialog-backlog__lines.is-scroll-top { --fade-top: 16px; }
+.dialog-backlog__lines.is-scroll-bot { --fade-bottom: 20px; }
+.dialog-backlog__lines p {
+  display: grid; grid-template-columns: 112px minmax(0,1fr); gap: 28px; align-items: baseline;
+  margin: 0; padding: 19px 0; overflow-wrap: anywhere;
+  font: 400 20px/1.85 var(--font-dialog); letter-spacing: .04em; color: #ebf6f8;
+}
+.dialog-backlog__lines p + p { border-top: 1px solid rgba(var(--reading-light),.09); }
+.dialog-backlog__lines small { text-align: right; font: 500 13px/1.5 var(--font-label); letter-spacing: .16em; color: rgb(var(--reading-accent)); }
+.dialog-backlog__lines [data-speaker="inner"] { color: rgba(227,230,221,.82); }
+.dialog-backlog__lines [data-speaker="inner"] small { color: rgba(var(--reading-light),.48); }
+.dialog-backlog__lines [data-speaker="lutie"] small::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 8px 1px 0;
+  border-radius: 65% 0 65% 60%; background: currentColor; transform: rotate(-44deg);
+  box-shadow: 0 0 8px rgba(var(--reading-accent), .55);
+}
+.dialog-backlog__lines [data-speaker="yuma"] small { color: #e2cda9; }
+.dialog-backlog__lines [data-speaker="choice"], .dialog-backlog__lines [data-speaker="choice"] small { color: #e9d2a4; }
+.stage[data-reduced-motion] .dialog-backlog { animation: none; }
+@media (prefers-reduced-motion: reduce) { .dialog-backlog { animation: none; } }
+.stage[data-reduced-motion] [data-dialog-auto].is-counting::after { animation: none; }
+.stage[data-reduced-motion][data-play][data-mode="observe"] :is(.hud__layer, .imprint, .feedback-rack, .shade) { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  [data-dialog-auto].is-counting::after { animation: none; }
+  .stage[data-play][data-mode="observe"] :is(.hud__layer, .imprint, .feedback-rack, .shade) { transition: none; }
+}
+.choices:not(.is-open) .glass__body,
+.stage[data-place="shore"] #dialog > .glass__body,
+.stage[data-mode]:not([data-mode="observe"]) .hud__reach .glass__body {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

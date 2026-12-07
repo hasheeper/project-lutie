@@ -1,32 +1,32 @@
-/* The last observation stays in the chamber. The folio sits against its right shoulder. */
+/* The last observation stays in the chamber. The folio sits against its right shoulder inside #stage. */
 .run-summary {
-  --port-width: min(100vw, 177.7344dvh);
-  position: fixed;
+  position: absolute;
   inset: 0;
+  z-index: 12;
   box-sizing: border-box;
   width: 100%;
-  height: 100dvh;
+  height: 100%;
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: 0 max(18px, calc((100vw - var(--port-width)) / 2 + var(--port-width) * .066)) 0 0;
+  padding: 0 116px 0 0;
   overflow: hidden;
   border: 0;
-  background: transparent;
+  background:
+    radial-gradient(ellipse at 32% 41%, transparent 12%, rgba(4,19,28,.16) 55%, rgba(2,13,21,.46)),
+    linear-gradient(90deg, rgba(9,24,33,.26), rgba(10,28,38,.26) 44%, rgba(3,19,28,.58));
   color: #d8e7e5;
   font-family: var(--font-label);
   text-align: left;
+  pointer-events: auto;
 }
 .run-summary[open] { display: grid; align-items: center; justify-items: end; }
-.run-summary::backdrop {
-  background: radial-gradient(ellipse at 32% 41%, transparent 12%, rgba(4,19,28,.13) 55%, rgba(2,13,21,.40)),
-              linear-gradient(90deg, rgba(9,24,33,.24), rgba(10,28,38,.24) 44%, rgba(3,19,28,.53));
-}
-body:has(#runSummary[open]) .stage .lutie {
+.run-summary::backdrop { background: transparent; }
+.stage:has(#runSummary[open]) .lutie {
   translate: -260px 8px;
   scale: .94;
 }
-body:has(#runSummary[open]) .stage :is(.hud, .imprint, .pane__scan) { opacity: 0; }
+.stage:has(#runSummary[open]) :is(.hud, .imprint, .pane__scan) { opacity: 0; }
 
 .run-folio {
   box-sizing: border-box;
@@ -34,16 +34,16 @@ body:has(#runSummary[open]) .stage :is(.hud, .imprint, .pane__scan) { opacity: 0
   isolation: isolate;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(570px, 46vw);
-  max-height: min(calc(100dvh - 28px), calc(var(--port-width) * .53));
-  padding: 34px clamp(40px, 4vw, 64px) 30px clamp(35px, 3.5vw, 54px);
+  width: 608px;
+  max-height: 876px;
+  padding: 34px 52px 30px 44px;
   color: #c5d8d8;
 }
 .run-folio > .optics-canvas { z-index: -1; }
 .run-summary :where(h1, h2, p, dl, dd) { margin: 0; }
 .run-folio__head { display: flex; align-items: center; gap: 17px; padding: 5px 0 20px; }
 .run-folio__head h1 {
-  font: 400 clamp(22px, 1.7vw, 26px)/1.35 var(--font-journal);
+  font: 400 26px/1.35 var(--font-journal);
   letter-spacing: .05em;
   color: #e5eeea;
 }
@@ -122,36 +122,7 @@ body:has(#runSummary[open]) .stage :is(.hud, .imprint, .pane__scan) { opacity: 0
 .run-folio .confirm-key { font-size: 14px; letter-spacing: .06em; color: #e1ebe6; }
 .run-folio .confirm-key > .glass__body { background: linear-gradient(155deg,rgba(124,176,174,.32),rgba(24,68,74,.83) 62%,rgba(10,38,47,.8)); }
 
-@media (min-width: 761px) and (max-height: 680px) {
-  .run-folio { max-height: calc(100dvh - 16px); padding-block: 24px 24px; }
-  .run-folio__head { padding-block: 3px 10px; }
-  .run-folio footer { padding-top: 6px; }
-}
-@media (max-width: 760px) {
-  .run-summary { align-content: end; justify-content: center; padding: 0 8px max(4px,env(safe-area-inset-bottom)); }
-  .run-folio { width: min(520px, calc(100vw - 16px)); max-height: 72dvh; padding: 25px 39px 25px 31px; }
-  .run-folio__head { padding: 0 0 12px; gap: 12px; }
-  .run-folio__seal .console-reticle { width: 48px; height: 48px; }
-  .run-folio__seal .console-reticle__core { width: 22px; height: 25px; }
-  .run-folio__prints { gap: 12px; }
-  .run-folio .snapshot-print { grid-template-columns: 64px minmax(0,1fr); gap: 13px; }
-  .run-folio .snapshot-print__photo { width: 64px; height: 49px; }
-  .run-folio .snapshot-print:last-child { grid-template-columns: 78px minmax(0,1fr); gap: 13px; }
-  .run-folio .snapshot-print:last-child .snapshot-print__photo { width: 78px; height: 60px; }
-  .run-folio .snapshot-print blockquote { font-size: 15.5px; }
-  .run-folio .snapshot-print:last-child blockquote { font-size: 17px; }
-  .run-folio__findings { padding-inline: 12px; }
-  .run-folio__findings > div { grid-template-columns: 90px minmax(0,1fr); }
-  .run-folio footer { padding-top: 6px; }
-}
-@media (max-width: 760px) and (orientation: portrait) {
-  body:has(#runSummary[open]) .stage { top: 22dvh; }
-  body:has(#runSummary[open]) .stage .lutie { translate: 0 0; scale: 1; }
-}
-@media (max-width: 760px) and (max-height: 500px) {
-  .run-summary { align-content: center; justify-content: end; }
-  .run-folio { width: min(410px, 76vw); max-height: calc(100dvh - 4px); }
-}
 @media (prefers-reduced-motion:reduce) {
-  body:has(#runSummary[open]) .stage .lutie { transition: none; }
+  .stage:has(#runSummary[open]) .lutie { transition: none; }
 }
+.stage[data-reduced-motion]:has(#runSummary[open]) .lutie { transition: none; }

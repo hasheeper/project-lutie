@@ -4,10 +4,51 @@
    the dark abyssal left window. Zero runtime backdrop-filter; pauses media
    immediately upon entering the chamber. */
 
+.stage[data-route="title"] .curtain,
+.stage[data-routing] .curtain,
 .stage[data-title] .curtain {
   opacity: 0;
   animation: none;
   pointer-events: none;
+}
+
+.stage[data-route="title"] > :is(.world, .pane, .shade, .bevel, .taps, .imprint, .hull, .lamps) {
+  display: none;
+}
+.stage[data-route="title"]:not([data-title="system"]) > .hud {
+  visibility: hidden;
+  pointer-events: none;
+}
+.stage[data-route="title"][data-title="system"] > .hud > .hud__layer:not(:has(#sheet, #sysEntry)) {
+  display: none;
+}
+.stage[data-route="title"] .hud * {
+  animation-play-state: paused;
+}
+.stage[data-route="title"][data-title="system"] :is(#sheet, #sysEntry) * {
+  animation-play-state: running;
+}
+.stage[data-route="title"] #sysEntry > .glass__body {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.chamber-curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: radial-gradient(ellipse at 52% 45%, #071c2b, #041624 70%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms var(--ease-soft);
+}
+.stage[data-routing="chamber"] > .chamber-curtain {
+  opacity: 1;
+  pointer-events: auto;
+  transition: none;
+}
+.stage[data-reduced-motion] > .chamber-curtain {
+  transition: none;
 }
 
 .title-screen {
@@ -23,6 +64,10 @@
 
 .title-screen[hidden] {
   display: none;
+}
+
+.title-screen[data-logo-state="priming"] .title__content {
+  visibility: hidden;
 }
 
 .title-screen.is-leaving {
@@ -124,8 +169,12 @@
 }
 
 .title-screen.is-leaving .title__content {
+  transform: translate3d(0, -6px, 0);
+}
+
+.title-screen.is-leaving .title__nav {
   opacity: 0;
-  transform: translate3d(0, -10px, 0);
+  transform: translate3d(0, 10px, 0);
 }
 
 .title__brand {
@@ -140,21 +189,478 @@
   display: block;
   width: 100%;
   height: auto;
+  overflow: visible;
   user-select: none;
-  pointer-events: none;
-  filter: drop-shadow(0 0 22px rgba(114, 214, 244, 0.24)) drop-shadow(0 6px 26px rgba(2, 16, 28, 0.52));
-  animation: title-logo-breath 6.2s ease-in-out infinite;
+  pointer-events: auto;
+  cursor: default;
 }
 
-@keyframes title-logo-breath {
-  0%, 100% {
-    opacity: 0.94;
-    filter: drop-shadow(0 0 18px rgba(114, 214, 244, 0.22)) drop-shadow(0 6px 26px rgba(2, 16, 28, 0.52));
-  }
-  50% {
-    opacity: 1;
-    filter: drop-shadow(0 0 28px rgba(144, 232, 255, 0.34)) drop-shadow(0 6px 26px rgba(2, 16, 28, 0.48));
-  }
+/* ── 2.5D Layered Optical Parallax (reuses title.js --tx / --ty) ── */
+
+.brand-logo .bl-depth--far {
+  transform: translate3d(calc(var(--tx, 0px) * 0.65), calc(var(--ty, 0px) * 0.65), 0);
+}
+
+.brand-logo .bl-depth--near {
+  transform: translate3d(calc(var(--tx, 0px) * -1.15), calc(var(--ty, 0px) * -1.15), 0);
+}
+
+/* ── Transform Origins & Resting Optical Defaults ────── */
+
+.brand-logo .bl-hero-star { transform-origin: 192.5px 281.5px; }
+.brand-logo .bl-center-star { transform-origin: 906.6px 485px; }
+.brand-logo .bl-divider { transform-origin: 906.6px 485px; }
+.brand-logo .bl-orbit--back,
+.brand-logo .bl-orbit--front { transform-origin: 192.5px 281.5px; }
+.brand-logo .bl-drop-orb,
+.brand-logo .bl-drop-aura,
+.brand-logo .bl-drop-ripple { transform-origin: 1211px 205.5px; }
+.brand-logo .bl-letter,
+.brand-logo .bl-bubble,
+.brand-logo .bl-bead { transform-origin: var(--cx, 826px) var(--cy, 340px); }
+
+.brand-logo .bl-drop-ripple {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── Ambient Living Deep-Sea Sculpture (常驻动画) ─────── */
+
+.brand-logo .bl-hero-star {
+  animation: bl-star-breath 5.6s ease-in-out infinite;
+}
+
+.brand-logo .bl-center-star {
+  animation: bl-center-breath 7.3s ease-in-out -1.8s infinite;
+}
+
+.brand-logo .bl-drop-aura {
+  animation: bl-aura-breath 4.8s ease-in-out infinite;
+}
+
+.brand-logo .bl-drop-orb {
+  animation: bl-orb-float 6.2s ease-in-out infinite;
+}
+
+.brand-logo .bl-foam--a {
+  animation: bl-foam-rise 4.6s ease-in-out infinite;
+}
+
+.brand-logo .bl-foam--b {
+  animation: bl-foam-rise 5.4s ease-in-out -2.4s infinite;
+}
+
+.brand-logo .bl-glint--near {
+  animation: bl-glint-near 8.4s cubic-bezier(0.38, 0, 0.24, 1) -1.2s infinite;
+}
+
+.brand-logo .bl-glint--far {
+  animation: bl-glint-far 10.6s cubic-bezier(0.36, 0, 0.24, 1) -5.4s infinite;
+}
+
+.brand-logo .bl-glint--loop {
+  animation: bl-glint-loop 12.2s ease-in-out -8.1s infinite;
+}
+
+.brand-logo .bl-sheen-track {
+  animation: bl-sheen-cycle 8.8s linear 2.4s infinite;
+}
+
+.brand-logo .bl-bubble {
+  animation: bl-bubble-float 6.4s ease-in-out infinite;
+}
+.brand-logo .brand-logo__bubble--2 { animation-duration: 7.8s; animation-delay: -2.6s; }
+.brand-logo .brand-logo__bubble--3 { animation-duration: 8.6s; animation-delay: -5.0s; }
+
+.brand-logo .bl-bead {
+  animation: bl-bead-twinkle calc(5.4s + var(--i, 0) * 0.55s) ease-in-out calc(-0.9s * var(--i, 0)) infinite;
+}
+
+/* ── Primed Hover Echo (主按钮悬停呼应) ──────────────── */
+
+.brand-logo .bl-hero-star__halo,
+.brand-logo .bl-center-star__halo,
+.brand-logo .bl-drop-aura {
+  transition: filter 0.45s var(--ease), opacity 0.45s var(--ease);
+}
+
+.title-screen.is-primed .brand-logo .bl-hero-star__halo,
+.title-screen.is-primed .brand-logo .bl-center-star__halo,
+.title-screen.is-primed .brand-logo .bl-drop-aura {
+  filter: brightness(1.26) saturate(1.12);
+}
+
+.title-screen.is-primed .brand-logo .bl-hero-star__core {
+  filter: drop-shadow(0 0 8px rgba(188, 248, 255, 0.55));
+}
+
+/* ── First-Load Cinematic Entrance (光落深水 · 水晶凝字) ── */
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-hero-star {
+  animation:
+    bl-intro-star 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.04s both,
+    bl-star-breath 5.6s ease-in-out 0.72s infinite;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-orbit--back {
+  animation: bl-intro-orbit 0.78s cubic-bezier(0.2, 0.85, 0.3, 1) 0.08s both;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-orbit--front {
+  animation: bl-intro-orbit 0.72s cubic-bezier(0.2, 0.85, 0.3, 1) 0.14s both;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-letter {
+  animation: bl-intro-letter 0.62s cubic-bezier(0.18, 0.9, 0.28, 1) calc(0.18s + var(--i) * 0.075s) both;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-sheen-track {
+  animation:
+    bl-sheen-once 0.86s cubic-bezier(0.26, 0.6, 0.34, 1) 0.54s both,
+    bl-sheen-cycle 8.8s linear 4.2s infinite;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-drop-orb {
+  animation:
+    bl-intro-drop 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.50s both,
+    bl-orb-float 6.2s ease-in-out 1.24s infinite;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-drop-aura {
+  animation:
+    bl-intro-fade 0.58s ease-out 0.56s both,
+    bl-aura-breath 4.8s ease-in-out 1.18s infinite;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-drop-ripple--1 {
+  animation: bl-ripple-ring 0.96s cubic-bezier(0.16, 0.84, 0.32, 1) 0.74s both;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-drop-ripple--2 {
+  animation: bl-ripple-ring 1.05s cubic-bezier(0.16, 0.84, 0.32, 1) 0.86s both;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-center-star {
+  animation:
+    bl-intro-cstar 0.54s cubic-bezier(0.16, 1, 0.3, 1) 0.72s both,
+    bl-center-breath 7.3s ease-in-out 1.32s infinite;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-divider {
+  animation: bl-intro-divider 0.64s cubic-bezier(0.22, 0.9, 0.32, 1) 0.78s both;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-char {
+  animation: bl-intro-char 0.52s cubic-bezier(0.2, 0.88, 0.3, 1) calc(0.84s + var(--ring) * 0.085s) both;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-bubble {
+  animation:
+    bl-intro-bubble 0.62s cubic-bezier(0.2, 0.88, 0.3, 1) calc(0.94s + var(--i) * 0.10s) both,
+    bl-bubble-float 6.4s ease-in-out calc(1.62s + var(--i) * 0.10s) infinite;
+}
+
+.title-screen[data-logo-state="intro"] .brand-logo .bl-bead {
+  animation:
+    bl-intro-fade 0.52s ease-out calc(0.90s + var(--i) * 0.055s) both,
+    bl-bead-twinkle calc(5.4s + var(--i, 0) * 0.55s) ease-in-out calc(1.48s + var(--i) * 0.055s) infinite;
+}
+
+.title-screen[data-logo-state="intro"] .title-btn {
+  animation: bl-intro-nav 0.56s cubic-bezier(0.2, 0.88, 0.3, 1) calc(0.90s + var(--btn-i, 0) * 0.08s) both;
+}
+
+/* ── Brisk Return Glide (从设置返回主菜单轻快浮现) ─────── */
+
+.title-screen[data-logo-state="return"] .title__brand {
+  animation: bl-return-glide 0.48s cubic-bezier(0.2, 0.88, 0.3, 1) both;
+}
+
+.title-screen[data-logo-state="return"] .brand-logo .bl-sheen-track {
+  animation:
+    bl-sheen-once 0.78s cubic-bezier(0.26, 0.6, 0.34, 1) 0.12s both,
+    bl-sheen-cycle 8.8s linear 4.5s infinite;
+}
+
+/* ── Tactile Click Easter Egg (轻点水珠/Logo 涟漪彩蛋) ── */
+
+.brand-logo.is-rippling .bl-drop-orb {
+  animation:
+    bl-orb-tap 0.68s cubic-bezier(0.22, 1, 0.36, 1) 1,
+    bl-orb-float 6.2s ease-in-out 0.72s infinite;
+}
+
+.brand-logo.is-rippling .bl-drop-ripple--1 {
+  animation: bl-ripple-ring 0.88s cubic-bezier(0.16, 0.84, 0.32, 1) 0s 1 both;
+}
+
+.brand-logo.is-rippling .bl-drop-ripple--2 {
+  animation: bl-ripple-ring 0.98s cubic-bezier(0.16, 0.84, 0.32, 1) 0.13s 1 both;
+}
+
+.brand-logo.is-rippling .bl-sheen-track {
+  animation:
+    bl-sheen-once 0.82s cubic-bezier(0.24, 0.6, 0.34, 1) 0.05s 1 both,
+    bl-sheen-cycle 8.8s linear 4.2s infinite;
+}
+
+.brand-logo.is-rippling .bl-hero-star {
+  animation:
+    bl-star-ping 0.64s ease-out 1,
+    bl-star-breath 5.6s ease-in-out 0.7s infinite;
+}
+
+/* ── Choreographed 740ms Exit (化光沉水 · 步入观察舱) ─── */
+
+.title-screen.is-leaving .brand-logo .bl-bubble {
+  animation: bl-exit-bubble 0.38s cubic-bezier(0.4, 0, 0.8, 0.6) calc(var(--i) * 0.035s) forwards;
+}
+
+.title-screen.is-leaving .brand-logo .bl-bead {
+  animation: bl-exit-bubble 0.34s ease-in calc(var(--i) * 0.02s) forwards;
+}
+
+.title-screen.is-leaving .brand-logo .bl-char {
+  animation: bl-exit-char 0.34s ease-in calc(var(--ring) * 0.03s) forwards;
+}
+
+.title-screen.is-leaving .brand-logo .bl-divider {
+  animation: bl-exit-divider 0.36s cubic-bezier(0.4, 0, 0.7, 0.6) 0.04s forwards;
+}
+
+.title-screen.is-leaving .brand-logo .bl-center-star {
+  animation: bl-exit-cstar 0.36s ease-in 0.06s forwards;
+}
+
+.title-screen.is-leaving .brand-logo .bl-orbit--front,
+.title-screen.is-leaving .brand-logo .bl-orbit--back {
+  animation: bl-exit-orbit 0.46s cubic-bezier(0.32, 0, 0.64, 0.8) 0.04s forwards;
+}
+
+.title-screen.is-leaving .brand-logo .bl-hero-star {
+  animation: bl-exit-star 0.46s cubic-bezier(0.25, 0.8, 0.4, 1) 0.04s forwards;
+}
+
+.title-screen.is-leaving .brand-logo .bl-drop-orb,
+.title-screen.is-leaving .brand-logo .bl-drop-aura,
+.title-screen.is-leaving .brand-logo .bl-drop-foam {
+  animation: bl-exit-drop 0.48s cubic-bezier(0.26, 0.7, 0.4, 1) 0.06s forwards;
+}
+
+.title-screen.is-leaving .brand-logo .bl-drop-ripple--1 {
+  animation: bl-ripple-ring 0.56s ease-out 0.04s forwards;
+}
+
+.title-screen.is-leaving .brand-logo .bl-letter {
+  animation: bl-exit-letter 0.50s cubic-bezier(0.35, 0, 0.65, 0.85) calc(0.08s + var(--i) * 0.035s) forwards;
+}
+
+/* ── Keyframes ───────────────────────────────────────── */
+
+@keyframes bl-star-breath {
+  0%, 100% { opacity: 0.88; transform: scale(0.95); }
+  50%      { opacity: 1;    transform: scale(1.05); }
+}
+
+@keyframes bl-center-breath {
+  0%, 100% { opacity: 0.82; transform: scale(0.94); }
+  50%      { opacity: 1;    transform: scale(1.08); }
+}
+
+@keyframes bl-aura-breath {
+  0%, 100% { opacity: 0.70; }
+  50%      { opacity: 1; }
+}
+
+@keyframes bl-orb-float {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  36%      { transform: translateY(-2.8px) scale(1.016, 0.986); }
+  70%      { transform: translateY(1.6px) scale(0.99, 1.012); }
+}
+
+@keyframes bl-foam-rise {
+  0%   { opacity: 0;    transform: translateY(5px); }
+  22%  { opacity: 0.82; }
+  72%  { opacity: 0.56; }
+  100% { opacity: 0;    transform: translateY(-10px); }
+}
+
+@keyframes bl-glint-near {
+  0%   { stroke-dashoffset: 14;   opacity: 0; }
+  8%   { opacity: 0.52; }
+  46%  { stroke-dashoffset: -112; opacity: 0.44; }
+  54%, 100% { stroke-dashoffset: -112; opacity: 0; }
+}
+
+@keyframes bl-glint-far {
+  0%, 18% { stroke-dashoffset: 16; opacity: 0; }
+  26%     { opacity: 0.46; }
+  74%     { stroke-dashoffset: -116; opacity: 0.36; }
+  82%, 100% { stroke-dashoffset: -116; opacity: 0; }
+}
+
+@keyframes bl-glint-loop {
+  0%, 34% { stroke-dashoffset: 14; opacity: 0; }
+  44%     { opacity: 0.38; }
+  84%     { stroke-dashoffset: -118; opacity: 0.28; }
+  92%, 100% { stroke-dashoffset: -118; opacity: 0; }
+}
+
+@keyframes bl-sheen-cycle {
+  0%        { transform: translateX(0);      opacity: 0; }
+  2%        { opacity: 1; }
+  18%       { transform: translateX(2200px); opacity: 0.9; }
+  21%, 100% { transform: translateX(2200px); opacity: 0; }
+}
+
+@keyframes bl-sheen-once {
+  0%   { transform: translateX(0);      opacity: 0; }
+  12%  { opacity: 1; }
+  88%  { opacity: 0.92; }
+  100% { transform: translateX(2200px); opacity: 0; }
+}
+
+@keyframes bl-bubble-float {
+  0%, 100% { transform: translateY(2.8px); }
+  50%      { transform: translateY(-3.2px); }
+}
+
+@keyframes bl-bead-twinkle {
+  0%, 100% { opacity: 0.62; transform: translateY(1.5px) scale(0.94); }
+  50%      { opacity: 1;    transform: translateY(-2px) scale(1.06); }
+}
+
+@keyframes bl-intro-star {
+  0%   { opacity: 0; transform: scale(0.16, 1.32); }
+  48%  { opacity: 1; transform: scale(1.16, 1.05); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes bl-intro-orbit {
+  0%   { opacity: 0; transform: translateX(-28px) scaleX(0.90); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes bl-intro-letter {
+  0%   { opacity: 0; transform: translateY(22px) scale(0.96); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes bl-intro-drop {
+  0%   { opacity: 0; transform: translateY(-34px) scale(0.76, 1.18); }
+  42%  { opacity: 1; transform: translateY(4px) scale(1.09, 0.91); }
+  70%  { transform: translateY(-2.5px) scale(0.97, 1.03); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes bl-intro-cstar {
+  0%   { opacity: 0; transform: scale(0.2); }
+  55%  { opacity: 1; transform: scale(1.18); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes bl-intro-divider {
+  0%   { opacity: 0; transform: scaleX(0.02); }
+  100% { opacity: 1; transform: scaleX(1); }
+}
+
+@keyframes bl-intro-char {
+  0%   { opacity: 0; transform: translateY(11px); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes bl-intro-bubble {
+  0%   { opacity: 0; transform: translateY(18px) scale(0.72); }
+  100% { opacity: 1; transform: translateY(2.8px) scale(1); }
+}
+
+@keyframes bl-intro-fade {
+  0%   { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes bl-intro-nav {
+  0%   { opacity: 0; transform: translateY(12px); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes bl-return-glide {
+  0%   { opacity: 0; transform: translateY(9px); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes bl-ripple-ring {
+  0%   { opacity: 0;    transform: scale(0.92); stroke-width: 1.9; }
+  16%  { opacity: 0.72; }
+  100% { opacity: 0;    transform: scale(2.25); stroke-width: 0.5; }
+}
+
+@keyframes bl-orb-tap {
+  0%   { transform: scale(1, 1); }
+  22%  { transform: translateY(2.5px) scale(1.12, 0.88); }
+  52%  { transform: translateY(-3px) scale(0.94, 1.06); }
+  78%  { transform: translateY(0.8px) scale(1.03, 0.98); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes bl-star-ping {
+  0%   { transform: scale(1); opacity: 0.92; }
+  35%  { transform: scale(1.16); opacity: 1; }
+  100% { transform: scale(1); opacity: 0.92; }
+}
+
+@keyframes bl-exit-bubble {
+  0%   { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-38px) scale(0.76); }
+}
+
+@keyframes bl-exit-char {
+  0%   { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes bl-exit-divider {
+  0%   { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(0.14); }
+}
+
+@keyframes bl-exit-cstar {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.25); }
+}
+
+@keyframes bl-exit-orbit {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.06); }
+}
+
+@keyframes bl-exit-star {
+  0%   { opacity: 1; transform: scale(1); }
+  38%  { opacity: 1; transform: scale(1.36, 0.78); }
+  100% { opacity: 0; transform: scale(1.55, 0.35); }
+}
+
+@keyframes bl-exit-drop {
+  0%   { opacity: 1; transform: translateY(0) scale(1); }
+  36%  { opacity: 0.92; transform: translateY(-5px) scale(1.12); }
+  100% { opacity: 0; transform: translateY(-18px) scale(1.22); }
+}
+
+@keyframes bl-exit-letter {
+  0%   { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-18px) scale(1.025); }
+}
+
+.stage[data-reduced-motion] .brand-logo *,
+.stage[data-reduced-motion] .title-btn,
+.stage[data-reduced-motion] .title__brand,
+.title-screen[hidden] .brand-logo * {
+  animation: none !important;
+}
+
+.stage[data-reduced-motion] .brand-logo .bl-depth--far,
+.stage[data-reduced-motion] .brand-logo .bl-depth--near {
+  transform: none;
 }
 
 /* ── Frameless optical hairline menu ─────────────────── */
@@ -167,6 +673,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
+  transition: opacity 0.38s var(--ease), transform 0.46s var(--ease-soft);
 }
 
 .title-btn {
@@ -353,9 +860,15 @@
 /* ── Reduced motion ──────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {
-  .title__logo,
+  .brand-logo *,
+  .title-btn,
+  .title__brand,
   .title__motes i {
-    animation: none;
+    animation: none !important;
+  }
+  .brand-logo .bl-depth--far,
+  .brand-logo .bl-depth--near {
+    transform: none;
   }
   .title__motes {
     display: none;
@@ -365,4 +878,23 @@
   .title__content {
     transition-duration: 0.18s;
   }
+}
+
+/* The media already bleeds past this frame. Defocus the scene in place and
+   let the stationary title-screen clip the soft edge, in both directions. */
+.title__frame {
+  position: absolute;
+  inset: 0;
+  filter: blur(0) brightness(1) saturate(1);
+  transition: filter .48s var(--ease-soft);
+}
+.title-screen[inert] .title__frame {
+  filter: blur(8px) brightness(.63) saturate(.92);
+}
+.title-screen[inert] .title__frame * { animation-play-state: paused !important; }
+.stage[data-title="system"] .hud { z-index: 12; }
+.stage[data-title="system"]:has(> .save-folio:not([hidden])) .hud { display: none; }
+.stage[data-reduced-motion] .title__frame { transition-duration: .14s; }
+@media (prefers-reduced-motion: reduce) {
+  .title__frame { transition-duration: .14s; }
 }

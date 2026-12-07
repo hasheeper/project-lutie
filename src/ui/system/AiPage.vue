@@ -12,7 +12,7 @@ let request: AbortController|null=null;
 function cancelProbe(){request?.abort();request=null;}
 watch(()=>props.active,active=>{ if(!active){ cancelProbe(); visible.value=false; } });
 function save() {
-  if (db.setConfig(config.value)) {note.value='';return true;}
+  if (db.setConfig(config.value)) {note.value='';props.host.refreshTitle();return true;}
   config.value=db.config;note.value='配置未保存，请检查配置与存储空间。';return false;
 }
 function mode(value:'online'|'offline'){
@@ -68,8 +68,9 @@ function saveRules(){
 </script>
 <template>
   <h3 class="sect"><b>驱动模式</b><i>ENGINE MODE</i></h3>
-  <div class="sys-line"><strong>运行模式</strong><div class="sys-actions">
+  <div class="sys-line"><strong>运行模式</strong><div class="sys-actions sys-mode-tabs">
     <button v-for="m in (['offline','online'] as const)" :key="m" :aria-pressed="config.mode===m" @click="mode(m)">{{ m==='offline'?'纯离线本地':'在线 AI' }}</button></div></div>
+  <p class="sys-stage-note">当前版本支持本机供应商配置与连通性测试；在线 AI 叙事与星图驱动将在下一阶段启用。</p>
   <p v-if="note" role="status" class="sys-message">{{ note }}</p>
   <h3 class="sect"><b>职责模型分配</b><i>MODEL SLOTS</i></h3>
   <div v-for="role in roles" :key="role" class="sys-line sys-binding">
@@ -82,7 +83,7 @@ function saveRules(){
   <div v-for="p in config.providers" :key="p.id" class="sys-line"><div><strong>{{ p.name }} · {{ p.protocol==='openai'?'OpenAI':'Gemini' }} · {{ p.model }}</strong>
     <small class="probe-state">● {{ statuses[p.id] || '未测试' }}</small></div><div class="sys-actions">
     <button @click="test(p)">测试</button><button @click="edit(p)">编辑</button><button class="danger" @click="remove(p)">删除</button></div></div>
-  <button class="sys-btn" @click="edit()">＋ 添加供应商</button>
+  <div class="sys-actions sys-actions--add"><button class="sys-btn" @click="edit()">＋ 添加供应商</button></div>
   <form v-if="editing" class="sys-form" @submit.prevent="storeProvider">
     <label>供应商名称<input v-model.trim="editing.name" required></label>
     <label>通信协议<select :value="editing.protocol" @change="protocol(($event.target as HTMLSelectElement).value as Provider['protocol'])">
@@ -90,9 +91,9 @@ function saveRules(){
     <label>Base URL<input type="url" v-model.trim="editing.baseUrl" :placeholder="base[editing.protocol]" required></label>
     <label>API Key<span class="sys-secret"><input v-model.trim="editing.apiKey" :type="visible?'text':'password'" autocomplete="off" required>
       <button type="button" @click="visible=!visible">{{ visible?'隐藏':'显示' }}</button></span></label>
-    <p>密钥仅保存在本机浏览器，不经第三方中转。</p>
+    <p class="sys-stage-note">密钥仅保存在本机浏览器，不经第三方中转。</p>
     <label>默认模型名<input v-model.trim="editing.model" required></label>
-    <div class="sys-actions"><button type="button" @click="test(editing)">测试连通性</button><button class="primary">保存</button>
+    <div class="sys-actions sys-form__actions"><button type="button" @click="test(editing)">测试连通性</button><button class="primary">保存</button>
       <button type="button" @click="cancelProbe();editing=null">取消</button></div>
     <p v-if="statuses[editing.id]" role="status">{{ statuses[editing.id] }}</p><p v-if="note">{{ note }}</p>
   </form>
@@ -102,8 +103,8 @@ function saveRules(){
   <div v-for="(rule,i) in config.regexRules" :key="i" class="sys-rule">
     <input v-model="rule.name" aria-label="规则名" placeholder="规则名" @change="saveRules"><input v-model="rule.pattern" aria-label="Pattern" placeholder="Pattern" @change="saveRules">
     <input v-model="rule.replacement" aria-label="替换值" placeholder="替换值" @change="saveRules">
-    <label><input type="checkbox" v-model="rule.enabled" @change="saveRules">启用</label>
-    <button @click="config.regexRules.splice(i,1);saveRules()">删除</button></div>
-  <button class="sys-btn" @click="config.regexRules.push({name:'',pattern:'',replacement:'',enabled:true});saveRules()">＋ 添加规则</button>
+    <label class="sys-check"><input type="checkbox" v-model="rule.enabled" @change="saveRules"><span>启用</span></label>
+    <button class="danger" @click="config.regexRules.splice(i,1);saveRules()">删除</button></div>
+  <div class="sys-actions sys-actions--add"><button class="sys-btn" @click="config.regexRules.push({name:'',pattern:'',replacement:'',enabled:true});saveRules()">＋ 添加规则</button></div>
   <details class="sys-preview"><summary>试跑预览</summary><input v-model="sample" aria-label="试跑原文" placeholder="输入一行原文"><output>{{ cleaned }}</output></details>
 </template>

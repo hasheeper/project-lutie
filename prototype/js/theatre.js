@@ -2,6 +2,7 @@ import { choiceHint, bindForecastIntent, tendencyPreview } from './forecast-disp
 import { yearStamp, seasonStamp } from './season-brief.js';
 import { renderLedger, flyLedger, skipLedgerFlight } from './settle-ledger.js';
 import { formatBeatText } from './memory-record.js';
+import { placeNames } from './scene-backgrounds.js';
 
 
 /* The short first-person AVG slice, followed by a retrospective observation journal.
@@ -31,40 +32,116 @@ export function installTheatre(L, game, {
   /* ── State ────────────────────────────────────────────── */
 
   let auto = false, autoTimer = 0;
-  let backlog, autoKey;
+  let backlog, lines, restoreScreen, logKey, autoKey, hideKey, saveKey;
+  let hideOrigin, saveOrigin;
+  let wakeKey = '';
   const streamedLines = new Map();
   let transcriptVisit;
   function setAuto(on) {
-    clearTimeout(autoTimer);
-    auto = !!on;
+    auto = !!on && phase !== 'choice';
     autoKey?.setAttribute('aria-pressed', String(auto));
     scheduleAuto();
   }
+  function theatreBlocked() {
+    return L.store.get('mode') !== 'observe' || stage.matches('[data-title="open"], [data-title="leaving"], [data-modal], [data-ceremony], [data-presence]') ||
+      L.Passage.busy() || L.SaveFolio?.isOpen();
+  }
+  function readingControlsAvailable() {
+    return (phase === 'act' || phase === 'choice') && !replay && !reply && !theatreBlocked() && !backlog.open && !restoreScreen.open;
+  }
   function scheduleAuto() {
     clearTimeout(autoTimer);
-    if (!auto || !ready || phase !== 'act' || replay || backlog?.open || document.hidden ||
-        L.store.get('mode') !== 'observe' || L.Title?.isOpen()) return;
+    autoKey?.classList.remove('is-counting');
+    if (!auto || !ready || phase !== 'act' || document.hidden || !readingControlsAvailable()) return;
+    const dwell = L.store.get('dwellMs') || 3000;
+    autoKey.style.setProperty('--auto-dwell', dwell + 'ms');
+    // Restart the visual clock even if a new beat is revealed in the same frame.
+    void autoKey.offsetWidth;
+    autoKey.classList.add('is-counting');
     autoTimer = setTimeout(() => {
-      if (stage.dataset.modal || L.Passage.busy() || stage.dataset.title === 'leaving') { scheduleAuto(); return; }
-      if (auto && ready && phase === 'act' && L.store.get('mode') === 'observe' && !document.hidden) next(true);
-    }, L.store.get('dwellMs') || 3000);
+      if (readingControlsAvailable() && !document.hidden) next(true);
+    }, dwell);
+  }
+  function backlogEdges() {
+    lines.classList.toggle('is-scroll-top', lines.scrollTop > 1);
+    lines.classList.toggle('is-scroll-bot', lines.scrollHeight - lines.clientHeight - lines.scrollTop > 1);
+  }
+  function readingFocus() {
+    return dialogEl.contains(document.activeElement) || choicesEl.contains(document.activeElement)
+      ? document.activeElement : dialogEl;
+  }
+  function restoreReadingFocus(origin) {
+    if (!readingControlsAvailable()) return;
+    const visible = origin?.checkVisibility?.({ visibilityProperty: true }) && !origin.disabled;
+    (visible ? origin : dialogEl).focus({ preventScroll: true });
+  }
+  let backlogLocked = [];
+  function closeBacklog() {
+    if (!backlog.open) return;
+    delete stage.dataset.backlog;
+    backlog.close();
+    backlogLocked.forEach(el => { el.inert = false; });
+    backlogLocked = [];
+    restoreReadingFocus(logKey);
   }
   function openBacklog() {
-    if (!['act','choice'].includes(phase) || replay || reply || backlog.open) return;
+    if (!readingControlsAvailable()) return;
     setAuto(false);
-    const lines = backlog.querySelector('.dialog-backlog__lines');
+    const place = placeNames[L.Shore.place() || 'pool'] ?? scene().where.replace(/^\d+\s*/, '');
+    backlog.querySelector('.dialog-backlog__scene').textContent = place + ' · 第 ' + pad(L.Vitals.get().cycle) + ' 年';
     lines.replaceChildren();
     const append = (who,text) => {
-      const row=document.createElement('p'), label=document.createElement('small');
-      label.textContent=who;row.append(label,document.createTextNode(text));lines.append(row);
+      const row = document.createElement('p'), label = document.createElement('small');
+      row.dataset.speaker = who;
+      label.textContent = { inner: '—', yuma: 'YUMA', lutie: 'LUTIE', choice: '✦ 抉择' }[who];
+      row.append(label, document.createTextNode(text));
+      lines.append(row);
     };
     for (const [i,b] of beats.slice(0,index+1).entries()) {
       const text = i === index && !ready && phase !== 'choice'
         ? activeSpans.filter(span=>span.classList.contains('is-on')).map(span=>span.textContent).join('') : streamedLines.get(i) ?? fill(b.text);
-      if(text) append(({inner:'YUMA · 独白',yuma:'YUMA',lutie:'LUTIE'})[b.speaker],text);
-      if(i === fork && picked >= 0) append('已选回应',b.choices[picked].label);
+      if (text) append(b.speaker, text);
+      if (i === fork && picked >= 0) append('choice', b.choices[picked].label);
     }
-    backlog.showModal();lines.scrollTop=lines.scrollHeight;
+    backlogLocked = Array.from(stage.children).filter(el => el !== backlog && el.id !== 'actionConfirm' && !el.inert);
+    backlogLocked.forEach(el => { el.inert = true; });
+    stage.dataset.backlog = 'open';
+    backlog.show();
+    lines.scrollTop = lines.scrollHeight;
+    backlogEdges();
+    backlog.focus({ preventScroll: true });
+  }
+  let restoreLocked = [];
+  function setHudHidden(on) {
+    if (on === restoreScreen.open || (on && !readingControlsAvailable())) return;
+    if (on) {
+      hideOrigin = readingFocus();
+      stage.dataset.hudHidden = 'true';
+      restoreLocked = Array.from(stage.children).filter(el => el !== restoreScreen && el.id !== 'actionConfirm' && !el.inert);
+      restoreLocked.forEach(el => { el.inert = true; });
+      restoreScreen.show();
+      restoreScreen.querySelector('button')?.focus({ preventScroll: true });
+    } else {
+      delete stage.dataset.hudHidden;
+      restoreScreen.close();
+      restoreLocked.forEach(el => { el.inert = false; });
+      restoreLocked = [];
+      restoreReadingFocus(hideOrigin);
+      hideOrigin = null;
+    }
+    scheduleAuto();
+  }
+  function openSave() {
+    if (!readingControlsAvailable()) return;
+    setAuto(false);
+    if (L.SaveFolio) { L.SaveFolio.open('save'); return; }
+    saveOrigin = readingFocus();
+    L.System.open('save');
+    queueMicrotask(() => stage.querySelector('#sheet [role="tab"][aria-selected="true"]')?.focus({ preventScroll: true }));
+  }
+  function closeReadingOverlays() {
+    closeBacklog();
+    setHudHidden(false);
   }
   let stage = null;
   let dialogEl = null;
@@ -131,6 +208,8 @@ export function installTheatre(L, game, {
 
   function setPhase(next) {
     phase = next;
+    if (next !== 'act' && next !== 'choice') closeReadingOverlays();
+    autoKey.disabled = next === 'choice';
     stage.dataset.scene = next;
     notesEl.inert = next !== 'settle';
     stage.toggleAttribute('data-slice', next !== 'idle');
@@ -187,6 +266,7 @@ export function installTheatre(L, game, {
       activeSpans.push(span);fragment.append(span);
     }
     whisperEl.append(fragment); L.setSpeaking?.(dialogEl.dataset.speaker === 'lutie');
+    L.Audio?.speak(dialogEl.dataset.speaker, chunk, beats[index]?.expression);
   }
   function finishStream() {
     if (!streaming) return;
@@ -218,10 +298,11 @@ export function installTheatre(L, game, {
       return;
     }
 
-    const voiced = dialogEl.dataset.speaker === 'lutie';
+    const speaker = dialogEl.dataset.speaker;
+    const expression = beats[index]?.expression;
     finishTyping = onDone || null;
     const pace = L.store.get('pace') || 1;
-    const base = dialogEl.dataset.speaker === 'lutie' ? 44 : 28;
+    const base = speaker === 'lutie' ? 44 : 28;
     let i = 0;
 
     (function stepChar() {
@@ -235,7 +316,10 @@ export function installTheatre(L, game, {
       }
       activeSpans[i].classList.add('is-on');
       const ch = chars[i++];
-      if (voiced) L.setSpeaking?.(!Object.hasOwn(PAUSE, ch));
+      if (speaker === 'lutie') {
+        L.setSpeaking?.(!Object.hasOwn(PAUSE, ch));
+        L.Audio?.speak(speaker, ch, expression);
+      }
       setTimeout(stepChar, (PAUSE[ch] || base) * pace);
     })();
   }
@@ -382,6 +466,7 @@ export function installTheatre(L, game, {
   /* ── The choice ───────────────────────────────────────── */
 
   function openChoices(list) {
+    L.Glass.mountAll(choicesEl);
     drops.forEach((drop, k) => {
       const c = list[k];
       drop.hidden = !c;
@@ -459,6 +544,7 @@ export function installTheatre(L, game, {
   /* ── Retrospective left-wing journal (settle) ─────────── */
 
   function settle(instant) {
+    L.Glass.mountAll(notesEl);
     clear();
     typing += 1;
     closeChoices();
@@ -583,7 +669,7 @@ export function installTheatre(L, game, {
     delete stage.dataset.endingTheme;
     stage.removeAttribute('data-memory-replay');
     replayDecision.hidden = true;
-    dialogEl.removeAttribute('tabindex');
+    dialogEl.tabIndex = -1;
     L.Shore.restore('');
     quiet();
   }
@@ -618,6 +704,10 @@ export function installTheatre(L, game, {
     const run = game.get();
     const turn = run.turn;
     // The entry vitals belong to this visit across both halves and change on restore.
+    if (run.phase === 'web_step' && L.Title?.inMenu()) {
+      frame = null;
+      return;
+    }
     if (transcriptVisit !== turn?.before) {
       streamedLines.clear();
       transcriptVisit = turn?.before;
@@ -663,8 +753,8 @@ export function installTheatre(L, game, {
   /* ── Turning the page ─────────────────────────────────── */
 
   function next(automatic = false) {
+    if (backlog.open || restoreScreen.open || L.SaveFolio?.isOpen()) return;
     if (automatic !== true) setAuto(false);
-    if (backlog.open) return;
     if (L.Passage.busy()) return;
     if (replay) { turnReplayPage(); return; }
     switch (phase) {
@@ -687,14 +777,22 @@ export function installTheatre(L, game, {
   }
 
   function onKey(e) {
-    if (backlog.open || stage.dataset.title === 'open' || stage.hasAttribute('data-modal') || phase === 'idle' || L.store.get('mode') !== 'observe' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (backlog.open || restoreScreen.open || theatreBlocked() || phase === 'idle' || e.defaultPrevented ||
+        e.isComposing || e.metaKey || e.ctrlKey || e.altKey || (e.repeat && e.key === wakeKey)) return;
     if (replay && e.key === 'Escape') {
       e.preventDefault();
       leaveReplay();
       return;
     }
     const on = e.target instanceof Element ? e.target : null;
-    if (on && on.closest('input, textarea, select, button, [role="slider"], [contenteditable]')) return;
+    if (on?.closest('input, textarea, select, [role="slider"], [contenteditable]:not([contenteditable="false"])')) return;
+    const shortcut = e.key.length === 1 && { l: logKey, a: autoKey, h: hideKey, s: saveKey }[e.key.toLowerCase()];
+    if (shortcut && readingControlsAvailable()) {
+      e.preventDefault();
+      if (!e.repeat) shortcut.click();
+      return;
+    }
+    if (on?.closest('button')) return;
     if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
       e.preventDefault();
       next();
@@ -732,23 +830,107 @@ export function installTheatre(L, game, {
     skipMotion = false;
   }
 
-  function init(stageEl) {
-    stage = stageEl;
-    dialogEl = L.$('#dialog');
+  function initReadingControls() {
     backlog = L.$('.dialog-backlog');
-    autoKey = L.$('[data-dialog-auto]',dialogEl);
-    autoKey.addEventListener('click',()=>{setAuto(!auto);autoKey.blur();});
-    dialogEl.querySelector('[data-dialog-log]').addEventListener('click',openBacklog);
-    backlog.querySelector('button').addEventListener('click',()=>backlog.close());
-    backlog.addEventListener('keydown',e=>{
-      if(e.key==='Escape'){ e.preventDefault(); backlog.close(); }
+    lines = backlog.querySelector('.dialog-backlog__lines');
+    restoreScreen = L.$('.dialog-restore');
+    const closeKey = backlog.querySelector('button');
+    const restoreKey = restoreScreen.querySelector('button');
+    logKey = L.$('[data-dialog-log]', dialogEl);
+    autoKey = L.$('[data-dialog-auto]', dialogEl);
+    hideKey = L.$('[data-dialog-hide]', dialogEl);
+    saveKey = L.$('[data-dialog-save]', dialogEl);
+    logKey.addEventListener('click', e => { e.stopPropagation(); openBacklog(); });
+    autoKey.addEventListener('click', () => { if (readingControlsAvailable()) setAuto(!auto); });
+    hideKey.addEventListener('click', () => setHudHidden(true));
+    saveKey.addEventListener('click', openSave);
+
+    closeKey.addEventListener('click', closeBacklog);
+    backlog.addEventListener('cancel', e => { e.preventDefault(); closeKey.click(); });
+    backlog.addEventListener('click', e => {
       e.stopPropagation();
+      if (!e.target.closest('.dialog-backlog__stage')) closeKey.click();
     });
-    dialogEl.addEventListener('wheel',e=>{if(e.deltaY<0)openBacklog();},{passive:true});
+    window.addEventListener('click', e => {
+      if (backlog.open && !backlog.contains(e.target) && !e.target?.closest?.('[data-dialog-log]')) closeKey.click();
+    });
+    backlog.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Escape' || e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        if (!e.repeat) closeKey.click();
+      } else if (e.key === 'Tab') {
+        const stops = [closeKey, lines];
+        const idx = stops.indexOf(document.activeElement);
+        e.preventDefault();
+        stops[(idx < 0 ? 0 : idx + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus({ preventScroll: true });
+      }
+    });
+    window.addEventListener('keydown', e => {
+      if (!backlog.open || backlog.contains(e.target) || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Escape' || e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) closeKey.click();
+      }
+    }, true);
+    lines.addEventListener('scroll', backlogEdges, { passive: true });
+    new ResizeObserver(() => { if (backlog.open) backlogEdges(); }).observe(lines);
+    dialogEl.addEventListener('wheel', e => {
+      if (e.deltaY < 0 && !e.ctrlKey && readingControlsAvailable()) { e.preventDefault(); logKey.click(); }
+    }, { passive: false });
+
+    // Keep the modal up through pointerup. Dismissing on pointerdown lets the
+    // trailing click hit a choice or the dialogue underneath the pointer.
+    for (const surface of [restoreScreen, backlog]) {
+      surface.addEventListener('pointerdown', e => e.stopPropagation());
+      surface.addEventListener('pointerup', e => e.stopPropagation());
+    }
+    restoreScreen.addEventListener('click', e => { e.stopPropagation(); setHudHidden(false); });
+    restoreScreen.addEventListener('contextmenu', e => {
+      e.preventDefault(); e.stopPropagation(); restoreKey.click();
+    });
+    restoreScreen.addEventListener('keydown', e => {
+      if (!restoreScreen.open || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.stopPropagation();
+      if (['h', ' ', 'escape', 'enter'].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+        if (!e.repeat) { wakeKey = e.key; restoreKey.click(); }
+      }
+    });
+    restoreScreen.addEventListener('cancel', e => { e.preventDefault(); restoreKey.click(); });
+    window.addEventListener('keyup', e => { if (e.key === wakeKey) wakeKey = ''; });
+    stage.addEventListener('contextmenu', e => {
+      if (!readingControlsAvailable() || e.target.closest('input, textarea, [contenteditable="true"]')) return;
+      e.preventDefault();
+      hideKey.click();
+    });
+    // A secondary press belongs to the context gesture, not to the glass-knock handler.
+    stage.addEventListener('pointerdown', e => {
+      if (e.button === 2 && readingControlsAvailable()) e.stopPropagation();
+    }, true);
+
     L.store.on('autoAdvance',setAuto,true);
     L.store.on('dwellMs',scheduleAuto,true);
     document.addEventListener('visibilitychange',scheduleAuto);
-    new MutationObserver(scheduleAuto).observe(stage,{attributes:true,attributeFilter:['data-title']});
+    new MutationObserver(changes => {
+      if (changes.every(c => c.attributeName === 'class' &&
+          (c.oldValue || '').split(/\s+/).includes('is-passing') === stage.classList.contains('is-passing'))) return;
+      if (theatreBlocked()) closeReadingOverlays();
+      if (changes.some(change => change.attributeName === 'data-title')) {
+        if (stage.dataset.title === 'open' && game.get().phase === 'web_step') frame = null;
+        if (stage.dataset.title === 'dismissed' && game.get().phase === 'web_step' && L.store.get('mode') === 'observe') render(true);
+      }
+      scheduleAuto();
+    }).observe(stage, { attributes: true, attributeOldValue: true,
+      attributeFilter: ['data-title', 'data-modal', 'data-presence', 'data-ceremony', 'class'] });
+  }
+
+  function init(stageEl) {
+    stage = stageEl;
+    dialogEl = L.$('#dialog');
+    initReadingControls();
     dialogSpeakerEl = L.$('#dialogSpeaker');
     whisperEl = L.$('#whisper');
     dotsEl = L.$('#preludeDots');
@@ -819,8 +1001,12 @@ export function installTheatre(L, game, {
       render(skipMotion);
     });
     L.store.on('mode', mode => {
+      if (mode !== 'observe') { reply?.abort(); closeReadingOverlays(); }
+      if (saveOrigin && mode === 'observe') {
+        restoreReadingFocus(saveOrigin);
+        saveOrigin = null;
+      }
       scheduleAuto();
-      if (mode !== 'observe') { reply?.abort(); if (backlog.open) backlog.close(); }
       if (mode === 'observe' || !replay) return;
       resetReplay();
       if (game.get().phase !== 'web_step') {

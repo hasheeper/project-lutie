@@ -96,7 +96,6 @@
 .stage[data-place="shore"] .w-cycle,
 .stage[data-place="shore"] .w-actions,
 .stage[data-place="shore"] .w-view,
-.stage[data-place="shore"] .entry,
 .stage[data-place="shore"] .w-air,
 .stage[data-place="shore"] .air-note,
 .stage[data-place="shore"] #line {
@@ -645,3 +644,21 @@
 .stage[data-place="shore"] .whisper-trace { top: 16px; }
 .stage[data-place="shore"] .whisper-letters i { border: 0; background: #bab09a; width: 3px; height: 3px; }
 .stage[data-place="shore"] #dialog[data-whisper="input"] .w-dialog__tag::after { left: 0; font-size: 15px; }
+
+.stage[data-place="shore"] :is(.dialog-tools, .dialog-backlog) {
+  --reading-light: var(--room-light);
+  --reading-accent: var(--room-light);
+  --reading-ink: color-mix(in srgb, rgb(var(--room-light)) 78%, #d4e7ec);
+  --reading-top: color-mix(in srgb, var(--room-ink) 95%, transparent);
+  --reading-bottom: color-mix(in srgb, var(--room-deep) 97%, transparent);
+}
+.stage[data-place="shore"] .dialog-tools { right: 26px; bottom: -36px; }
+
+.stage[data-place="shore"] .dialog-backlog {
+  --reading-title: #faf4e8;
+  --veil-base: color-mix(in srgb, var(--room-deep) 28%, #06070a);
+  --veil-edge: color-mix(in srgb, var(--veil-base) 74%, transparent);
+  --veil-mid: color-mix(in srgb, var(--veil-base) 86%, transparent);
+  --veil-ink: color-mix(in srgb, var(--veil-base) 91%, transparent);
+}
+.stage[data-place="shore"] .dialog-backlog__lines [data-speaker="lutie"] { color: #f6f2e8; }

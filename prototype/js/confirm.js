@@ -215,7 +215,7 @@ function ask({
     copy.textContent = label;
     if (i) copy.insertAdjacentHTML('beforeend', L.Icons.ui('next'));
   }
-  const result = new Promise(resolve => { current = { resolve, previous, siblings, closing: false }; });
+  const result = new Promise(resolve => { current = { resolve, previous, siblings, parentModal: stage.dataset.modal, closing: false }; });
   stage.dataset.modal = 'confirm';
   siblings.forEach(el => { el.inert = true; });
   layer.hidden = false;
@@ -237,13 +237,14 @@ function ask({
 async function answer(ok) {
   if (!current || current.closing) return;
   current.closing = true;
-  L.Feedback.cue('confirm');
+  L.Feedback?.cue('confirm');
   const exit = layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' });
   await exit.finished;
-  const { previous, siblings, resolve } = current;
+  const { previous, siblings, parentModal, resolve } = current;
   layer.hidden = true;
   layer.getAnimations({ subtree: true }).forEach(a => a.cancel());
-  delete stage.dataset.modal;
+  if (parentModal) stage.dataset.modal = parentModal;
+  else delete stage.dataset.modal;
   siblings.forEach(el => { el.inert = false; });
   current = null;
   if (previous?.isConnected) previous.focus({ preventScroll: true });

@@ -1,7 +1,7 @@
 /* Optical glass & liquid-ether specimen language for Finale Folios & Cross-Run Archive Shelves. */
 
 /* ── 1. Finale 3-Chapter Folio (Seal / Record / Cradle) ────────────────── */
-.run-folio[data-chapter] { min-height: min(512px, 84dvh); }
+.run-folio[data-chapter] { min-height: 560px; }
 .run-folio[data-chapter] footer { justify-content: space-between; gap: 14px; padding-right: 6px; }
 .run-folio[data-chapter] footer > :last-child { margin-left: auto; }
 .run-folio[data-chapter] .run-folio__pages { padding-inline: 8px; }

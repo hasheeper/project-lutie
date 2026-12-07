@@ -4,6 +4,7 @@ import type { SystemHost } from './host';
 
 // One for each page, drawn for the 40-unit box of a bubble icon.
 export const PAGE_MARK = [
+  '<path d="M6 16.5h6l7-6v19l-7-6H6z M24.5 15q4 5 0 10 M29 10.5q7.5 9.5 0 19"/>',
   '<path d="M6.5 20 Q20 7.6 33.5 20 Q20 32.4 6.5 20 Z"/><circle cx="20" cy="20" r="4.7"/><path d="M17.6 18.2 a3 3 0 0 1 1.9 -1.3"/>',
   '<path d="M10.5 13.5 H29.5 M10.5 20 H24.5 M10.5 26.5 H19.5"/><path class="fill" d="M28.4 22.4 q.6 3.5 4.1 4.1 q-3.5 .6 -4.1 4.1 q-.6 -3.5 -4.1 -4.1 q3.5 -.6 4.1 -4.1 Z"/>',
   '<path d="M20 7 L29 18.6 L20 33 L11 18.6 Z M11 18.6 H29 M20 7 L16.6 18.6 L20 33 M20 7 L23.4 18.6 L20 33"/>',
@@ -52,6 +53,7 @@ export interface ChoiceRow extends RowLabel {
 }
 
 type Row = LevelRow | ChoiceRow;
+type SettingKey<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings];
 interface Page { zh: string; en: string; sections: { zh: string; en: string; rows: Row[] }[] }
 export function settingsPages(host: SystemHost) {
   const { records } = host;
@@ -78,16 +80,26 @@ export function settingsPages(host: SystemHost) {
     if (ok) host.applySettings();
     return ok;
   };
-  function level(zh: string, mark: LevelRow['mark'], key: 'caustics'|'motes'|'parallax'|'pace'|'dwell', track: number): LevelRow {
+  function level(zh: string, mark: LevelRow['mark'], key: SettingKey<number>, track: number,
+      read?: LevelRow['read']): LevelRow {
     return { kind:'level', zh, mark, track, value:records.settings[key], apply:v => setting(key,v),
-      ...(key === 'dwell' ? { read:(v: number) => [(1+v*5).toFixed(1),'S'] as [string,string] } : {}) };
+      read };
   }
-  function toggle(zh: string, mark: ChoiceRow['mark'], key: 'vivid'|'raster'|'reducedMotion'|'autoAdvance'|'largeFont'|'shortSeason',
+  function toggle(zh: string, mark: ChoiceRow['mark'], key: SettingKey<boolean>,
       options: string[], inverted = false): ChoiceRow {
     return { kind:'choice', zh, mark, options, value:Number(records.settings[key] !== inverted),
       apply:i => setting(key, Boolean(i) !== inverted) };
   }
+  const volume: LevelRow['read'] = v => [v === 0 ? '静音' : v < 0.34 ? '轻' : v < 0.67 ? '适中' : '饱满', ''];
   const pages: Page[] = [
+    { zh:'音频', en:'AUDIO', sections:[
+      { zh:'混音', en:'MIX', rows:[
+        level('总音量','speaker','audioMaster',0,volume), level('音乐','waves','audioBgm',1,volume),
+        level('环境','drop','audioAmbience',2,volume), level('音效','pulse','audioSfx',3,volume),
+        level('露缇短音','voice','audioVoice',4,volume)] },
+      { zh:'隔窗声场', en:'ACOUSTICS', rows:[
+        toggle('心跳回响','pulse','heartbeatEcho',['关闭','开启']),
+        toggle('隔窗听感','pane','paneFilterVivid',['柔和','拟真'])] }] },
     { zh:'显示', en:'DISPLAY', sections:[
       { zh:'光与水', en:'LIGHT & WATER', rows:[
         level('水面焦散','caustic','caustics',0), level('浮游微粒','motes','motes',1), level('镜头视差','depth','parallax',2)] },
@@ -98,11 +110,11 @@ export function settingsPages(host: SystemHost) {
         toggle('动效减弱','waves','reducedMotion',['跟随','开启'])] }] },
     { zh:'文本', en:'TEXT', sections:[{zh:'对话与演出',en:'DIALOGUE',rows:[
       level('文字速度','pace','pace',0), toggle('自动推进','pace','autoAdvance',['关闭','开启']),
-      level('停留时长','clock','dwell',1), toggle('界面字号','size','largeFont',['标准','放大']),
+      level('停留时长','clock','dwell',1,v => [(1+v*5).toFixed(1),'S']), toggle('界面字号','size','largeFont',['标准','放大']),
       toggle('季度过场','clock','shortSeason',['完整','精简'])] }] },
     { zh:'存档', en:'SAVE', sections:[{zh:'记录方式', en:'RECORDING', rows:[
       {kind:'choice',zh:'自动记录',mark:'drop',options:['开启','关闭'],value:host.run.autoRecord ? 0 : 1,
-        apply:i=>host.run.setAutoRecord(i===0)}]}] },
+        apply:i=>host.inTitleMenu() && !host.legacy ? records.setSetting('autoRecord',i===0) : host.run.setAutoRecord(i===0)}]}] },
     { zh:'AI 接入', en:'AI', sections:[] },
   ];
   return { pages, syncFullscreen, resumeFullscreen };

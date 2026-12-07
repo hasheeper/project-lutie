@@ -11,7 +11,11 @@ const { host, sheet } = defineProps<{ host: SystemHost; sheet: HTMLElement }>();
 const { pages, syncFullscreen, resumeFullscreen } = settingsPages(host);
 const current = ref(0);
 const livePage = ref<number | null>(null);
-const controls = [['V','切换感官视角'],['T','观察窗自由低语'],['Space / →','推进对白'],['1–3','剧场选择'],['I','查看星辰详情'],['Enter','牵引星线'],['Esc','关闭 / 返回']];
+const controls = [
+  ['V','切换感官视角'], ['T','观察窗自由低语'], ['Space / →','推进对白'], ['1–3','剧场选择'],
+  ['L','回看对话'], ['A','自动推进'], ['H','隐藏界面'], ['S','打开存档'],
+  ['I','查看星辰详情'], ['Enter','牵引星线'], ['Esc','关闭 / 返回'],
+];
 function edges() {
   const el = sheet.querySelector<HTMLElement>('.page.is-on');
   if (!el) return;
@@ -38,7 +42,8 @@ function select(index: number) {
   }
 }
 
-function open(index?: number) {
+function open(tab?: number | string) {
+  const index = typeof tab === 'string' ? pages.findIndex(page => page.en.toLowerCase() === tab) : tab;
   if (index !== undefined && pages[index]) select(index);
   if (host.store.get('mode') === 'system') return;
   host.store.set('view', 'human');
@@ -69,18 +74,25 @@ let resting: number;
 let warmTimer: number;
 let idle: number;
 let nextFace = 0;
+const stageChanges = new MutationObserver(scheduleFace);
 function scheduleFace() {
-  if (nextFace === pages.length) return;
-  const warm = () => {
-    host.warmFace(nextFace++);
-    scheduleFace();
-  };
-  if (window.requestIdleCallback) idle = window.requestIdleCallback(warm, { timeout: 1500 });
-  else warmTimer = window.setTimeout(warm, 160);
+  window.clearTimeout(warmTimer);
+  window.cancelIdleCallback?.(idle);
+  if (nextFace === pages.length || host.inTitleMenu() || host.stage.dataset.modal || host.store.get('mode') === 'system') return;
+  // Each unused face takes longer than a frame. Wait for a quiet chamber
+  // between surfaces and cancel as soon as a foreground transition starts.
+  warmTimer = window.setTimeout(() => {
+    const warm = () => { host.warmFace(nextFace++); scheduleFace(); };
+    if (window.requestIdleCallback) idle = window.requestIdleCallback(warm);
+    else warm();
+  }, 1100);
 }
 
 onMounted(() => {
   host.mountGlass();
+  // The title opens on Audio. Bake that large film before the first menu
+  // click so producing its highlights cannot interrupt the defocus transition.
+  if (host.inTitleMenu()) host.warmFace(nextFace++);
   for (const el of sheet.querySelectorAll('.page__content')) resize.observe(el);
   document.addEventListener('fullscreenchange',syncFullscreen);
   if (host.records.settings.fullscreen && !document.fullscreenElement) {
@@ -90,19 +102,22 @@ onMounted(() => {
     const on = mode === 'system';
     sheet.setAttribute('aria-hidden', String(!on));
     entry.setAttribute('aria-expanded', String(on));
-    entry.setAttribute('aria-label', on ? 'Close' : 'System');
-    entryLabel.textContent = on ? 'CLOSE' : 'SYSTEM';
+    const backToTitle = on && host.inTitleMenu();
+    entry.setAttribute('aria-label', backToTitle ? '返回标题' : on ? 'Close' : 'System');
+    entryLabel.textContent = backToTitle ? '返回标题' : on ? 'CLOSE' : 'SYSTEM';
     window.clearTimeout(resting);
     if (on) { select(current.value); }
     else resting = window.setTimeout(() => { livePage.value = null; }, 900);
   });
   entry.addEventListener('click', onEntry);
   window.addEventListener('keydown', onKey);
-  warmTimer = window.setTimeout(scheduleFace, 700);
+  stageChanges.observe(host.stage, {attributes:true, attributeFilter:['data-title','data-mode','data-modal']});
+  scheduleFace();
 });
 onBeforeUnmount(() => {
   unsubscribe();
   resize.disconnect();
+  stageChanges.disconnect();
   document.removeEventListener('fullscreenchange',syncFullscreen);
   document.removeEventListener('click',resumeFullscreen);
   entry.removeEventListener('click', onEntry);
@@ -132,7 +147,8 @@ onBeforeUnmount(() => {
     </template>
   </nav>
   <div class="sheet__pages">
-    <div v-for="(page, i) in pages" :key="page.en" class="page" :class="{ 'is-on': current === i }"
+    <div v-for="(page, i) in pages" :key="page.en" class="page"
+      :class="{ 'is-on': current === i, 'page--audio': page.en === 'AUDIO' }"
       role="tabpanel" :aria-label="page.zh" :inert="current !== i" @scroll="edges">
       <div class="page__content">
       <template v-for="section in page.sections" :key="section.en">
@@ -144,11 +160,11 @@ onBeforeUnmount(() => {
           <SystemChoice v-else-if="row.kind === 'choice'" :row="row" :shape="host.lobes" />
         </div>
       </template>
-      <template v-if="i === 1"><h3 class="sect"><b>交互按键</b><i>CONTROLS</i></h3>
+      <template v-if="page.en === 'TEXT'"><h3 class="sect"><b>交互按键</b><i>CONTROLS</i></h3>
         <dl class="controls-grid"><div v-for="[key, label] in controls" :key="key"><dt>{{ key }}</dt><dd>{{ label }}</dd></div></dl>
       </template>
-      <SavePage v-if="i === 2" :host="host" />
-      <AiPage v-if="i === 3" :host="host" :active="livePage === 3" />
+      <SavePage v-if="page.en === 'SAVE' && livePage === i" :host="host" />
+      <AiPage v-if="page.en === 'AI'" :host="host" :active="livePage === i" />
       </div>
     </div>
   </div>

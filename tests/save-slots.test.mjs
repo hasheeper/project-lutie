@@ -71,3 +71,77 @@ test('reading and resealing an early slot keeps later crystals and archive entri
   const reopened=createGame({storage:db}); assert.equal(reopened.corrupt,null);
   assert.equal(reopened.get().cabinet.length,1); assert.equal(reopened.get().wildArchive.length,2);
 });
+
+test('folio captures the chosen branch, camera, hydration and living mind at the saved cursor', async () => {
+  const { applyChoice, commitAction, playScene, setBeat, startNewRun } = await import('../src/game/engine-v3.ts');
+  const scene = playScene(commitAction(startNewRun(), {kind:'room',room:'living'}));
+  const selected = setBeat(applyChoice(scene,1),3);
+  const {run} = selected, db = createGame({initial:selected});
+  const line = run.turn.script.beats[2].choices[1].then[0].text;
+  assert.equal(db.currentMeta.excerpt,Array.from(line).slice(0,34).join(''));
+  assert.equal(db.currentMeta.locationKey,'living');
+  assert.equal(db.currentMeta.phase,'theatre');
+  db.saveNow();
+  db.setAutoRecord(false);
+  const mind = {...run.web.nodes.water, intrinsic:{p:0,k:0,m:90}};
+  db.update(s=>({...s,run:{...run, vitals:{...run.vitals, hyd:1}, web:{...run.web,nodes:{...run.web.nodes,water:mind}}}}));
+  db.saveSlot('slot-1');
+  const {meta} = db.slots[0];
+  assert.equal(meta.hydKind,'critical');
+  assert.equal(meta.hasMind,true);
+  assert.notEqual(db.autoMeta.hydKind,meta.hydKind);
+  assert.equal(db.autoMeta.hasMind,false);
+});
+
+test('folios resolve special stories, solo shopping and carry preludes to their actual camera', async () => {
+  const { commitAction, playScene, startNewRun } = await import('../src/game/engine-v3.ts');
+  const fresh = startNewRun();
+  for (const [mode,key] of [['carry','shoal'],['solo','pool']]) {
+    const prelude = commitAction(fresh,{kind:'outing',mode,dest:'shoal'});
+    assert.equal(prelude.run.phase,'prelude');
+    assert.equal(createGame({initial:prelude}).currentMeta.locationKey,key);
+    assert.equal(createGame({initial:playScene(prelude)}).currentMeta.locationKey,key);
+  }
+  const g = createGame({initial:playScene(commitAction(fresh,{kind:'room',room:'pool'}))});
+  for (const target of ['bud_insight','core_reunion']) {
+    g.update(s=>({...s,run:{...s.run,turn:{...s.run.turn,target}}}));
+    assert.equal(g.currentMeta.locationKey,'pool');
+  }
+});
+
+test('slot annotations round-trip independently of the auto record, saved time and game state', () => {
+  const db = storage(), g = createGame({storage:db});
+  g.saveSlot('slot-1'); g.saveSlot('slot-2'); g.update(chooseAction);
+  const before = structuredClone(g.slots[0]), auto = db.getItem(keys.core), current = g.select(s=>s);
+  assert.equal(g.setSlotNote('slot-3','空'),false);
+  assert.ok(g.setSlotNote('slot-1','  窗边\n' + '🌊'.repeat(30) + ' '));
+  const note = '窗边 ' + '🌊'.repeat(25);
+  assert.deepEqual(createGame({storage:db}).slots[0],{...before,note});
+  assert.equal(g.slots[1].note,undefined);
+  assert.equal(db.getItem(keys.core),auto);
+  assert.equal(g.select(s=>s),current);
+  const backup=g.exportBackup(), other=createGame();
+  assert.ok(other.importBackup(backup));
+  assert.equal(other.slots[0].note,note);
+  const put=db.setItem;
+  db.setItem=()=>{throw Error('quota');};
+  assert.equal(g.setSlotNote('slot-1','写满'),false);
+  assert.equal(g.slots[0].note,note);
+  db.setItem=put;
+  assert.ok(g.setSlotNote('slot-1','  '));
+  assert.equal(createGame({storage:db}).slots[0].note,undefined);
+});
+
+test('legacy backup derives new folio metadata from its state and sanitizes imported annotations', () => {
+  const g=createGame(); g.saveSlot('slot-1');
+  const old=JSON.parse(g.exportBackup()), entry=old.slots[0];
+  entry.meta={mode:'offline',locationKey:'bud_insight',excerpt:'旧摘要'};
+  assert.ok(g.importBackup(JSON.stringify(old)));
+  assert.equal(g.slots[0].note,undefined);
+  assert.equal(g.slots[0].meta.locationKey,'pool');
+  assert.ok(g.slots[0].meta.excerpt && g.slots[0].meta.excerpt !== '旧摘要');
+  assert.deepEqual(g.slots[0].state,entry.state);
+  entry.note=' 水面\n上'+'雪'.repeat(35);
+  g.importBackup(JSON.stringify(old));
+  assert.equal(g.slots[0].note,'水面 上'+'雪'.repeat(24));
+});
