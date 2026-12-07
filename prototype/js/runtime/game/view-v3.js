@@ -3,7 +3,7 @@ import { findConcept, liveEdges, liveStars, starMetrics } from "./concept-graph.
 import { previewNextDecay, reviewAvailable } from "./decay-v3.js";
 import { finaleOptions } from "./endings.js";
 import { placeOf } from "./growth.js";
-import { loopSleeping, scanLoops } from "./loops.js";
+import { isEmergenceCatalyzed, loopSleeping, scanLoops } from "./loops.js";
 import { canClaimInstrument, instrumentNames, prepareResonance } from "./profile-v3.js";
 import { hydBand, hydLabels, pressBand, pressLabels, readFullness, readMembrane, readStability, readTexture, readSeasonNote } from "./readings.js";
 import { sceneBeats, sceneContext, sceneLocation } from "./scenes-v3.js";
@@ -64,6 +64,7 @@ export function readGame(state) {
     const hyd = hydBand(vitals), press = pressBand(vitals);
     const decay = previewNextDecay(state);
     const actionOpen = run.phase === 'brief' || run.phase === 'choose';
+    const catalyzed = isEmergenceCatalyzed(run);
     const nodes = Object.values(web.nodes).map(node => readStar(web, node));
     return structuredClone({
         runIndex: run.runIndex, cycle: run.cycle, phase: run.phase, air: run.air, inspiration: run.inspiration,
@@ -73,8 +74,8 @@ export function readGame(state) {
         scene: readScene(state), nodes,
         satellites: Object.values(web.satellites).map(({ id, name, status, source, attachment, promotedTo }) => ({ id, name, status, source, attachment, ...(promotedTo ? { promotedTo } : {}) })),
         edges: Object.values(web.edges),
-        loops: scanLoops(web).map(loop => ({ key: loop.key, nodeIds: loop.nodeIds, membrane: readMembrane(loop),
-            sleeping: loopSleeping(web, loop), budId: web.buds.find(bud => bud.loopKey === loop.key)?.id })),
+        loops: scanLoops(web).map(loop => ({ key: loop.key, nodeIds: loop.nodeIds, membrane: readMembrane(loop, catalyzed),
+            sleeping: loopSleeping(web, loop, catalyzed), budId: web.buds.find(bud => bud.loopKey === loop.key)?.id })),
         buds: web.buds.map(bud => ({
             id: bud.id, parentIds: bud.parentIds, status: bud.status, title: bud.concept.name,
             available: actionOpen && run.cycle < 7 && bud.status === 'pending' && findConcept(web, bud.concept.name)?.alive !== false,

@@ -1,4 +1,4 @@
-import { yearStamp } from './season-brief.js';
+import { stageOf, yearStamp } from './season-brief.js';
 import { DESTINATIONS, OUTING_MODES, itemSeed } from './runtime/game/outings.js';
 import { NODES, TIERS } from './runtime/game/catalog.js';
 import { mountArchiveRelief } from './archive-relief.js';
@@ -494,9 +494,11 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
     if (!entry) {
       const brief = '<header class="research-hero research-hero--empty"><h3>深湾生态观察舱</h3>' +
         '<p>露缇的相处记录、季内抉择与认知变化，会逐季归入这份档案。</p></header>';
-      const facts = relicField('archive', '观察周期', pad2(run.cycle) + ' / 08', { detail: '观察舱 01' }) +
-        relicField('cognition', '已亮星辰', run.web.litNodes.length + ' 颗', { detail: '峰值 ' + run.peakNodes }) +
-        relicField('locate', '例行回访', '第 3、5、7 周期');
+      const litCount = run.web.litNodes.length;
+      const webReading = litCount <= 8 ? '初现微光' : litCount <= 18 ? '渐成星脉' : litCount <= 30 ? '群星交织' : '星网繁密';
+      const facts = relicField('archive', '观察周期', 'CYCLE ' + pad2(run.cycle), { detail: stageOf(run.cycle) ?? '观察舱 01' }) +
+        relicField('cognition', '星图状态', webReading, { detail: run.cycle >= 7 ? '退潮守望中' : '持续延展' }) +
+        relicField('locate', '例行回访', '第 3、5、7 年');
       rightSlot.innerHTML = archiveSheet('archive-research', stamp + brief + `<dl class="relic-fields research-brief">${facts}</dl>`,
         archiveAction('goto-map', '前往空间调度', 'FACILITY', 'facility'));
       return;

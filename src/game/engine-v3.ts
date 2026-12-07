@@ -3,7 +3,7 @@ import { addSatellite, findConcept, lightSeed, liveStar, liveStars, newWeb, play
 import type { Action, GameV3, GrowthProposal, Id, LoopContext, LoopVerdict, NurseryConfig, Place, Profile, RunV3, WebV3 } from './core-types.ts';
 import { simulateDecay } from './decay-v3.ts';
 import { applyGrowth, eventPoints, localGrowth, placeOf, promoteCatalyst, seedCompanion } from './growth.ts';
-import { crystallizeBud, eligibleLoops, localLoopVerdicts, matureFruits, reviewLoops } from './loops.ts';
+import { crystallizeBud, eligibleLoops, isEmergenceCatalyzed, localLoopVerdicts, matureFruits, reviewLoops } from './loops.ts';
 import { DISTANT_WORD, itemSeed } from './outings.ts';
 import { branchAnchors, newProfile, prepareResonance, recordResearch, researchFor, settleCradle } from './profile-v3.ts';
 import { pressBand } from './readings.ts';
@@ -310,7 +310,7 @@ export function revealWeb(state: GameV3): GameV3 {
 export function collectEligibleLoops(state: GameV3): LoopContext | null {
   const { run } = state;
   if (run.phase !== 'web_step' || run.cycle >= 7 || run.lastLoopReviewSlice === run.slice) return null;
-  const candidates = eligibleLoops(run.web);
+  const candidates = eligibleLoops(run.web, isEmergenceCatalyzed(run));
   if (!candidates.length) return null;
   const ids = [...new Set(candidates.flatMap(loop => loop.nodeIds))];
   return { place: selectedPlace(run), candidates, nodes: ids.map(id => readStar(run.web, run.web.nodes[id])) };

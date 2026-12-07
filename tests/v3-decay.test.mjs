@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startNewRun, previewNextDecay, lingerReview, forecastAction, commitAction, playScene,
-  applyChoice, settleSlice, diffAnimations, addLink, reserveBud, reserveReunion, restoreGame, serializeGame } from '../src/game/engine-v3.ts';
+  applyChoice, settleSlice, diffAnimations, addLink, reserveBud, reserveReunion, restoreGame, serializeGame, cycleOfV3 } from '../src/game/engine-v3.ts';
 import { addSatellite, connect, newWeb, starMetrics } from '../src/game/concept-graph.ts';
 import { decayBudget, simulateDecay } from '../src/game/decay-v3.ts';
-import { briefOf, capOf, cycleOf } from '../src/game/state.ts';
+import { briefOf, capOf } from '../src/game/state.ts';
 
 const patch = (web, id, props) => ({ ...web, nodes: { ...web.nodes, [id]: { ...web.nodes[id], ...props } } });
 function late(web, slice = 33) {
   const state = startNewRun();
   const cap = capOf(slice);
-  return { ...state, run: { ...state.run, web, slice, cycle: cycleOf(slice), seasonBrief: briefOf(slice),
+  return { ...state, run: { ...state.run, web, slice, cycle: cycleOfV3(slice), seasonBrief: briefOf(slice),
     vitals: { ...state.run.vitals, hydCap: cap, pressCap: cap, hyd: cap } } };
 }
 

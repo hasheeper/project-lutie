@@ -1,12 +1,18 @@
 import { NODES } from './catalog.ts';
 import type { HydBand, PressBand } from './readings.ts';
 
+export interface WhisperStar {
+  readonly id: string;
+  readonly name: string;
+}
 export interface WhisperContext {
   readonly cycle: number;
   readonly hydBand: HydBand;
   readonly pressBand: PressBand;
   readonly litNodes: readonly string[];
   readonly extinguishedNodes: readonly string[];
+  readonly liveStars?: readonly WhisperStar[];
+  readonly extinguishedStars?: readonly WhisperStar[];
   readonly recent: readonly string[];
 }
 export interface WhisperReply {
@@ -59,14 +65,27 @@ export class LocalWhisperProvider implements WhisperProvider {
     if (ctx.pressBand === 'overload') return answer(['……唔……','……停……'], {expression:'overload', body:'flinch', glow:'flicker'});
     if (ctx.hydBand === 'critical') return answer(ctx.cycle === 1 ? ['……呜……'] : ['……干……','……好累……'], {expression:'drowsy'});
     if (ctx.cycle === 1) return answer(['……咕噜？','……啵。','……呜？'], {glassTouch:true, water:'ripple'});
-    const named = namesByLength.find(node => input.includes(node.zh));
+    const starPool = new Map<string, { zh: string; dynamic: boolean }>();
+    for (const node of namesByLength) starPool.set(node.id, { zh: node.zh, dynamic: false });
+    for (const star of [...(ctx.extinguishedStars ?? []), ...(ctx.liveStars ?? [])]) {
+      if (star?.id && star?.name) starPool.set(star.id, { zh: star.name, dynamic: !starPool.has(star.id) });
+    }
+    const named = [...starPool.entries()]
+      .map(([id, info]) => ({ id, zh: info.zh, dynamic: info.dynamic }))
+      .sort((a, b) => b.zh.length - a.zh.length || Number(b.dynamic) - Number(a.dynamic))
+      .find(node => input.includes(node.zh));
     const alias = words.find(w => w.match.test(input));
     const aliasLength = alias?.match.exec(input)?.[0].length ?? 0;
-    const word = named && named.zh.length > aliasLength ? words.find(w => w.id === named.id) : alias;
+    const preferNamed = named && (named.zh.length > aliasLength || (named.dynamic && named.zh.length >= aliasLength));
+    const word = preferNamed ? words.find(w => w.id === named.id) : alias;
     const id = word?.id ?? named?.id;
+    const isLit = (nodeId: string) =>
+      ctx.litNodes.includes(nodeId) || (ctx.liveStars?.some(star => star.id === nodeId) ?? false);
+    const isExtinguished = (nodeId: string) =>
+      ctx.extinguishedNodes.includes(nodeId) || (ctx.extinguishedStars?.some(star => star.id === nodeId) ?? false);
     if (ctx.cycle >= 7) {
-      if (id && ctx.extinguishedNodes.includes(id)) return answer(['……以前……叫什么……','……好像……忘了。'], {expression:'drowsy', glow:'flicker'});
-      if (id && ctx.litNodes.includes(id)) return answer([word?.fragment ?? ('……' + named!.zh + '。'), '……还记得……一点。']);
+      if (id && isExtinguished(id)) return answer(['……以前……叫什么……','……好像……忘了。'], {expression:'drowsy', glow:'flicker'});
+      if (id && isLit(id)) return answer([word?.fragment ?? ('……' + named!.zh + '。'), '……还记得……一点。']);
       if (id) return answer(['……嗯？……什么？','……这个……？']);
       return answer(['……你……还在？','……刚才……是谁？','……听不清了……'], {expression:'drowsy'});
     }
@@ -74,8 +93,8 @@ export class LocalWhisperProvider implements WhisperProvider {
       const echo = word?.echo ?? named?.zh ?? Array.from(input.trim()).slice(0, 2).join('、');
       return answer(echo ? ['……' + echo + '。','……' + echo + '？'] : ['……嗯？'], {glassTouch:true});
     }
-    if (word) return answer(ctx.litNodes.includes(word.id) ? word.known : word.newWord, {glassTouch:true, glow:'pulse', water:'ripple'});
-    if (named) return answer(ctx.litNodes.includes(named.id)
+    if (word) return answer(isLit(word.id) ? word.known : word.newWord, {glassTouch:true, glow:'pulse', water:'ripple'});
+    if (named) return answer(isLit(named.id)
       ? ['……' + named.zh + '。我还记得。', '嗯。你以前说给我听过。']
       : ['……' + named.zh + '？', '……你再说一遍，好吗？']);
     const lines = ordinary.find(([match]) => match.test(input))?.[1];

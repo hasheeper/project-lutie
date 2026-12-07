@@ -177,3 +177,29 @@ test('soil averages its parents with the place and a fruit matures on the first 
   assert.ok(mature.nodes.home.alive);
   assert.equal(matureFruits(graph(mature, { cycle: 4, slice: 18 }), 'living'), mature);
 });
+
+test('ether tide and ether-surge catalyze loop readiness, wake thresholds and review capacity', () => {
+  let web = { ...newWeb(), edges: {} };
+  const ids = ['water', 'light', 'glass'];
+  for (const id of ids) web = reinforce(web, id, 2);
+  // mean = 3.0? Wait: add one extra reinforce so mean = 3.67, min = 3.0 (below 4.0 normal, above 3.4 catalyzed)
+  web = reinforce(web, 'water', 2);
+  for (const [i, a] of ids.entries()) for (const b of ids.slice(i + 1)) web = connect(web, a, b);
+  const calm = graph(web, { phase: 'web_step', air: 'still' });
+  assert.equal(collectEligibleLoops(calm), null);
+  assert.equal(readGame(calm).loops[0].membrane, 'brewing');
+
+  const tide = { ...calm, run: { ...calm.run, air: 'tide' } };
+  assert.equal(readGame(selectAir(graph(web, { phase: 'brief', air: 'still' }), 'tide')).loops[0].membrane, 'ready');
+  assert.equal(readGame(tide).loops[0].membrane, 'ready');
+  assert.equal(collectEligibleLoops(tide).candidates.length, 1);
+
+  const surge = { ...calm, run: { ...calm.run, seasonBrief: { id: 'ether-surge', title: '以太微涌', summary: '', modifiers: { budChargeBonus: 1 } } } };
+  assert.equal(readGame(surge).loops[0].membrane, 'ready');
+  assert.equal(collectEligibleLoops(surge).candidates.length, 1);
+
+  const [loop] = scanLoops(web);
+  const asleep = reviewLoops(tide, 'pool', [loop], [{ key: loop.key, kind: 'PASS' }]);
+  assert.equal(loopSleeping(asleep.run.web, { ...loop, mean: loop.mean * 1.22 }, false), true);
+  assert.equal(loopSleeping(asleep.run.web, { ...loop, mean: loop.mean * 1.22 }, true), false);
+});

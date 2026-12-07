@@ -29,15 +29,28 @@ export class LocalWhisperProvider {
             return answer(ctx.cycle === 1 ? ['……呜……'] : ['……干……', '……好累……'], { expression: 'drowsy' });
         if (ctx.cycle === 1)
             return answer(['……咕噜？', '……啵。', '……呜？'], { glassTouch: true, water: 'ripple' });
-        const named = namesByLength.find(node => input.includes(node.zh));
+        const starPool = new Map();
+        for (const node of namesByLength)
+            starPool.set(node.id, { zh: node.zh, dynamic: false });
+        for (const star of [...(ctx.extinguishedStars ?? []), ...(ctx.liveStars ?? [])]) {
+            if (star?.id && star?.name)
+                starPool.set(star.id, { zh: star.name, dynamic: !starPool.has(star.id) });
+        }
+        const named = [...starPool.entries()]
+            .map(([id, info]) => ({ id, zh: info.zh, dynamic: info.dynamic }))
+            .sort((a, b) => b.zh.length - a.zh.length || Number(b.dynamic) - Number(a.dynamic))
+            .find(node => input.includes(node.zh));
         const alias = words.find(w => w.match.test(input));
         const aliasLength = alias?.match.exec(input)?.[0].length ?? 0;
-        const word = named && named.zh.length > aliasLength ? words.find(w => w.id === named.id) : alias;
+        const preferNamed = named && (named.zh.length > aliasLength || (named.dynamic && named.zh.length >= aliasLength));
+        const word = preferNamed ? words.find(w => w.id === named.id) : alias;
         const id = word?.id ?? named?.id;
+        const isLit = (nodeId) => ctx.litNodes.includes(nodeId) || (ctx.liveStars?.some(star => star.id === nodeId) ?? false);
+        const isExtinguished = (nodeId) => ctx.extinguishedNodes.includes(nodeId) || (ctx.extinguishedStars?.some(star => star.id === nodeId) ?? false);
         if (ctx.cycle >= 7) {
-            if (id && ctx.extinguishedNodes.includes(id))
+            if (id && isExtinguished(id))
                 return answer(['……以前……叫什么……', '……好像……忘了。'], { expression: 'drowsy', glow: 'flicker' });
-            if (id && ctx.litNodes.includes(id))
+            if (id && isLit(id))
                 return answer([word?.fragment ?? ('……' + named.zh + '。'), '……还记得……一点。']);
             if (id)
                 return answer(['……嗯？……什么？', '……这个……？']);
@@ -48,9 +61,9 @@ export class LocalWhisperProvider {
             return answer(echo ? ['……' + echo + '。', '……' + echo + '？'] : ['……嗯？'], { glassTouch: true });
         }
         if (word)
-            return answer(ctx.litNodes.includes(word.id) ? word.known : word.newWord, { glassTouch: true, glow: 'pulse', water: 'ripple' });
+            return answer(isLit(word.id) ? word.known : word.newWord, { glassTouch: true, glow: 'pulse', water: 'ripple' });
         if (named)
-            return answer(ctx.litNodes.includes(named.id)
+            return answer(isLit(named.id)
                 ? ['……' + named.zh + '。我还记得。', '嗯。你以前说给我听过。']
                 : ['……' + named.zh + '？', '……你再说一遍，好吗？']);
         const lines = ordinary.find(([match]) => match.test(input))?.[1];

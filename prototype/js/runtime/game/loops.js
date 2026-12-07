@@ -44,18 +44,22 @@ export function scanLoops(web) {
     }
     return loops.sort((a, b) => b.mean - a.mean || compareId(a.key, b.key));
 }
-export function loopSleeping(web, loop) {
+export const isEmergenceCatalyzed = (run) => run.air === 'tide' || (run.seasonBrief.modifiers.budChargeBonus ?? 0) > 0;
+export function loopSleeping(web, loop, catalyzed = false) {
     const old = web.loopCooldowns[loop.key];
-    if (old === undefined || loop.mean + EPS >= old * 1.35)
+    const factor = catalyzed ? 1.2 : 1.35;
+    if (old === undefined || loop.mean + EPS >= old * factor)
         return false;
     return !loop.effectiveDimensions.some((mask, i) => dimensionCount(mask) > 1 && (mask & ~(web.loopCooldownDimensions[loop.key]?.[i] ?? 0)) !== 0);
 }
-export const readyLoop = (loop) => loop.mean + EPS >= 4 && loop.minimum + EPS >= 2;
-export function eligibleLoops(web) {
+export const readyLoop = (loop, catalyzed = false) => loop.mean + EPS >= (catalyzed ? 3.4 : 4) && loop.minimum + EPS >= (catalyzed ? 1.8 : 2);
+export function eligibleLoops(web, catalyzed = false) {
     if (web.buds.filter(bud => bud.status !== 'crystallized').length >= 2)
         return [];
     const occupied = new Set([...web.completedLoops, ...web.buds.map(bud => bud.loopKey)]);
-    return scanLoops(web).filter(loop => readyLoop(loop) && !occupied.has(loop.key) && !loopSleeping(web, loop)).slice(0, 3);
+    return scanLoops(web)
+        .filter(loop => readyLoop(loop, catalyzed) && !occupied.has(loop.key) && !loopSleeping(web, loop, catalyzed))
+        .slice(0, catalyzed ? 4 : 3);
 }
 export function localLoopVerdicts({ candidates, nodes }) {
     const byId = new Map(nodes.map(node => [node.id, node]));

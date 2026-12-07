@@ -1,5 +1,5 @@
 import { birthStar, compareId, connect, findConcept, liveEdges, liveStar, liveStars, reinforce, semanticKey, starMetrics, validName } from './concept-graph.ts';
-import type { GameV3, Id, Loop, LoopContext, LoopVerdict, Place, WebV3 } from './core-types.ts';
+import type { GameV3, Id, Loop, LoopContext, LoopVerdict, Place, RunV3, WebV3 } from './core-types.ts';
 import { FRUIT_AXES, inheritSoil } from './soil.ts';
 import { clampPoints, dimensionCount, dominantAxis, effectiveMask, EPS, validPoints } from './spectrum.ts';
 
@@ -44,20 +44,27 @@ export function scanLoops(web: WebV3): Loop[] {
   return loops.sort((a, b) => b.mean - a.mean || compareId(a.key, b.key));
 }
 
-export function loopSleeping(web: WebV3, loop: Loop) {
+export const isEmergenceCatalyzed = (run: Pick<RunV3, 'air' | 'seasonBrief'>) =>
+  run.air === 'tide' || (run.seasonBrief.modifiers.budChargeBonus ?? 0) > 0;
+
+export function loopSleeping(web: WebV3, loop: Loop, catalyzed = false) {
   const old = web.loopCooldowns[loop.key];
-  if (old === undefined || loop.mean + EPS >= old * 1.35) return false;
+  const factor = catalyzed ? 1.2 : 1.35;
+  if (old === undefined || loop.mean + EPS >= old * factor) return false;
   return !loop.effectiveDimensions.some((mask, i) =>
     dimensionCount(mask) > 1 && (mask & ~(web.loopCooldownDimensions[loop.key]?.[i] ?? 0)) !== 0
   );
 }
 
-export const readyLoop = (loop: Loop) => loop.mean + EPS >= 4 && loop.minimum + EPS >= 2;
+export const readyLoop = (loop: Loop, catalyzed = false) =>
+  loop.mean + EPS >= (catalyzed ? 3.4 : 4) && loop.minimum + EPS >= (catalyzed ? 1.8 : 2);
 
-export function eligibleLoops(web: WebV3) {
+export function eligibleLoops(web: WebV3, catalyzed = false) {
   if (web.buds.filter(bud => bud.status !== 'crystallized').length >= 2) return [];
   const occupied = new Set([...web.completedLoops, ...web.buds.map(bud => bud.loopKey)]);
-  return scanLoops(web).filter(loop => readyLoop(loop) && !occupied.has(loop.key) && !loopSleeping(web, loop)).slice(0, 3);
+  return scanLoops(web)
+    .filter(loop => readyLoop(loop, catalyzed) && !occupied.has(loop.key) && !loopSleeping(web, loop, catalyzed))
+    .slice(0, catalyzed ? 4 : 3);
 }
 
 export function localLoopVerdicts({ candidates, nodes }: LoopContext): readonly LoopVerdict[] {

@@ -42,14 +42,20 @@ test('six equal canon routes include any pair of surviving mature or high-order 
   const garden = addStar(base, 'home', '依恋', { role: 'fruit', m: 60, repeatCount: 3 });
   assert.equal(confirm(garden, 'keep').run.ending.stage.stageId, 'PRIVATE_GARDEN');
   assert.equal(confirm(garden, 'reverse'), garden);
-  const pair = addStar(garden, 'freedom', '自由', { role: 'fruit', m: 60, repeatCount: 3 });
+  const pair = addStar(garden, 'freedom', '远方', { role: 'fruit', m: 60, repeatCount: 3 });
   assert.equal(confirm(pair, 'reverse').run.ending.stage.stageId, 'REVERSAL');
   const mixed = addStar(garden, 'twilight', '暮色的余温', { m: 25 });
   assert.equal(confirm(mixed, 'reverse').run.ending.stage.stageId, 'REVERSAL');
+  const twoWild = addStar(addStar(base, 'wild-a', '潮声', { m: 35 }), 'wild-b', '余温', { m: 30 });
+  assert.equal(confirm(twoWild, 'reverse').run.ending.stage.stageId, 'REVERSAL');
+  assert.equal(confirm(twoWild, 'none').run.ending.stage.stageId, 'UNCLASSIFIED');
   const outing = { mode: 'carry', dest: 'shoal' };
   assert.equal(confirm({ ...pair, run: { ...pair.run, history: [{ outing }] } }, 'release').run.ending.stage.stageId, 'FOG_SEA');
+  const selfOnly = addStar(base, 'identity', '自我', { role: 'fruit', m: 60, repeatCount: 2 });
+  assert.equal(confirm({ ...selfOnly, run: { ...selfOnly.run, history: [{ outing }] } }, 'release').run.ending.stage.stageId, 'FOG_SEA');
   const { institute } = pair.run;
   const disclosed = { ...pair, run: { ...pair.run, institute: { ...institute, reports: { ...institute.reports, 3: 'report' } } } };
+  assert.equal(confirm(disclosed, 'keep'), disclosed);
   const ending = confirm(disclosed, 'institute').run.ending;
   assert.equal(ending.stage.stageId, 'NORLENS');
   assert.equal(ending.beats.length, 6);
@@ -400,4 +406,23 @@ test('sealed colours, scene keys and live cradle anchors survive reloads and old
   assert.deepEqual(restored,saved);
   assert.equal(game.forecastAction({...saved,run:{...saved.run,vitals:{...saved.run.vitals,hyd:40}}},
     {kind:'outing',mode:'carry',dest:'street'}).reason,'凝润不足，需先回池补水');
+});
+
+test('DEMO first visit to each room plays its authored intro script before rotating seasonal studies', () => {
+  const fresh = game.startNewRun();
+  const introCheck = [
+    ['pool', /脚趾，在水里/],
+    ['office', /十二毫米|手，过不去/],
+    ['support', /柱子里面，也是我吗/],
+    ['living', /书里画的这片海/],
+    ['dining', /焦糖布丁/],
+  ];
+  for (const [name, pattern] of introCheck) {
+    const theatre = game.playScene(game.commitAction(fresh, room(name)));
+    const combined = theatre.run.turn.script.beats.map(b => b.text).join(' ');
+    assert.match(combined, pattern, name + ' should play authored intro on first visit');
+  }
+  const visited = settleRoom(fresh, room('office'));
+  const secondVisit = game.playScene(game.commitAction(game.advanceSlice(game.enterWebStep(visited)), room('office')));
+  assert.doesNotMatch(secondVisit.run.turn.script.beats.map(b => b.text).join(' '), /手，过不去/);
 });

@@ -2,7 +2,7 @@ import { actionPhase, actionProblem, applyVitalDelta, climateDelta, entryDelta }
 import { addSatellite, findConcept, lightSeed, liveStar, liveStars, newWeb, playerLink, reinforce } from "./concept-graph.js";
 import { simulateDecay } from "./decay-v3.js";
 import { applyGrowth, eventPoints, localGrowth, placeOf, promoteCatalyst, seedCompanion } from "./growth.js";
-import { crystallizeBud, eligibleLoops, localLoopVerdicts, matureFruits, reviewLoops } from "./loops.js";
+import { crystallizeBud, eligibleLoops, isEmergenceCatalyzed, localLoopVerdicts, matureFruits, reviewLoops } from "./loops.js";
 import { DISTANT_WORD, itemSeed } from "./outings.js";
 import { branchAnchors, newProfile, prepareResonance, recordResearch, researchFor, settleCradle } from "./profile-v3.js";
 import { pressBand } from "./readings.js";
@@ -308,7 +308,7 @@ export function collectEligibleLoops(state) {
     const { run } = state;
     if (run.phase !== 'web_step' || run.cycle >= 7 || run.lastLoopReviewSlice === run.slice)
         return null;
-    const candidates = eligibleLoops(run.web);
+    const candidates = eligibleLoops(run.web, isEmergenceCatalyzed(run));
     if (!candidates.length)
         return null;
     const ids = [...new Set(candidates.flatMap(loop => loop.nodeIds))];

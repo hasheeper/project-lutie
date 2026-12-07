@@ -106,9 +106,11 @@ export function readStability(reinforcement: number): Reading<Stability> {
   return { kind: 'flickering', label: '微弱摇曳' };
 }
 
-export function readMembrane(loop: Loop): Membrane {
-  if (loop.mean + EPS >= 4 && loop.minimum + EPS >= 2) return 'ready';
-  return Math.min(loop.mean / 4, loop.minimum / 2) + EPS >= .7 ? 'brewing' : 'none';
+export function readMembrane(loop: Loop, catalyzed = false): Membrane {
+  const meanBar = catalyzed ? 3.4 : 4;
+  const minBar = catalyzed ? 1.8 : 2;
+  if (loop.mean + EPS >= meanBar && loop.minimum + EPS >= minBar) return 'ready';
+  return Math.min(loop.mean / meanBar, loop.minimum / minBar) + EPS >= .7 ? 'brewing' : 'none';
 }
 
 const seasonalNotes: Readonly<Record<string, string>> = {

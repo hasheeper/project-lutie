@@ -108,10 +108,12 @@ export function readStability(reinforcement) {
         return { kind: 'steady', label: '清晰稳固' };
     return { kind: 'flickering', label: '微弱摇曳' };
 }
-export function readMembrane(loop) {
-    if (loop.mean + EPS >= 4 && loop.minimum + EPS >= 2)
+export function readMembrane(loop, catalyzed = false) {
+    const meanBar = catalyzed ? 3.4 : 4;
+    const minBar = catalyzed ? 1.8 : 2;
+    if (loop.mean + EPS >= meanBar && loop.minimum + EPS >= minBar)
         return 'ready';
-    return Math.min(loop.mean / 4, loop.minimum / 2) + EPS >= .7 ? 'brewing' : 'none';
+    return Math.min(loop.mean / meanBar, loop.minimum / minBar) + EPS >= .7 ? 'brewing' : 'none';
 }
 const seasonalNotes = {
     'warm-current': '南侧浅层回暖，在岸上时水分流失减缓。',

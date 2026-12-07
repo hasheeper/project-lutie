@@ -37,3 +37,12 @@ test('a recognisable root cannot stand in for a forgotten compound concept', asy
   assert.equal((await reply('水',context)).text,'……水。托着。');
   assert.match((await reply('外边',{cycle:4})).text,/外面/);
 });
+
+test('offline whisper recognises and forgets dynamic V3 stars by name', async () => {
+  const live = {cycle:4, litNodes:['water','star-9'], extinguishedNodes:[], liveStars:[{id:'star-9',name:'余温'}]};
+  assert.match((await reply('玻璃上还有余温吗', live)).text, /余温|记得|听过/);
+  const echo = await reply('余温', {...live, cycle:2});
+  assert.match(echo.text, /余温/);
+  const gone = {cycle:7, litNodes:['water'], extinguishedNodes:['star-9'], extinguishedStars:[{id:'star-9',name:'余温'}]};
+  assert.match((await reply('还记得余温吗', gone)).text, /叫什么|忘了/);
+});

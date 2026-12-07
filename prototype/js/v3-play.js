@@ -35,6 +35,7 @@ import './confirm.js';
 import { installFinale } from './finale-folio.js';
 import { archiveShelves } from './archive-shelves.js';
 import { installSystem } from './system.js';
+import { installTitle } from './title.js';
 import { installWhisper } from './whisper.js';
 import { installSeason } from './season.js';
 import { installAgentPresence } from './agent-presence.js';
@@ -233,6 +234,8 @@ const showcaseFlow = showcase ? (await import('./v3-showcase.js')).showcaseTrans
 if(preview || showcase) stage.dataset.preview=params.get('preview');
 stage.querySelector('#demo')?.setAttribute('hidden','');
 installSystem(L,runPort);
+const skipTitle = Boolean(preview || showcase || presenceDemo || params.get('skipTitle') === '1');
+installTitle(L,runPort,{enabled:!skipTitle});
 for (const [key,name] of Object.entries(placeNames)) if (key!=='pool') L.Shore.register(key,name,sceneArt[key]);
 installWeb(L,{catalog:chart.catalog,game:chart,ink:spectrumInk(chart),spacing:1.075,actions,makeTopology:createTopology});
 installInspector(chart,chart.catalog.NODES,review,listen);
@@ -241,11 +244,12 @@ const mapPorts={forecast,outingForecast,canVisit,checkOuting,selectAir:E.selectA
   lookbackAvailable:()=>false, instruments:()=>game.get().instruments, claimInstrument:id=>game.update(s=>E.claimInstrument(s,id))};
 installConsoleMap(L,runPort,mapPorts);
 installRooms(L,runPort,{canVisit,forecast,chooseAction:E.chooseAction,depart,outingEstimate:outingForecast});
+const matchingSeeds = (_, { item }) => game.select(s => Object.values(s.run.web.satellites).filter(sat =>
+  sat.status === 'attached' && sat.catalyst?.itemTags?.some(tag => item.tags?.includes(tag)))
+  .map(sat => ({ targetKnowledgeId: sat.catalyst.targetId, name: sat.name })));
 installConsoleArchive(L,{get:()=>({...getRun(),web:chart.get().web}),subscribe:game.subscribe},{
   shelves:archiveShelves(game), reportReadings:i=>({support:i.supportLevel ? '补给增加' : '常规补给',scrutiny:i.scrutiny ? '观察趋密' : '例行观察'}),
-  nodeName,matchingSeeds:(_, {item})=>game.select(s=>Object.values(s.run.web.satellites).filter(sat=>
-    sat.status==='attached' && sat.catalyst?.itemTags?.some(tag=>item.tags?.includes(tag)))
-    .map(sat=>({targetKnowledgeId:sat.catalyst.targetId, name:sat.name}))),readMemory:replay,cameraPlace,catalogue:chart.catalog.NODES});
+  nodeName,matchingSeeds,readMemory:replay,cameraPlace,catalogue:chart.catalog.NODES});
 installVitals(L,runPort,{selectAir:E.selectAir,forecast});
 installTheatre(L,runPort,{applyChoice:E.applyChoice,setBeat:E.setBeat,startScene:E.playScene,
   prepareReply:sample.prepareReply,
@@ -266,20 +270,26 @@ installTheatre(L,runPort,{applyChoice:E.applyChoice,setBeat:E.setBeat,startScene
     }
   }});
 startStage(L,{watch(fn){
-  const draw=()=>{const v=game.get();fn({selecting:['brief','choose'].includes(v.phase),canAdvance:v.phase==='web_step',
-    budReady:v.buds.some(b=>b.available),webPending:v.phase==='web_step',visitDue:!!instituteYear(getRun()),hasResonance:false});};
+  const draw=()=>{const v=game.get(), r=getRun();
+    const hasResonance = v.cycle < 7 && r.items.some(item => matchingSeeds(null, { item }).length > 0);
+    fn({selecting:['brief','choose'].includes(v.phase),canAdvance:v.phase==='web_step',
+    budReady:v.buds.some(b=>b.available),webPending:v.phase==='web_step',visitDue:!!instituteYear(r),hasResonance});};
   game.subscribe(draw);draw();},finish:()=>L.Theatre.finish()});
 installFeedback(runPort,(prev,next,events)=>{
   if (prev.runIndex!==next.runIndex) return [];
   const changes=[...events];
   if(next.slice===prev.slice+1 && next.phase==='brief') changes.push({type:'sliceAdvanced',from:prev.slice,to:next.slice});
   if(next.vitals.hydCap<prev.vitals.hydCap) changes.push({type:'capShrink',hyd:[prev.vitals.hydCap,next.vitals.hydCap]});
+  if(prev.vitals.hyd>0 && next.vitals.hyd===0) changes.push({type:'danger',kind:'dry'});
+  if(!prev.vitals.overloadTriggered && next.vitals.overloadTriggered) changes.push({type:'danger',kind:'overload'});
   if(next.vitals!==prev.vitals) changes.push({type:'vitals',hyd:next.vitals.hyd-prev.vitals.hyd,press:next.vitals.press-prev.vitals.press});
   if(next.air!==prev.air) changes.push({type:'air',from:prev.air,to:next.air});
   return changes;
 },notices);
 L.Vitals.init(stage); L.Shore.init(stage); L.Theatre.init(stage); L.Rooms.init(stage);
-const readingPort={get:()=>({...getRun(),web:chart.get().web}),subscribe:runPort.subscribe};
+const readingPort={get:()=>{const v=game.get(); return {...getRun(),web:chart.get().web,
+  liveStars:v.nodes.filter(n=>n.alive).map(n=>({id:n.id,name:n.name})),
+  extinguishedStars:v.nodes.filter(n=>!n.alive).map(n=>({id:n.id,name:n.name}))};},subscribe:runPort.subscribe};
 installWhisper(readingPort);
 if(!preview) installSeason(readingPort, { beforeReveal:showcaseFlow?.revealSeason });
 installFinale(game,{cradle:sample.cradle});

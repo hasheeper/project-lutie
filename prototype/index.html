@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="css/console.css">
   <link rel="stylesheet" href="css/feedback.css">
   <link rel="stylesheet" href="css/spectrum.css">
+  <link rel="stylesheet" href="css/title.css">
   <link rel="stylesheet" href="css/agent-presence.css">
 </head>
 <body>
@@ -483,6 +484,9 @@
       <div class="map__views" id="mapViews"></div>
     </div>
   </div>
+
+  <!-- Full-bleed living title screen overlay (title.js); sits below AgentPresence & Confirm -->
+  <section class="title-screen" id="titleScreen" aria-label="光与水的孩子 · 主菜单" hidden></section>
 
   <!-- Scene change and brief changes of light within a shot (passage.js) -->
   <section id="agentPresence" role="dialog" aria-modal="true" aria-labelledby="presenceTitle" tabindex="-1" hidden>

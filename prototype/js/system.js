@@ -87,7 +87,10 @@ export function installSystem(L, game) {
     const clock = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' });
     function printRecord(run) {
       const reset = sheet.querySelector('.row__restart');
-      if (reset && game.canReset !== undefined) reset.disabled = !game.canReset;
+      if (reset) {
+        if (game.canReset !== undefined) reset.disabled = !game.canReset;
+        if (game.demoStart !== undefined) reset.textContent = game.demoStart ? '重置本轮 · 返回 CYCLE 02' : '重置本轮 · 返回 CYCLE 01';
+      }
       const saved = game.savedAt === null ? '尚未保存' : '保存于 ' + clock.format(game.savedAt);
       record.textContent = `${yearStamp(run.slice)} · 快照 ${run.snapshots.length} 段 · ${saved}`;
     }

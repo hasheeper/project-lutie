@@ -311,13 +311,13 @@ function firstScenes(ctx, script) {
     });
     return { ...script, beats };
 }
-export function seasonalStudy(ctx, original) {
+export function seasonalStudy(ctx, original, preferIntro = false) {
     const roomStudies = STUDIES.filter(s => s.room === ctx.actionTarget);
     const candidates = roomStudies.filter(s => ctx.knownWhitelist.includes(s.host));
     const fresh = candidates.filter(s => !ctx.knownWhitelist.includes(s.node) && !ctx.extinguishedNodes.includes(s.node));
     const seed = ctx.activeSeeds.find(s => roomStudies.some(row => row.node === s.targetKnowledgeId)
         && (s.triggerRooms?.includes(ctx.actionTarget) || !s.triggerRooms?.length));
-    if ((ctx.slice <= 2 && !seed) || !candidates.length)
+    if (((preferIntro || ctx.slice <= 2) && !seed) || !candidates.length)
         return firstScenes(ctx, original);
     const study = roomStudies.find(s => s.node === seed?.targetKnowledgeId)
         ?? fresh[0] ?? candidates[(ctx.slice - 1) % candidates.length];

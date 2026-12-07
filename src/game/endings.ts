@@ -55,10 +55,11 @@ export function finaleOptions(state: GameV3) {
   const minds = survivingMinds(state);
   const mature = minds.filter(entry => entry.mature);
   if (minds.filter(entry => entry.mature || entry.isMind).length >= 2) intents.push('reverse');
-  if (mature.length && Object.values(run.institute.reports).includes('report')) intents.push('institute');
-  if (mature.some(entry => entry.node.id === 'freedom') &&
+  const disclosed = Object.values(run.institute.reports).includes('report');
+  if (mature.length && disclosed) intents.push('institute');
+  if (mature.some(entry => entry.node.id === 'freedom' || entry.node.id === 'identity') &&
     run.history.some(entry => entry.outing?.dest === 'shoal' && entry.outing.mode === 'carry')) intents.push('release');
-  if (mature.some(entry => entry.node.id === 'home')) intents.push('keep');
+  if (mature.some(entry => entry.node.id === 'home') && !disclosed) intents.push('keep');
   const candidates = awaitingEnding(state) ? minds.flatMap(({ node }) => {
     const core = buildCore(run, node.id, 0);
     return core ? [{ id: node.id, name: core.name, isWild: core.isWild, isMind: core.isMind }] : [];
@@ -98,7 +99,8 @@ function routeEnding(state: GameV3, choice: FinaleChoice): EndingStageSheet {
     ? fruit.length || state.run.caseRecalled ? 'LETTING_GO' : 'STILL_WATER'
     : stageForIntent[choice.intent];
   let subtitle = wild[0]?.node ?? fruit[0]?.node;
-  if (wild.length && (!fruit.length || wild[0].reinforcement + EPS >= 1.3 * fruit[0].reinforcement || anchoredWild)) {
+  const activeCanon = choice.intent === 'reverse' || choice.intent === 'institute' || choice.intent === 'release' || choice.intent === 'keep';
+  if (!activeCanon && wild.length && (!fruit.length || wild[0].reinforcement + EPS >= 1.3 * fruit[0].reinforcement || anchoredWild)) {
     stageId = 'UNCLASSIFIED';
     subtitle = (anchoredWild ? anchored[0] : wild[0]).node;
   }

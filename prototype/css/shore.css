@@ -45,6 +45,34 @@
   --pad: 12, 22, 31;
   --lamp-x: 79%;
 }
+.stage[data-room="office"] {
+  --room-light: 186, 224, 236;
+  --room-ink: #1f333f;
+  --room-deep: #111c26;
+  --pad: 11, 21, 30;
+  --lamp-x: 24%;
+}
+.stage[data-room="street"] {
+  --room-light: 248, 224, 186;
+  --room-ink: #3c312b;
+  --room-deep: #211a18;
+  --pad: 24, 19, 17;
+  --lamp-x: 42%;
+}
+.stage[data-room="shoal"] {
+  --room-light: 204, 234, 240;
+  --room-ink: #223942;
+  --room-deep: #132128;
+  --pad: 12, 24, 31;
+  --lamp-x: 52%;
+}
+.stage[data-room="institute"] {
+  --room-light: 232, 226, 208;
+  --room-ink: #343433;
+  --room-deep: #1d1e1f;
+  --pad: 19, 21, 23;
+  --lamp-x: 68%;
+}
 
 /* ── What is not there ────────────────────────────────── */
 
@@ -323,7 +351,6 @@
 }
 
 .stage[data-place="shore"] .w-dialog[data-speaker="inner"] .w-dialog__whisper {
-  top: 42px;
   color: rgba(246, 242, 236, 0.92);
 }
 

@@ -110,7 +110,10 @@ function send() {
   sent.push(now);
   const token = session, run = game.get();
   const context = {cycle:run.cycle, hydBand:hydBand(run.vitals), pressBand:pressBand(run.vitals),
-    litNodes:[...run.web.litNodes], extinguishedNodes:[...run.web.extinguishedNodes], recent:[...recent]};
+    litNodes:[...run.web.litNodes], extinguishedNodes:[...run.web.extinguishedNodes],
+    ...(run.liveStars ? {liveStars:run.liveStars} : {}),
+    ...(run.extinguishedStars ? {extinguishedStars:run.extinguishedStars} : {}),
+    recent:[...recent]};
   const tired = sent.length >= 3 && context.hydBand !== 'critical' && context.pressBand !== 'overload';
   const reply = tired ? Promise.resolve({text:'……', expression:'drowsy', glow:'steady'}) : provider.reply(input, context);
   const live = expected => token === session && state === expected && available();

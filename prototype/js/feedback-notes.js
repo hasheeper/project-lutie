@@ -9,6 +9,8 @@ const inspirationWord = change => change > 0 ? '灵感凝聚' : '灵感消散';
 // A notice describes a single change, even when several engine events describe its cause and result.
 export function notices(events, next, prev) {
   const notes = new Map();
+  const starName = id => next.web?.nodes?.[id]?.name ?? prev.web?.nodes?.[id]?.name ?? nodeName(id);
+  const satName = id => next.web?.satellites?.[id]?.name ?? prev.web?.satellites?.[id]?.name ?? '';
   function add(key, source, icon, title, caption, names = [], value = '', tone = 'mint') {
     const note = notes.get(key);
     if (note) note.names.push(...names);
@@ -87,13 +89,39 @@ export function notices(events, next, prev) {
       case 'institute':
         if (gain) add('institute', 'archive', 'archive', '研究所回函', 'INSTITUTE', [e.decision === 'hide' ? '保留秘密' : '如实上报']);
         break;
+      case 'graph_changed': {
+        if (!gain) break;
+        const promotedIds = new Set((e.promotions ?? []).map(p => p.nodeId));
+        if (promotedIds.size) {
+          add('promote', 'web', 'knowledge', '伴星升格', 'PROMOTE', [...promotedIds].map(starName), '', 'knowledge');
+        }
+        const born = (e.bornNodeIds ?? []).filter(id => !promotedIds.has(id));
+        if (born.length) {
+          add('lit', 'web', 'cognition', '星辰点亮', 'STAR', born.map(starName), '', 'cyan');
+        }
+        if ((e.addedEdgeIds ?? []).length && next.inspirationSpent > prev.inspirationSpent) {
+          const pairs = e.addedEdgeIds
+            .map(id => next.web?.edges?.[id]?.ends)
+            .filter(Boolean)
+            .map(([a, b]) => starName(a) + '与' + starName(b));
+          if (pairs.length) add('link', 'web', 'satellites', '建立连线', 'CONNECTION', pairs, '', 'cyan');
+        }
+        if ((e.lostSatelliteIds ?? []).length) {
+          const names = e.lostSatelliteIds.map(satName).filter(Boolean);
+          if (names.length) add('ambientLost', 'web', 'satellites', '伴星熄灭', 'SATELLITE', names, '', 'muted');
+        }
+        break;
+      }
+      case 'ending_ready':
+        add('ending', 'archive', 'archive', '本轮已归档', 'FINALE', [], '', 'amber');
+        break;
     }
   }
   if (hydBand(prev.vitals) !== 'critical' && hydBand(next.vitals) === 'critical' && !types.has('roomLocked') && !types.has('danger'))
     add('low', 'map', 'drop', '凝润偏低', 'VITAL ALERT', [], '', 'amber');
   const record = prev.history.at(-1);
   if (advanced && record?.slice === prev.slice && record.lost.length)
-    add('lost', 'web', 'perception', '星点熄灭', 'AFTERGLOW', record.lost.map(nodeName), '', 'muted');
+    add('lost', 'web', 'perception', '星点熄灭', 'AFTERGLOW', record.lost.map(starName), '', 'muted');
   return [...notes.values()];
 }
 

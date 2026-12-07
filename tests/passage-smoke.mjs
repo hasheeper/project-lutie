@@ -17,7 +17,8 @@ after(async () => { await browser?.close(); await server?.close(); });
 async function openChamber(t, reducedMotion = 'no-preference', query = '') {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion });
   t.after(() => page.close());
-  await page.goto(url + query, { waitUntil: 'domcontentloaded' });
+  const target = query || '?skipTitle=1';
+  await page.goto(url + target, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.Lutie?.Rooms && document.querySelector('.callout[data-zone="3"]'));
   return page;
 }
@@ -59,6 +60,28 @@ async function assertShot(page, phase, room) {
 }
 
 const readRun = page => page.evaluate(() => JSON.parse(localStorage.getItem('lutie.game.core.v3')).run);
+
+test('the title screen displays the logo and looping video and dismisses cleanly into the chamber', async t => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.locator('#titleScreen:not([hidden])').waitFor();
+  const ready = await page.waitForFunction(() => {
+    const logo = document.querySelector('.title__logo');
+    const video = document.querySelector('.title__video');
+    return logo?.complete && logo.naturalWidth > 0 && video && video.readyState >= 2;
+  });
+  assert.ok(ready);
+  await page.locator('[data-title-action="enter"]').click();
+  await page.locator('#titleScreen').waitFor({ state: 'hidden' });
+  const state = await page.evaluate(() => ({
+    titleAttr: document.querySelector('#stage')?.dataset.title ?? null,
+    curtainOpacity: getComputedStyle(document.querySelector('.curtain')).opacity,
+    paused: document.querySelector('.title__video')?.paused,
+    mode: window.Lutie?.store?.get('mode'),
+  }));
+  assert.deepEqual(state, { titleAttr: 'dismissed', curtainOpacity: '0', paused: true, mode: 'observe' });
+});
 
 test('the foreground canvas covers the portrait with corner rocks only', async t => {
   const page = await openChamber(t);

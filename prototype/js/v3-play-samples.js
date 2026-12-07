@@ -28,7 +28,7 @@ function atSlice(slice, opening=E.startNewRun()) {
 }
 // Finished real seasons supply the memories, history and decay report. Only the
 // surviving specimens are arranged to make every sealed capacity/route inspectable.
-function lastSeason(kind='canon', opening=E.startNewRun()) {
+function lastSeason(kind='canon', opening=E.startNewRun(), disclosed=true) {
   let state=opening;
   while (state.run.phase!=='summary') {
     const action=state.run.slice===E.DEMO_START_SLICE ? {kind:'room',room:'office'} : state.run.slice===E.DEMO_START_SLICE+1 ? {kind:'room',room:'living'} : pool;
@@ -47,7 +47,7 @@ function lastSeason(kind='canon', opening=E.startNewRun()) {
     web={...web,nodes:{...web.nodes,[id]:node},fruitMaturedAt:fruit?{...web.fruitMaturedAt,[id]:20}:web.fruitMaturedAt};
   }
   const history=state.run.history.map((h,i)=>i===5?{...h,outing:{dest:'shoal',mode:'carry'}}:h);
-  return {...state,run:{...state.run,web,history,institute:{...state.run.institute,reports:{...state.run.institute.reports,3:'report'}}}};
+  return {...state,run:{...state.run,web,history,institute:{...state.run.institute,reports:{...state.run.institute.reports,3:disclosed?'report':'hide'}}}};
 }
 function populateArchiveRun(opening) {
   const actions = [
@@ -78,7 +78,7 @@ function archiveSample(scenario) {
   const spells=[['none',[]],['farewell',[]],['keep',['ember','echo','tideline']],['institute',[]],['release',[]],['reverse',[]],['none',['twilight']]];
   for(const [i,[intent,nodeIds]] of spells.entries()) {
     const opening=previous ? E.startNextRun(previous,[]) : E.startNewRun();
-    const ticket=lastSeason(i===0?'still':i===6?'wild':'canon', opening);
+    const ticket=lastSeason(i===0?'still':i===6?'wild':'canon', opening, intent!=='keep');
     previous=E.finalizeRun(ticket,{intent,nodeIds},i+1);
 
   }

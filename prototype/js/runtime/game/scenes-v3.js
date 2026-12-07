@@ -93,11 +93,12 @@ export function prepareScene(state) {
         return specialScene(state);
     const trip = ctx.outing;
     const item = trip ? drawOutingItem(trip.dest, trip.mode, ctx) : null;
+    const firstVisit = ctx.actionTarget !== 'outing' && !state.run.history.some(entry => entry.room === ctx.actionTarget);
     let script = ctx.instituteYear ? instituteScene(ctx.instituteYear)
         : ctx.cycle >= 7 ? waningScript(ctx)
             : ctx.catalyst ? itemScene(ctx.catalyst.item, ctx.catalyst.seed)
                 : trip && item ? outingScene(trip, item)
-                    : seasonalStudy(ctx, roomScript(ctx));
+                    : seasonalStudy(ctx, roomScript(ctx), firstVisit);
     if (trip && item)
         script = withOutingFrame(script, trip, item);
     script = reportEcho(script, ctx);

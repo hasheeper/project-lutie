@@ -321,13 +321,13 @@ function firstScenes(ctx: SliceContext, script: SliceScript): SliceScript {
   return { ...script, beats };
 }
 
-export function seasonalStudy(ctx: SliceContext, original: SliceScript): SliceScript {
+export function seasonalStudy(ctx: SliceContext, original: SliceScript, preferIntro = false): SliceScript {
   const roomStudies = STUDIES.filter(s => s.room === ctx.actionTarget);
   const candidates = roomStudies.filter(s => ctx.knownWhitelist.includes(s.host));
   const fresh = candidates.filter(s => !ctx.knownWhitelist.includes(s.node) && !ctx.extinguishedNodes.includes(s.node));
   const seed = ctx.activeSeeds.find(s => roomStudies.some(row => row.node === s.targetKnowledgeId)
     && (s.triggerRooms?.includes(ctx.actionTarget) || !s.triggerRooms?.length));
-  if ((ctx.slice <= 2 && !seed) || !candidates.length) return firstScenes(ctx, original);
+  if (((preferIntro || ctx.slice <= 2) && !seed) || !candidates.length) return firstScenes(ctx, original);
   const study = roomStudies.find(s => s.node === seed?.targetKnowledgeId)
     ?? fresh[0] ?? candidates[(ctx.slice - 1) % candidates.length];
   const def = NODES.find(n => n.id === study.node)!;
