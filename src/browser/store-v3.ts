@@ -1,0 +1,224 @@
+import { DEMO_START_SLICE, diffAnimations, readGame, startNewRun, startNextRun } from '../game/engine-v3.ts';
+import type { AnimationEvent, CanonStage, GameV3, Profile, RunV3, RunView } from '../game/core-types.ts';
+import { parseGame } from '../game/save-v3.ts';
+import { defaults, emptyConfig, validConfig, type Config, type Settings } from './preferences.ts';
+
+export const keys = { core: 'lutie.game.core.v3', slots: 'lutie.game.slots.v3', settings: 'lutie.settings.v1', config: 'lutie.llm.config.v1' };
+export const slotIds = Array.from({ length: 6 }, (_, i) => 'slot-' + (i + 1));
+type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+type Auto = GameV3 & { savedAt: number | null; folio: { opening: RunV3 | null } };
+type Slot = { id: string; savedAt: number; state: Auto; meta: ReturnType<typeof metadata> };
+type Listener = (view: RunView, previous: RunView, events: readonly AnimationEvent[]) => void;
+function metadata({run}: GameV3, mode: Config['mode']) {
+  return { runIndex: run.runIndex, cycle: run.cycle, slice: run.slice, seasonTitle: run.seasonBrief.title,
+    locationKey: run.turn?.outing?.dest ?? run.turn?.target ?? 'pool', snapshotCount: run.snapshots.length, mode };
+}
+function decodeAuto(value: Auto): Auto {
+  const state = parseGame(JSON.stringify(value));
+  if (!state) throw Error('观测状态未通过 V3 校验');
+  const opening = value.folio?.opening;
+  if (opening && (opening.runIndex !== state.run.runIndex ||
+      !parseGame(JSON.stringify({ ...state, run: opening })))) throw Error('本轮起点记录损坏');
+  if (value.savedAt != null && !Number.isFinite(value.savedAt)) throw Error('保存时间无效');
+  return { ...state, savedAt: value.savedAt ?? null, folio: { opening: opening ?? null } };
+}
+function decodeSlots(input: Slot[]): Slot[] {
+  if (!Array.isArray(input) || input.length > 6 || new Set(input.map(s => s.id)).size !== input.length)
+    throw Error('槽位列表无效或重复');
+  return input.map(slot => {
+    if (!slotIds.includes(slot.id) || !Number.isFinite(slot.savedAt) || !['online','offline'].includes(slot.meta?.mode))
+      throw Error('槽位标识、模式或时间无效');
+    const state = decodeAuto(slot.state);
+    return { id: slot.id, savedAt: slot.savedAt, state, meta: metadata(state, slot.meta.mode) };
+  });
+}
+export function parseBackup(text: string) {
+  const data = JSON.parse(text);
+  if (data?.schemaVersion !== 1 || !Number.isFinite(data.exportedAt)) throw Error('备份版本或导出时间无效');
+  const slots = decodeSlots(data.slots);
+  const core = data.core === null ? null : decodeAuto(data.core);
+  return { core, slots };
+}
+export function backupName(date = new Date()) {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return 'lutie-save-' + date.getFullYear() + pad(date.getMonth()+1) + pad(date.getDate()) + '-' +
+    pad(date.getHours()) + pad(date.getMinutes()) + '.json';
+}
+function union<T>(current: readonly T[], saved: readonly T[], id: (v: T) => unknown) {
+  const values = new Map(saved.map(v => [id(v), v]));
+  for (const v of current) values.set(id(v), v);
+  return [...values.values()];
+}
+function mergeProfile(current: Profile, saved: Profile): Profile {
+  const canonArchive = { ...current.canonArchive };
+  for (const stage of Object.keys(canonArchive) as CanonStage[]) {
+    canonArchive[stage] = union(current.canonArchive[stage], saved.canonArchive[stage], v => v.runIndex + '/' + v.completedAt);
+  }
+  return { canonArchive, wildArchive: union(current.wildArchive, saved.wildArchive, v => v.runIndex + '/' + v.completedAt),
+    cabinet: union(current.cabinet, saved.cabinet, v => v.id), researchFacts: union(current.researchFacts, saved.researchFacts, v => v) };
+}
+export function createGame({ initial, storage, onError = () => {} }: {
+  initial?: GameV3; storage?: StoragePort; onError?: (message: string) => void;
+} = {}) {
+  const memory = new Map<string,string>();
+  const db: StoragePort = storage ?? { getItem: k => memory.get(k) ?? null, setItem: (k,v) => { memory.set(k,v); }, removeItem: k => { memory.delete(k); } };
+  const read = (k: string) => db.getItem(k);
+  let saveFailed = false;
+  function failure(e: unknown) {
+    saveFailed = true;
+    onError(e instanceof Error && e.name === 'QuotaExceededError' ? '本机存储空间不足，写入失败。请导出备份。' :
+      '记录操作失败 · ' + (e instanceof Error ? e.message : String(e)));
+    return false;
+  }
+  // Capture old values before a multi-key operation. A failed second write restores the first.
+  function write(entries: [string, string | null][]) {
+    const undo: [string,string | null][] = [];
+    const put = (k: string, v: string | null) => v === null ? db.removeItem(k) : db.setItem(k,v);
+    try {
+      for (const [k,v] of entries) {
+        const old = read(k);
+        if (old === v) continue;
+        put(k,v); undo.push([k,old]);
+      }
+      saveFailed = false; return true;
+    } catch (e) {
+      try { for (const [k,v] of undo.reverse()) put(k,v); } catch (rollbackError) { failure(rollbackError); }
+      return failure(e);
+    }
+  }
+  function readJSON(k: string) {
+    try { return JSON.parse(read(k) ?? 'null'); } catch { return null; }
+  }
+  const settings = { ...defaults, autoRecord: read('lutie.game.autoRecord') !== 'off' };
+  const prefs = readJSON(keys.settings);
+  function validSetting<K extends keyof Settings>(k: K, value: Settings[K]) {
+    return Object.hasOwn(defaults,k) && typeof value === typeof defaults[k] &&
+      (typeof value !== 'number' || (Number.isFinite(value) && value >= 0 && value <= 1));
+  }
+  for (const k of Object.keys(defaults) as (keyof Settings)[]) {
+    if (prefs && validSetting(k,prefs[k])) Object.assign(settings, { [k]: prefs[k] });
+  }
+  const storedConfig = readJSON(keys.config);
+  let config: Config = validConfig(storedConfig) ? storedConfig : emptyConfig();
+  let corrupt: string | null = null, auto: Auto | null = null;
+  const raw = read(keys.core);
+  if (raw !== null) {
+    try { auto = decodeAuto(JSON.parse(raw)); } catch { corrupt = raw; }
+  }
+  let slots: Slot[] = [], badSlots = false;
+  try { slots = decodeSlots(JSON.parse(read(keys.slots) ?? '[]')); }
+  catch { badSlots = true; onError('手动槽位数据损坏，已保留原始记录。'); }
+  let current: GameV3 = initial ?? (auto ? {version:3,run:auto.run,profile:auto.profile} : startNewRun());
+  let view = readGame(current);
+  const starting = (s: GameV3) => [1, DEMO_START_SLICE].includes(s.run.slice) && s.run.phase === 'brief' ? s.run : null;
+  let opening = auto?.folio.opening ?? starting(current);
+  const listeners = new Set<Listener>(), pending: Parameters<Listener>[] = [];
+  let delivering = false;
+  function publish(next: GameV3, restored = false) {
+    const old = view;
+    const events = restored ? [] : diffAnimations(current,next);
+    view = readGame(next); current = next; pending.push([view,old,events]);
+    if (!delivering) {
+      delivering = true;
+      try {
+        while (pending.length) {
+          const change = pending.shift()!;
+          for (const notify of listeners) notify(...change);
+        }
+      } finally { delivering = false; }
+    }
+    return view;
+  }
+  const pack = (s = current, start = opening): Auto => ({ version:3, run:s.run, profile:s.profile, savedAt:Date.now(), folio:{ opening:start } });
+  function persist(s = current, start = opening) {
+    if (corrupt !== null) return failure(Error('请先处理损坏的自动记录'));
+    const saved = pack(s,start);
+    if (!write([[keys.core,JSON.stringify(saved)]])) return false;
+    auto = saved; return true;
+  }
+  function writeSlots(next: Slot[]) {
+    if (badSlots) return failure(Error('手动槽位数据损坏'));
+    if (!write([[keys.slots,JSON.stringify(next)]])) return false;
+    slots = next; return true;
+  }
+  function restore(saved: Auto) {
+    const next = { version:3 as const, run:saved.run, profile:mergeProfile(current.profile,saved.profile) };
+    const start = saved.folio.opening ?? starting(next);
+    if (!persist(next,start)) return false;
+    opening = start; publish(next,true); return true;
+  }
+  const port = {
+    get: () => view, select: <T>(fn: (s: GameV3) => T) => fn(current),
+    get settings(): Readonly<Settings> { return {...settings}; }, get config() { return structuredClone(config); },
+    setSetting<K extends keyof Settings>(k: K,v: Settings[K]) {
+      if (!validSetting(k,v) || !write([[keys.settings,JSON.stringify({...settings,[k]:v})]])) return false;
+      settings[k] = v; return true;
+    },
+    setConfig(value: Config) {
+      if (!validConfig(value) || !write([[keys.config,JSON.stringify(value)]])) return false;
+      config = JSON.parse(JSON.stringify(value)); return true;
+    },
+    get saveFailed() { return saveFailed; }, get savedAt() { return auto?.savedAt ?? null; },
+    get hasAuto() { return auto !== null; }, get autoRecord() { return settings.autoRecord; },
+    setAutoRecord(on: boolean) { return port.setSetting('autoRecord',on) && (!on || persist()); },
+    get corrupt() { return corrupt; },
+    ignoreCorrupt() {
+      if (corrupt === null || !write([[keys.core+'.corrupt',corrupt],[keys.core,null]])) return false;
+      corrupt = null; return true;
+    },
+    get demoStart() { return (opening?.slice ?? DEMO_START_SLICE) === DEMO_START_SLICE; },
+    get canReset() { return !current.run.ending && (!!opening || current.run.runIndex === 1); },
+    reset() {
+      if (!port.canReset) return false;
+      return restore(pack({...current,run: opening ?? startNewRun().run}));
+    },
+    newObservation() {
+      if (port.canReset) return port.reset();
+      const next = current.run.ending ? startNextRun(current,[]) : {...startNewRun(),profile:current.profile};
+      return restore(pack(next,next.run));
+    },
+    saveNow: () => persist(), get slots(): readonly Slot[] { return slots; },
+    saveSlot(id: string) {
+      if (!slotIds.includes(id)) return false;
+      const state = pack();
+      return writeSlots([...slots.filter(s => s.id !== id), {id, savedAt:state.savedAt!, meta:metadata(state,config.mode), state}]);
+    },
+    deleteSlot: (id: string) => slots.some(s => s.id === id) && writeSlots(slots.filter(s => s.id !== id)),
+    load(id: string) {
+      const saved = id === 'auto' ? auto : slots.find(s => s.id === id)?.state;
+      return !!saved && restore(saved);
+    },
+    exportBackup() {
+      if (badSlots || corrupt !== null) throw Error('备份前请先处理损坏记录');
+      return JSON.stringify({schemaVersion:1, exportedAt:Date.now(), core:auto, slots});
+    },
+    importBackup(text: string) {
+      const data = parseBackup(text);
+      const saved = data.core ?? [...data.slots].sort((a,b) => b.savedAt-a.savedAt)[0]?.state;
+      if (!saved) throw Error('备份中没有观测记录');
+      const next = {...saved,profile:mergeProfile(current.profile,saved.profile)};
+      const entries: [string,string | null][] = [[keys.slots,JSON.stringify(data.slots)], [keys.core,JSON.stringify(next)]];
+      if (corrupt !== null) entries.unshift([keys.core+'.corrupt',corrupt]);
+      if (!write(entries)) return false;
+      auto = next; slots = data.slots; corrupt = null; badSlots = false;
+      opening = next.folio.opening ?? starting(next); publish(next,true); return true;
+    },
+    clearAll() {
+      if (!write([[keys.core,null],[keys.slots,null],[keys.core+'.corrupt',null]])) return false;
+      const fresh = startNewRun();
+      auto = null; slots = []; corrupt = null; badSlots = false; opening = fresh.run; publish(fresh,true); return true;
+    },
+    subscribe(listener: Listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    update(reduce: (s: GameV3) => GameV3, force = false) {
+      const next = reduce(current);
+      if (next === current) return view;
+      const newRun = current.run.runIndex !== next.run.runIndex;
+      const start = newRun ? next.run : opening;
+      const critical = newRun || (!!next.run.ending && !current.run.ending);
+      if ((settings.autoRecord || force || critical) && !persist(next,start) && (critical || force)) return view;
+      opening = start; return publish(next);
+    },
+  };
+  return port;
+}
+export type GameStore = ReturnType<typeof createGame>;

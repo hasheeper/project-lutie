@@ -11,7 +11,7 @@ import './console.js';
 import { installWeb } from './web.js';
 import { installInspector } from './web-inspector.js';
 import { pad, stageOf } from './season-brief.js';
-import { createGame } from './game-v3.js';
+import { createGame } from './runtime/browser/store-v3.js';
 import { spectrumSample } from './spectrum-sample.js';
 import { spectrumProjection } from './spectrum-projection.js';
 import { spectrumInk } from './spectrum-ink.js';

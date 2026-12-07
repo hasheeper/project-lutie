@@ -63,7 +63,7 @@ export function installTitle(L, game, { enabled = true } = {}) {
 
   function hasExistingProgress() {
     const run = game.get();
-    return game.savedAt !== null || run.history.length > 0 || run.runIndex > 1;
+    return game.records.hasAuto || game.records.slots.length > 0 || run.history.length > 0 || run.runIndex > 1;
   }
 
   function renderNav() {
@@ -73,6 +73,7 @@ export function installTitle(L, game, { enabled = true } = {}) {
     const caption = saved
       ? `第 ${run.runIndex} 次观察 · CYCLE ${pad(run.cycle)} · ${run.seasonBrief?.title ?? ''}`
       : `CYCLE ${pad(run.cycle)} · 深湾生态观察舱`;
+    root.querySelector('.title__foot span:last-child').textContent = game.records.config.mode === 'online' ? 'ONLINE AI' : 'OFFLINE MODE';
     const rows = [
       {
         action: 'enter',
@@ -81,7 +82,7 @@ export function installTitle(L, game, { enabled = true } = {}) {
         en: saved ? 'CONTINUE' : 'BEGIN OBSERVATION',
         meta: caption,
       },
-      ...(saved && game.canReset ? [{
+      ...(saved ? [{ action:'load', zh:'读取存档', en:'LOAD OBSERVATION' }, {
         action: 'new',
         primary: false,
         zh: '新的观测',
@@ -189,18 +190,22 @@ export function installTitle(L, game, { enabled = true } = {}) {
   async function handleAction(action) {
     if (!openState || leaving) return;
     if (action === 'enter') {
+      if (!game.records.hasAuto && game.records.slots.length) {
+        const latest = game.records.slots.toSorted((a,b)=>b.savedAt-a.savedAt)[0];
+        if (!game.records.load(latest.id)) return;
+      }
       close();
     } else if (action === 'new') {
       const ok = await L.Confirm.restart('返回标题', game.demoStart);
       if (!ok || !openState) return;
-      game.reset();
+      if (!game.records.newObservation()) return;
       close();
-    } else if (action === 'system') {
+    } else if (action === 'system' || action === 'load') {
       returnToTitleFromSystem = true;
       close({
         instant: true,
         onDone() {
-          L.System?.open();
+          L.System?.open(action === 'load' ? 2 : 0);
         },
       });
     }

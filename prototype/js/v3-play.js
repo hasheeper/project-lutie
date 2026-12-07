@@ -30,8 +30,9 @@ import { installInspector } from './web-inspector.js';
 import { createTopology } from './web-topology.js';
 import { spectrumInk } from './spectrum-ink.js';
 import { spectrumProjection } from './spectrum-projection.js';
-import { createGame } from './game-v3.js';
+import { createGame } from './runtime/browser/store-v3.js';
 import './confirm.js';
+import { downloadSave } from './save-download.js';
 import { installFinale } from './finale-folio.js';
 import { archiveShelves } from './archive-shelves.js';
 import { installSystem } from './system.js';
@@ -58,13 +59,13 @@ const preview=params.get('preview')==='v3-play';
 const showcase=params.get('preview')==='v3-showcase';
 const sample=presenceDemo ? presenceDemo.sample(presencePreview, params) :
   preview || showcase ? (await import('./v3-play-samples.js')).playSample(showcase ? 'archive' : params.get('scenario')) : {};
-const storage=preview || showcase || presenceDemo ? undefined : {getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
+const storage=params.has('preview') ? undefined : localStorage;
 setSeasonCalendar(E.cycleOfV3);
-const game=createGame({initial:sample.initial,storage});
+const game=createGame({initial:sample.initial,storage,onError:message=>queueMicrotask(()=>L.Feedback?.banner('archive','archive',message))});
 const chart=spectrumProjection(game);
 const getRun=() => game.select(s=>s.run);
 const runListeners=new Set();
-const runPort={get demoStart(){return game.demoStart;},get:getRun, update:game.update, reset:game.reset, setAutoRecord:game.setAutoRecord,
+const runPort={records:game,get demoStart(){return game.demoStart;},get:getRun, update:game.update, reset:game.reset, setAutoRecord:game.setAutoRecord,
   get savedAt(){return game.savedAt;}, get autoRecord(){return game.autoRecord;}, get canReset(){return game.canReset;}, subscribe(fn){runListeners.add(fn);return ()=>runListeners.delete(fn);}};
 let previousRun=getRun(), seasonEvents=[];
 game.subscribe((view,previous,events)=>{
@@ -234,7 +235,7 @@ const showcaseFlow = showcase ? (await import('./v3-showcase.js')).showcaseTrans
 if(preview || showcase) stage.dataset.preview=params.get('preview');
 stage.querySelector('#demo')?.setAttribute('hidden','');
 installSystem(L,runPort);
-const skipTitle = Boolean(preview || showcase || presenceDemo || params.get('skipTitle') === '1');
+const skipTitle = params.has('preview') || ['numbers','debug','skipTitle'].some(key=>params.get(key)==='1');
 installTitle(L,runPort,{enabled:!skipTitle});
 for (const [key,name] of Object.entries(placeNames)) if (key!=='pool') L.Shore.register(key,name,sceneArt[key]);
 installWeb(L,{catalog:chart.catalog,game:chart,ink:spectrumInk(chart),spacing:1.075,actions,makeTopology:createTopology});
@@ -330,3 +331,10 @@ if(focus && game.get().nodes.some(n=>n.alive&&n.id===focus)) L.Web.focus(focus);
 // Read-only evidence for this in-memory acceptance route, including byte-identical replay.
 if(preview || showcase) L.V3Preview = Object.freeze({inspect:() => ({view:structuredClone(game.get()),slice:getRun().slice,save:game.select(E.serializeGame)})});
 if (presenceDemo) presenceDemo.play(presencePreview, params, L, game);
+
+if (game.corrupt !== null && !skipTitle) {
+  const exportRaw = await L.Confirm.ask({title:'自动记录无法读取', note:'原始记录已保留。可先下载原始文件，再选择是否开始新的观测。',
+    accept:'导出原始损坏数据', cancel:'继续处理', warning:true});
+  if (exportRaw) downloadSave(game.corrupt,'lutie-corrupt.json');
+  if (await L.Confirm.ask({title:'开启新的观测？',note:'原始数据将保存在本机的损坏记录备份中。',accept:'忽略并开启新观测',cancel:'保留原档',warning:true})) game.ignoreCorrupt();
+}

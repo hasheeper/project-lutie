@@ -41,7 +41,8 @@ function select(index: number) {
   }
 }
 
-function open() {
+function open(index?: number) {
+  if (index !== undefined && pages[index]) select(index);
   if (host.store.get('mode') === 'system') return;
   host.store.set('view', 'human');
   host.store.set('mode', 'system');

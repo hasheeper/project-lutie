@@ -124,5 +124,5 @@ export function installSystem(L, game) {
     stage.style.setProperty('--sys-back', LUTIE.back);
   }
 
-  L.System = { init, attach, open: () => panel.open(), close: () => panel.close(), toggle: () => panel.toggle() };
+  L.System = { init, attach, open: index => panel.open(index === 2 ? 3 : index), close: () => panel.close(), toggle: () => panel.toggle() };
 }

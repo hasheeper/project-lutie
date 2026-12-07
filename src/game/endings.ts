@@ -141,7 +141,7 @@ export function finalizeRun(state: GameV3, choice: FinaleChoice, createdAt: numb
     runIndex: run.runIndex, stage, beats: renderedBeats ? structuredClone(renderedBeats) : stage.fallbackBeats,
     coreIds: cores.map(core => core.id), completedAt: createdAt,
   };
-  const profile = { ...state.profile, cabinet: [...state.profile.cabinet, ...cores] };
+  const profile = { ...state.profile, cabinet: [...state.profile.cabinet, ...cores.filter(core => !state.profile.cabinet.some(entry => entry.id === core.id))] };
   if (stage.stageId === 'UNCLASSIFIED') profile.wildArchive = [...profile.wildArchive, ending];
   else profile.canonArchive = { ...profile.canonArchive, [stage.stageId]: [...profile.canonArchive[stage.stageId], ending] };
   return { ...state, run: { ...run, ending }, profile };
