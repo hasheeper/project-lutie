@@ -1,0 +1,272 @@
+import { AudioClock } from './clock.ts';
+import { clamp, rampLinear, setTargetSafe } from './params.ts';
+import { chamber, shortRoom, type Chamber, type IR } from './reverb.ts';
+import { SnapshotStack } from './snapshots.ts';
+import { Voice, VoicePool, type Bus, type Sends } from './voices.ts';
+
+export type Context = AudioContext | OfflineAudioContext;
+export type Reverbs = { chamber: Chamber; room: IR; pane: IR };
+export class SoundEngine {
+  readonly ctx: Context;
+  readonly clock: AudioClock;
+  readonly pool = new VoicePool();
+  readonly active = new Set<Voice>();
+  readonly buses: Record<Bus, GainNode>;
+  readonly analyser: AnalyserNode;
+  readonly master: GainNode;
+  readonly musicFilter: BiquadFilterNode;
+  readonly voiceFilter: BiquadFilterNode;
+  readonly waterFilter: BiquadFilterNode;
+  readonly roomLevel: GainNode;
+  readonly chamberLevel: GainNode;
+  readonly bgmChamberSend: GainNode;
+  readonly voiceChamberSend: GainNode;
+  readonly bgmRoomSend: GainNode;
+  readonly paneLevel: GainNode;
+  readonly reverb: Awaited<ReturnType<typeof chamber>>;
+  readonly synthMix: GainNode;
+  private bgmWet = true;
+  private spaceMix: GainNode;
+  private outputFade: GainNode;
+  private ambienceFocus: GainNode;
+  private dry: GainNode;
+  private wet: GainNode;
+  private sense: BiquadFilterNode;
+  private phaserDepth: GainNode;
+  private phaseLfo: OscillatorNode;
+  private aux: Record<keyof Sends, AudioNode>;
+  private sends = new Map<Bus, Map<keyof Sends, GainNode>>();
+  private volumes = new Map<'master' | Bus, number>();
+  private owned: AudioNode[] = [];
+  private events = new AbortController();
+  private sleepTimer?: ReturnType<typeof setTimeout>;
+  private epoch = 0;
+  private unlocked = false;
+  private disposed = false;
+  private ownsContext: boolean;
+
+  static async create(ctx: Context, rooms: Reverbs, ownsContext = false) {
+    return new SoundEngine(ctx, rooms, await chamber(ctx, rooms.chamber), ownsContext);
+  }
+  private constructor(ctx: Context, rooms: Reverbs, reverb: SoundEngine['reverb'], owns: boolean) {
+    this.ctx = ctx;
+    this.ownsContext = owns;
+    this.reverb = reverb;
+    const own = <T extends AudioNode>(node: T) => {
+      this.owned.push(node);
+      return node;
+    };
+    const gain = (value = 1) => {
+      const g = own(ctx.createGain());
+      g.gain.value = value;
+      return g;
+    };
+    const filter = (type: BiquadFilterType, hz: number) => {
+      const f = own(ctx.createBiquadFilter());
+      f.type = type;
+      f.frequency.value = hz;
+      return f;
+    };
+    this.clock = new AudioClock(() => ctx.currentTime);
+    this.synthMix = gain();
+    this.spaceMix = gain();
+    this.master = gain();
+    this.outputFade = gain(0);
+    this.ambienceFocus = gain();
+    this.buses = { sfx_ui: gain(), sfx_world: gain(), bgm: gain(), voice: gain(), ambience: gain() };
+    this.musicFilter = filter('lowpass', 14000);
+    this.voiceFilter = filter('lowpass', 1150);
+    this.waterFilter = filter('lowpass', 190);
+    this.buses.bgm.connect(this.musicFilter).connect(this.synthMix);
+    this.buses.voice.connect(this.voiceFilter).connect(this.synthMix);
+    this.buses.ambience.connect(this.ambienceFocus).connect(this.waterFilter).connect(this.synthMix);
+    this.buses.sfx_ui.connect(this.synthMix);
+    this.buses.sfx_world.connect(this.synthMix);
+    const room = own(shortRoom(ctx, rooms.room, 215)),
+      pane = own(shortRoom(ctx, rooms.pane, 301));
+    this.chamberLevel = gain(0.44);
+    this.bgmChamberSend = gain(1);
+    this.voiceChamberSend = gain(1);
+    this.bgmRoomSend = gain(1);
+    this.roomLevel = gain(0);
+    this.paneLevel = gain(0.1);
+    own(reverb.node).connect(this.chamberLevel).connect(this.synthMix);
+    room.connect(this.roomLevel).connect(this.synthMix);
+    pane.connect(this.paneLevel).connect(this.synthMix);
+    this.voiceFilter.connect(pane);
+    this.musicFilter.connect(this.bgmChamberSend).connect(reverb.node);
+    this.voiceFilter.connect(this.voiceChamberSend).connect(reverb.node);
+    this.voiceFilter.connect(room);
+    this.musicFilter.connect(this.bgmRoomSend).connect(room);
+    const echo = own(ctx.createDelay(0.1));
+    echo.delayTime.value = 0.035;
+    echo.connect(filter('lowpass', 450)).connect(gain(0.43)).connect(this.synthMix);
+    this.aux = { chamber: reverb.node, room, pane, echo };
+    this.dry = gain();
+    this.wet = gain(0);
+    this.sense = filter('bandpass', 420);
+    this.synthMix.connect(this.dry).connect(this.spaceMix);
+    const phase = filter('allpass', 640);
+    this.phaseLfo = own(ctx.createOscillator());
+    this.phaseLfo.frequency.value = 0.13;
+    this.phaserDepth = gain(0);
+    this.phaseLfo.connect(this.phaserDepth).connect(phase.frequency);
+    this.phaseLfo.start();
+    this.synthMix.connect(this.sense).connect(this.wet);
+    this.sense.connect(phase).connect(gain(0.38)).connect(this.wet);
+    this.wet.connect(this.spaceMix);
+    this.spaceMix.connect(this.master);
+    const limiter = own(ctx.createDynamicsCompressor());
+    limiter.threshold.value = -3;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.12;
+    // Catch sub-attack-time peaks when several cues arrive on the same sample.
+    const ceiling = own(ctx.createWaveShaper()),
+      knee = 0.76,
+      headroom = 10 ** (-1 / 20) - knee;
+    ceiling.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+      const x = i / 2048 - 1,
+        a = Math.abs(x);
+      return a <= knee ? x : Math.sign(x) * (knee + headroom * Math.tanh((a - knee) / headroom));
+    });
+    this.analyser = own(ctx.createAnalyser());
+    this.analyser.fftSize = 4096;
+    this.master.connect(this.outputFade).connect(limiter).connect(ceiling).connect(this.analyser).connect(ctx.destination);
+    if ('startRendering' in ctx) {
+      this.unlocked = true;
+      this.outputFade.gain.value = 1;
+    } else {
+      const opts = { signal: this.events.signal, capture: true };
+      for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, this.gesture, opts);
+      document.addEventListener('visibilitychange', this.visibility, opts);
+      if (ctx.state === 'running') void this.unlock();
+    }
+  }
+  private gesture = (event: Event) => {
+    if (event.isTrusted && !this.unlocked) void this.unlock();
+  };
+  get ready() {
+    return this.unlocked && !this.disposed && ('startRendering' in this.ctx || this.ctx.state === 'running');
+  }
+  async unlock() {
+    const ctx = this.ctx,
+      epoch = this.epoch;
+    if (this.disposed || 'startRendering' in ctx || document.hidden) return;
+    try {
+      if (ctx.state !== 'running') await ctx.resume();
+    } catch {
+      return;
+    }
+    if (epoch !== this.epoch || this.disposed || document.hidden || this.unlocked) return;
+    this.unlocked = true;
+    rampLinear(this.outputFade.gain, 1, ctx.currentTime, 0.12);
+    this.clock.start();
+  }
+  private visibility = () => {
+    const ctx = this.ctx;
+    if (!this.unlocked || 'startRendering' in ctx || this.disposed) return;
+    const epoch = ++this.epoch;
+    clearTimeout(this.sleepTimer);
+    if (document.hidden) {
+      rampLinear(this.outputFade.gain, 0, ctx.currentTime, 0.18);
+      this.sleepTimer = setTimeout(() => {
+        if (epoch === this.epoch && !this.disposed) void ctx.suspend().catch(() => {});
+      }, 195);
+    } else {
+      void ctx.resume().then(() => {
+        if (!this.disposed && epoch === this.epoch) rampLinear(this.outputFade.gain, 1, ctx.currentTime, 0.12);
+      }).catch(() => {});
+    }
+  };
+  setVolume(bus: 'master' | Bus, value: number, duration = 0.12) {
+    if (!Number.isFinite(value)) return;
+    const gain = clamp(value);
+    if (gain === (this.volumes.get(bus) ?? 1)) return;
+    this.volumes.set(bus, gain);
+    const at = this.ctx.currentTime;
+    const param = (bus === 'master' ? this.master : this.buses[bus]).gain;
+    if (duration === 0) param.setValueAtTime(gain, at);
+    else rampLinear(param, gain, at, duration);
+    if (bus !== 'master') {
+      for (const send of this.sends.get(bus)?.values() ?? []) rampLinear(send.gain, gain, at, duration);
+    }
+  }
+  private sendBus(bus: Bus, key: keyof Sends) {
+    let outputs = this.sends.get(bus);
+    if (!outputs) this.sends.set(bus, outputs = new Map());
+    let gain = outputs.get(key);
+    if (!gain) {
+      gain = this.ctx.createGain();
+      gain.gain.value = this.volumes.get(bus) ?? 1;
+      gain.connect(this.aux[key]);
+      this.owned.push(gain);
+      outputs.set(key, gain);
+    }
+    return gain;
+  }
+  voice(bus: Bus, at: number, duration: number, gain: number, pan = 0, sends: Sends = {}) {
+    const v = new Voice(this.ctx, at, duration, gain, pan, () => {
+      this.active.delete(v);
+      this.pool.forget(v);
+    });
+    this.active.add(v);
+    v.pan.connect(this.buses[bus]);
+    for (const key of Object.keys(sends) as (keyof Sends)[]) {
+      if (!sends[key]) continue;
+      const send = v.own(this.ctx.createGain());
+      send.gain.value = sends[key]!;
+      v.pan.connect(send).connect(this.sendBus(bus, key));
+    }
+    return v;
+  }
+  setBgmWet(wet: boolean, at = this.ctx.currentTime) {
+    this.bgmWet = wet;
+    if (!wet) {
+      setTargetSafe(this.bgmChamberSend.gain, 0, at, 0.12);
+      setTargetSafe(this.bgmRoomSend.gain, 0, at, 0.12);
+    } else {
+      setTargetSafe(this.bgmRoomSend.gain, 1, at, 0.12);
+    }
+  }
+  mix(
+    s: ReturnType<SnapshotStack['compose']>,
+    echoDepth: number,
+    glassHz: number,
+    at = this.ctx.currentTime,
+  ) {
+    const smooth = (p: AudioParam, v: number) => setTargetSafe(p, v, at, 0.18);
+    smooth(this.musicFilter.frequency, s.bgmLpfHz);
+    smooth(this.voiceFilter.frequency, clamp((s.voiceGlassLpfHz * glassHz) / 1150, 180, 19000));
+    smooth(this.chamberLevel.gain, clamp(echoDepth * 1.15, 0, 1.2));
+    const chamberRatio = clamp(s.chamberSend / 0.44, 0, 1.5);
+    smooth(this.bgmChamberSend.gain, this.bgmWet ? chamberRatio : 0);
+    smooth(this.voiceChamberSend.gain, chamberRatio);
+    smooth(this.bgmRoomSend.gain, this.bgmWet ? 1 : 0);
+    smooth(this.roomLevel.gain, s.roomSend);
+    smooth(this.paneLevel.gain, s.voiceGlassLpfHz < 5000 ? 0.13 : 0);
+    smooth(this.ambienceFocus.gain, s.ambGainScale);
+    smooth(this.dry.gain, 1 - s.bandpassMix);
+    smooth(this.wet.gain, s.bandpassMix);
+    smooth(this.sense.frequency, s.bandpassHz);
+    smooth(this.sense.Q, s.bandpassQ);
+    smooth(this.phaserDepth.gain, 400 * s.phaserDepth);
+    smooth(this.spaceMix.gain, s.masterGain);
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.epoch++;
+    this.events.abort();
+    clearTimeout(this.sleepTimer);
+    this.clock.stop();
+    for (const v of this.active) v.dispose();
+    this.phaseLfo.stop();
+    this.reverb.dispose();
+    this.owned.forEach((n) => n.disconnect());
+    this.owned.length = 0;
+    this.sends.clear();
+    if (this.ownsContext && 'close' in this.ctx) void this.ctx.close();
+  }
+}

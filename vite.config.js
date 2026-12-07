@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => mode === 'static-panel' ? staticPanel 
   },
   build: {
     license: true,
-    rollupOptions: { input: ['index.html', 'prototype/index.html', 'design-studio/index.html'] },
+    rollupOptions: { input: ['index.html', 'prototype/index.html', 'design-studio/index.html', 'design-studio/sound/index.html'] },
   },
   plugins: [vue(), {
     name: 'lutie-static-assets',
@@ -50,6 +50,11 @@ export default defineConfig(({ mode }) => mode === 'static-panel' ? staticPanel 
           },
         });
       }
+      const audio = 'references/audio';
+      cpSync(resolve(root, audio), resolve(dir, audio), {
+        recursive: true,
+        filter: source => !basename(source).startsWith('.'),
+      });
     },
   }],
 });

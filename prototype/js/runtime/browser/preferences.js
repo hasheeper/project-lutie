@@ -1,6 +1,8 @@
 export const defaults = {
     caustics: 0.7, motes: 1, parallax: 0.5, fullscreen: false, raster: true, vivid: false, reducedMotion: false,
     pace: 0.5, autoAdvance: false, dwell: 0.4, largeFont: false, shortSeason: false, autoRecord: true,
+    audioMaster: 0.8, audioBgm: 0.7, audioAmbience: 0.6, audioSfx: 0.75, audioVoice: 0.7,
+    heartbeatEcho: true, paneFilterVivid: false,
 };
 export const roles = ['fast', 'gm', 'writer'];
 export function emptyConfig() {

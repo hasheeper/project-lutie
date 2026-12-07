@@ -33,7 +33,7 @@ function scaleUniform(bones, id, factor) {
   bones[id] = { ...bone, scaleX: (bone.scaleX ?? 1) * factor, scaleY: (bone.scaleY ?? 1) * factor };
 }
 
-export function growingPerformance(controls, getGrowth) {
+export function growingPerformance(controls, getGrowth, onDew) {
   return { meta: controls.meta, default(ctx) {
     const puppet = ctx.puppet;
     const rootRest = puppet.spec.bones.find(b => b.boneId === 'root').restStart;
@@ -62,7 +62,7 @@ export function growingPerformance(controls, getGrowth) {
       scaleUniform(bones, 'hair_back_1', growth.wing);
       return puppet.setPose({ ...input, bones });
     };
-    return controls.default({ ...ctx, puppet: posed });
+    return controls.default({ ...ctx, puppet: posed, onDew });
   } };
 }
 

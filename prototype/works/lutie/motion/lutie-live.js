@@ -1364,6 +1364,7 @@ export default function createPerformance(ctx) {
       wobble: rand() * Math.PI * 2,
       driftPhase: rand() * Math.PI * 2,
     })
+    ctx.onDew?.()
   }
 
   function spawnBubble(originX, originY, rScale = 1) {

@@ -1,0 +1,404 @@
+import type { Sound } from './index.ts';
+import { clamp } from './core/params.ts';
+import type { SampleManifest } from './dsp/sampler.ts';
+import type { GameStore } from '../browser/store-v3.ts';
+import type { Settings } from '../browser/preferences.ts';
+import type { RunView } from '../game/core-types.ts';
+
+interface Store {
+  get(key: 'mode' | 'view'): string;
+  on(key: 'mode' | 'view', fn: () => void, lazy: true): () => void;
+}
+interface Host {
+  Audio?: ReturnType<typeof installAudio>;
+}
+type Game = Pick<GameStore, 'get' | 'subscribe' | 'settings'>;
+
+const terminalModes = new Set(['map', 'web', 'archive']);
+const starCue: Record<string, string> = { perception: 'web.star.p', knowledge: 'web.star.k', mind: 'web.star.m' };
+const dialogueControl = '.dialog-tools button, .dialog-backlog button, .dialog-restore button';
+const folioControl = '#saveFolio button, .save-preview button';
+const gelControl = [
+  'button.bubble:not(#mapEntry):not(#webEntry):not(#archiveEntry)',
+  'button.choice',
+  'button[data-glass^="bubble"]',
+  '#viewSwitch',
+  '#vitalFace',
+  '#briefTrigger',
+  '#ledgerRead',
+  '#ledgerEnter',
+  '#sheet button',
+  dialogueControl, folioControl,
+].join(',');
+const terminalControl = [
+  '.web__node[data-state="lit"]', '#console button', '#web button:not(.web__node)',
+  'button[data-answer]',
+].join(',');
+const terminalExitControl = '#consoleBack, [data-console-close], [data-answer="accept"]';
+const hydrationCeiling = { critical: 0.25, parched: 0.4, steady: 0.7, brim: 1 };
+const pressureRange = { calm: [0, 0.39], lively: [0.4, 0.68], strained: [0.73, 0.94], overload: [0.95, 1] };
+
+export function soundSpace(title: string | undefined, room: string, mode: string, view: string) {
+  if (title === 'open' || title === 'leaving' || title === 'system') {
+    return { base:'title', overlay:mode === 'system' ? 'system_sheet' : 'none', sense:false };
+  }
+  const base = room === 'living' ? 'shore_living' : room ? 'shore_other' : 'window';
+  const overlay = mode === 'system' ? 'system_sheet' : terminalModes.has(mode) ? 'terminal' : 'none';
+  return { base, overlay, sense: view === 'sense' };
+}
+
+export function soundVitals({ vitals, nodes, cycle }: RunView) {
+  const [low, high] = pressureRange[vitals.pressure.kind];
+  return {
+    cycle,
+    starCount: nodes.filter((node) => node.alive).length,
+    hydration: clamp(vitals.hydrationFill, 0, hydrationCeiling[vitals.hydration.kind]),
+    pressure: clamp(vitals.pressureFill, low, high),
+  };
+}
+
+export function installAudio(L: Host, game: Game, store: Store) {
+  const stage = document.querySelector<HTMLElement>('#stage')!;
+  const silent = new URLSearchParams(location.search).has('preview') || stage.hasAttribute('data-preview');
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  const unsubs: (() => void)[] = [];
+  let ctx: AudioContext | undefined;
+  let sound: Sound | undefined;
+  let playing = false;
+  let settings = game.settings;
+  let space = readSpace();
+  let gelPointer: number | undefined;
+  let gelDownAt = 0;
+  let dragging = false;
+  let lastHoverAt = 0;
+  let lastConfirmAt = 0;
+  let hoverMuteUntil = 0;
+  let voiceSuppressUntil = 0;
+  let hoverArmed = true;
+  let lastHovered: Element | null = null;
+  let lastHoveredKey = '';
+  let lastActionX = -1;
+  let lastActionY = -1;
+
+  function controlKey(el: Element | null) {
+    if (!el) return '';
+    const d = (el as HTMLElement).dataset;
+    return (
+      d.archTab ||
+      d.archSense ||
+      d.archAction ||
+      d.consoleTab ||
+      d.zone ||
+      d.concept ||
+      d.relicId ||
+      d.snapIdx ||
+      d.logIdx ||
+      d.mapAction ||
+      d.answer ||
+      el.id ||
+      el.textContent?.trim().slice(0, 32) ||
+      ''
+    );
+  }
+
+  function readSpace() {
+    return soundSpace(stage.dataset.title, stage.dataset.room ?? '', store.get('mode'), store.get('view'));
+  }
+
+  function trigger(cue: string, x?: number, variant?: string) {
+    if (playing && !document.hidden) sound?.trigger(cue, undefined, x, variant);
+  }
+
+  function disarmHover(x?: number, y?: number, muteMs = 360) {
+    hoverArmed = false;
+    hoverMuteUntil = Math.max(hoverMuteUntil, performance.now() + muteMs);
+    if (x !== undefined && y !== undefined) {
+      lastActionX = x;
+      lastActionY = y;
+    }
+  }
+
+  function refreshSpace() {
+    const next = readSpace();
+    if (next.base === space.base && next.overlay === space.overlay && next.sense === space.sense) return;
+    const wasTerminal = space.overlay === 'terminal';
+    space = next;
+    sound?.setSpace(next.base, next.overlay, next.sense);
+    if (wasTerminal && next.overlay !== 'terminal') {
+      api.stopDrag(false);
+      lastHovered = null;
+      lastHoveredKey = '';
+    }
+    if (!wasTerminal && next.overlay === 'terminal') {
+      // Wait for an actual pointer move before hovering controls that slid under a still cursor.
+      hoverArmed = false;
+      lastHovered = null;
+      lastHoveredKey = '';
+    }
+    if (wasTerminal !== (next.overlay === 'terminal')) trigger(wasTerminal ? 'ui.focus.out' : 'ui.focus.in', 0.5);
+  }
+
+  function syncRun(view: RunView) {
+    if (!sound) return;
+    for (const [key, value] of Object.entries(soundVitals(view))) sound.setParam(key, value);
+  }
+
+  function applySettings(next: Readonly<Settings>) {
+    settings = next;
+    if (!sound) return;
+    const { engine } = sound;
+    const fade = playing ? 0.12 : 0;
+    engine.setVolume('master', next.audioMaster, fade);
+    engine.setVolume('bgm', next.audioBgm, fade);
+    engine.setVolume('ambience', next.audioAmbience, fade);
+    engine.setVolume('sfx_ui', next.audioSfx, fade);
+    engine.setVolume('sfx_world', next.audioSfx, fade);
+    engine.setVolume('voice', next.audioVoice, fade);
+    sound.setHeartbeat(next.heartbeatEcho);
+    sound.setPaneFilter(next.paneFilterVivid);
+  }
+
+  async function startPlayback() {
+    if (!sound || playing || document.hidden) return;
+    await sound.engine.unlock();
+    if (!sound?.engine.ready || playing || document.hidden) return;
+    playing = true;
+    sound.bed(true);
+    sound.bgm(true);
+  }
+
+  async function boot(context: AudioContext) {
+    try {
+      // Safari needs resume() on the original gesture stack, before loading the worklet.
+      await context.resume();
+      if (signal.aborted) return;
+      const { createKomaSound } = await import('./index.ts');
+      if (signal.aborted) return;
+      const audio = await createKomaSound({ context, sampleBase: new URL('../references/audio/', document.baseURI) });
+      if (signal.aborted) {
+        audio.dispose();
+        return;
+      }
+      sound = audio;
+      space = readSpace();
+      sound.setSpace(space.base, space.overlay, space.sense);
+      applySettings(settings);
+      syncRun(game.get());
+      await startPlayback();
+      void import('./recipes/lutie.samples.json', { with: { type: 'json' } })
+        .then(({ default: manifest }) => audio.loadSamples(manifest as SampleManifest))
+        .catch(() => {});
+    } catch {
+      sound?.dispose();
+      sound = undefined;
+      playing = false;
+      ctx = undefined;
+      if (context.state !== 'closed') void context.close().catch(() => {});
+    }
+  }
+
+  function gesture(event: Event) {
+    if (!event.isTrusted || document.hidden || sound || typeof AudioContext !== 'function') return;
+    if (event.type === 'keydown') {
+      const { key, repeat } = event as KeyboardEvent;
+      if (repeat || ['Alt', 'Control', 'Meta', 'Shift', 'Escape'].includes(key)) return;
+    } else {
+      const pointer = event as PointerEvent;
+      if (!pointer.isPrimary || pointer.button !== 0 || (pointer.pointerType === 'mouse') !== (event.type === 'pointerdown')) return;
+    }
+    if (navigator.userActivation?.isActive === false) return;
+    if (ctx) {
+      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+      return;
+    }
+    try {
+      ctx = new AudioContext();
+      void boot(ctx);
+    } catch {
+      // Audio is optional when the browser cannot create a context.
+    }
+  }
+
+  function pointerX(e: MouseEvent) {
+    const rect = stage.getBoundingClientRect();
+    return rect.width > 0 ? clamp((e.clientX - rect.left) / rect.width) : 0.5;
+  }
+
+  const api = {
+    get sound() { return sound; },
+    applySettings,
+    speak(speaker: string, text: string, variant?: string) {
+      if (speaker !== 'lutie' || store.get('mode') !== 'observe' || space.base === 'title') return;
+      if (performance.now() < voiceSuppressUntil) return;
+      if (/[^\p{P}\s]/u.test(text)) trigger('voice.vowel', 0.5, variant);
+    },
+    paneContact(touch = false) {
+      if (space.base !== 'window' || space.overlay !== 'none') return;
+      // Leave a clean acoustic beat after knocking so Lutie's singing voice never collides with the knock.
+      voiceSuppressUntil = Math.max(voiceSuppressUntil, performance.now() + 220);
+      trigger(touch ? 'ui.gel.touch' : 'world.pane.tap', 0.5);
+    },
+    dew() {
+      if (space.base === 'window' && space.overlay === 'none') trigger('world.dew', 0.5);
+    },
+    terminalHover(x?: number) {
+      if (space.overlay !== 'terminal' || !hoverArmed) return;
+      const now = performance.now();
+      if (now < hoverMuteUntil || now - lastHoverAt < 85) return;
+      lastHoverAt = now;
+      if (x !== undefined) sound?.setParam('pointerX', x);
+      trigger('ui.sonar.hover', x);
+    },
+    terminalConfirm(x?: number) {
+      if (space.overlay !== 'terminal') return;
+      const now = performance.now();
+      if (now - lastConfirmAt < 85) return;
+      lastConfirmAt = now;
+      disarmHover(undefined, undefined, 360);
+      trigger('ui.sonar.confirm', x);
+    },
+    selectStar(tier: string, event?: MouseEvent) {
+      if (space.overlay === 'terminal' && Object.hasOwn(starCue, tier)) {
+        disarmHover(event?.clientX, event?.clientY, 260);
+        trigger(starCue[tier], event && pointerX(event));
+      }
+    },
+    startDrag() {
+      if (!playing || document.hidden || space.overlay !== 'terminal') return;
+      // Continuous drag drone intentionally muted in live gameplay; only star connection chimes.
+      dragging = true;
+      disarmHover(undefined, undefined, 260);
+      sound?.setParam('dragTension', 0);
+    },
+    dragTension(tension: number, event: PointerEvent) {
+      if (document.hidden) return;
+      sound?.setParam('dragTension', tension);
+      sound?.setParam('pointerX', pointerX(event));
+    },
+    stopDrag(connected: boolean) {
+      const wasDragging = dragging;
+      dragging = false;
+      sound?.stopDrag(connected, undefined, !document.hidden);
+      if (wasDragging && connected && !document.hidden && space.overlay === 'terminal') {
+        trigger('web.line.connect', 0.5);
+      }
+    },
+    starExtinguished() {
+      if (game.get().cycle >= 7 && store.get('mode') === 'web') trigger('web.star.dead');
+    },
+    dispose() {
+      listeners.abort();
+      for (const unsub of unsubs) unsub();
+      observer?.disconnect();
+      sound?.dispose();
+      sound = undefined;
+      playing = false;
+      dragging = false;
+      if (ctx && ctx.state !== 'closed') void ctx.close().catch(() => {});
+      ctx = undefined;
+      if (L.Audio === api) delete L.Audio;
+    },
+  };
+
+  L.Audio = api;
+  let observer: MutationObserver | undefined;
+  if (silent) return api;
+
+  observer = new MutationObserver(refreshSpace);
+  observer.observe(stage, { attributes: true, attributeFilter: ['data-title', 'data-room'] });
+  unsubs.push(store.on('mode', refreshSpace, true), store.on('view', refreshSpace, true));
+  unsubs.push(game.subscribe(syncRun));
+  const capture = { signal, capture: true };
+  for (const type of ['pointerdown', 'pointerup', 'keydown']) document.addEventListener(type, gesture, capture);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      gelPointer = undefined;
+      api.stopDrag(false);
+    } else void startPlayback();
+  }, { signal });
+  window.addEventListener('pagehide', (event) => { if (!event.persisted) api.dispose(); }, { signal });
+  stage.addEventListener('pointermove', (event) => {
+    if (space.overlay !== 'terminal' || event.buttons) return;
+    if (!hoverArmed && (lastActionX < 0 || Math.hypot(event.clientX - lastActionX, event.clientY - lastActionY) >= 5)) {
+      hoverArmed = true;
+      const over = control(event.target, terminalControl);
+      const key = controlKey(over);
+      if (over && over !== lastHovered && (!key || key !== lastHoveredKey)) hoverMuteUntil = 0;
+    }
+  }, capture);
+  stage.addEventListener('pointerdown', (event) => {
+    if (event.button || !event.isPrimary) return;
+    lastActionX = event.clientX;
+    lastActionY = event.clientY;
+    if (space.overlay === 'terminal') {
+      const button = control(event.target, terminalControl);
+      lastHovered = button;
+      lastHoveredKey = controlKey(button);
+      if (button && !button.classList.contains('web__node') && !button.matches(terminalExitControl)) {
+        disarmHover(event.clientX, event.clientY, 380);
+        api.terminalConfirm(pointerX(event));
+      } else {
+        disarmHover(event.clientX, event.clientY, 260);
+      }
+      return;
+    }
+    if ((space.base === 'title' && space.overlay !== 'system_sheet' && !control(event.target, folioControl)) || !control(event.target, gelControl)) return;
+    gelPointer = event.pointerId;
+    gelDownAt = performance.now();
+    trigger('ui.gel.down', 0.5);
+  }, capture);
+  window.addEventListener('pointerup', (event) => {
+    if (event.pointerId !== gelPointer) return;
+    gelPointer = undefined;
+    // Only play rebound on a deliberate press-and-hold; brisk clicks stay ONE crisp sound.
+    if (performance.now() - gelDownAt >= 200) trigger('ui.gel.up', 0.5);
+  }, capture);
+  window.addEventListener('pointercancel', (event) => {
+    if (event.pointerId === gelPointer) gelPointer = undefined;
+  }, capture);
+  stage.addEventListener('pointerover', (event) => {
+    if (space.overlay !== 'terminal' || event.buttons) return;
+    const moved = lastActionX < 0 || Math.hypot(event.clientX - lastActionX, event.clientY - lastActionY) >= 5;
+    if (!hoverArmed) {
+      if (!moved) return;
+      hoverArmed = true;
+    }
+    const button = control(event.target, terminalControl);
+    if (!button) {
+      lastHovered = null;
+      lastHoveredKey = '';
+      return;
+    }
+    const key = controlKey(button);
+    if (button === lastHovered || (key && key === lastHoveredKey)) return;
+    if (event.relatedTarget instanceof Node && button.contains(event.relatedTarget)) return;
+    if (moved) hoverMuteUntil = 0;
+    if (performance.now() < hoverMuteUntil) return;
+    lastHovered = button;
+    lastHoveredKey = key;
+    api.terminalHover(pointerX(event));
+  }, capture);
+  stage.addEventListener('click', (event) => {
+    if (event.detail === 0 && (control(event.target, folioControl) ||
+        (space.base !== 'title' && space.overlay === 'none' && control(event.target, dialogueControl)))) {
+      trigger('ui.gel.down', 0.5);
+      return;
+    }
+    if (space.overlay !== 'terminal') return;
+    // Pointer clicks already sounded immediately on pointerdown; keep hover disarmed across DOM innerHTML re-renders.
+    if (event.detail !== 0) {
+      disarmHover(event.clientX, event.clientY, 380);
+      return;
+    }
+    const button = control(event.target, terminalControl);
+    if (button && !button.classList.contains('web__node') && !button.matches(terminalExitControl))
+      api.terminalConfirm(0.5);
+  }, capture);
+  return api;
+}
+
+function control(target: EventTarget | null, selector: string) {
+  const element = target instanceof Element ? target.closest(selector) : null;
+  return element && !element.matches(':disabled, [aria-disabled="true"]') ? element : null;
+}

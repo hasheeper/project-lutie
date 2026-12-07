@@ -1,0 +1,358 @@
+{
+    "schemaVersion": 1,
+    "packId": "lutie-v0.1",
+    "macros": {
+        "warmth": 0.72,
+        "viscosity": 0.56,
+        "echoDepth": 0.44,
+        "damping": 0.58,
+        "glassCutoffHz": 1150,
+        "detuneFlutter": 0,
+        "panWidth": 0.3
+    },
+    "reverb": {
+        "chamber": {
+            "engine": "dattorro-worklet",
+            "preDelayMs": 18,
+            "bandwidth": 0.62,
+            "decay": 0.66,
+            "damping": 0.52,
+            "excursion": 0.35
+        },
+        "room": {
+            "engine": "procedural-ir",
+            "duration": 0.72,
+            "decay": 3.8,
+            "dampingHz": 3600,
+            "preDelayMs": 6
+        },
+        "pane": {
+            "engine": "procedural-ir",
+            "duration": 0.34,
+            "decay": 4.2,
+            "dampingHz": 1500,
+            "preDelayMs": 4
+        }
+    },
+    "snapshots": {
+        "base": {
+            "title": {
+                "bgmLpfHz": 11000,
+                "chamberSend": 0.52,
+                "roomSend": 0,
+                "guitarGain": 0,
+                "voiceGlassLpfHz": 1150,
+                "ambPumpGain": 0.1
+            },
+            "window": {
+                "bgmLpfHz": 14000,
+                "chamberSend": 0.44,
+                "roomSend": 0,
+                "guitarGain": 0,
+                "voiceGlassLpfHz": 1150,
+                "ambPumpGain": 0.14
+            },
+            "shore_living": {
+                "bgmLpfHz": 16000,
+                "chamberSend": 0.03,
+                "roomSend": 0.24,
+                "guitarGain": 0.36,
+                "voiceGlassLpfHz": 18000,
+                "ambPumpGain": 0
+            },
+            "shore_other": {
+                "bgmLpfHz": 16000,
+                "chamberSend": 0.13,
+                "roomSend": 0.16,
+                "guitarGain": 0,
+                "voiceGlassLpfHz": 18000,
+                "ambPumpGain": 0.02
+            }
+        },
+        "overlay": {
+            "none": {
+                "bgmLpfScale": 1,
+                "glassPadBoost": 1,
+                "ambGainScale": 1
+            },
+            "terminal": {
+                "bgmLpfScale": 0.22,
+                "glassPadBoost": 1.38,
+                "ambGainScale": 0.7
+            },
+            "system_sheet": {
+                "bgmLpfScale": 0.52,
+                "glassPadBoost": 1.06,
+                "ambGainScale": 0.8
+            }
+        },
+        "modulator": {
+            "sense_lutie": {
+                "bandpassMix": 0.82,
+                "bandpassHz": 420,
+                "bandpassQ": 1.15,
+                "phaserDepth": 0.44
+            },
+            "muted_bg": {
+                "masterGain": 0
+            }
+        }
+    },
+    "cues": {
+        "ui.gel.down": {
+            "label": "液囊按压",
+            "synth": "fluidic.gelPress",
+            "bus": "sfx_ui",
+            "gainDb": -5,
+            "duration": 0.145,
+            "auditSeconds": 1.8,
+            "maxVoices": 2,
+            "cooldownMs": 45,
+            "pitchJitterCents": 14,
+            "gainJitterDb": 0.5,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.14
+        },
+        "ui.gel.up": {
+            "label": "水膜回弹",
+            "synth": "fluidic.gelRelease",
+            "bus": "sfx_ui",
+            "gainDb": -9,
+            "duration": 0.105,
+            "auditSeconds": 1.5,
+            "maxVoices": 2,
+            "cooldownMs": 45,
+            "pitchJitterCents": 10,
+            "gainJitterDb": 0.5,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.1
+        },
+        "world.dew": {
+            "label": "伞尖凝珠",
+            "synth": "fluidic.bubbleMinnaert",
+            "bus": "sfx_world",
+            "gainDb": -6,
+            "duration": 0.18,
+            "auditSeconds": 2.2,
+            "maxVoices": 2,
+            "cooldownMs": 70,
+            "pitchJitterCents": 20,
+            "gainJitterDb": 0.7,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.22
+        },
+        "world.pane.tap": {
+            "label": "厚壁叩击",
+            "synth": "fluidic.glassTap",
+            "bus": "sfx_world",
+            "gainDb": -4,
+            "duration": 0.23,
+            "auditSeconds": 2.5,
+            "maxVoices": 2,
+            "cooldownMs": 95,
+            "pitchJitterCents": 8,
+            "gainJitterDb": 0.5,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.28
+        },
+        "ui.gel.touch": {
+            "label": "硅胶吸附",
+            "synth": "fluidic.gelTouch",
+            "bus": "sfx_ui",
+            "gainDb": -6,
+            "duration": 0.18,
+            "auditSeconds": 1.9,
+            "maxVoices": 2,
+            "cooldownMs": 80,
+            "pitchJitterCents": 10,
+            "gainJitterDb": 0.5,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.16
+        },
+        "voice.vowel": {
+            "label": "隔窗元音",
+            "synth": "fluidic.typewriterPip",
+            "bus": "voice",
+            "gainDb": -9,
+            "duration": 0.22,
+            "auditSeconds": 2.4,
+            "maxVoices": 2,
+            "cooldownMs": 320,
+            "pitchJitterCents": 12,
+            "gainJitterDb": 0.6,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0
+        },
+        "ui.sonar.hover": {
+            "label": "悬停微脉冲",
+            "synth": "sonar.hoverPip",
+            "bus": "sfx_ui",
+            "gainDb": -11,
+            "duration": 0.098,
+            "auditSeconds": 1.5,
+            "maxVoices": 2,
+            "cooldownMs": 85,
+            "pitchJitterCents": 8,
+            "gainJitterDb": 0.4,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.08
+        },
+        "ui.sonar.confirm": {
+            "label": "舱壁回声",
+            "synth": "sonar.sonarConfirm",
+            "bus": "sfx_ui",
+            "gainDb": -4,
+            "duration": 0.185,
+            "auditSeconds": 1.9,
+            "maxVoices": 2,
+            "cooldownMs": 85,
+            "pitchJitterCents": 6,
+            "gainJitterDb": 0.4,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.16
+        },
+        "ui.focus.in": {
+            "label": "终端下潜",
+            "synth": "sonar.dive",
+            "bus": "sfx_ui",
+            "gainDb": -7,
+            "duration": 0.3,
+            "auditSeconds": 2.4,
+            "maxVoices": 1,
+            "cooldownMs": 140,
+            "pitchJitterCents": 5,
+            "gainJitterDb": 0.5,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.28
+        },
+        "ui.focus.out": {
+            "label": "释压上浮",
+            "synth": "sonar.surface",
+            "bus": "sfx_ui",
+            "gainDb": -8,
+            "duration": 0.22,
+            "auditSeconds": 2.1,
+            "maxVoices": 1,
+            "cooldownMs": 120,
+            "pitchJitterCents": 6,
+            "gainJitterDb": 0.5,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.22
+        },
+        "web.star.p": {
+            "label": "感知 · 水纹",
+            "synth": "sonar.perception",
+            "bus": "sfx_ui",
+            "gainDb": -6,
+            "duration": 0.26,
+            "auditSeconds": 2.4,
+            "maxVoices": 2,
+            "cooldownMs": 75,
+            "pitchJitterCents": 8,
+            "gainJitterDb": 0.5,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.26
+        },
+        "web.star.k": {
+            "label": "知识 · 定位",
+            "synth": "sonar.knowledge",
+            "bus": "sfx_ui",
+            "gainDb": -6,
+            "duration": 0.29,
+            "auditSeconds": 2.5,
+            "maxVoices": 2,
+            "cooldownMs": 75,
+            "pitchJitterCents": 8,
+            "gainJitterDb": 0.5,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.28
+        },
+        "web.star.m": {
+            "label": "心智 · 生物电",
+            "synth": "sonar.mind",
+            "bus": "sfx_ui",
+            "gainDb": -7,
+            "duration": 1.05,
+            "auditSeconds": 5.0,
+            "maxVoices": 2,
+            "cooldownMs": 120,
+            "pitchJitterCents": 6,
+            "gainJitterDb": 0.5,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.44
+        },
+        "web.line.connect": {
+            "label": "星线接通",
+            "synth": "sonar.connect",
+            "bus": "sfx_ui",
+            "gainDb": -6,
+            "duration": 0.42,
+            "auditSeconds": 2.8,
+            "maxVoices": 2,
+            "cooldownMs": 85,
+            "pitchJitterCents": 6,
+            "gainJitterDb": 0.5,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.34
+        },
+        "web.line.cancel": {
+            "label": "星线收回",
+            "synth": "sonar.cancel",
+            "bus": "sfx_ui",
+            "gainDb": -16,
+            "duration": 0.12,
+            "auditSeconds": 1.5,
+            "maxVoices": 2,
+            "cooldownMs": 75,
+            "pitchJitterCents": 8,
+            "gainJitterDb": 0.5,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0.1
+        },
+        "web.star.dead": {
+            "label": "主星熄灭",
+            "synth": "sonar.deadPing",
+            "bus": "sfx_ui",
+            "gainDb": -8,
+            "duration": 0.4,
+            "auditSeconds": 0.52,
+            "maxVoices": 2,
+            "cooldownMs": 120,
+            "pitchJitterCents": 6,
+            "gainJitterDb": 0.5,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0
+        },
+        "world.heartbeat": {
+            "label": "胶质心搏",
+            "synth": "bio.heartbeat",
+            "bus": "sfx_world",
+            "gainDb": -9,
+            "duration": 0.36,
+            "auditSeconds": 0.48,
+            "maxVoices": 1,
+            "cooldownMs": 330,
+            "pitchJitterCents": 8,
+            "gainJitterDb": 0.6,
+            "steal": "oldest",
+            "sendEcho": 0,
+            "sendChamber": 0
+        }
+    }
+}

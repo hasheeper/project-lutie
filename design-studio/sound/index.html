@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Koma Sound · 声学工作台</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./studio.css" />
+  </head>
+  <body>
+    <header>
+      <a href="../" aria-label="返回空间设计工作台">KOMA<span> / </span>STUDIO</a
+      ><span class="edition">LUTIE · 声学实验室</span>
+      <div class="actions">
+        <button id="export">导出配方 JSON</button><button id="power" class="primary">启用监听</button>
+      </div>
+    </header>
+    <main>
+      <div class="heading">
+        <div>
+          <p class="eyebrow">SOUND ENGINEERING</p>
+          <h1>声学工作台 <i>Sound Studio</i></h1>
+        </div>
+        <output id="status" role="status">等待启用监听</output>
+      </div>
+      <div class="desk">
+        <section class="monitor">
+          <div class="section-head">
+            <h2>主输出频谱</h2>
+            <span>MASTER OUTPUT</span>
+          </div>
+          <div class="plot"><canvas id="fft" aria-label="20 Hz 至 16 kHz 主输出对数频谱"></canvas></div>
+          <div class="meter">
+            <div><b>PEAK</b> <output id="peak">−∞</output></div>
+            <span class="track peak-track"
+              ><meter id="peakBar" aria-label="峰值 dBFS" min="-70" max="0" value="-70"></meter
+            ></span>
+            <div><b>RMS</b> <output id="rms">−∞</output></div>
+            <span class="track rms-track"
+              ><meter id="rmsBar" aria-label="短时 RMS dBFS" min="-70" max="0" value="-70"></meter
+            ></span>
+          </div>
+          <footer><span id="backend">音频线程待机</span><span>RMS 参考 −18 · 峰值上限 −1 dBFS</span></footer>
+        </section>
+        <section>
+          <div class="section-head">
+            <h2>宏观调谐</h2>
+            <span>MACROS</span>
+          </div>
+          <div id="macros"></div>
+        </section>
+        <section>
+          <div class="section-head">
+            <h2>配方触发矩阵</h2>
+            <span>CUE MATRIX</span>
+          </div>
+          <div id="matrix"></div>
+          <div class="cue-actions">
+            <output id="selected"></output><button id="download">下载当前 WAV</button>
+          </div>
+        </section>
+        <section>
+          <div class="section-head">
+            <h2>游戏态模拟</h2>
+            <span>SIMULATOR</span>
+          </div>
+          <div class="sim">
+            <label
+              >空间与焦距<select id="scene">
+                <option value="window">观察窗 · Window</option>
+                <option value="title">标题 · Title</option>
+                <option value="terminal">终端 · Terminal</option>
+                <option value="shore_living">04 客厅 · Shore living</option>
+                <option value="shore_other">岸上 · Shore other</option>
+                <option value="system">设置 · System</option>
+              </select></label
+            >
+            <label
+              >凝润<select id="hydration">
+                <option value=".9">充盈</option>
+                <option value=".5">平稳</option>
+                <option value=".12">干涩</option>
+              </select></label
+            >
+            <label
+              >压力<select id="pressure">
+                <option value=".15">平静</option>
+                <option value=".74">过载预警</option>
+                <option value="1">过载</option>
+              </select></label
+            >
+            <label class="cycle"
+              >季龄 <output id="year">CYCLE 02</output
+              ><input id="cycle" type="range" min="2" max="8" value="2" aria-label="季龄"
+            /></label>
+          </div>
+          <div class="switches">
+            <button id="view" aria-pressed="false">VIEW 异种滤镜</button
+            ><button id="bed" aria-pressed="false">环境底噪</button
+            ><button id="music" aria-pressed="false">室内乐</button><button id="dead">熄灭主星</button>
+          </div>
+          <div class="pad-head">
+            <h3>连续拉线</h3>
+            <output id="tension">张力 0%</output>
+          </div>
+          <div
+            id="pad"
+            tabindex="0"
+            role="slider"
+            aria-label="星线张力"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <span></span><b>按住拖动 · 松开接通 · Esc 收回</b>
+          </div>
+        </section>
+      </div>
+      <section class="report">
+        <div class="section-head">
+          <div>
+            <h2>离线声学体检</h2>
+            <span>OFFLINE RENDER</span>
+          </div>
+          <button id="audit">运行全套体检</button>
+        </div>
+        <output id="auditStatus" role="status">就绪</output>
+        <div class="scroll">
+          <table hidden>
+            <thead>
+              <tr>
+                <th>配方</th>
+                <th>Peak dBFS</th>
+                <th>|DC|</th>
+                <th>尾音 dBFS</th>
+                <th>1–4 kHz</th>
+                <th>120–450 Hz</th>
+                <th>&gt;1.5 kHz</th>
+                <th>留白</th>
+                <th>音符</th>
+                <th>结果</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./app.ts"></script>
+  </body>
+</html>
