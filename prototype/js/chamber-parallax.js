@@ -261,7 +261,7 @@ export function installChamber(stage,L) {
     } else {
       if (loading) { loading.abort(); loading=null; }
       if (enabled && stage.dataset.mode!=='observe' && stage.dataset.place==='window' && stage.dataset.view==='human'
-        && !document.hidden && !motionQuery.matches) recentering=true;
+        && !document.hidden && !L.reducedMotion && !motionQuery.matches) recentering=true;
       else suspend();
     }
   }

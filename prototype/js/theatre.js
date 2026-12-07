@@ -30,6 +30,40 @@ export function installTheatre(L, game, {
 
   /* ── State ────────────────────────────────────────────── */
 
+  let auto = false, autoTimer = 0;
+  let backlog, autoKey;
+  function setAuto(on) {
+    clearTimeout(autoTimer);
+    auto = !!on;
+    autoKey?.setAttribute('aria-pressed', String(auto));
+    scheduleAuto();
+  }
+  function scheduleAuto() {
+    clearTimeout(autoTimer);
+    if (!auto || !ready || phase !== 'act' || replay || backlog?.open || document.hidden ||
+        L.store.get('mode') !== 'observe' || L.Title?.isOpen()) return;
+    autoTimer = setTimeout(() => {
+      if (stage.dataset.modal || L.Passage.busy() || stage.dataset.title === 'leaving') { scheduleAuto(); return; }
+      if (auto && ready && phase === 'act' && L.store.get('mode') === 'observe' && !document.hidden) next(true);
+    }, L.store.get('dwellMs') || 3000);
+  }
+  function openBacklog() {
+    if (!['act','choice'].includes(phase) || replay || reply || backlog.open) return;
+    setAuto(false);
+    const lines = backlog.querySelector('.dialog-backlog__lines');
+    lines.replaceChildren();
+    const append = (who,text) => {
+      const row=document.createElement('p'), label=document.createElement('small');
+      label.textContent=who;row.append(label,document.createTextNode(text));lines.append(row);
+    };
+    for (const [i,b] of beats.slice(0,index+1).entries()) {
+      const text = i === index && !ready && phase !== 'choice'
+        ? activeSpans.filter(span=>span.classList.contains('is-on')).map(span=>span.textContent).join('') : fill(b.text);
+      if(text) append(({inner:'YUMA · 独白',yuma:'YUMA',lutie:'LUTIE'})[b.speaker],text);
+      if(i === fork && picked >= 0) append('已选回应',b.choices[picked].label);
+    }
+    backlog.showModal();lines.scrollTop=lines.scrollHeight;
+  }
   let stage = null;
   let dialogEl = null;
   let dialogSpeakerEl = null;
@@ -106,6 +140,7 @@ export function installTheatre(L, game, {
     ready = value;
     dialogEl.classList.toggle('is-ready', value && phase !== 'settle');
     notesEl.classList.toggle('is-ready', value && phase === 'settle');
+    scheduleAuto();
   }
 
   function setSpeaker(who) {
@@ -311,6 +346,7 @@ export function installTheatre(L, game, {
 
   function arrive(beat) {
     if (beat.choices && picked < 0) {
+      setAuto(false);
       setPhase('choice');
       openChoices(beat.choices);
     } else {
@@ -556,8 +592,9 @@ export function installTheatre(L, game, {
     const run = game.get();
     const turn = run.turn;
     const visibleScript = run.phase === 'prelude' ? null : turn?.script?.id;
-    const cursor = [run.slice, run.phase, turn?.target, visibleScript, turn?.beat, turn?.choice];
+    const cursor = [run.slice, run.phase, turn?.target, visibleScript, turn?.beat, turn?.choice, turn?.script];
     if (frame && cursor.every((v, i) => v === frame[i])) return;
+    if (run.phase === 'theatre' && frame?.[1] !== 'theatre') setAuto(L.store.get('autoAdvance'));
     frame = cursor;
     if (run.phase === 'web_step') {
       openWeb(instant);
@@ -594,7 +631,9 @@ export function installTheatre(L, game, {
 
   /* ── Turning the page ─────────────────────────────────── */
 
-  function next() {
+  function next(automatic = false) {
+    if (automatic !== true) setAuto(false);
+    if (backlog.open) return;
     if (L.Passage.busy()) return;
     if (replay) { turnReplayPage(); return; }
     switch (phase) {
@@ -617,7 +656,7 @@ export function installTheatre(L, game, {
   }
 
   function onKey(e) {
-    if (stage.hasAttribute('data-modal') || phase === 'idle' || L.store.get('mode') !== 'observe' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (backlog.open || stage.dataset.title === 'open' || stage.hasAttribute('data-modal') || phase === 'idle' || L.store.get('mode') !== 'observe' || e.metaKey || e.ctrlKey || e.altKey) return;
     if (replay && e.key === 'Escape') {
       e.preventDefault();
       leaveReplay();
@@ -665,6 +704,20 @@ export function installTheatre(L, game, {
   function init(stageEl) {
     stage = stageEl;
     dialogEl = L.$('#dialog');
+    backlog = L.$('.dialog-backlog');
+    autoKey = L.$('[data-dialog-auto]',dialogEl);
+    autoKey.addEventListener('click',()=>{setAuto(!auto);autoKey.blur();});
+    dialogEl.querySelector('[data-dialog-log]').addEventListener('click',openBacklog);
+    backlog.querySelector('button').addEventListener('click',()=>backlog.close());
+    backlog.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){ e.preventDefault(); backlog.close(); }
+      e.stopPropagation();
+    });
+    dialogEl.addEventListener('wheel',e=>{if(e.deltaY<0)openBacklog();},{passive:true});
+    L.store.on('autoAdvance',setAuto,true);
+    L.store.on('dwellMs',scheduleAuto,true);
+    document.addEventListener('visibilitychange',scheduleAuto);
+    new MutationObserver(scheduleAuto).observe(stage,{attributes:true,attributeFilter:['data-title']});
     dialogSpeakerEl = L.$('#dialogSpeaker');
     whisperEl = L.$('#whisper');
     dotsEl = L.$('#preludeDots');
@@ -706,7 +759,7 @@ export function installTheatre(L, game, {
     dialogEl.parentElement.addEventListener(
       'click',
       (e) => {
-        if (phase === 'idle' || phase === 'settle' || !dialogEl.contains(e.target)) return;
+        if (phase === 'idle' || phase === 'settle' || e.target.closest('.dialog-tools') || !dialogEl.contains(e.target)) return;
         e.stopPropagation();
         next();
       },
@@ -732,7 +785,8 @@ export function installTheatre(L, game, {
       render(skipMotion);
     });
     L.store.on('mode', mode => {
-      if (mode !== 'observe') reply?.abort();
+      scheduleAuto();
+      if (mode !== 'observe') { reply?.abort(); if (backlog.open) backlog.close(); }
       if (mode === 'observe' || !replay) return;
       resetReplay();
       if (game.get().phase !== 'web_step') {

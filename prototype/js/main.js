@@ -112,7 +112,6 @@ export function startStage(L, consoleSignals) {
   });
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   motion.addEventListener('change', () => {
-    L.reducedMotion = motion.matches;
     if (motion.matches) {
       eye.x = eye.y = 0;
       roomEye.x = roomEye.y = 0;

@@ -408,3 +408,69 @@
 .level.is-held .level__thumb {
   scale: 1.28;
 }
+
+/* The viewport stays within the original glass outline at both stage scales. */
+.sheet__pages {height:436px;}
+.sheet .page {
+  box-sizing:border-box; max-height:436px; overflow-y:auto; overscroll-behavior:contain;
+  padding:4px 10px 28px 0; scroll-padding-block:16px 28px;
+  --fade-top:0px; --fade-bottom:0px;
+}
+.page.is-scroll-top {--fade-top:16px;}
+.page.is-scroll-bot {--fade-bottom:26px;}
+.page:is(.is-scroll-top,.is-scroll-bot) {
+  mask-image:linear-gradient(to bottom,transparent,#000 var(--fade-top),#000 calc(100% - var(--fade-bottom)),transparent);
+}
+.sheet .page::-webkit-scrollbar {width:3px;}
+.sheet .page::-webkit-scrollbar-track {background:transparent;}
+.sheet .page::-webkit-scrollbar-thumb {border-radius:3px;background:rgba(176,232,246,.24);}
+.sheet .page::-webkit-scrollbar-thumb:hover {background:rgba(176,232,246,.48);}
+/* Glass surfaces can carry an inline refraction lens; keep the baked rim and light on this sheet. */
+#sheet .glass__body {backdrop-filter:none !important;-webkit-backdrop-filter:none !important;}
+.sheet .row {grid-template-columns:22px 116px 362px 1fr;column-gap:14px;}
+.sheet .sect {margin-bottom:5px;}
+.sheet .sect i {color:#a2c4ce;}
+.sheet .sys-line, .sys-rule {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:45px;
+  padding:6px 2px;border-bottom:1px solid rgba(170,224,242,.12);
+}
+.sys-line:hover {background:rgba(160,226,246,.055);}
+.sys-line strong,.sys-field,.sys-line>span {font:500 var(--type-row)/1.4 var(--font-label);letter-spacing:.06em;color:#e3f4f5;}
+.sys-line small,.sys-help,.sys-form p,.sys-message {
+  display:block;font:var(--type-note)/1.5 var(--font-label);color:#bad6dc;margin:3px 0;overflow-wrap:anywhere;
+}
+.sys-line>div:first-child {min-width:0;overflow-wrap:anywhere;}
+.sys-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.page__content>.sys-actions,.sys-preview {margin-block:12px;}
+.sys-actions.end {justify-content:flex-end;}
+.sheet :is(.sys-actions,.sys-line,.sys-form,.sys-rule) button,.sys-btn {
+  flex:none;font:var(--type-note)/1.3 var(--font-label);color:#d0e6ec;padding:5px 12px;
+  border:1px solid rgba(164,222,240,.28);border-radius:18px;background:rgba(4,29,40,.45);cursor:pointer;
+}
+.sheet button.primary,.sheet button[aria-pressed="true"] {color:#c2fff0;border-color:rgba(164,238,219,.6);}
+.sheet button.danger {color:#eac6b2;border-color:rgba(214,168,143,.4);}
+.sheet button:disabled {opacity:.45;cursor:default;}
+.sheet .page :focus-visible {outline:1px solid #a6e3dc;outline-offset:2px;}
+.sheet .page :is(input:not([type="checkbox"]),textarea,select) {
+  box-sizing:border-box;min-width:0;max-width:100%;font:var(--type-note)/1.45 var(--font-label);
+  color:#e3f3f5;background:rgba(2,16,28,.42);border:1px solid rgba(164,222,240,.22);
+  border-radius:10px;padding:7px 9px;color-scheme:dark;
+}
+.sheet input::placeholder,.sheet textarea::placeholder {color:#aac8d1;}
+.sys-binding>div {flex:1;}
+.sys-binding select {width:36%;}
+.sys-binding input {width:26%;}
+.sys-form {margin-top:12px;padding:12px 0;border-block:1px solid rgba(170,224,242,.18);}
+.sys-form>label {display:grid;align-items:center;grid-template-columns:110px 1fr;margin:8px 0;font-size:var(--type-note);}
+.sys-secret {display:flex;gap:8px;}
+.sys-secret input,.sys-rule input:not([type="checkbox"]) {flex:1;width:0;}
+.sys-field {display:grid;gap:6px;}
+.sys-field textarea {resize:vertical;}
+.sys-rule {justify-content:start;}
+.sys-preview summary {cursor:pointer;color:#c4e1e5;font-size:var(--type-note);}
+.sys-preview input {width:100%;margin-top:6px;}
+.sys-preview output {display:block;overflow-wrap:anywhere;font-size:var(--type-note);}
+.controls-grid {display:grid;grid-template-columns:1fr 1fr;margin:0;gap:0 22px;}
+.controls-grid div {display:flex;align-items:center;gap:15px;padding:8px 0;border-bottom:1px solid rgba(170,224,242,.12);}
+.controls-grid dt {min-width:66px;color:#b5e6e2;font:var(--type-note) var(--font-label);}
+.controls-grid dd {margin:0;font-size:var(--type-note);}

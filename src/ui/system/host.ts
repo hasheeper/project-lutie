@@ -1,3 +1,4 @@
+import type { GameStore } from '../../browser/store-v3';
 /** Native observation-chamber services used by the settings panel. */
 export interface SystemHost {
   stage: HTMLElement;
@@ -15,6 +16,14 @@ export interface SystemHost {
     reset(): void;
     subscribe(fn: () => void): () => void;
   };
+  records: GameStore;
+  legacy: boolean;
+  confirm(options: { title: string; note: string; accept: string; cancel?: string; warning?: boolean }): Promise<boolean>;
+  restore(fn: () => boolean): boolean;
+  notify(text: string): void;
+  enterLoaded(): void;
+  download(text: string, filename: string): void;
+  applySettings(): void;
   nav: [x: number, y: number, radius: number][];
   lobes: { lobes: number[]; span: number; bead: number };
   mountGlass(): void;

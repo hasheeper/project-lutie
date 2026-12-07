@@ -62,3 +62,7 @@
 .stage[data-mood="curious"]  { --mood-rgb: 255, 214, 150; }
 .stage[data-mood="drowsy"]   { --mood-rgb: 132, 168, 255; }
 .stage[data-mood="overload"] { --mood-rgb: 255, 168, 204; }
+
+.stage[data-font-scale="large"] {--type-row:17px;--type-note:15px;--type-caption:11px;--font-speaker-size:23px;}
+.stage[data-font-scale="large"] :is(#line,#whisper,.choice__text) {font-size:24px;}
+.stage[data-reduced-motion] :is(.sense__self canvas,.sense__aura,.sense__pulse circle,.nav,.mote) {animation-play-state:paused;}

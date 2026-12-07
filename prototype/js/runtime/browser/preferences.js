@@ -1,5 +1,5 @@
 export const defaults = {
-    caustics: 0.7, motes: 1, parallax: 0.5, raster: true, vivid: false, reducedMotion: false,
+    caustics: 0.7, motes: 1, parallax: 0.5, fullscreen: false, raster: true, vivid: false, reducedMotion: false,
     pace: 0.5, autoAdvance: false, dwell: 0.4, largeFont: false, shortSeason: false, autoRecord: true,
 };
 export const roles = ['fast', 'gm', 'writer'];

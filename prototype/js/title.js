@@ -269,7 +269,7 @@ export function installTitle(L, game, { enabled = true } = {}) {
 
   if (enabled) open({ focusFirst: false });
 
-  const api = { open, close, isOpen: () => openState };
+  const api = { open, close, enterLoaded() { returnToTitleFromSystem = false; }, isOpen: () => openState };
   L.Title = api;
   return api;
 }

@@ -1,5 +1,6 @@
 import { mountSystemPanel } from './runtime/system-panel.js';
-import { yearStamp } from './season-brief.js';
+import { createGame } from './runtime/browser/store-v3.js';
+import { downloadSave } from './save-download.js';
 
 /* Native drawing services for the Vue settings sheet. Glass, liquid and the
    port layout use the same stage coordinates as the observation chamber. */
@@ -63,39 +64,34 @@ export function installSystem(L, game) {
   function init(stageEl) {
     stage = stageEl;
     const sheet = L.$('#sheet', stage);
-    // Keep the settings sheet open until the player has confirmed the reset.
-    sheet.addEventListener('click', async e => {
-      if (!e.target.closest('.row__restart')) return;
-      e.stopImmediatePropagation();
-      const run = game.get();
-      if (await L.Confirm.restart('返回设置', game.demoStart) && game.get() === run) {
-        L.Feedback.restore(() => game.reset());
-        panel.close();
-      }
-    }, true);
+    const records = game.records ?? createGame(); // Legacy preview fixtures stay in memory.
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    function applySettings() {
+      const p = records.settings;
+      stage.style.setProperty('--fx-caustics', String(p.caustics / 0.7));
+      stage.style.setProperty('--fx-motes', String(p.motes));
+      stage.dataset.raster = p.raster ? 'on' : 'off';
+      stage.dataset.senseStyle = p.vivid ? 'vivid' : 'soft';
+      stage.dataset.fontScale = p.largeFont ? 'large' : 'normal';
+      L.reducedMotion = p.reducedMotion || motion.matches;
+      stage.toggleAttribute('data-reduced-motion', L.reducedMotion);
+      L.store.set('parallax', L.reducedMotion ? 0 : p.parallax / 0.5);
+      L.store.set('pace', Math.pow(2, 1 - p.pace * 2));
+      L.store.set('autoAdvance', p.autoAdvance);
+      L.store.set('dwellMs', (1 + p.dwell * 5) * 1000);
+      L.store.set('shortSeason', p.shortSeason);
+    }
+    applySettings();
+    motion.addEventListener('change',applySettings);
     panel = mountSystemPanel(sheet, {
-      stage, store: L.store, run: game, nav: L.Shapes.NAV, lobes: L.Shapes.lobes2,
+      stage, store: L.store, run: game, records, legacy: !game.records,
+      confirm: options => L.Confirm.ask(options),
+      notify: message => L.Feedback?.banner('archive','archive',message),
+      restore: fn => L.Feedback.restore(fn), download: downloadSave, applySettings,
+      enterLoaded: () => { L.Title?.enterLoaded(); panel.close(); L.Theatre.restorePlace(); },
+      nav: L.Shapes.NAV, lobes: L.Shapes.lobes2,
       mountGlass: () => L.Glass.mountAll(sheet), createLevel, ...createFilm(sheet),
     });
-
-    // The shared settings panel owns its controls. This game's save row uses the archive stamp.
-    const sharedRecord = sheet.querySelector('.row--record .row__note');
-    const record = document.createElement('p');
-    record.className = 'row__note';
-    sharedRecord.hidden = true;
-    sharedRecord.after(record);
-    const clock = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' });
-    function printRecord(run) {
-      const reset = sheet.querySelector('.row__restart');
-      if (reset) {
-        if (game.canReset !== undefined) reset.disabled = !game.canReset;
-        if (game.demoStart !== undefined) reset.textContent = game.demoStart ? '重置本轮 · 返回 CYCLE 02' : '重置本轮 · 返回 CYCLE 01';
-      }
-      const saved = game.savedAt === null ? '尚未保存' : '保存于 ' + clock.format(game.savedAt);
-      record.textContent = `${yearStamp(run.slice)} · 快照 ${run.snapshots.length} 段 · ${saved}`;
-    }
-    printRecord(game.get());
-    game.subscribe(printRecord);
   }
 
   /** Redraw what follows the port. Called whenever the port is rebuilt. */
@@ -124,5 +120,5 @@ export function installSystem(L, game) {
     stage.style.setProperty('--sys-back', LUTIE.back);
   }
 
-  L.System = { init, attach, open: index => panel.open(index === 2 ? 3 : index), close: () => panel.close(), toggle: () => panel.toggle() };
+  L.System = { init, attach, open: index => panel.open(index), close: () => panel.close(), toggle: () => panel.toggle() };
 }

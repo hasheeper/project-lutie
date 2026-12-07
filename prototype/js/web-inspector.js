@@ -366,7 +366,8 @@ function overview(node, state, shield, total, previousWeb) {
   const memories = state.snapshots.filter(s => s.nodeId === node.id);
 
   const log = element('div', '', 'insight__log');
-  log.append(element('p', node.yumaHint, 'insight__hint'), readings(shield, total, state.readings?.get(node.id)));
+  const lutie = document.querySelector('#stage').dataset.webPerspective === 'lutie';
+  log.append(element('p', lutie ? (state.readings?.get(node.id)?.texture.label ?? node.zh) : (state.readings?.get(node.id)?.yumaNote ?? node.yumaHint), 'insight__hint'), readings(shield, total, state.readings?.get(node.id)));
   const evidence = element('div', '', 'insight__evidence');
   // One plate on the overview. Other observed circuits stay in the same instrument's guide.
   for (const theme of state.themes ? themes.slice(0, 1) : themes) evidence.append(loopRecord(theme, web, node, previousWeb));
@@ -386,7 +387,7 @@ function overview(node, state, shield, total, previousWeb) {
     if (bud.available) {word.type='button';word.addEventListener('click',()=>listenBud(bud.id));}
     section.append(word); evidence.append(section);
   }
-  evidence.append(memoryRecord(memories));
+  if (lutie) evidence.prepend(memoryRecord(memories)); else evidence.append(memoryRecord(memories));
   log.append(evidence);
 
   return log;
@@ -539,6 +540,24 @@ function notify(message) {
 function init(webEl) {
   if (mounted) return;
   mounted = true;
+  const stage = document.querySelector('#stage');
+  if (game.get().readings) {
+    const group = element('div','','web-perspective');
+    group.setAttribute('role','group'); group.setAttribute('aria-label','星图视角');
+    const buttons = ['yuma','lutie'].map(id => {
+      const button = element('button',id.toUpperCase());
+      button.type='button'; button.dataset.perspective=id;
+      button.addEventListener('click',()=>selectPerspective(id));
+      group.append(button);return button;
+    });
+    function selectPerspective(id) {
+      stage.dataset.webPerspective=id;
+      for (const button of buttons) button.setAttribute('aria-pressed',String(button.dataset.perspective===id));
+      if(card) drawCard(game.get(),true);
+    }
+    selectPerspective('yuma'); webEl.querySelector('.web__status')?.prepend(group);
+    if (!group.isConnected) webEl.append(group);
+  }
   card = element('aside', '', 'w web-insight');
   card.setAttribute('aria-label', '概念推导卡');
   dismiss = element('button', '', 'insight__dismiss');

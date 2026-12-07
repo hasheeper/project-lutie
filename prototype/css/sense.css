@@ -304,3 +304,9 @@
     animation: none;
   }
 }
+
+.stage[data-sense-style="vivid"] .sense__field {filter:contrast(1.2) saturate(1.14);}
+.stage[data-sense-style="vivid"] .sense__field::after {
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.12;
+  background:repeating-radial-gradient(at 27% 41%,transparent 0 1px,#b5edee 2px,transparent 3px);
+}

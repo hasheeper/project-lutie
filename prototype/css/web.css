@@ -403,3 +403,10 @@
 @media (prefers-reduced-motion: reduce) {
   .scene__web, .scene::before { transition: none; }
 }
+
+.web-perspective {display:inline-flex;gap:2px;padding:3px;border:1px solid rgba(170,224,242,.25);border-radius:20px;background:rgba(8,30,45,.8);pointer-events:auto;}
+.web>.web-perspective {position:absolute;top:176px;right:120px;}
+.web-perspective button {font:12px var(--font-label);letter-spacing:.14em;border-radius:14px;padding:5px 11px;color:#b6cfd6;}
+.web-perspective [aria-pressed="true"] {color:#d5fff0;background:rgba(138,214,204,.15);}
+.stage[data-web-perspective="lutie"] .web__field {filter:saturate(1.23);}
+.stage[data-web-perspective="lutie"] .insight__film {box-shadow:0 0 14px rgba(154,228,211,.2);}

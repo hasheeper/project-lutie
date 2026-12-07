@@ -86,8 +86,8 @@ async function play(next, prev, events) {
   const hadFocus = hud.contains(document.activeElement);
   const animations = [];
   const timers = [];
-  const quiet = reduced.matches;
-  const factor = quiet ? .5 : 1;
+  const quiet = L.reducedMotion || reduced.matches;
+  const factor = L.store.get('shortSeason') ? .18 : quiet ? .5 : 1;
   const input = new AbortController();
   const total = 3200;
   const started = performance.now();

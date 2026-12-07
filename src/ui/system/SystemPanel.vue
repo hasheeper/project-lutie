@@ -1,28 +1,24 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, nextTick } from 'vue';
+import SavePage from './SavePage.vue';
+import AiPage from './AiPage.vue';
 import SystemLevel from './SystemLevel.vue';
 import SystemChoice from './SystemChoice.vue';
 import { MARK, PAGE_MARK, settingsPages } from './pages';
 import type { SystemHost } from './host';
 
 const { host, sheet } = defineProps<{ host: SystemHost; sheet: HTMLElement }>();
-const pages = settingsPages(host);
+const { pages, syncFullscreen, resumeFullscreen } = settingsPages(host);
 const current = ref(0);
 const livePage = ref<number | null>(null);
-const savedRecord = ref('');
-const pad = (value: number) => String(value).padStart(2, '0');
-const saveTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' });
-
-function refreshRecord() {
-  const { cycle, slice } = host.run.get();
-  const timestamp = host.run.savedAt;
-  const saved = timestamp === null ? '尚未保存' : `保存于 ${saveTime.format(timestamp)}`;
-  savedRecord.value = `CYCLE ${pad(cycle)} / 08 · SLICE ${pad(slice)} / 42 · ${saved}`;
+const controls = [['V','切换感官视角'],['T','观察窗自由低语'],['Space / →','推进对白'],['1–3','剧场选择'],['I','查看星辰详情'],['Enter','牵引星线'],['Esc','关闭 / 返回']];
+function edges() {
+  const el = sheet.querySelector<HTMLElement>('.page.is-on');
+  if (!el) return;
+  el.classList.toggle('is-scroll-top', el.scrollTop > 1);
+  el.classList.toggle('is-scroll-bot', el.scrollHeight - el.clientHeight - el.scrollTop > 1);
 }
-function restart() {
-  host.run.reset();
-  close();
-}
+const resize = new ResizeObserver(edges);
 const entry = host.stage.querySelector<HTMLButtonElement>('#sysEntry')!;
 const entryLabel = host.stage.querySelector<HTMLElement>('#sysEntryLabel')!;
 const tabs = host.nav.map(([x, y, r], i) => ({
@@ -35,6 +31,7 @@ const tabs = host.nav.map(([x, y, r], i) => ({
 
 function select(index: number) {
   current.value = index;
+  nextTick(edges);
   if (host.store.get('mode') === 'system') {
     host.showFace(index);
     livePage.value = index;
@@ -63,11 +60,11 @@ function onEntry() {
   toggle();
 }
 function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') close();
+  if (event.key === 'Escape' && !host.stage.dataset.modal && !event.isComposing) close();
 }
 
 let unsubscribe: () => void;
-let unsubscribeRun: () => void;
+
 let resting: number;
 let warmTimer: number;
 let idle: number;
@@ -84,8 +81,11 @@ function scheduleFace() {
 
 onMounted(() => {
   host.mountGlass();
-  refreshRecord();
-  unsubscribeRun = host.run.subscribe(refreshRecord);
+  for (const el of sheet.querySelectorAll('.page__content')) resize.observe(el);
+  document.addEventListener('fullscreenchange',syncFullscreen);
+  if (host.records.settings.fullscreen && !document.fullscreenElement) {
+    document.addEventListener('click',resumeFullscreen,{once:true});
+  }
   unsubscribe = host.store.on('mode', mode => {
     const on = mode === 'system';
     sheet.setAttribute('aria-hidden', String(!on));
@@ -93,7 +93,7 @@ onMounted(() => {
     entry.setAttribute('aria-label', on ? 'Close' : 'System');
     entryLabel.textContent = on ? 'CLOSE' : 'SYSTEM';
     window.clearTimeout(resting);
-    if (on) { refreshRecord(); select(current.value); }
+    if (on) { select(current.value); }
     else resting = window.setTimeout(() => { livePage.value = null; }, 900);
   });
   entry.addEventListener('click', onEntry);
@@ -102,7 +102,9 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   unsubscribe();
-  unsubscribeRun();
+  resize.disconnect();
+  document.removeEventListener('fullscreenchange',syncFullscreen);
+  document.removeEventListener('click',resumeFullscreen);
   entry.removeEventListener('click', onEntry);
   window.removeEventListener('keydown', onKey);
   window.clearTimeout(resting);
@@ -131,7 +133,8 @@ onBeforeUnmount(() => {
   </nav>
   <div class="sheet__pages">
     <div v-for="(page, i) in pages" :key="page.en" class="page" :class="{ 'is-on': current === i }"
-      role="tabpanel" :aria-label="page.zh">
+      role="tabpanel" :aria-label="page.zh" :inert="current !== i" @scroll="edges">
+      <div class="page__content">
       <template v-for="section in page.sections" :key="section.en">
         <h3 class="sect"><b>{{ section.zh }}</b><i>{{ section.en }}</i></h3>
         <div v-for="row in section.rows" :key="row.zh" class="row" :class="'row--' + row.kind">
@@ -139,10 +142,14 @@ onBeforeUnmount(() => {
           <span class="row__name">{{ row.zh }}</span>
           <SystemLevel v-if="row.kind === 'level'" :row="row" :live="livePage === i" :create-level="host.createLevel" />
           <SystemChoice v-else-if="row.kind === 'choice'" :row="row" :shape="host.lobes" />
-          <p v-else-if="row.kind === 'record'" class="row__note">{{ savedRecord }}</p>
-          <button v-else class="row__restart" type="button" @click="restart">重置本轮 · 返回 CYCLE 01</button>
         </div>
       </template>
+      <template v-if="i === 1"><h3 class="sect"><b>交互按键</b><i>CONTROLS</i></h3>
+        <dl class="controls-grid"><div v-for="[key, label] in controls" :key="key"><dt>{{ key }}</dt><dd>{{ label }}</dd></div></dl>
+      </template>
+      <SavePage v-if="i === 2" :host="host" />
+      <AiPage v-if="i === 3" :host="host" :active="livePage === 3" />
+      </div>
     </div>
   </div>
 </template>

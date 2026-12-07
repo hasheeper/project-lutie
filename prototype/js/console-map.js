@@ -1,3 +1,4 @@
+import { sceneArt as defaultArt } from './scene-backgrounds.js';
 import { AIR, ROOMS as ROOM_ACCESS, capOf } from './runtime/game/state.js';
 import { bindForecastIntent, forecastRows } from './forecast-display.js';
 import { AIRS, briefAtmosphere, stageOf } from './season-brief.js';
@@ -7,7 +8,7 @@ import { DESTINATIONS, OUTING_MODES, instituteYear } from './runtime/game/outing
    Left Wing: Editorial Season Briefing (atmospheric thumb + lead copy + 3 telemetry rows) + 3 stacked horizontal Climate Capsules.
    Right Wing: Unobstructed 16:9 Room Artwork + Editorial Title & Poetic Quote + Iconic 2-Row Forecast Box + Sculpted Pill CTAs / Inline Outing Drawer. */
 export function installConsoleMap(L, game, {
-  canVisit, forecast, selectAir, previewAir = selectAir, checkOuting, outingForecast, sceneArt, instruments, claimInstrument,
+  canVisit, forecast, selectAir, previewAir = selectAir, checkOuting, outingForecast, sceneArt = defaultArt, instruments, claimInstrument,
   lookbackAvailable = run => run.slice === 42 && !run.caseRecalled,
 }) {
 
@@ -42,21 +43,21 @@ export function installConsoleMap(L, game, {
       code: '03',
       name: '维生与培育区',
       en: 'LIFE SUPPORT · CULTIVATION BAY',
-      art: '../references/game-hud/shore-support.png',
+      art: sceneArt.support,
       poem: '循环塔与水柱轻声低鸣，\n维系着这座深湾的全部呼吸。',
     },
     living: {
       code: '04',
       name: '人类生活区 · 客厅',
       en: 'HUMAN HABITAT · LIVING ROOM',
-      art: '../references/game-hud/shore-living.png',
+      art: sceneArt.living,
       poem: '在水的包围中，\n也能拥有与世界相连的温度。',
     },
     dining: {
       code: '04',
       name: '人类生活区 · 餐厨',
       en: 'HUMAN HABITAT · DINING ROOM',
-      art: '../references/game-hud/shore-dining.png',
+      art: sceneArt.dining,
       poem: '窗边长桌与温热瓷杯，\n把岸上的日常留进她的记忆。',
     },
   };

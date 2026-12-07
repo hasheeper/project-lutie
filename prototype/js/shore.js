@@ -27,9 +27,9 @@ import { sceneArt } from './scene-backgrounds.js';
   /* Drawn rooms, by key: a path or address. */
   const ART = {
     office: sceneArt.office,
-    living: '../references/game-hud/shore-living.png',
-    dining: '../references/game-hud/shore-dining.png',
-    support: '../references/game-hud/shore-support.png',
+    living: sceneArt.living,
+    dining: sceneArt.dining,
+    support: sceneArt.support,
   };
   let stage = null;
   let artEl = null;

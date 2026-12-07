@@ -308,8 +308,7 @@ function scaleHitArea() {
   stage.style.setProperty('--spectrum-hit', (44/scale)+'px');
 }
 window.addEventListener('resize',scaleHitArea); scaleHitArea();
-const motion=matchMedia('(prefers-reduced-motion: reduce)');
-motion.addEventListener('change',()=>{L.reducedMotion=motion.matches;});
+
 if(showcase) {
   L.Console.open('map');
   L.Rooms.choose(0);

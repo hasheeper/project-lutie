@@ -466,6 +466,8 @@
   }
 
   function mount(el) {
+    const retired = el.closest('#air, .rooms-rim');
+    if (retired && getComputedStyle(retired).display === 'none') return;
     if (el.querySelector(':scope > .glass__body')) return;
     const name = el.dataset.glass;
     const made = built.get(name) || build(name, L.Shapes[name]);

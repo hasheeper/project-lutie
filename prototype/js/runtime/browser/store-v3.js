@@ -12,12 +12,12 @@ function decodeAuto(value) {
     if (!state)
         throw Error('观测状态未通过 V3 校验');
     const opening = value.folio?.opening;
-    if (opening && (opening.runIndex !== state.run.runIndex ||
-        !parseGame(JSON.stringify({ ...state, run: opening }))))
+    const checkpoint = opening ? parseGame(JSON.stringify({ ...state, run: opening })) : null;
+    if (opening && (!checkpoint || checkpoint.run.runIndex !== state.run.runIndex))
         throw Error('本轮起点记录损坏');
     if (value.savedAt != null && !Number.isFinite(value.savedAt))
         throw Error('保存时间无效');
-    return { ...state, savedAt: value.savedAt ?? null, folio: { opening: opening ?? null } };
+    return { ...state, savedAt: value.savedAt ?? null, folio: { opening: checkpoint?.run ?? null } };
 }
 function decodeSlots(input) {
     if (!Array.isArray(input) || input.length > 6 || new Set(input.map(s => s.id)).size !== input.length)
@@ -238,7 +238,7 @@ export function createGame({ initial, storage, onError = () => { } } = {}) {
         exportBackup() {
             if (badSlots || corrupt !== null)
                 throw Error('备份前请先处理损坏记录');
-            return JSON.stringify({ schemaVersion: 1, exportedAt: Date.now(), core: auto, slots });
+            return JSON.stringify({ schemaVersion: 1, exportedAt: Date.now(), core: auto ?? pack(), slots });
         },
         importBackup(text) {
             const data = parseBackup(text);

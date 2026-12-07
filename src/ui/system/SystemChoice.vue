@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useTemplateRef } from 'vue';
+import { ref, useTemplateRef, watch } from 'vue';
 import type { SystemHost } from './host';
 import type { ChoiceRow } from './pages';
 
@@ -7,14 +7,15 @@ const props = defineProps<{ row: ChoiceRow; shape: SystemHost['lobes'] }>();
 const selected = ref(props.row.value);
 const bead = useTemplateRef<HTMLElement>('bead');
 
-function select(index: number) {
+watch(() => props.row.value, v => { selected.value = v; });
+async function select(index: number) {
   if (index === selected.value) return;
+  if (await props.row.apply?.(index) === false) return;
   selected.value = index;
   const el = bead.value!;
   el.classList.remove('is-passing');
   void el.offsetWidth;
   el.classList.add('is-passing');
-  props.row.apply?.(index);
 }
 </script>
 

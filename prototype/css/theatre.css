@@ -925,3 +925,16 @@
     animation: none;
   }
 }
+
+.dialog-tools {display:none;position:absolute;right:52px;top:15px;z-index:3;gap:12px;}
+.stage:is([data-scene="act"],[data-scene="choice"]):not([data-memory-replay]) .dialog-tools {display:flex;}
+.dialog-tools button {padding:3px 4px;font:12px var(--font-label);letter-spacing:.12em;color:#c7dbdc;text-shadow:0 1px 4px #10232d;}
+.dialog-tools [aria-pressed="true"] {color:#aaf4db;border-bottom:1px solid currentColor;}
+.dialog-backlog {width:min(560px,78vw);margin:auto;padding:24px;color:#d9edec;background:rgba(5,27,39,.97);border:1px solid rgba(163,221,224,.28);border-radius:16px;}
+.dialog-backlog::backdrop {background:rgba(3,16,25,.5);}
+.dialog-backlog header {display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.dialog-backlog header strong {font:18px var(--font-dialog);}
+.dialog-backlog button {color:#c5e2df;border-bottom:1px solid #658d92;padding:4px;}
+.dialog-backlog__lines {max-height:52vh;overflow:auto;overscroll-behavior:contain;}
+.dialog-backlog p {font:16px/1.7 var(--font-dialog);margin:0;padding:8px 0;border-top:1px solid rgba(170,224,242,.12);}
+.dialog-backlog small {display:block;font:11px var(--font-label);color:#a5d9ce;letter-spacing:.12em;}
