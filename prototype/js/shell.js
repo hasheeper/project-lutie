@@ -1,0 +1,226 @@
+import './core.js';
+import './icons.js';
+import './water.js';
+import './crystal.js';
+import './console-optics.js';
+import './confirm.js';
+import { installTitle } from './title.js';
+import { installAgentPresence } from './agent-presence.js';
+import { createGame } from './runtime/browser/store-v3.js';
+import { installAudio } from './runtime/audio/lutie-bridge.js';
+import { fitStage } from './stage-layout.js';
+import { sceneArt } from './scene-backgrounds.js';
+
+const nextFrame = () => new Promise(requestAnimationFrame);
+
+function createRunPort(game) {
+  const listeners = new Set();
+  const get = () => game.select(state => state.run);
+  let previous = get();
+  game.subscribe((_, __, events) => {
+    const current = get(), old = previous;
+    previous = current;
+    for (const fn of listeners) fn(current, old, events);
+  });
+  return {
+    records: game, get, update: game.update, reset: game.reset, setAutoRecord: game.setAutoRecord,
+    get demoStart() { return game.demoStart; },
+    get savedAt() { return game.savedAt; },
+    get autoRecord() { return game.autoRecord; },
+    get canReset() { return game.canReset; },
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+}
+
+export async function installShell(stage, params, direct) {
+  const L = window.Lutie;
+  const preview = params.get('preview') === 'v3-play';
+  const showcase = params.get('preview') === 'v3-showcase';
+  const presenceDemo = stage.dataset.preview ? await import('./agent-presence-preview.js') : null;
+  const sample = presenceDemo ? presenceDemo.sample(stage.dataset.preview, params)
+    : preview || showcase ? (await import('./v3-play-samples.js')).playSample(showcase ? 'archive' : params.get('scenario')) : {};
+  const game = createGame({
+    initial: sample.initial,
+    storage: params.has('preview') ? undefined : localStorage,
+    onError: message => queueMicrotask(() => {
+      if (L.Title?.inMenu()) {
+        void L.Confirm.ask({ title: '记录未能写入', note: message, accept: '返回标题', cancel: '关闭', warning: true });
+      } else L.Feedback?.banner('archive', 'archive', message);
+    }),
+  });
+  const runPort = createRunPort(game);
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let chamber, chamberMount, system, systemMount, port, transition;
+  let title;
+  stage.dataset.engine = 'v3';
+  if (preview || showcase) stage.dataset.preview = params.get('preview');
+  stage.querySelector('#demo')?.setAttribute('hidden', '');
+
+  function applySettings() {
+    const p = game.settings;
+    stage.style.setProperty('--fx-caustics', String(p.caustics / 0.7));
+    stage.style.setProperty('--fx-motes', String(p.motes));
+    stage.dataset.raster = p.raster ? 'on' : 'off';
+    stage.dataset.senseStyle = p.vivid ? 'vivid' : 'soft';
+    stage.dataset.fontScale = p.largeFont ? 'large' : 'normal';
+    L.reducedMotion = p.reducedMotion || motion.matches;
+    stage.toggleAttribute('data-reduced-motion', L.reducedMotion);
+    L.store.set('parallax', L.reducedMotion ? 0 : p.parallax / 0.5);
+    L.store.set('pace', Math.pow(2, 1 - p.pace * 2));
+    L.store.set('autoAdvance', p.autoAdvance);
+    L.store.set('dwellMs', (1 + p.dwell * 5) * 1000);
+    L.store.set('shortSeason', p.shortSeason);
+    L.Audio?.applySettings(p);
+  }
+
+  function ensureSystem() {
+    return systemMount ??= import('./system.js').then(({ installSystem }) => {
+      system = installSystem(L, runPort, stage, applySettings, enterLoaded);
+      if (port) system.attach(port);
+      return system;
+    }).catch(error => {
+      systemMount = undefined;
+      throw error;
+    });
+  }
+
+  function reportError(error) {
+    console.error(error);
+    void L.Confirm.ask({ title: '观测界面未能载入', note: '请关闭此提示后重试。', accept: '返回', cancel: '关闭' });
+  }
+
+  L.System = {
+    attach(next) { port = next; system?.attach(next); },
+    open(index) {
+      if (system) return system.open(index);
+      void ensureSystem().then(ui => ui.open(index)).catch(reportError);
+    },
+    close() { system?.close(); },
+  };
+  L.SaveFolio = {
+    open(mode, options) {
+      if (system) return system.openFolio(mode, options);
+      void ensureSystem().then(ui => ui.openFolio(mode, options)).catch(reportError);
+    },
+    close(returnFocus) { system?.closeFolio(returnFocus); },
+    isOpen() { return !stage.querySelector('#saveFolio').hidden; },
+  };
+  const sysEntry = stage.querySelector('#sysEntry');
+  sysEntry.addEventListener('click', () => {
+    if (!system?.hasPanel()) L.System.open();
+  });
+
+  L.AgentPresence = installAgentPresence(stage);
+  if (!direct) L.Theatre = { phase: () => 'idle', restorePlace() {}, finish() {} };
+  installAudio(L, game, L.store);
+  stage.dataset.mode = L.store.get('mode');
+  L.store.on('mode', mode => { stage.dataset.mode = mode; }, true);
+  L.store.on('mode', mode => {
+    if (mode === 'map' && !L.Map.ready) {
+      L.Map.ready = import('./map-model.js').catch(error => console.warn('Map model unavailable.', error));
+    }
+  }, true);
+  applySettings();
+  motion.addEventListener('change', applySettings);
+
+  const layout = () => { if (!chamber) fitStage(stage); };
+  layout();
+  window.addEventListener('resize', layout);
+  document.addEventListener('visibilitychange', () => {
+    if (stage.dataset.route !== 'play' || stage.dataset.routing) return;
+    if (document.hidden) chamber?.suspend();
+    else chamber?.resume();
+  });
+
+  const syncHash = (route, method) => {
+    const hash = '#/' + route;
+    if (location.hash !== hash) history[method + 'State'](history.state, '', hash);
+  };
+
+  function ensureChamber() {
+    if (chamberMount) return chamberMount;
+    const image = stage.querySelector('.scene__bg');
+    image.src = sceneArt.pool;
+    const still = image.decode().catch(() => {});
+    const loading = import('./v3-play.js');
+    chamberMount = (async () => {
+      const { mountChamber } = await loading;
+      chamber = await mountChamber(L, { stage, params, game, runPort, sample, preview, showcase, presenceDemo });
+      await still;
+      await nextFrame();
+    })().catch(error => {
+      chamberMount = undefined;
+      throw error;
+    });
+    return chamberMount;
+  }
+
+  function enterPlay({ historyMethod = 'push', restore, fromTitle = true } = {}) {
+    if (transition) return transition;
+    if (stage.dataset.route === 'play' && chamber) { restore?.(); return Promise.resolve(); }
+    syncHash('play', historyMethod);
+    stage.dataset.route = 'play';
+    stage.dataset.routing = 'chamber';
+    const leaving = fromTitle ? title.leave() : Promise.resolve();
+    transition = (async () => {
+      await Promise.all([leaving, ensureChamber()]);
+      restore?.();
+      chamber.resume();
+      title.dismiss();
+      await nextFrame();
+      delete stage.dataset.routing;
+    })().catch(error => {
+      // Keep the title usable if a dynamic chunk or its initialization failed.
+      stage.dataset.route = 'title';
+      delete stage.dataset.routing;
+      syncHash('title', 'replace');
+      title.show();
+      reportError(error);
+    }).finally(() => { transition = undefined; });
+    return transition;
+  }
+
+  function showTitle({ historyMethod = 'push', focusFirst = true } = {}) {
+    if (transition || stage.dataset.modal || stage.dataset.title === 'system' || L.store.get('mode') === 'system' ||
+        stage.hasAttribute('data-presence') || L.Passage?.busy()) return;
+    stage.dataset.route = 'title';
+    syncHash('title', historyMethod);
+    chamber?.suspend();
+    title.show({ focusFirst });
+  }
+
+  function restoreLoaded() {
+    const phase = runPort.get().phase;
+    if (phase === 'web_step') L.Web.open();
+    else {
+      L.store.set('mode', 'observe');
+      if (!['prelude', 'theatre', 'settle'].includes(phase)) L.Shore.restore('');
+      L.Theatre.restorePlace();
+    }
+  }
+
+  function enterLoaded() {
+    if (title.inMenu()) {
+      title.leaveSettings();
+      return enterPlay({ restore: restoreLoaded });
+    }
+    system?.close();
+    restoreLoaded();
+  }
+
+  title = installTitle(L, runPort, { enterPlay, showTitle, ensureSystem, reportError });
+  window.addEventListener('hashchange', () => {
+    if (transition || stage.dataset.modal || stage.dataset.title === 'system' || L.store.get('mode') === 'system' ||
+        stage.hasAttribute('data-presence') || L.Passage?.busy()) {
+      syncHash(stage.dataset.route, 'replace');
+    } else if (location.hash === '#/play') {
+      void enterPlay({ historyMethod: 'replace' });
+    } else if (!location.hash || location.hash === '#/title') {
+      showTitle({ historyMethod: 'replace' });
+    } else syncHash(stage.dataset.route, 'replace');
+  });
+
+  if (direct) return enterPlay({ historyMethod: 'replace', fromTitle: false });
+  showTitle({ historyMethod: 'replace', focusFirst: false });
+  if (game.corrupt !== null) L.SaveFolio.open('load', { fromTitle: true });
+}

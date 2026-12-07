@@ -12,16 +12,16 @@ export function installConsoleMap(L, game, {
   lookbackAvailable = run => run.slice === 42 && !run.caseRecalled,
 }) {
 
-  const deepBriefArt = new URL('../../references/game-hud/Koma-1-v8-underwater.png', import.meta.url).href;
+  const deepBriefArt = new URL('../../references/game-hud/Koma-1-v8-underwater.webp', import.meta.url).href;
   const BRIEF_VISUALS = {
-    'warm-current':  { art: new URL('../../references/game-hud/Koma-3-ocean-bay.png', import.meta.url).href,     tone: 'warm',  temp: '回暖', tempDir: 'up',   tempCls: 'is-good' },
-    'cold-front':    { art: new URL('../../references/game-hud/Koma-3-deep-bay.png', import.meta.url).href,      tone: 'cold',  temp: '偏冷', tempDir: 'down', tempCls: 'is-warn' },
+    'warm-current':  { art: new URL('../../references/game-hud/Koma-3-ocean-bay.webp', import.meta.url).href,     tone: 'warm',  temp: '回暖', tempDir: 'up',   tempCls: 'is-good' },
+    'cold-front':    { art: new URL('../../references/game-hud/Koma-3-deep-bay.webp', import.meta.url).href,      tone: 'cold',  temp: '偏冷', tempDir: 'down', tempCls: 'is-warn' },
     'deep-pressure': { art: deepBriefArt, tone: 'deep',  temp: '微凉', tempDir: 'down', tempCls: 'is-warn' },
     'ether-surge':   { art: deepBriefArt, tone: 'ether', temp: '微暖', tempDir: 'up',   tempCls: 'is-good' },
-    fog:             { art: new URL('../../references/game-hud/Koma-3-ocean-bay.png', import.meta.url).href,     tone: 'fog',   temp: '平稳', tempDir: '',     tempCls: '' },
-    supply:          { art: new URL('../../references/game-hud/Koma-3-ocean-bay.png', import.meta.url).href,     tone: 'warm',  temp: '温和', tempDir: '',     tempCls: 'is-good' },
-    rain:            { art: new URL('../../references/game-hud/Koma-3-deep-bay.png', import.meta.url).href,      tone: 'rain',  temp: '微凉', tempDir: 'down', tempCls: 'is-good' },
-    'calm-sea':      { art: new URL('../../references/game-hud/Koma-3-ocean-bay.png', import.meta.url).href,     tone: 'calm',  temp: '温和', tempDir: '',     tempCls: 'is-good' },
+    fog:             { art: new URL('../../references/game-hud/Koma-3-ocean-bay.webp', import.meta.url).href,     tone: 'fog',   temp: '平稳', tempDir: '',     tempCls: '' },
+    supply:          { art: new URL('../../references/game-hud/Koma-3-ocean-bay.webp', import.meta.url).href,     tone: 'warm',  temp: '温和', tempDir: '',     tempCls: 'is-good' },
+    rain:            { art: new URL('../../references/game-hud/Koma-3-deep-bay.webp', import.meta.url).href,      tone: 'rain',  temp: '微凉', tempDir: 'down', tempCls: 'is-good' },
+    'calm-sea':      { art: new URL('../../references/game-hud/Koma-3-ocean-bay.webp', import.meta.url).href,     tone: 'calm',  temp: '温和', tempDir: '',     tempCls: 'is-good' },
   };
 
   const ROOM_META = {
@@ -29,14 +29,14 @@ export function installConsoleMap(L, game, {
       code: '01',
       name: '水域与亲水台',
       en: 'AQUATIC HABITAT · WATERFRONT POOL',
-      art: new URL('../../references/game-hud/Koma-3-deep-bay.png', import.meta.url).href,
+      art: sceneArt.pool,
       poem: '在恒温的水光之中，\n她第一次记住了安心的轮廓。',
     },
     office: {
       code: '02',
       name: '错层观察室',
       en: 'OBSERVATION DECK · GALLERY',
-      art: new URL('../../references/game-hud/backgrounds/room-office.png', import.meta.url).href,
+      art: sceneArt.office,
       poem: '隔着弧形玻璃的对望，\n让两个世界有了彼此的倒影。',
     },
     support: {
@@ -534,8 +534,15 @@ export function installConsoleMap(L, game, {
     rightSlot = rightEl;
     bindEvents();
     ensureRooms();
-    prewarmAllThumbs();
+    // The title and its settings only need the pictures they actually show.
+    // Defer the bulk room-art decode until the terminal can use it.
+    let thumbsDeferred = !!L.Title?.inMenu();
+    if (!thumbsDeferred) prewarmAllThumbs();
     L.store.on('mode', (m) => {
+      if (thumbsDeferred && m === 'map') {
+        thumbsDeferred = false;
+        prewarmAllThumbs();
+      }
       if (m !== 'map' && outingOpen) {
         outingOpen = false;
         lastRightSig = '';
@@ -555,5 +562,6 @@ export function installConsoleMap(L, game, {
     return img;
   }
 
-  L.ConsoleMap = { attach, render, renderLeftOnly, roomPhoto, selectedForecast };
+  L.ConsoleMap = { attach, render, renderLeftOnly, roomPhoto, selectedForecast,
+    thumbUrl: key => thumbSrc(sceneArt[key] ?? sceneArt.pool) };
 }

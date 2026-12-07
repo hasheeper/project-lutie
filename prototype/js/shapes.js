@@ -210,12 +210,12 @@
      fill the middle. It is heaviest at the upper left, where the title is,
      and draws in toward the lower right, where a couple of beads have just
      let go of it. The film itself lies between x = 220 and 966; the room to
-     its left is for the four bubbles that choose a page (NAV: centre and
+     its left is for the five bubbles that choose a page (NAV: centre and
      radius of each, in the sheet's box) and for the tongue the film puts out
      to the one that is chosen.                                                */
 
   const FILM = {
-    edge: 20, bend: 16, power: 2.2, blur: 2,
+    edge: 20, bend: 0, power: 2.2, blur: 2,
     gloss: 100, spec: 0.85, haze: 0.08, sheen: 0.26, rim: 0.3, line: 0.34,
     arcs: [[0.85, 0.74, 0.9, 1]],
     caustic: 0.12, dark: 0.14,
@@ -241,7 +241,7 @@
     optics: FILM,
   };
 
-  const NAV = [[76, 112, 44], [68, 238, 40], [74, 362, 42], [95, 482, 39]];
+  const NAV = [[85, 95, 43], [70, 197, 39], [68, 300, 42], [77, 403, 40], [98, 504, 39]];
 
   // The film reaching out to the chosen bubble: a cup under it, a neck that
   // carries its name, and a root well inside the film so the two run together.
@@ -256,7 +256,7 @@
     h: r * 2 + 4,
     centre: [r + 2, r + 2],
     parts: [bead(r + 2, r + 2, r, { wobble: [[2, 0.028, 0.7 + i * 1.3], [3, 0.014, 2.2 - i * 0.9]] })],
-    optics: { ...AIR, edge: r, bend: -24 },
+    optics: { ...AIR, edge: r, bend: 0 },
   }));
 
   // The way in, and the way back out: a small bubble in the upper-right
@@ -291,7 +291,7 @@
     centre: [13, 20],
     parts: [tube([[13, 20, 10.5], [13.3, 8.5, 3.6]])],
     optics: {
-      edge: 8, bend: 9, power: 1.8, blur: 0,
+      edge: 8, bend: 0, power: 1.8, blur: 0,
       gloss: 60, spec: 1, haze: 0.12, sheen: 0.5, rim: 0.4, line: 0.7,
       arcs: [[0.9, 0.6, 0.86, 1]],
       caustic: 0.34, dark: 0.12,
@@ -356,7 +356,7 @@
     h: 40,
     centre: [20, 20],
     parts: [bead(20, 20, 17, { wobble: [[2, 0.03, 2.2]] })],
-    optics: { ...AIR, edge: 17, bend: -10, shadow: [0.26, 5, 7], contact: [0.3, 2, 3] },
+    optics: { ...AIR, edge: 17, bend: 0, shadow: [0.26, 5, 7], contact: [0.3, 2, 3] },
   };
 
   /* The chamber's three conditions (vitals.js): lobes3's cell, drawn in to
@@ -409,7 +409,7 @@
       optics: { ...AIR, bend: 0, edge: 9, spec: 1, contact: [.50, 3, 2.2], shadow: [.34, 8, 11] },
     },
     env, envTherm, vein, cycle, bubbleWater, bubbleLight, bubbleFeed, bubbleNext, view, dialog, nameTag,
-    sheet, tongue, NAV, nav0: nav[0], nav1: nav[1], nav2: nav[2], nav3: nav[3], entry,
+    sheet, tongue, NAV, nav0: nav[0], nav1: nav[1], nav2: nav[2], nav3: nav[3], nav4: nav[4], entry,
     tracks, thumb, lobes2,
     entryMap, lobes3, pip,
     lobesAir, choice, roomGo,

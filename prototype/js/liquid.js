@@ -1,3 +1,5 @@
+import { instrumentSurface } from './instrument-surface.js';
+
 /* The hydration vein: a round glass channel with her water in it.
 
    The channel is a tapered tube along a curve (the `vein` spine in shapes.js).
@@ -164,26 +166,19 @@
       gl_FragColor = vec4(min(c, vec3(1.0)) * a, a) * cover;
     }`;
 
-  let gl = null;
+  let surface, gl, program;
   let ctx = null;
   let canvas = null;
   let spine = [];
   let length = 0;
   const uniform = {};
 
-  function compile(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    return s;
-  }
-
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const bands = { brim:[1,1,0,0], steady:[.75,.7,.13,0], parched:[.4,.35,.55,.52], critical:[.15,.1,.9,1] };
   const mix = [...bands.brim];
   let target = bands.brim, cap = 100, ghostValue = 0, ghostOn = false, ghostAlpha = 0;
   let impulse = 0, impulseStart = 0, flowTime = 0;
+  let stage;
   const level = value => value <= 0 ? -8 : (.05+.9*value/100)*length;
   const reach = () => level(L.store.get('hydration')*100);
   const gate = () => cap >= 99.99 ? length+10 : level(cap);
@@ -191,6 +186,7 @@
 
   function init(target) {
     canvas = target;
+    stage = canvas.closest('.stage');
     const shape = L.Shapes.vein;
     spine = shape.parts[0].spine.slice().reverse();          // tail → head
     length = 0;
@@ -202,22 +198,14 @@
     canvas.width = shape.w * ratio;
     canvas.height = shape.h * ratio;
 
+    ctx = canvas.getContext('2d');
     try {
-      gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false });
-      if (!gl) throw new Error('WebGL unavailable');
-      const prog = gl.createProgram();
-      gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
-      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, frag(spine.length, true)));
-      gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-      gl.useProgram(prog);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      const loc = gl.getAttribLocation(prog, 'p');
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-      for (const name of ['uSpine','uRes','uRatio','uLength','uFront','uTime','uGlow','uFlow','uTint','uDry','uCap','uGhost','uGhostAlpha','uSurge','uFlowTime']) uniform[name] = gl.getUniformLocation(prog, name);
-      gl.viewport(0, 0, canvas.width, canvas.height);
+      surface = instrumentSurface();
+      if (!surface) throw new Error('WebGL unavailable');
+      gl = surface.gl;
+      program = surface.program(VERT, frag(spine.length, true));
+      gl.useProgram(program);
+      for (const name of ['uSpine','uRes','uRatio','uLength','uFront','uTime','uGlow','uFlow','uTint','uDry','uCap','uGhost','uGhostAlpha','uSurge','uFlowTime']) uniform[name] = gl.getUniformLocation(program, name);
       gl.uniform3fv(uniform.uSpine, new Float32Array(spine.flat()));
       gl.uniform2f(uniform.uRes, canvas.width, canvas.height);
       gl.uniform1f(uniform.uRatio, ratio);
@@ -226,22 +214,13 @@
       // Without a shader the vein is still a gauge: a plain column, redrawn when the level changes.
       console.warn('[liquid] drawing the vein flat:', err.message);
       gl = null;
-      const flat = document.createElement('canvas');
-      flat.id = canvas.id;
-      flat.className = canvas.className;
-      flat.style.cssText = canvas.style.cssText;
-      flat.width = canvas.width;
-      flat.height = canvas.height;
-      canvas.replaceWith(flat);
-      canvas = flat;
-      ctx = canvas.getContext('2d');
       ctx.scale(ratio, ratio);
     }
     L.loop.add(step);
   }
 
   function step(t, dt) {
-    if (document.hidden) return;
+    if (document.hidden || stage.dataset.route === 'title' || stage.dataset.place === 'shore' || L.store.get('mode') !== 'observe') return;
     const ease = motion.matches ? 1 : Math.min(1, dt/.6);
     for (let i=0; i<mix.length; i++) {
       const gap = target[i]-mix[i];
@@ -254,6 +233,7 @@
     const duration = impulse > 0 ? 600 : 420;
     const surge = motion.matches ? 0 : impulse*Math.max(0, 1-(performance.now()-impulseStart)/duration);
     if (!gl) { drawFlat(); return; }
+    gl.useProgram(program);
     gl.uniform1f(uniform.uGlow,mix[0]);
     gl.uniform1f(uniform.uFlow,mix[1]);
     gl.uniform1f(uniform.uTint,mix[2]);
@@ -265,9 +245,7 @@
     gl.uniform1f(uniform.uSurge,surge);
     gl.uniform1f(uniform.uFront, reach());
     gl.uniform1f(uniform.uTime, t);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    surface.present(ctx);
   }
 
   function drawFlat() {
@@ -302,54 +280,32 @@
      along it the water reaches, in px; `at(s)` is the point that far along.   */
 
   const channels = new Set();
-  let stopDrawing;
-  const shared = { gl: null, canvas: null, programs: new Map(), failed: false };
+  let channelFrame = 0;
+
+  function wakeChannels() {
+    if (channelFrame || !Array.from(channels).some(ch => ch.live)) return;
+    channelFrame = requestAnimationFrame(now => {
+      channelFrame = 0;
+      drawChannels(now / 1000);
+      wakeChannels();
+    });
+  }
+  const channelPrograms = new Map();
   const RATIO = 2;
 
-  function programFor(count) {
-    if (shared.programs.has(count)) return shared.programs.get(count);
-    const g = shared.gl;
-    const make = (type, src) => {
-      const s = g.createShader(type);
-      g.shaderSource(s, src);
-      g.compileShader(s);
-      if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(s));
-      return s;
-    };
-    const prog = g.createProgram();
-    g.attachShader(prog, make(g.VERTEX_SHADER, VERT));
-    g.attachShader(prog, make(g.FRAGMENT_SHADER, frag(count)));
-    g.bindAttribLocation(prog, 0, 'p');
-    g.linkProgram(prog);
-    if (!g.getProgramParameter(prog, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(prog));
-    const at = {};
-    for (const name of ['uSpine', 'uRes', 'uRatio', 'uLength', 'uFront', 'uTime']) at[name] = g.getUniformLocation(prog, name);
-    const entry = { prog, at };
-    shared.programs.set(count, entry);
-    return entry;
-  }
-
-  function ready() {
-    if (shared.gl) return true;
-    if (shared.failed) return false;
+  function programFor(renderer, count) {
+    if (channelPrograms.has(count)) return channelPrograms.get(count);
+    let entry;
     try {
-      shared.canvas = document.createElement('canvas');
-      const g = shared.canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false });
-      if (!g) throw new Error('WebGL unavailable');
-      shared.gl = g;
-      g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
-      g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
-      g.enableVertexAttribArray(0);
-      g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
-      g.enable(g.SCISSOR_TEST);
-      g.clearColor(0, 0, 0, 0);
-      return true;
+      const prog = renderer.program(VERT, frag(count));
+      const at = {};
+      for (const name of ['uSpine', 'uRes', 'uRatio', 'uLength', 'uFront', 'uTime']) at[name] = renderer.gl.getUniformLocation(prog, name);
+      entry = { prog, at };
     } catch (err) {
       console.warn('[liquid] drawing the channels flat:', err.message);
-      shared.failed = true;
-      shared.gl = null;
-      return false;
     }
+    channelPrograms.set(count, entry);
+    return entry;
   }
 
   function channel(target, shape) {
@@ -379,44 +335,35 @@
         return { x: L.lerp(line[i - 1][0], line[i][0], t), y: L.lerp(line[i - 1][1], line[i][1], t) };
       },
     };
-    ch.dispose = () => {
-      if (channels.delete(ch) && channels.size === 0) stopDrawing();
+    ch.dispose = () => channels.delete(ch);
+    ch.setLive = on => {
+      ch.live = on;
+      if (on) wakeChannels();
     };
     channels.add(ch);
-    if (channels.size === 1) stopDrawing = L.loop.add(drawChannels);
     return ch;
   }
 
   function drawChannels(t) {
     if (document.hidden) return;
+    const renderer = instrumentSurface();
     for (const ch of channels) {
       if (!ch.live) continue;
-      if (!ready()) {
+      const compiled = renderer && programFor(renderer, ch.line.length);
+      if (!compiled) {
         if (ch.drawn !== ch.front) drawChannelFlat(ch);
         continue;
       }
-      const g = shared.gl;
-      const w = ch.canvas.width;
-      const h = ch.canvas.height;
-      if (shared.canvas.width < w || shared.canvas.height < h) {
-        shared.canvas.width = Math.max(shared.canvas.width, w);
-        shared.canvas.height = Math.max(shared.canvas.height, h);
-      }
-      const { prog, at } = programFor(ch.line.length);
+      const { gl: g } = renderer;
+      const { prog, at } = compiled;
       g.useProgram(prog);
-      // The lower-left corner of the shared canvas, which is where gl_FragCoord starts.
-      g.viewport(0, 0, w, h);
-      g.scissor(0, 0, w, h);
       g.uniform3fv(at.uSpine, ch.flat);
-      g.uniform2f(at.uRes, w, h);
+      g.uniform2f(at.uRes, ch.canvas.width, ch.canvas.height);
       g.uniform1f(at.uRatio, RATIO);
       g.uniform1f(at.uLength, ch.length);
       g.uniform1f(at.uFront, ch.front);
       g.uniform1f(at.uTime, t);
-      g.clear(g.COLOR_BUFFER_BIT);
-      g.drawArrays(g.TRIANGLES, 0, 3);
-      ch.ctx.clearRect(0, 0, w, h);
-      ch.ctx.drawImage(shared.canvas, 0, shared.canvas.height - h, w, h, 0, 0, w, h);
+      renderer.present(ch.ctx);
     }
   }
 

@@ -205,10 +205,11 @@
     canvas = L.$('.sense__flow', stage);
     observer = L.$('.sense__observer', stage);
     switchEl = L.$('#viewSwitch', stage);
-    ctx = canvas.getContext('2d');
-
     L.store.on('view', (view) => {
-      if (view === 'sense') loadSelf();
+      if (view === 'sense') {
+        ensureField();
+        loadSelf();
+      }
       anchor();
       stage.dataset.view = view;
       switchEl.setAttribute('aria-pressed', String(view === 'sense'));
@@ -219,18 +220,24 @@
   }
 
   function resize(w, h, scale) {
-    const changed = w !== W || !particles.length;
+    const changed = w !== W || h !== H;
     W = w;
     H = h;
     ratio = L.clamp((window.devicePixelRatio || 1) * scale, 1, 2);
-    canvas.width = Math.round(W * ratio);
-    canvas.height = Math.round(H * ratio);
-    if (changed) {
+    if (ctx) ensureField(changed);
+    anchor();
+  }
+
+  function ensureField(changed = false) {
+    ctx ??= canvas.getContext('2d');
+    const width = Math.round(W * ratio), height = Math.round(H * ratio);
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    if (changed || !particles.length) {
       seed();
       traceArms();
       renderField();
     }
-    anchor();
   }
 
   function toggle() {

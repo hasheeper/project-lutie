@@ -19,13 +19,14 @@ async function openChamber(t, reducedMotion = 'no-preference', query = '') {
   t.after(() => page.close());
   const target = query || '?skipTitle=1';
   await page.goto(url + target, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.Lutie?.Rooms && document.querySelector('.callout[data-zone="3"]'));
+  await page.waitForFunction(() => window.Lutie?.Rooms && !document.getElementById('stage').dataset.routing);
   return page;
 }
 
 async function openMap(t, reducedMotion, query) {
   const page = await openChamber(t, reducedMotion, query);
   await page.locator('#mapEntry').press('Enter');
+  await page.locator('.callout[data-zone="3"]').waitFor();
   return page;
 }
 
@@ -66,10 +67,14 @@ test('the title screen displays the logo and looping video and dismisses cleanly
   t.after(() => page.close());
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.locator('#titleScreen:not([hidden])').waitFor();
+  assert.equal(new URL(page.url()).hash, '#/title');
+  assert.equal(await page.evaluate(() => !!Lutie.Map), false);
   const ready = await page.waitForFunction(() => {
     const logo = document.querySelector('.title__logo');
     const video = document.querySelector('.title__video');
-    return logo?.complete && logo.naturalWidth > 0 && video && video.readyState >= 2;
+    const rect = logo?.getBoundingClientRect();
+    return logo instanceof SVGSVGElement && rect.width > 200 && rect.height > 80 &&
+      logo.querySelectorAll('path').length >= 10 && !logo.querySelector('text,image') && video?.readyState >= 2;
   });
   assert.ok(ready);
   await page.locator('[data-title-action="enter"]').click();
@@ -81,6 +86,13 @@ test('the title screen displays the logo and looping video and dismisses cleanly
     mode: window.Lutie?.store?.get('mode'),
   }));
   assert.deepEqual(state, { titleAttr: 'dismissed', curtainOpacity: '0', paused: true, mode: 'observe' });
+  assert.equal(new URL(page.url()).hash, '#/play');
+  await page.locator('#stage:not([data-routing])').waitFor();
+  await page.goBack();
+  await page.locator('#stage[data-route="title"] #titleScreen:not([hidden])').waitFor();
+  await page.goForward();
+  await page.locator('#stage[data-route="play"]:not([data-routing])').waitFor();
+  await page.locator('#titleScreen').waitFor({ state: 'hidden' });
 });
 
 test('the foreground canvas covers the portrait with corner rocks only', async t => {

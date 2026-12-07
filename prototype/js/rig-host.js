@@ -38,6 +38,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
       : { active: Boolean(active), ...(opts || {}) };
     if (live) live.trigger('glass_touch', payload);
     else pendingGlassTouch = payload;
+    if (payload.active) L.Audio?.paneContact(true);
   };
   L.setExpression = (name, opts) => {
     const key = normalizeMood(name);
@@ -86,7 +87,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
   function isVisible() {
     const view = L.store.get('view');
     const mode = L.store.get('mode');
-    return !document.hidden && !lutieEl.hidden && view === 'human' && (mode === 'observe' || mode === 'system');
+    return stage.dataset.route !== 'title' && !document.hidden && !lutieEl.hidden && view === 'human' && (mode === 'observe' || mode === 'system');
   }
 
   function clientToLogical(clientX, clientY) {
@@ -204,6 +205,8 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
 
   const modal = new MutationObserver(syncGaze);
   modal.observe(stage, { attributes:true, attributeFilter:['data-modal'] });
+  const route = new MutationObserver(() => syncPlayback(true));
+  route.observe(stage, { attributes:true, attributeFilter:['data-route'] });
   window.addEventListener('pointermove', onPointerMove, { passive:true, capture:true });
   window.addEventListener('blur', forgetPointer);
   document.addEventListener('pointerleave', forgetPointer);
@@ -233,6 +236,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     window.removeEventListener('blur', forgetPointer);
     document.removeEventListener('pointerleave', forgetPointer);
     modal.disconnect();
+    route.disconnect();
     motion.removeEventListener('change', onMotionChange);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     if (L.pulseRig === pulseRig) delete L.pulseRig;
@@ -270,12 +274,13 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     touchRegion = controls.touchRegion;
     const loaded = await mountPerformance(slot, {
       work: workUrl,
-      performance: growingPerformance(controls, () => growth),
+      performance: growingPerformance(controls, () => growth, () => L.Audio?.dew()),
       viewport: { fit: 'contain', anchor: [0.5, 0.5], paddingPx: 0 },
       initialState: normalizeMood(L.store.get('mood')),
       autoplay: false,
       pointerTracking: false,
-      maxDpr: 2,
+      maxDpr: 1.5,
+      layerResolutionScale: 0.75,
       errorPolicy: 'pause',
       onError: (error) => {
         console.warn('Koma Live', error);

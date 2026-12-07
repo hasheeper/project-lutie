@@ -59,13 +59,14 @@
   /* ── Loop ─────────────────────────────────────────────── */
   const tasks = new Set();
   let last = 0;
+  let frameId = 0;
 
   function frame(now) {
     const t = now / 1000;
     const dt = Math.min(0.05, last ? t - last : 0.016);
     last = t;
+    frameId = requestAnimationFrame(frame);
     tasks.forEach((fn) => fn(t, dt));
-    requestAnimationFrame(frame);
   }
 
   L.loop = {
@@ -74,7 +75,11 @@
       return () => tasks.delete(fn);
     },
     start() {
-      requestAnimationFrame(frame);
+      if (!frameId) frameId = requestAnimationFrame(frame);
+    },
+    pause() {
+      cancelAnimationFrame(frameId);
+      frameId = last = 0;
     },
   };
 })();

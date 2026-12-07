@@ -1,14 +1,10 @@
 import { knock } from './runtime/game/observation.js';
 import { installChamber } from './chamber-parallax.js';
+import { sceneArt } from './scene-backgrounds.js';
+import { fitStage, STAGE_WIDTH as WIDTH, STAGE_HEIGHT as HEIGHT } from './stage-layout.js';
 
 /* Boot: fit the stage, build the port, start the loop, route input. */
-export function startStage(L, consoleSignals) {
-  'use strict';
-
-  // Fixed 16:9 stage canvas (1820 × 1024), scaled uniformly to fit any window without shifting layout proportions.
-  const WIDTH = 1820;
-  const HEIGHT = 1024;
-
+export function startStage(L, consoleSignals, { deferLoop = false } = {}) {
   const stage = L.$('#stage');
   const hull = L.$('#hull');
   const lamps = L.$('#lamps');
@@ -16,6 +12,8 @@ export function startStage(L, consoleSignals) {
   const bevel = L.$('.bevel');
   const taps = L.$('.taps');
   const scene = L.$('.scene', stage);
+  const still = L.$('.scene__bg', scene);
+  if (!still.hasAttribute('src')) still.src = sceneArt.pool;
   const shore = L.$('.shore', stage);
   const portrait = L.$('.lutie', stage);
   const camera = scene.parentElement;
@@ -26,6 +24,7 @@ export function startStage(L, consoleSignals) {
   let built = 0;        // stage width the port was last drawn for
   let scale = 1;
   let settle = 0;
+  let suspended = false;
 
   /* ── Layout ───────────────────────────────────────────── */
 
@@ -35,13 +34,9 @@ export function startStage(L, consoleSignals) {
    * being dragged it waits until the size has settled.
    */
   function layout(settled) {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
     const w = WIDTH;
-    scale = Math.min(vw / w, vh / HEIGHT);
-
-    stage.style.width = `${w}px`;
-    stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    scale = fitStage(stage);
+    if (stage.dataset.route === 'title') return;
     chamber.resize();
 
     clearTimeout(settle);
@@ -61,6 +56,7 @@ export function startStage(L, consoleSignals) {
       }
     }
     L.Water.resize(w, HEIGHT, scale);
+    L.Crystal.resize(scale);
     L.Sense.resize(w, HEIGHT, scale);
     L.Map.resize(w, HEIGHT, scale);
     L.Web.resize(w, HEIGHT, scale);
@@ -79,6 +75,7 @@ export function startStage(L, consoleSignals) {
   }
 
   window.addEventListener('pointermove', (e) => {
+    if (stage.dataset.route === 'title' || stage.dataset.routing) return;
     const p = toStage(e);
     L.pointer = p;
     aim.x = L.clamp((p.x / width) * 2 - 1, -1, 1);
@@ -122,10 +119,12 @@ export function startStage(L, consoleSignals) {
   // A knock on the glass. Not while the pane is the map: she is not behind it then, and it is the model being touched.
   // Nor while it is the concept web, where a touch draws threads. The first knock she hears is noted there: a beat.
   stage.addEventListener('pointerdown', (e) => {
-    if (stage.hasAttribute('data-memory-replay') || stage.dataset.room === 'office') return;
+    if (stage.dataset.route === 'title' || stage.dataset.routing || stage.hasAttribute('data-memory-replay') || stage.dataset.room === 'office'
+        || stage.dataset.title === 'open' || stage.dataset.title === 'leaving') return;
     const reaction = knock(L.store.get('mode'), !!e.target.closest('.w'));
     if (!reaction) return;
     const rigTouch = L.beginRigTouch?.(e);
+    if (!e.button && e.isPrimary) L.Audio?.paneContact(rigTouch === 'pat_bell' || rigTouch === 'poke_cheek');
     if (rigTouch === 'pat_bell' || rigTouch === 'poke_cheek') return;
     L.Web.light(reaction.discovery);
     const p = toStage(e);
@@ -143,7 +142,7 @@ export function startStage(L, consoleSignals) {
 
   window.addEventListener('keydown', (e) => {
     // While the pane is the system sheet or the map, Escape closes that (system.js, map.js) and the view stays human.
-    if (L.store.get('mode') !== 'observe' || stage.hasAttribute('data-memory-replay')) return;
+    if (stage.dataset.route === 'title' || stage.dataset.routing || L.store.get('mode') !== 'observe' || stage.hasAttribute('data-memory-replay')) return;
     if (!stage.hasAttribute('data-modal') && stage.dataset.place !== 'shore' && (e.key === 'v' || e.key === 'V')) L.Sense.toggle();
     if (e.key === 'Escape') L.store.set('view', 'human');
   });
@@ -153,11 +152,19 @@ export function startStage(L, consoleSignals) {
   L.Water.init(L.$('.caustics'), L.$('.motes'));
   L.Sense.init(stage);
   L.Hud.init(stage);
-  L.System?.init(stage);
+  L.System?.init?.(stage);
   L.Map.init(stage);
   L.Web.init(stage);
   L.Console?.init(stage, consoleSignals);
   layout(true);
   window.addEventListener('resize', () => layout(false));
-  L.loop.start();
+  if (!deferLoop) L.loop.start();
+  return {
+    suspend() { suspended = true; L.loop.pause(); },
+    resume() {
+      if (suspended) layout(true);
+      suspended = false;
+      L.loop.start();
+    },
+  };
 }

@@ -1,15 +1,15 @@
 // The portrait and bubbles sit in front of the plants. Only the corner rocks occlude them.
 const manifestURL = new URL('../../references/game-hud/backgrounds/observation/plates.json', import.meta.url);
 const assets = [
-  new URL('../../references/game-hud/backgrounds/observation/l01.png', import.meta.url),
-  new URL('../../references/game-hud/backgrounds/observation/l02.png', import.meta.url),
-  new URL('../../references/game-hud/backgrounds/observation/l03.png', import.meta.url),
-  new URL('../../references/game-hud/backgrounds/observation/l04.png', import.meta.url),
-  new URL('../../references/game-hud/backgrounds/observation/l05.png', import.meta.url),
-  new URL('../../references/game-hud/backgrounds/observation/l06.png', import.meta.url),
-  new URL('../../references/game-hud/backgrounds/observation/l07.png', import.meta.url),
-  new URL('../../references/game-hud/backgrounds/observation/l08.png', import.meta.url),
-  new URL('../../references/game-hud/backgrounds/observation/l09.png', import.meta.url),
+  new URL('../../references/game-hud/backgrounds/observation/l01.webp', import.meta.url),
+  new URL('../../references/game-hud/backgrounds/observation/l02.webp', import.meta.url),
+  new URL('../../references/game-hud/backgrounds/observation/l03.webp', import.meta.url),
+  new URL('../../references/game-hud/backgrounds/observation/l04.webp', import.meta.url),
+  new URL('../../references/game-hud/backgrounds/observation/l05.webp', import.meta.url),
+  new URL('../../references/game-hud/backgrounds/observation/l06.webp', import.meta.url),
+  new URL('../../references/game-hud/backgrounds/observation/l07.webp', import.meta.url),
+  new URL('../../references/game-hud/backgrounds/observation/l08.webp', import.meta.url),
+  new URL('../../references/game-hud/backgrounds/observation/l09.webp', import.meta.url),
 ];
 // The camera carries the room. Only the small disparity about the brass window plane
 // can reveal underpaint. The beam, wall and foot of the wall share a single plane.
@@ -155,7 +155,7 @@ export function installChamber(stage,L) {
   let startTimer, freeTimer, elapsed=0, lastDraw=-1, lastX=0, lastY=0;
   let recentering=false, mix=0;
   function wanted() {
-    return stage.dataset.mode==='observe' && stage.dataset.place==='window' && stage.dataset.view==='human'
+    return stage.dataset.route!=='title' && stage.dataset.mode==='observe' && stage.dataset.place==='window' && stage.dataset.view==='human'
       && !document.hidden && !motionQuery.matches && L.store.get('parallax')>0
       && (navigator.deviceMemory ?? 8)>2 && typeof createImageBitmap==='function';
   }
@@ -191,7 +191,7 @@ export function installChamber(stage,L) {
     sourceScale=scene.clientWidth/cw;
     // Leave enough real artwork outside the port for the nearest rock at maximum system gain.
     panLimit=Math.max(0,(scene.clientWidth-stage.clientWidth)/2 - 2 - 2*Math.abs(depth[8])*sourceScale);
-    const dpr=Math.min(window.devicePixelRatio || 1, w/box.width);
+    const dpr=Math.min(window.devicePixelRatio || 1, 1.25, w/box.width);
     const width=Math.max(1,Math.round(box.width*dpr)), height=Math.max(1,Math.round(box.height*dpr));
     for (const {canvas} of panes) if (canvas.width!==width || canvas.height!==height) {
       canvas.width=width; canvas.height=height;
@@ -254,6 +254,12 @@ export function installChamber(stage,L) {
   function sync() {
     clearTimeout(startTimer);
     clearTimeout(freeTimer);
+    if (stage.dataset.route==='title') {
+      loading?.abort();
+      loading=null;
+      release();
+      return;
+    }
     if (wanted() && !failed) {
       recentering=false;
       if (panes && !enabled) activate();
@@ -266,7 +272,7 @@ export function installChamber(stage,L) {
     }
   }
   const observer=new MutationObserver(sync);
-  observer.observe(stage,{attributes:true,attributeFilter:['data-mode','data-place','data-view']});
+  observer.observe(stage,{attributes:true,attributeFilter:['data-mode','data-place','data-view','data-route']});
   L.store.on('parallax',sync,true);
   motionQuery.addEventListener('change',sync);
   document.addEventListener('visibilitychange',sync);

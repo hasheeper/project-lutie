@@ -86,6 +86,7 @@ import { hydBand } from './runtime/game/readings.js';
       stopSpeech(); streaming=true; lineEl.replaceChildren(); dialogEl.classList.remove('is-idle');
     }
     lineEl.append(document.createTextNode(chunk)); L.setSpeaking?.(true);
+    L.Audio?.speak('lutie', chunk, L.store.get('mood'));
   }
   function finishStream() {
     if (!streaming) return;
@@ -147,20 +148,39 @@ import { hydBand } from './runtime/game/readings.js';
       }
       spans[i].classList.add('is-on');
       const ch = chars[i++];
-      if (liveIdle) L.setSpeaking?.(!Object.hasOwn(PAUSE, ch));
+      if (liveIdle) {
+        L.setSpeaking?.(!Object.hasOwn(PAUSE, ch));
+        L.Audio?.speak('lutie', ch, L.store.get('mood'));
+      }
       typeTimer = setTimeout(next, (PAUSE[ch] || 46) * pace);
     })();
   }
 
-  function initDialog() {
+  function initDialog(stage) {
     dialogEl = L.$('#dialog');
     lineEl = L.$('#line');
     dialogEl.addEventListener('click', () => {
       if (!L.Theatre || L.Theatre.phase() === 'idle') say('idle');
     });
-    setTimeout(() => {
-      if (typing === 0 && (!L.Theatre || L.Theatre.phase() === 'idle')) say('idle', { quietMood: true });
-    }, 1900);
+    const scheduleOpening = () => {
+      setTimeout(() => {
+        if (typing === 0 && stage.dataset.title !== 'open' && stage.dataset.title !== 'leaving'
+            && (!L.Theatre || L.Theatre.phase() === 'idle')) {
+          say('idle', { quietMood: true });
+        }
+      }, 1900);
+    };
+    if (stage.dataset.title === 'open' || stage.dataset.title === 'leaving') {
+      const obs = new MutationObserver(() => {
+        if (stage.dataset.title !== 'open' && stage.dataset.title !== 'leaving') {
+          obs.disconnect();
+          scheduleOpening();
+        }
+      });
+      obs.observe(stage, { attributes: true, attributeFilter: ['data-title'] });
+    } else {
+      scheduleOpening();
+    }
   }
 
   /* ── Mood ─────────────────────────────────────────────── */
@@ -385,7 +405,7 @@ import { hydBand } from './runtime/game/readings.js';
   function init(stage) {
     if (!L.Crystal.init(L.$('#crystal'), L.$('#viewSwitch'))) L.Gem.build(L.$('#gem'));
     L.Glass.mountAll(stage);
-    initDialog();
+    initDialog(stage);
     const dial = initDial();
     L.Liquid.init(L.$('#veinLiquid'));
     initBubbles(dial);

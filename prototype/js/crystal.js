@@ -1,3 +1,5 @@
+import { instrumentSurface } from './instrument-surface.js';
+
 /* The crystal in the view switch, as a solid.
 
    It is not drawn; it is a convex stone — the space on the inner side of a
@@ -154,6 +156,7 @@
 
     void main() {
       vec2 xy = (gl_FragCoord.xy - uCentre) / uScale;
+      if (dot(xy, xy) > 1.14) { gl_FragColor = vec4(0.0); return; }
       // v * M is transpose(M) * v, and the transpose of a rotation undoes it.
       vec3 o = vec3(0.0, 0.0, CAM) * uTurn;
       vec3 d = normalize(vec3(xy, -CAM)) * uTurn;
@@ -217,41 +220,28 @@
 
   /* ── Runtime ──────────────────────────────────────────── */
 
-  let gl = null;
+  let surface, gl, ctx, program;
   let canvas = null;
   let host = null;
   const uniform = {};
   const pose = { spin: 0.4, lean: 0, yaw: 0, lift: 0, ether: 0 };
   let hover = false;
-
-  function compile(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    return s;
-  }
+  let stage, lastDraw = -Infinity;
 
   /** @returns {boolean} false if the stone cannot be rendered here. */
   function init(target, button) {
     canvas = target;
     host = button;
+    stage = host.closest('.stage');
     try {
-      gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false });
-      if (!gl) throw new Error('WebGL unavailable');
+      surface = instrumentSurface();
+      if (!surface) throw new Error('WebGL unavailable');
+      gl = surface.gl;
       const planes = cut();
-      const prog = gl.createProgram();
-      gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
-      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, frag(planes.length / 4)));
-      gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-      gl.useProgram(prog);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      const loc = gl.getAttribLocation(prog, 'p');
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-      for (const name of ['uCentre', 'uScale', 'uTurn', 'uPlanes', 'uEther', 'uLift']) uniform[name] = gl.getUniformLocation(prog, name);
+      program = surface.program(VERT, frag(planes.length / 4));
+      ctx = canvas.getContext('2d');
+      gl.useProgram(program);
+      for (const name of ['uCentre', 'uScale', 'uTurn', 'uPlanes', 'uEther', 'uLift']) uniform[name] = gl.getUniformLocation(program, name);
       gl.uniform4fv(uniform.uPlanes, planes);
     } catch (err) {
       console.warn('[crystal] falling back to the drawn stone:', err.message);
@@ -262,26 +252,33 @@
 
     canvas.style.width = `${SIZE.w}px`;
     canvas.style.height = `${SIZE.h}px`;
-    // Twice stage resolution whatever the screen: facet edges are hard, and
-    // the extra samples are what keeps them clean.
-    canvas.width = SIZE.w * 2;
-    canvas.height = SIZE.h * 2;
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform2f(uniform.uCentre, canvas.width / 2, canvas.height / 2 + SIZE.lift * 2);
-    gl.uniform1f(uniform.uScale, SIZE.scale * 2);
-
     host.addEventListener('pointerenter', () => { hover = true; });
     host.addEventListener('pointerleave', () => { hover = false; });
     L.loop.add(step);
     return true;
   }
 
+  function resize(scale) {
+    if (!gl) return;
+    const ratio = Math.min((window.devicePixelRatio || 1) * scale, 1.5);
+    const width = Math.max(1, Math.round(SIZE.w * ratio));
+    const height = Math.max(1, Math.round(SIZE.h * ratio));
+    if (canvas.width === width && canvas.height === height && lastDraw !== -Infinity) return;
+    canvas.width = width;
+    canvas.height = height;
+    gl.useProgram(program);
+    gl.uniform2f(uniform.uCentre, width / 2, height / 2 + SIZE.lift * ratio);
+    gl.uniform1f(uniform.uScale, SIZE.scale * ratio);
+    lastDraw = -Infinity;
+  }
+
   function step(t, dt) {
     // Not while the pane is used for something else: the switch has left, and its stone is not seen.
-    if (document.hidden || L.store.get('mode') !== 'observe') return;
+    if (document.hidden || stage.dataset.route === 'title' || stage.dataset.place === 'shore' || L.store.get('mode') !== 'observe') return;
+    const ether = L.store.get('view') === 'sense' ? 1 : 0;
     const ease = Math.min(1, dt * 4);
     pose.lift += ((hover ? 1 : 0) - pose.lift) * ease;
-    pose.ether += ((L.store.get('view') === 'sense' ? 1 : 0) - pose.ether) * Math.min(1, dt * 2.2);
+    pose.ether += (ether - pose.ether) * Math.min(1, dt * 2.2);
     if (!L.reducedMotion) pose.spin += dt * (0.26 + pose.lift * 0.9);
 
     // Lean toward the pointer, as far as a stone held in water would.
@@ -297,6 +294,10 @@
     pose.yaw += (aimX - pose.yaw) * ease * 0.6;
     pose.lean += (aimY - pose.lean) * ease * 0.6;
 
+    const moving = hover || Math.max(pose.lift, Math.abs(ether - pose.ether), Math.abs(aimX - pose.yaw), Math.abs(aimY - pose.lean)) > 0.01;
+    if (!moving && t - lastDraw < 1 / 30 - 0.001) return;
+    lastDraw = t;
+
     // Turn about its own axis, then tip the axis: a little toward the eye, a little to one side.
     const a = pose.spin + pose.yaw;
     const b = 0.16 + pose.lean + Math.sin(t * 0.5) * 0.04;
@@ -305,6 +306,7 @@
     const cb = Math.cos(b), sb = Math.sin(b);
     const cg = Math.cos(g), sg = Math.sin(g);
     // Rz(g) · Rx(b) · Ry(a), written out by column.
+    gl.useProgram(program);
     gl.uniformMatrix3fv(uniform.uTurn, false, [
       cg * ca - sg * sb * sa, sg * ca + cg * sb * sa, -cb * sa,
       -sg * cb, cg * cb, sb,
@@ -312,10 +314,8 @@
     ]);
     gl.uniform1f(uniform.uEther, pose.ether);
     gl.uniform1f(uniform.uLift, pose.lift);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    surface.present(ctx);
   }
 
-  L.Crystal = { init, cut };
+  L.Crystal = { init, cut, resize };
 })(window.Lutie);

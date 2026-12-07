@@ -72,6 +72,7 @@
   let uRes = null;
   let uTime = null;
   let uPresence = null;
+  let stage;
 
   function compile(type, src) {
     const s = gl.createShader(type);
@@ -212,6 +213,7 @@
   /* ── Public ───────────────────────────────────────────── */
 
   function init(causticsCanvas, motesCanvas) {
+    stage = causticsCanvas.closest('.stage');
     initCaustics(causticsCanvas);
     moteCanvas = motesCanvas;
     ctx = motesCanvas.getContext('2d');
@@ -224,7 +226,7 @@
     const widthChanged = w !== W;
     W = w;
     H = h;
-    ratio = L.clamp((window.devicePixelRatio || 1) * scale, 1, 2);
+    ratio = L.clamp((window.devicePixelRatio || 1) * scale, 1, 1.25);
 
     moteCanvas.width = Math.round(W * ratio);
     moteCanvas.height = Math.round(H * ratio);
@@ -252,12 +254,14 @@
   let skip = 0;
 
   function step(t, dt) {
+    if (document.hidden || stage.dataset.route === 'title' || stage.dataset.place === 'shore' || stage.dataset.view === 'sense') return;
     flow += (1 - flow) * Math.min(1, dt * 0.9);
     waterTime += dt * flow;
 
     // Under the map or the concept web the room is far back, blurred and dim: its light is redrawn every other
     // frame, and the motes and bubbles, all but gone there, are not drawn at all.
-    const back = L.store.get('mode') === 'map' || L.store.get('mode') === 'web';
+    const mode = L.store.get('mode');
+    const back = mode === 'map' || mode === 'web' || mode === 'archive';
     skip = back ? skip + 1 : 0;
     if (gl && skip % 2 === 0) {
       gl.uniform1f(uTime, waterTime);

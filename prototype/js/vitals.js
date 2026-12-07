@@ -296,11 +296,12 @@ export function installVitals(L, game, { changeVitals, forecast: predict, previe
   }
 
   function drawAir(t, dt) {
+    if (document.hidden || stage.dataset.route === 'title' || stage.dataset.place === 'shore' ||
+        stage.dataset.view === 'sense' || L.store.get('mode') !== 'observe') return;
     const want = state.air;
     const k = 1 - Math.exp(-dt * 0.9);
     air.mist += ((want === 'mist' ? 1 : want === 'tide' ? 0.14 : 0) - air.mist) * k;
     air.tide += ((want === 'tide' ? 1 : 0) - air.tide) * k;
-    if (document.hidden) return;
 
     const { ctx, W, H } = air;
     if (air.mist < 0.004 && air.tide < 0.004) {

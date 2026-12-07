@@ -189,7 +189,7 @@
     });
     const marks = model.levels();
     const box = L.$('.map__levels', mapEl);
-    if (marks.length !== levels.length) box.innerHTML = marks.map(() => '<span class="map__level num"></span>').join('');
+    if (marks.length !== box.children.length) box.innerHTML = marks.map(() => '<span class="map__level num"></span>').join('');
     levels = marks.map((mark, i) => {
       const el = box.children[i];
       el.textContent = mark.figure;
@@ -238,6 +238,7 @@
     }
     if (zone !== looked) {
       looked = zone;
+      if (zone >= 0 && under >= 0 && hovered < 0) L.Audio?.terminalHover(L.pointer ? L.pointer.x / width : 0.5);
       parts.forEach((part, i) => part.all.forEach((el) => el.classList.toggle('is-hot', i === zone)));
       lookers.forEach((fn) => fn(zone));
     }
@@ -297,11 +298,18 @@
     L.Glass.mountAll(viewsEl);
   }
 
-  /** The model has arrived: `create` is the workbench's createOverview. */
+  let createModel, retireModel;
+
+  /** Keep the factory available when the MAP's GPU resources are sleeping. */
   function attach(create) {
-    if (model || !mapEl) return;
+    createModel = create;
+    if (stage.dataset.engine !== 'v3' || L.store.get('mode') === 'map') mountModel();
+  }
+
+  function mountModel() {
+    if (model || !createModel) return;
     try {
-      model = create(L.$('.map__canvas', mapEl), { margin: MARGIN });
+      model = createModel(L.$('.map__canvas', mapEl), { margin: MARGIN });
     } catch (error) {
       console.warn('Map: the model could not be made.', error);
       return;
@@ -309,10 +317,23 @@
     model.resize(BOX.w, BOX.h, ratio, line);
     print();
     mapEl.classList.add('has-model');
-    // Its first picture is the slow one. Have it drawn before it is asked for.
-    setTimeout(() => {
-      if (L.store.get('mode') !== 'map') model.render();
-    }, 300);
+    drawn = -Infinity;
+  }
+
+  function unmountModel() {
+    if (!model || L.store.get('mode') === 'map') return;
+    const canvas = L.$('.map__canvas', mapEl);
+    model.dispose();
+    model = null;
+    canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    const replacement = canvas.cloneNode(false);
+    replacement.removeAttribute('width');
+    replacement.removeAttribute('height');
+    canvas.replaceWith(replacement);
+    L.$('.map__print', mapEl).replaceChildren();
+    mapEl.classList.remove('has-model');
+    parts = notes = levels = [];
+    hovered = under = -1;
   }
 
   /* ── State ────────────────────────────────────────────── */
@@ -344,7 +365,13 @@
       const k = width / box.width;
       zone = ids.indexOf(model.roomAt(...inBox({ x: (e.clientX - box.left) * k, y: (e.clientY - box.top) * k })));
     }
-    if (zone >= 0) touchers.forEach((fn) => fn(zone));
+    if (zone >= 0) {
+      if (!e.target.closest('.callout')) {
+        const box = stage.getBoundingClientRect();
+        L.Audio?.terminalConfirm((e.clientX - box.left) / box.width);
+      }
+      touchers.forEach((fn) => fn(zone));
+    }
   }
 
   function init(stageEl) {
@@ -357,6 +384,8 @@
 
     L.store.on('mode', (mode) => {
       const on = mode === 'map';
+      clearTimeout(retireModel);
+      if (on) mountModel();
       mapEl.setAttribute('aria-hidden', String(!on));
       if (entry) {
         entry.setAttribute('aria-expanded', String(on));
@@ -366,7 +395,10 @@
         hold(-1);
         stage.classList.remove('is-over-zone');
         seen = '';
-        if (model) look(false, 1);
+        if (model) {
+          look(false, 1);
+          if (stage.dataset.engine === 'v3') retireModel = setTimeout(unmountModel, 460);
+        }
       }
     });
 

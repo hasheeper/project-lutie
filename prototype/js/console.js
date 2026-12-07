@@ -28,6 +28,8 @@
   let webEntry = null;
   let archiveEntry = null;
   const wingCache = new Map();
+  let platePort, retirePlates;
+  const preparedPlates = new Set();
 
   /* ── Superellipse-Conforming Organic Curved Glass Backplane + Sculpted Recessed Bays ─── */
 
@@ -223,8 +225,8 @@
     return entry;
   }
 
-  function layoutWings() {
-    for (const wing of consoleEl.querySelectorAll('.console-wing')) {
+  function layoutWings(mode) {
+    for (const wing of pages[mode].querySelectorAll('.console-wing')) {
       const left = wing.classList.contains('console-wing--left');
       const { w, h, sillInset } = left ? { w: 326, h: 626 } : rightWingSizes[wing.dataset.wingMode];
       const { canvas, outer } = getWingCanvas(left ? 'left' : 'right', w, h, sillInset, wing.dataset.wingMode);
@@ -235,20 +237,39 @@
     }
   }
 
-  function renderBackplane(port) {
-    if (!backplaneEl || !port) return;
-    const W = port.width;
-    const H = port.height;
+  function ensureConsolePlates(mode) {
+    if (!backplaneEl || !platePort || preparedPlates.has(mode)) return;
+    const { width: W, height: H } = platePort;
     const cx = W / 2;
-    const p = backplanePaths(port);
-    webClipPath = p.webInner;
+    const p = backplanePaths(platePort);
+    if (!backplaneEl.firstElementChild) bakeBackplane(W, H, cx, p);
+    const inset = pages[mode].querySelector('.console-page__inset');
+    if (mode === 'map') {
+      const mapInset = L.ConsoleOptics.bakeInset({
+        w: W, h: H, ratio: 1.25,
+        bay: {
+          outer: p.mapBay,
+          dockCutout: { x: cx - 252, y: 854, width: 504, height: 68, feather: 34 },
+          tickD: `M ${cx - 324} 892 L ${cx + 324} 892`,
+          dots: [[cx - 328, 892], [cx + 328, 892]],
+        },
+      });
+      mapInset.className = 'optics-canvas';
+      const etched = document.createElement('div');
+      etched.className = 'bp__map-etched';
+      etched.setAttribute('aria-hidden', 'true');
+      etched.innerHTML = '<div class="bp__map-title"><b>设施空间视图</b><i>FACILITY OVERVIEW</i><span>100 m²</span></div>';
+      inset.replaceChildren(mapInset, etched);
+    } else {
+      const rim = L.ConsoleOptics.bakeInset({ w: W, h: H, ratio: 1.25, inner: p.webInner });
+      rim.className = 'optics-canvas';
+      inset.replaceChildren(rim);
+    }
+    layoutWings(mode);
+    preparedPlates.add(mode);
+  }
 
-    // Seal Concept Web canvas & labels strictly inside the curved panoramic inner contour.
-    const webCanvas = L.$('.web__canvas', stage);
-    const webPrint = L.$('.web__print', stage);
-    if (webCanvas) webCanvas.style.clipPath = `path('${p.webInner}')`;
-    if (webPrint) webPrint.style.clipPath = `path('${p.webInner}')`;
-
+  function bakeBackplane(W, H, cx, p) {
     // Directional specular hotspots painted directly on `p.outer` (0.00px alignment drift guaranteed!).
     const commonHotspots = [
       // Wave-crest crown + left shoulder key-light catch
@@ -259,16 +280,6 @@
       { x: cx, y: p.botY, r: 440, color: '176, 240, 255', width: 1.4, alpha: 0.56, glow: 0.22 },
     ];
 
-    const mapInset = L.ConsoleOptics.bakeInset({
-      w: W, h: H, ratio: 1.25,
-      bay: {
-        outer: p.mapBay,
-        dockCutout: { x: cx - 252, y: 854, width: 504, height: 68, feather: 34 },
-        tickD: `M ${cx - 324} 892 L ${cx - 268} 892 M ${cx + 268} 892 L ${cx + 324} 892`,
-        dots: [[cx - 328, 892], [cx + 328, 892]],
-      },
-    });
-    mapInset.className = 'optics-canvas';
     const glass = L.ConsoleOptics.bakePlate({
       w: W,
       h: H,
@@ -287,18 +298,7 @@
     });
     glass.className = 'optics-canvas bp__plate';
 
-    const etched = document.createElement('div');
-    etched.className = 'bp__map-etched';
-    etched.setAttribute('aria-hidden', 'true');
-    etched.innerHTML = '<div class="bp__map-title"><b>设施空间视图</b><i>FACILITY OVERVIEW</i><span>100 m²</span></div>';
-
     backplaneEl.replaceChildren(glass);
-    pages.map.querySelector('.console-page__inset').replaceChildren(mapInset, etched);
-    for (const mode of ['web', 'archive']) {
-      const rim = L.ConsoleOptics.bakeInset({ w: W, h: H, ratio: 1.25, inner: p.webInner });
-      rim.className = 'optics-canvas';
-      pages[mode].querySelector('.console-page__inset').replaceChildren(rim);
-    }
   }
 
   /* ── Pure Console Framework DOM ───────────────────────── */
@@ -397,15 +397,26 @@
     });
 
     const revision = ++pageRevision;
+    clearTimeout(retirePlates);
+    if (!on && preparedPlates.size) retirePlates = setTimeout(clearPlates, 460);
     for (const [key, page] of Object.entries(pages)) if (key !== mode) page.inert = true;
     renderFrameSlots(mode);
     if (on) {
+      ensureConsolePlates(mode);
+    }
+    if (mode === 'web') {
+      const sky = stage.querySelector('.scene__web');
+      if (!sky.hasAttribute('src')) sky.src = new URL('../../references/game-hud/backgrounds/terminal-web.webp', import.meta.url).href;
+      void sky.decode().then(() => {
+        if (revision === pageRevision) stage.setAttribute('data-web-sky', '');
+      }).catch(() => {});
+    } else stage.removeAttribute('data-web-sky');
+
+    if (on && (mode !== 'web' || !L.reducedMotion)) {
       // Other mode subscribers may select a room and replace its thumbnail in this turn.
       await Promise.resolve();
       if (revision !== pageRevision) return;
       const images = [...pages[mode].querySelectorAll('img')];
-      const sky = mode === 'web' && stage.querySelector('.scene__web');
-      if (sky) images.push(sky);
       const ready = images.map(img => img.decode());
       if (mode === 'map' && L.Map.ready) ready.push(L.Map.ready);
       await Promise.allSettled(ready);
@@ -420,7 +431,6 @@
       pages[key].inert = key !== mode;
       pages[key].classList.toggle('is-current', key === mode);
     }
-    stage.toggleAttribute('data-web-sky', mode === 'web');
   }
 
   function indicate({ canAdvance, selecting, visitDue, budReady, webPending, hasResonance }) {
@@ -442,9 +452,26 @@
     archiveEntry?.classList.toggle('has-amber', hasResonance);
   }
 
+  function clearPlates() {
+    preparedPlates.clear();
+    wingCache.clear();
+    backplaneEl.replaceChildren();
+    for (const page of Object.values(pages)) {
+      page.querySelector('.console-page__inset').replaceChildren();
+      for (const canvas of page.querySelectorAll('.console-wing > canvas')) canvas.remove();
+    }
+  }
+
   function fit(port) {
-    renderBackplane(port);
-    layoutWings();
+    if (platePort !== port) {
+      platePort = port;
+      clearPlates();
+    }
+    const { webInner } = backplanePaths(port);
+    webClipPath = webInner;
+    for (const el of L.$$('.web__canvas, .web__print', stage)) el.style.clipPath = `path('${webInner}')`;
+    const mode = L.store.get('mode');
+    if (CONSOLE_MODES.has(mode)) ensureConsolePlates(mode);
   }
 
   function init(stageEl, { navigate = open, back = close, watch, finish } = {}) {

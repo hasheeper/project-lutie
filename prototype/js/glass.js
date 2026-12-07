@@ -381,6 +381,19 @@
     const step = Math.min(2, f.cell), scale = Math.abs(o.bend) * 2;
     const map = lensMap(f, o, step);
     const fine = step > 1 ? patches(f, lensMap(f, o), map, step, scale) : [];
+    const width = map.width * step, height = map.height * step;
+    let bitmap = toCanvas(map);
+    if (fine.length) {
+      const composite = document.createElement('canvas');
+      composite.width = width;
+      composite.height = height;
+      const ctx = composite.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      for (const patch of fine) {
+        ctx.putImageData(new ImageData(patch.data, patch.width, patch.height), patch.x, patch.y);
+      }
+      bitmap = composite;
+    }
     const filter = document.createElementNS(NS, 'filter');
     filter.setAttribute('id', `lens-${name}`);
     filter.setAttribute('x', '0');
@@ -389,13 +402,9 @@
     filter.setAttribute('height', f.h + f.pad * 2);
     filter.setAttribute('filterUnits', 'userSpaceOnUse');
     filter.setAttribute('color-interpolation-filters', 'sRGB');
-    const image = (m, x, y, w, h, result) => `<feImage href="${toCanvas(m).toDataURL()}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none" result="${result}"/>`;
-    // The pieces are laid over the coarse map in one step, however many there are.
     filter.innerHTML = [
-      image(map, 0, 0, map.width * step, map.height * step, 'coarse'),
-      ...fine.map((p, i) => image(p, p.x, p.y, p.width, p.height, `piece${i}`)),
-      fine.length ? `<feMerge result="map"><feMergeNode in="coarse"/>${fine.map((p, i) => `<feMergeNode in="piece${i}"/>`).join('')}</feMerge>` : '',
-      `<feDisplacementMap in="SourceGraphic" in2="${fine.length ? 'map' : 'coarse'}" scale="${scale}" xChannelSelector="R" yChannelSelector="G"/>`,
+      `<feImage href="${bitmap.toDataURL()}" width="${width}" height="${height}" preserveAspectRatio="none" result="map"/>`,
+      `<feDisplacementMap in="SourceGraphic" in2="map" scale="${scale}" xChannelSelector="R" yChannelSelector="G"/>`,
     ].join('');
     L.$('.defs defs').appendChild(filter);
 
@@ -465,10 +474,17 @@
     return { body, light };
   }
 
-  function mount(el) {
+  function isDeferred(el) {
+    return !!el.closest('.choices, #notes, #runSummary, #sheet, [hidden]');
+  }
+
+  function needsMount(el) {
     const retired = el.closest('#air, .rooms-rim');
-    if (retired && getComputedStyle(retired).display === 'none') return;
-    if (el.querySelector(':scope > .glass__body')) return;
+    return !(retired && getComputedStyle(retired).display === 'none') && !el.querySelector(':scope > .glass__body');
+  }
+
+  function mount(el) {
+    if (!needsMount(el)) return;
     const name = el.dataset.glass;
     const made = built.get(name) || build(name, L.Shapes[name]);
     el.style.width = `${made.w}px`;
@@ -479,8 +495,33 @@
   }
 
   L.Glass = {
+    mount,
+    async prepare(root) {
+      let started = performance.now();
+      for (const el of L.$$('[data-glass]', root)) {
+        const name = el.dataset.glass;
+        if (built.has(name) || !needsMount(el) || isDeferred(el)) continue;
+        build(name, L.Shapes[name]);
+        if (performance.now() - started < 14) continue;
+        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+        started = performance.now();
+      }
+    },
     mountAll(root) {
-      L.$$('[data-glass]', root).forEach(mount);
+      const list = L.$$('[data-glass]', root);
+      if (root?.id !== 'stage') {
+        list.forEach(mount);
+        return;
+      }
+      const deferred = [];
+      for (const el of list) {
+        if (isDeferred(el)) deferred.push(el);
+        else mount(el);
+      }
+      if (deferred.length) {
+        const schedule = window.requestIdleCallback || (fn => setTimeout(fn, 80));
+        schedule(() => deferred.forEach(mount));
+      }
     },
     build,
     surface,

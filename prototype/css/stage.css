@@ -35,6 +35,12 @@ body {
   cursor: default;
 }
 
+/* Focusing a control must not scroll the viewport or the scaled stage. */
+.stage[data-engine="v3"] {
+  position: fixed;
+  overflow: clip;
+}
+
 .world {
   position: absolute;
   inset: 0;
@@ -101,13 +107,14 @@ body {
 .rays i {
   position: absolute;
   top: -8%;
-  left: var(--x);
-  width: var(--w);
+  left: calc(var(--x) - var(--w) * .2);
+  width: calc(var(--w) * 1.4);
   height: 92%;
-  background: linear-gradient(180deg, rgba(176, 238, 255, 0.2), rgba(126, 222, 255, 0.06) 56%, transparent);
+  background: linear-gradient(90deg, transparent, rgba(176,238,255,.16) 34%, rgba(196,246,255,.21) 50%, rgba(176,238,255,.16) 66%, transparent);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.34) 56%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.34) 56%, transparent 100%);
   transform: skewX(var(--k));
   transform-origin: 50% 0;
-  filter: blur(20px);
   animation: ray var(--d) ease-in-out var(--o) infinite alternate;
 }
 
@@ -294,13 +301,12 @@ body {
   to   { transform: translate3d(0, 1280px, 0); }
 }
 
-/* Polished edge of the thick glass: a narrow ring that bends and brightens what is behind it. */
+/* The clipped ring catches the overhead key and the pool's lower reflection. */
 .bevel {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(3px) brightness(1.18) saturate(1.3);
-          backdrop-filter: blur(3px) brightness(1.18) saturate(1.3);
+  background: linear-gradient(180deg, rgba(218,248,255,.24), rgba(162,213,228,.06) 42%, rgba(123,193,215,.05) 66%, rgba(148,232,240,.14));
   transition: opacity 1s var(--ease);
 }
 

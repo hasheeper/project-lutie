@@ -16,13 +16,13 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Montserrat:wght@200;300;400;500&family=Noto+Sans+SC:wght@200;300;400;500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="vendor/lxgw-wenkai-screen-1.7.0/lxgwwenkaigbscreen.css">
   <link rel="license" href="vendor/lxgw-wenkai-screen-1.7.0/OFL.txt">
-  <link vite-ignore rel="modulepreload" href="vendor/koma-live/player.js">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/stage.css">
   <link rel="stylesheet" href="css/hud.css">
   <link rel="stylesheet" href="css/sense.css">
   <link rel="stylesheet" href="css/modes.css">
   <link rel="stylesheet" href="css/system.css">
+  <link rel="stylesheet" href="css/save-folio.css">
   <link rel="stylesheet" href="css/map.css">
   <link rel="stylesheet" href="css/web.css">
   <link rel="stylesheet" href="css/web-inspector.css">
@@ -108,8 +108,8 @@
   <div class="world world--human">
     <div class="chamber-camera">
     <div class="scene" data-depth="-16">
-      <img class="scene__bg" src="../references/game-hud/Koma-3-deep-bay.png" alt="" draggable="false">
-      <img class="scene__web" src="../references/game-hud/backgrounds/terminal-web.png" decoding="async" alt="" draggable="false">
+      <img class="scene__bg" alt="" draggable="false">
+      <img class="scene__web" decoding="async" alt="" draggable="false">
     </div>
     <div class="rays" aria-hidden="true">
       <i style="--x:14%;--w:9%;--k:-9deg;--d:11s;--o:-2s"></i>
@@ -402,12 +402,8 @@
         <button class="w choice glass" type="button" data-glass="choice"><span class="choice__text" data-human></span><span class="choice__hint" data-human></span></button>
       </nav>
 
-      <dialog class="dialog-backlog" aria-label="本场回看">
-        <header><strong>本场回看</strong><button type="button" aria-label="关闭回看">关闭</button></header>
-        <div class="dialog-backlog__lines"></div>
-      </dialog>
       <!-- Speech: liquid-glass cell at the window; soft rounded fine-line frame ashore -->
-      <section class="w w-dialog glass" id="dialog" data-glass="dialog" aria-label="Dialogue">
+      <section class="w w-dialog glass" id="dialog" data-glass="dialog" aria-label="Dialogue" tabindex="-1">
         <!-- A shallow pool of room light. The upper reflection follows the sill;
              the speaker and the entire reading column sit inside the ink. -->
         <svg class="shore-frame" viewBox="0 0 856 164" aria-hidden="true" focusable="false">
@@ -436,7 +432,20 @@
           <svg class="w-dialog__drop" viewBox="0 0 16 20" aria-hidden="true"><path d="M8 2 C8 2 2.8 8.8 2.8 12.8 a5.2 5.2 0 0 0 10.4 0 C13.2 8.8 8 2 8 2 Z"/><circle cx="8" cy="13" r="2.5"/></svg>
           <span class="label" id="dialogSpeaker" data-human>LUTIE</span>
         </div>
-        <div class="dialog-tools"><button type="button" data-dialog-log>回看</button><button type="button" data-dialog-auto aria-pressed="false">AUTO</button></div>
+        <div class="dialog-tools" role="group" aria-label="剧场控制">
+          <button type="button" data-dialog-log aria-haspopup="dialog" aria-keyshortcuts="L" title="回看（L）">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h9a1.5 1.5 0 0 1 1.5 1.5V11H6l-3.5 2v-2.2A1.5 1.5 0 0 1 1.5 9.4V4.5A1.5 1.5 0 0 1 3 3Z"/><path d="M4.5 6h6M4.5 8.4h4"/></svg>回看
+          </button>
+          <button type="button" data-dialog-auto aria-pressed="false" aria-keyshortcuts="A" title="自动推进（A）">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6.8 5.4 3.8 2.6-3.8 2.6Z"/></svg>自动
+          </button>
+          <button type="button" data-dialog-hide aria-keyshortcuts="H" title="隐屏（H）">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 7.8s2.1 3.5 6.5 3.5 6.5-3.5 6.5-3.5M3.7 10.1l-1.2 1.6m5.5-.4v2m4.3-3.2 1.2 1.6"/></svg>隐屏
+          </button>
+          <button type="button" data-dialog-save aria-haspopup="dialog" aria-keyshortcuts="S" title="存档（S）">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.8"/><path d="m8 5.3.9 2 2 .7-2 .8-.9 1.9-.9-1.9L5 8l2.1-.7Z"/></svg>存档
+          </button>
+        </div>
         <p class="w-dialog__line" id="line" aria-live="polite" data-human></p>
         <input id="whisperInput" class="whisper-input" type="text" inputmode="text" autocomplete="off" aria-label="对露缇低语" placeholder="隔着玻璃轻声说些什么……" hidden>
         <span class="whisper-trace" aria-hidden="true"></span>
@@ -490,8 +499,48 @@
     </div>
   </div>
 
+  <dialog class="dialog-restore" aria-label="剧场隐屏">
+    <button type="button" aria-label="恢复对话界面" aria-keyshortcuts="H Space Escape" autofocus></button>
+  </dialog>
+
   <!-- Full-bleed living title screen overlay (title.js); sits below AgentPresence & Confirm -->
   <section class="title-screen" id="titleScreen" aria-label="光与水的孩子 · 主菜单" hidden></section>
+  <div class="chamber-curtain" aria-hidden="true"></div>
+  <section id="saveFolio" class="save-folio" role="dialog" aria-modal="true" aria-label="观测留影簿" hidden></section>
+  <dialog class="dialog-backlog" aria-labelledby="backlogTitle" aria-modal="true" tabindex="-1">
+    <div class="dialog-backlog__stage">
+      <header class="dialog-backlog__head">
+        <h2 id="backlogTitle">本场回看</h2>
+        <span class="dialog-backlog__scene"></span>
+        <button type="button" class="dialog-backlog__close" aria-keyshortcuts="Escape L">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3m4.5-4.5L3 8l4.5 4.5"/></svg>返回
+        </button>
+      </header>
+      <div class="dialog-backlog__lines" tabindex="0" role="region" aria-label="已读对白"></div>
+    </div>
+  </dialog>
+  <dialog class="run-summary" id="runSummary" aria-labelledby="summaryHeading" aria-modal="true">
+    <article class="run-folio">
+      <header class="run-folio__head">
+        <div class="run-folio__seal" aria-hidden="true"></div>
+        <div>
+          <h1 id="summaryHeading" tabindex="-1">本轮观测汇总</h1>
+          <p class="run-folio__register">观测 <b data-stat="years"></b> 年<span>留存快照 <b data-stat="snapshots"></b> 段</span></p>
+        </div>
+      </header>
+      <div class="run-folio__pages" role="region" aria-label="本轮观测记录">
+        <section aria-labelledby="summaryMemories">
+          <h2 id="summaryMemories">快照记忆</h2>
+          <div class="run-folio__prints" data-record="memories"></div>
+        </section>
+        <dl class="run-folio__findings">
+          <div><dt>觉醒过的心智</dt><dd data-record="minds"></dd></div>
+          <div><dt>残存星点</dt><dd data-record="survivors"></dd></div>
+        </dl>
+      </div>
+      <footer><button class="confirm-key" data-glass="confirmAccept" type="button" id="restartRun"><span>重新开始新的一轮</span></button></footer>
+    </article>
+  </dialog>
 
   <!-- Scene change and brief changes of light within a shot (passage.js) -->
   <section id="agentPresence" role="dialog" aria-modal="true" aria-labelledby="presenceTitle" tabindex="-1" hidden>
@@ -568,29 +617,6 @@
   </section>
   <div class="curtain" aria-hidden="true"></div>
 </main>
-
-<dialog class="run-summary" id="runSummary" aria-labelledby="summaryHeading">
-  <article class="run-folio">
-    <header class="run-folio__head">
-      <div class="run-folio__seal" aria-hidden="true"></div>
-      <div>
-        <h1 id="summaryHeading" tabindex="-1" autofocus>本轮观测汇总</h1>
-        <p class="run-folio__register">观测 <b data-stat="years"></b> 年<span>留存快照 <b data-stat="snapshots"></b> 段</span></p>
-      </div>
-    </header>
-    <div class="run-folio__pages" role="region" aria-label="本轮观测记录">
-      <section aria-labelledby="summaryMemories">
-        <h2 id="summaryMemories">快照记忆</h2>
-        <div class="run-folio__prints" data-record="memories"></div>
-      </section>
-      <dl class="run-folio__findings">
-        <div><dt>觉醒过的心智</dt><dd data-record="minds"></dd></div>
-        <div><dt>残存星点</dt><dd data-record="survivors"></dd></div>
-      </dl>
-    </div>
-    <footer><button class="confirm-key" data-glass="confirmAccept" type="button" id="restartRun"><span>重新开始新的一轮</span></button></footer>
-  </article>
-</dialog>
 
 <script type="module" src="js/boot.js"></script>
 </body>

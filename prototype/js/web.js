@@ -83,6 +83,7 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
   let gtx = null;
   let softBlur = false;          // whether a canvas filter can soften it
   let softer = null;             // the buffer, softened, at the same small size
+  let releaseBuffers = 0;
   let stx = null;
   let printEl = null;
   let countEls = {};
@@ -2406,7 +2407,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       const a = byId[from], b = byId[to];
       return curve(linked(a, b) || { a, b, seed: 7 + i * 1.3 }).pts;
     });
-    decay = { slice: event.slice, stars, leaves, threads, started: null, seen: event.revealed };
+    decay = { slice: event.slice, stars, leaves, threads, started: null, seen: event.revealed, sounded: 0 };
     webEl.dataset.decaySlice = String(event.slice);
     webEl.dataset.decayState = event.revealed ? 'seen' : 'pending';
     const lost = stars.map(n => n.zh).join('、');
@@ -2445,6 +2446,10 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       ctx.stroke();
     }
     decay.stars.forEach((n, i) => {
+      if (i === decay.sounded && k >= .24 + i * .04) {
+        decay.sounded++;
+        L.Audio?.starExtinguished();
+      }
       const life = 1 - smooth(.24 + i * .04, .85 + i * .04, k);
       const r = radiusOf(n) * (.52 + life * .48), c = RGB[n.tier];
       halo(n.x, n.y, c, r * 3, life);
@@ -2766,12 +2771,17 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     if (!to || to === from || !shown(from) || !shown(to)) {
       retract = { from, x: drag?.qx ?? from.x, y: drag?.qy ?? from.y, t0: t };
       drag = null;
+      L.Audio?.stopDrag(false);
       return;
     }
     drag = null;
     const existing = linked(from, to);
-    if (existing) { existing.pulse = t; return; }
-    if (actions) { actions.connect(from.id,to.id); return; }
+    if (existing) { existing.pulse = t; L.Audio?.stopDrag(true); return; }
+    if (actions) {
+      const connected = actions.connect(from.id,to.id);
+      L.Audio?.stopDrag(connected === true);
+      return;
+    }
     if (!provider) return;
     const before = game.get();
     if (before.inspiration <= 0) {
@@ -3109,7 +3119,9 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     if (n && shown(n)) {
       e.preventDefault();
       const p = pointerWorld(e);
-      drag = { from: n, px: p.x, py: p.y, qx: n.x, qy: n.y, sx: e.clientX, sy: e.clientY, held: true, moved: false, target: null };
+      if (drag?.keys) L.Audio?.stopDrag(false);
+      drag = { from: n, px: p.x, py: p.y, qx: n.x, qy: n.y, sx: e.clientX, sy: e.clientY,
+        pointer: e.pointerId, held: true, moved: false, target: null };
       retract = null;
       return;
     }
@@ -3139,19 +3151,24 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       pan.last = [s.x, s.y, now];
       return;
     }
-    if (!drag) return;
+    if (!drag || (drag.held && e.pointerId !== drag.pointer)) return;
     const p = pointerWorld(e);
     drag.px = p.x;
     drag.py = p.y;
-    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true;
+    const distance = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy);
+    if (!drag.moved && distance > 6) {
+      drag.moved = true;
+      L.Audio?.startDrag();
+    }
     drag.target = nearest(p, drag.from);
     if (drag.target) {
       drag.px = drag.target.x;
       drag.py = drag.target.y;
     }
+    if (drag.held && drag.moved) L.Audio?.dragTension(drag.target ? 1 : L.clamp(distance / 260, 0, 1), e);
   }
 
-  function onUp() {
+  function onUp(e) {
     if (pan) {
       stage.classList.remove('is-panning');
       if (!pan.moved) {
@@ -3163,11 +3180,16 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       pan = null;
       return;
     }
-    if (!drag || !drag.held) return;
+    if (!drag || !drag.held || e.pointerId !== drag.pointer) return;
+    if (e.type === 'pointercancel') {
+      resolve(drag.from, null);
+      return;
+    }
     if (!drag.moved) {
       // A touch rather than a pull: the camera glides to the concept.
       const n = drag.from;
       drag = null;
+      L.Audio?.selectStar(n.tier, e);
       focusOn(focused === n ? null : n);
       return;
     }
@@ -3201,9 +3223,11 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       return;
     }
     if (!shown(n)) return;
+    L.Audio?.selectStar(n.tier);
     focusOn(n);
     if (!provider && !actions?.canConnect()) return;
     drag = { from: n, px: n.x, py: n.y, qx: n.x, qy: n.y, sx: 0, sy: 0, held: false, moved: true, target: null, keys: true };
+    L.Audio?.startDrag();
   }
 
   /* ── Building ─────────────────────────────────────────── */
@@ -3243,18 +3267,13 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
 
     canvas = L.$('.web__canvas', webEl);
     ctx = canvas.getContext('2d');
-    soft = document.createElement('canvas');
-    gtx = soft.getContext('2d');
-    softBlur = 'filter' in ctx;
-    softer = document.createElement('canvas');
-    stx = softer.getContext('2d');
     printEl = L.$('.web__print', webEl);
     foot = L.$('.web__foot', webEl);
     budgetEl = L.$('.web-budget', foot);
     recentEl = L.$('.web__recent', webEl);
     recentEl.addEventListener('click', () => {
       const host = byId[recentEl.dataset.host];
-      if (host?.lit) { drag = null; focusOn(host); }
+      if (host?.lit) { drag = null; L.Audio?.stopDrag(false); focusOn(host); }
     });
     Object.keys(TIERS).forEach((id) => { countEls[id] = L.$(`.web__count[data-tier="${id}"]`, webEl); });
 
@@ -3363,6 +3382,8 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
         entry.setAttribute('aria-label', on ? '关闭认知概念网' : '认知概念网');
       }
       if (on) {
+        clearTimeout(releaseBuffers);
+        ensureBuffers();
         playDockInk(340);
         startDecay();
         if (game.update) { beginSeasonTour(game.get()); game.update(revealWeb); }
@@ -3388,6 +3409,11 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
         pan = null;
         stage.classList.remove('is-panning');
         L.WebInspector?.focus(null);
+        releaseBuffers = setTimeout(() => {
+          if (L.store.get('mode') !== 'web') {
+            for (const buffer of [canvas, soft, softer]) buffer.width = buffer.height = 0;
+          }
+        }, 15000);
       }
     });
 
@@ -3402,6 +3428,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     stage.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     stage.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('keydown', (e) => {
       if (L.store.get('mode') !== 'web') return;
@@ -3426,12 +3453,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     ratio = L.clamp(Math.round(dense * 20) / 20, 1, SHARP);
     canvas.style.width = `${w}px`;
     canvas.style.height = '1024px';
-    canvas.width = Math.round(w * ratio);
-    canvas.height = Math.round(1024 * ratio);
-    soft.width = Math.round(canvas.width * GLOW);
-    soft.height = Math.round(canvas.height * GLOW);
-    softer.width = soft.width;
-    softer.height = soft.height;
+    if (L.store.get('mode') === 'web') ensureBuffers();
     // The whole composition fits between the corner vesicles.
     const fit = L.clamp((w - 260) / 1600, 0.7, 1) / extent;
     const k = fit / cam.fit;
@@ -3442,6 +3464,22 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     const centre = `${Math.round(w / 2)}px`;
     L.$('.web__title', webEl).style.left = centre;
     foot.style.left = centre;
+  }
+
+  function ensureBuffers() {
+    if (!soft) {
+      softBlur = 'filter' in ctx;
+      soft = document.createElement('canvas');
+      gtx = soft.getContext('2d');
+      softer = document.createElement('canvas');
+      stx = softer.getContext('2d');
+    }
+    const w = Math.round(width * ratio), h = Math.round(1024 * ratio);
+    if (canvas.width === w && canvas.height === h) return;
+    canvas.width = w;
+    canvas.height = h;
+    soft.width = softer.width = Math.round(w * GLOW);
+    soft.height = softer.height = Math.round(h * GLOW);
   }
 
   /** The net is behind the port's glass, and is cut where the glass is: `port` is what frame.js built. */
