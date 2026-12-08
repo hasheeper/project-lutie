@@ -5,7 +5,7 @@
 > **当前工作区基线**：
 > - 已完成 Pre-LLM 批次 A–E、动态深海标题页、UI 光学与字重校准、以及 **Koma Sound v0.1 锁定 6 首官方 CC-BY 4.0 混搭配乐收口**；
 > - 当前全绿验证基线：`npm test` **143/143 PASS**、`npm run build` **PASS**、`node tests/koma-sound-audit.mjs` **23/23 PASS**、`node tests/koma-sound-game.mjs` **PASS**（`1600×900` & `1280×720`）、`npm run smoke` **18/18 PASS**。
-> - **权威美学基准**：[`docs/ui-material-typography-calibration-spec.md`](./ui-material-typography-calibration-spec.md)（冷海青四阶墨色、去塑料白边、无模糊光学承托）与 [`docs/pre-llm-closure-and-system-spec.md`](./pre-llm-closure-and-system-spec.md)。
+> - **权威美学基准**：[`docs/ui-material-typography-calibration-spec.md`](ui-material-typography-calibration-spec.md)（冷海青四阶墨色、去塑料白边、无模糊光学承托）与 [`docs/pre-llm-closure-and-system-spec.md`](pre-llm-closure-and-system-spec.md)。
 
 ---
 
@@ -20,11 +20,11 @@
    - 常规界面（非 `?numbers=1`）严禁出现「快照 3 段」「12 颗星」「02 / 08」「42 切面」等终端硬数值；
    - 禁用刺眼纯白 `#ffffff` 塑料边框或 `0 0 12px` 廉价霓虹外发光，主色遵循校准表（主聚焦墨 `#dceef2`、大字文楷 `#d4e7ec`、标准阅读墨 `#b8d4dc`、辅助标签墨 `#88aebc`、暖纸引言墨 `#d8d0be`）。
 4. **双轨构建与静态资源零重复红线（关键架构陷阱）**：
-   - 查阅 [`vite.config.js`](../vite.config.js)：`src/ui/system/` 会通过 `vite build --mode static-panel` 单独打包进 `prototype/js/runtime/system-panel.js`。
+   - 查阅 [`vite.config.js`](../../vite.config.js)：`src/ui/system/` 会通过 `vite build --mode static-panel` 单独打包进 `prototype/js/runtime/system-panel.js`。
    - **严禁在 `src/ui/system/*.vue` 中直接 `import` `references/game-hud/*.png`**（否则会把 5–6 MB 的大背景图二次复制到 `prototype/js/runtime/` 导致包体爆炸）；所有场景缩略图必须经 `SystemHost` 桥接主入口已预热的 WebP 缩略图缓存（详见 §3.4）。
    - 任何涉及 `src/browser/`、`src/ui/system/` 的修改必须执行 `npm run build` 同步 `prototype/js/runtime/` 产物。
 5. **Koma Sound 音效自然衔接**：
-   - 所有新增按钮、卡片、模式切换与关闭操作需自然纳入 [`src/audio/lutie-bridge.ts`](../src/audio/lutie-bridge.ts) 现有轻量交互音效路由（水膜微按 `ui.gel.down` / 柔和焦点切换），不引入刺耳新合成，也不留静音死按钮。
+   - 所有新增按钮、卡片、模式切换与关闭操作需自然纳入 [`src/audio/lutie-bridge.ts`](../../src/audio/lutie-bridge.ts) 现有轻量交互音效路由（水膜微按 `ui.gel.down` / 柔和焦点切换），不引入刺耳新合成，也不留静音死按钮。
 6. **既有测试与 `?preview=*` 路由零回归**：
    - 标题页矢量 Logo 在 `?preview=*` / `?skipTitle=1` 模式下继续保持懒挂载跳过；
    - 需同步更新的两处既有测试断言已在对应章节显式标出（`tests/passage-smoke.mjs:69-74` 与 `tests/koma-sound-game.mjs:206-207`）。
@@ -38,11 +38,11 @@
 | 项目 | 当前实现位置 | 现状问题 |
 | :--- | :--- | :--- |
 | 资产形式 | `references/game-hud/title/title-logo.png` (`1653×753`, `403.5 KB`) | 静态位图，4K/高分屏放大边缘微糊，且占用 403 KB 打包体积 |
-| 挂载方式 | [`prototype/js/title.js:6,49`](../prototype/js/title.js#L49) | `<img class="title__logo" src="${LOGO_URL}" alt="Lutie · 光与水的孩子">` |
-| 动效表现 | [`prototype/css/title.css:131-158`](../prototype/css/title.css#L131-L158) | 整张位图仅做整体 `opacity` 与 `drop-shadow` 呼吸，星芒、水珠、光环完全僵死，与背后活水循环视频形成质感断层 |
+| 挂载方式 | [`prototype/js/title.js:6,49`](../../prototype/js/title.js#L49) | `<img class="title__logo" src="${LOGO_URL}" alt="Lutie · 光与水的孩子">` |
+| 动效表现 | [`prototype/css/title.css:131-158`](../../prototype/css/title.css#L131-L158) | 整张位图仅做整体 `opacity` 与 `drop-shadow` 呼吸，星芒、水珠、光环完全僵死，与背后活水循环视频形成质感断层 |
 | 复用能力 | 无独立组件 | 无法在终局/载入/关于等处按尺寸或纯色变体复用 |
-| 离线字体风险 | [`prototype/index.html:16`](../prototype/index.html#L16) | `Cormorant Garamond` / `Noto Serif SC` 走 Google Fonts CDN，离线或国内网络会回退系统字体，**若用 `<text>` 渲染会直接破坏 Logo 字形与水珠/光环对位** |
-| 测试耦合点 | [`tests/passage-smoke.mjs:69-74`](../tests/passage-smoke.mjs#L69-L74) | 断言了 `logo?.complete && logo.naturalWidth > 0`（`HTMLImageElement` 专属属性），切换为 SVG 后必须同步更新 |
+| 离线字体风险 | [`prototype/index.html:16`](../../prototype/index.html#L16) | `Cormorant Garamond` / `Noto Serif SC` 走 Google Fonts CDN，离线或国内网络会回退系统字体，**若用 `<text>` 渲染会直接破坏 Logo 字形与水珠/光环对位** |
+| 测试耦合点 | [`tests/passage-smoke.mjs:69-74`](../../tests/passage-smoke.mjs#L69-L74) | 断言了 `logo?.complete && logo.naturalWidth > 0`（`HTMLImageElement` 专属属性），切换为 SVG 后必须同步更新 |
 
 ### 1.2 原图视觉解剖（1:1 像素级复刻清单）
 
@@ -85,9 +85,9 @@ Layer 1 (Bottom) ── 背景光丝环带（绕行 L 顶与 e 外侧，形成�
     - `variant: 'hero'`（完整动态标题版：含星芒、双光环、悬浮泡、副标）与 `variant: 'mark'`（精简徽标版：仅 `Lutie` + 水珠，预留给加载/终局/关于页复用）；
     - 根节点带 `role="img"` 与 `aria-label="Lutie · 光与水的孩子"`（并含 `<title>`）。
 - **改造文件**：
-  - [`prototype/js/title.js`](../prototype/js/title.js#L6)：移除 `LOGO_URL` 图片常量与 `<img class="title__logo">`，改由 `renderBrandLogo()` 注入 `.title__brand`；
-  - [`prototype/css/title.css`](../prototype/css/title.css#L131-L158)：新增 SVG 分层微动效关键帧与 `.stage[data-reduced-motion]` / `prefers-reduced-motion` 降级规则；
-  - [`tests/passage-smoke.mjs:69-74`](../tests/passage-smoke.mjs#L69-L74)：将 Logo 就绪检测从 `logo?.complete && logo.naturalWidth > 0` 更新为 SVG 实测可见断言：
+  - [`prototype/js/title.js`](../../prototype/js/title.js#L6)：移除 `LOGO_URL` 图片常量与 `<img class="title__logo">`，改由 `renderBrandLogo()` 注入 `.title__brand`；
+  - [`prototype/css/title.css`](../../prototype/css/title.css#L131-L158)：新增 SVG 分层微动效关键帧与 `.stage[data-reduced-motion]` / `prefers-reduced-motion` 降级规则；
+  - [`tests/passage-smoke.mjs:69-74`](../../tests/passage-smoke.mjs#L69-L74)：将 Logo 就绪检测从 `logo?.complete && logo.naturalWidth > 0` 更新为 SVG 实测可见断言：
     ```js
     const rect = logo?.getBoundingClientRect();
     return Boolean(rect && rect.width > 200 && rect.height > 80 && logo.querySelectorAll('path').length >= 10)
@@ -103,7 +103,7 @@ Layer 1 (Bottom) ── 背景光丝环带（绕行 L 顶与 e 外侧，形成�
 
 ### 2.1 现状勘探与病灶诊断
 
-对照实机截图（客厅对话右上角 `回看` / `AUTO`）与源码勘探（[`prototype/index.html:405-440`](../prototype/index.html#L405-L440)、[`prototype/css/theatre.css:929-940`](../prototype/css/theatre.css#L929-L940)、[`prototype/css/shore.css:257-363`](../prototype/css/shore.css#L257-L363)、[`prototype/js/theatre.js:33-68,694-756,801`](../prototype/js/theatre.js#L740-L806)），暴露出 **5 项核心问题**：
+对照实机截图（客厅对话右上角 `回看` / `AUTO`）与源码勘探（[`prototype/index.html:405-440`](../../prototype/index.html#L405-L440)、[`prototype/css/theatre.css:929-940`](../../prototype/css/theatre.css#L929-L940)、[`prototype/css/shore.css:257-363`](../../prototype/css/shore.css#L257-L363)、[`prototype/js/theatre.js:33-68,694-756,801`](../../prototype/js/theatre.js#L740-L806)），暴露出 **5 项核心问题**：
 
 1. **视觉简陋、脱离画风**：`.dialog-tools` 仅有 4 行应急样式——两个裸字 `回看` 与 `AUTO` 直接漂在对话框右上角（`right: 52px; top: 15px`），无图标、无底托、无精致分隔；在客厅暖木底色上仍写死冷青文字 `#c7dbdc` 与冷蓝投影 `#10232d`，格格不入。
 2. **语言体系割裂**：左键中文 `回看`、右键全大写英文 `AUTO`，缺少统一的双语/图标语法。
@@ -154,7 +154,7 @@ Layer 1 (Bottom) ── 背景光丝环带（绕行 L 顶与 e 外侧，形成�
 - **单枚控制按钮（`.dialog-tools__btn`）**：
   - 舒适热区：`min-height: 24px; padding: 0 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;`
   - 字体：`font: 400 12px/1 var(--font-label); letter-spacing: 0.14em;`（字重 `400`，彻底告别发虚细字）
-  - 图标：`13×13px`，`stroke-width: 1.45`，圆头收笔，与 [`icons.js`](../prototype/js/icons.js) 1.35–1.5px 单线视觉语汇一致；
+  - 图标：`13×13px`，`stroke-width: 1.45`，圆头收笔，与 [`icons.js`](../../prototype/js/icons.js) 1.35–1.5px 单线视觉语汇一致；
   - 悬停态：柔和内浮填色（水下 `rgba(144, 226, 244, 0.12)` / 岸上 `rgba(var(--room-light), 0.14)`），文字提至 `#e8f6f8`（岸上 `#fff8ec`）；
   - **`AUTO` 激活态（`[data-dialog-auto][aria-pressed="true"]`）**：
     - 胶囊内嵌柔和光色背景（水下薄荷青 `rgba(126, 245, 220, 0.16)`、岸上暖金 `rgba(255, 206, 144, 0.18)`）与微亮指示圆点；
@@ -162,7 +162,7 @@ Layer 1 (Bottom) ── 背景光丝环带（绕行 L 顶与 e 外侧，形成�
 
 ### 2.4 隐屏模式（`HIDE`）与回看卷（`.dialog-backlog`）嫁接规格
 
-1. **隐屏模式状态机（[`prototype/js/theatre.js`](../prototype/js/theatre.js)）**：
+1. **隐屏模式状态机（[`prototype/js/theatre.js`](../../prototype/js/theatre.js)）**：
    - 新增内部状态 `hudHidden = false` 与函数 `setHudHidden(on)`：
      - 仅在 `['act', 'choice'].includes(phase) && !replay && !backlog.open && L.store.get('mode') === 'observe'` 时允许置为 `true`；
      - 写入 `stage.dataset.hudHidden = on ? 'true' : ''`（或 `toggleAttribute('data-hud-hidden', on)`）；
@@ -178,14 +178,14 @@ Layer 1 (Bottom) ── 背景光丝环带（绕行 L 顶与 e 外侧，形成�
      - 正文卷区：每条记录展示 **左侧色标竖线 + 说话人徽签**（`LUTIE` 冰青水滴、`YUMA` 暖杏、`YUMA · 独白` 淡灰青斜体、`已选回应` 柔金细框胶囊）+ `16.5px / 1.78` 宋体对白；
      - 顶部/底部随滚动动态添加羽化遮罩（复用 `system.css` 同款 `mask-image` 算法，极细 `3px` 滚动条）；
      - 支持点击 `::backdrop` 外部区域直接关闭（监听 `dialog` `click` 判断 `e.target === backlog`）。
-3. **快捷键与冲突防护（[`prototype/js/theatre.js:694-709`](../prototype/js/theatre.js#L694-L709)）**：
+3. **快捷键与冲突防护（[`prototype/js/theatre.js:694-709`](../../prototype/js/theatre.js#L694-L709)）**：
    - 在 `onKey`（已保证 `!backlog.open && stage.dataset.title !== 'open' && !stage.hasAttribute('data-modal') && phase !== 'idle' && mode === 'observe'` 且焦点不在输入控件内）新增：
      - `l` / `L` → 切换回看卷 `openBacklog()`（仅 `act` / `choice` 非重放态）；
      - `a` / `A` → 切换 `setAuto(!auto)`；
      - `h` / `H` → 切换 `setHudHidden(!hudHidden)`；
      - `s` / `S` → 唤起观测留影簿 `L.SaveFolio?.open('save')`（仅 `act` / `choice` 非重放态）；
-   - 同步更新 [`src/ui/system/SystemPanel.vue:14`](../src/ui/system/SystemPanel.vue#L14) 的 `交互按键 CONTROLS` 速览表，补入 `L 回看对话`、`A 自动推进`、`H 隐藏界面`、`S 快速存档`。
-4. **Koma Sound 音效挂载（[`src/audio/lutie-bridge.ts`](../src/audio/lutie-bridge.ts)）**：
+   - 同步更新 [`src/ui/system/SystemPanel.vue:14`](../../src/ui/system/SystemPanel.vue#L14) 的 `交互按键 CONTROLS` 速览表，补入 `L 回看对话`、`A 自动推进`、`H 隐藏界面`、`S 快速存档`。
+4. **Koma Sound 音效挂载（[`src/audio/lutie-bridge.ts`](../../src/audio/lutie-bridge.ts)）**：
    - 将 `.dialog-tools button` 与 `.dialog-backlog button` 加入 `gelControl`（或独立轻量点击触发 `ui.gel.down`），让每次切 `AUTO`、开回看、隐屏都有轻柔清透的水膜触感回馈。
 
 ---
@@ -194,15 +194,15 @@ Layer 1 (Bottom) ── 背景光丝环带（绕行 L 顶与 e 外侧，形成�
 
 ### 3.1 现状勘探与病灶诊断
 
-实勘 [`src/ui/system/SavePage.vue`](../src/ui/system/SavePage.vue)、[`prototype/css/system.css:436-455`](../prototype/css/system.css#L436-L455)、[`src/browser/store-v3.ts`](../src/browser/store-v3.ts) 与 [`prototype/js/title.js:85,203-211`](../prototype/js/title.js#L203-L211)，现有存档界面呈现明显“半成品终端清单”感，原因有 5 点：
+实勘 [`src/ui/system/SavePage.vue`](https://github.com/hasheeper/project-lutie/blob/dc29d47022a8e93999d02530aca47051ffba643a/src/ui/system/SavePage.vue)、[`prototype/css/system.css:436-455`](../../prototype/css/system.css#L436-L455)、[`src/browser/store-v3.ts`](../../src/browser/store-v3.ts) 与 [`prototype/js/title.js:85,203-211`](../../prototype/js/title.js#L203-L211)，现有存档界面呈现明显“半成品终端清单”感，原因有 5 点：
 
 1. **视觉形态过于简陋**：7 条记录（当前进度 + 自动槽 + 6 个手动槽）全部堆叠为 45px 高的纯文本 `.sys-line` 行，和旁边的「AI 供应商列表」共用完全相同的表单样式，既无场景缩略画面、也无露缇记忆摘录，一眼就像调试终端输出。
 2. **窄容器承载过载**：`#sheet` 的 `.sheet__pages` 有效内容区仅 `626×436px`，硬塞入自动记录开关 + 当前进度 + 自动槽 + 6 个手动槽 + 备份导入导出 + 重置/清空，被迫长距离滚动，视觉局促。
 3. **缺少 AVG 必备的 `SAVE / LOAD` 模式隔离**：每行右侧并排挤着 `[覆盖] [读取] [删除]` 三个长得几乎一模一样的小胶囊，玩家想读档时极易误点覆盖，交互心智负担重。
 4. **入口定位错位**：玩家在标题页点击「读取存档（`LOAD OBSERVATION`）」，弹出的竟然是标题写着「`SYSTEM 观察舱设置`」的液膜设置页，仪式感完全断裂。
 5. **底层元数据两个隐性缺口**：
-   - [`SavePage.vue:64,72`](../src/ui/system/SavePage.vue#L64) 直接输出了「`快照 N 段`」硬数值，违背全站去数值化铁律；
-   - [`store-v3.ts:14`](../src/browser/store-v3.ts#L14) 的 `locationKey` 取 `run.turn?.outing?.dest ?? run.turn?.target ?? 'pool'`，当玩家在特殊剧情（`bud_insight` / `core_reunion`）保存时，该值无法命中 [`sceneArt`](../prototype/js/scene-backgrounds.js#L1-L12)，直接用来配缩略图会出现裂图！
+   - [`SavePage.vue:64,72`](https://github.com/hasheeper/project-lutie/blob/dc29d47022a8e93999d02530aca47051ffba643a/src/ui/system/SavePage.vue#L64-L72) 直接输出了「`快照 N 段`」硬数值，违背全站去数值化铁律；
+   - [`store-v3.ts:14`](../../src/browser/store-v3.ts#L14) 的 `locationKey` 取 `run.turn?.outing?.dest ?? run.turn?.target ?? 'pool'`，当玩家在特殊剧情（`bud_insight` / `core_reunion`）保存时，该值无法命中 [`sceneArt`](../../prototype/js/scene-backgrounds.js#L1-L12)，直接用来配缩略图会出现裂图！
 
 ### 3.2 信息架构定案：**独立全幅「观测留影簿 `#saveFolio`」+ 设置页精炼桥接**
 
@@ -230,7 +230,7 @@ Layer 1 (Bottom) ── 背景光丝环带（绕行 L 顶与 e 外侧，形成�
 - **画幅与定位**：挂载在 `#stage` 内独立层 `<section id="saveFolio" class="save-folio" role="dialog" aria-modal="true" aria-label="观测留影簿" hidden></section>`（`z-index: 12`，高于 `#titleScreen` 的 `11` 且低于 `#actionConfirm` 确认弹窗，确保标题页打开与二次确认弹窗层序完全正确！）。
 - **背景压暗**：纯深海渐变遮罩 `radial-gradient(88% 82% at 50% 44%, rgba(3, 18, 30, 0.72), rgba(2, 10, 18, 0.88))`（**零 `backdrop-filter: blur()`**），隐约透出背后的深海窗口或客厅暖影。
 - **主体光学板（`1180×716px` 居中）**：
-  - 复用 [`ConsoleOptics.bakePlate`](../prototype/js/confirm.js#L34-L54) 静态烘焙一层大圆角深海光学玻璃底板（柔和顶角反光 + 极细 1px 冰青内倒角，**严禁扫描线、严禁网格刻度、严禁终端直角框**），配色直接继承 [`ui-material-typography-calibration-spec.md`](./ui-material-typography-calibration-spec.md) L1 吸光背板。
+  - 复用 [`ConsoleOptics.bakePlate`](../../prototype/js/confirm.js#L34-L54) 静态烘焙一层大圆角深海光学玻璃底板（柔和顶角反光 + 极细 1px 冰青内倒角，**严禁扫描线、严禁网格刻度、严禁终端直角框**），配色直接继承 [`ui-material-typography-calibration-spec.md`](ui-material-typography-calibration-spec.md) L1 吸光背板。
 
 #### 2. 顶部栏（Header · 高度 `74px`）
 - **左侧标题**：文楷 / 宋体主标 **`观测留影簿`**（`24px`, `#d8ecf0`）+ 英文副标 `OBSERVATION FOLIO`（`9.5px`, `letter-spacing: 0.32em`, `#88aebc`）。
@@ -286,7 +286,7 @@ Layer 1 (Bottom) ── 背景光丝环带（绕行 L 顶与 e 外侧，形成�
 ### 3.4 数据层与静态构建零重复嫁接规格
 
 #### 1. `src/browser/store-v3.ts` 向后兼容元数据升级
-在 [`src/browser/store-v3.ts`](../src/browser/store-v3.ts#L10-L34) 中增强 `Slot` 与 `metadata()`，**100% 保持旧存档与旧备份 JSON 无损读取**（`decodeSlots` 始终由 `slot.state` 动态重算 `meta`，并把 `note` 设为可选字段）：
+在 [`src/browser/store-v3.ts`](../../src/browser/store-v3.ts#L10-L34) 中增强 `Slot` 与 `metadata()`，**100% 保持旧存档与旧备份 JSON 无损读取**（`decodeSlots` 始终由 `slot.state` 动态重算 `meta`，并把 `note` 设为可选字段）：
 
 ```ts
 // 安全解析实景画面键：避免 bud_insight / core_reunion 导致缩略图裂图
@@ -325,20 +325,20 @@ function resolveExcerpt(run: RunV3): string {
   - `setSlotNote(id: string, note: string): boolean`（仅更新该槽便签并持久化 `lutie.game.slots.v3`，不覆盖游戏进度与原 `savedAt`）。
 
 #### 2. 场景缩略图零重复打包桥接（守住 `vite.config.js` `static-panel` 隔离！）
-1. 在 [`prototype/js/console-map.js`](../prototype/js/console-map.js#L558) 公开现有缓存读取方法 `thumbUrl(roomKey)`（复用已有的 `warmThumb` 540×310 WebP 缓存，未命中则回退 `sceneArt[roomKey] ?? sceneArt.pool`）；
-2. 在 [`prototype/js/system.js`](../prototype/js/system.js#L87-L95) 中向 `SystemHost` 注入轻接口：
+1. 在 [`prototype/js/console-map.js`](../../prototype/js/console-map.js#L558) 公开现有缓存读取方法 `thumbUrl(roomKey)`（复用已有的 `warmThumb` 540×310 WebP 缓存，未命中则回退 `sceneArt[roomKey] ?? sceneArt.pool`）；
+2. 在 [`prototype/js/system.js`](../../prototype/js/system.js#L87-L95) 中向 `SystemHost` 注入轻接口：
    ```ts
    // src/ui/system/host.ts 新增：
    resolveScene(locationKey: string): { src: string; place: string };
    openSaveFolio(initialMode?: 'save' | 'load', options?: { fromTitle?: boolean }): void;
    ```
-   其中 `src` 来自 `L.ConsoleMap?.thumbUrl?.(key) ?? sceneArt[key] ?? sceneArt.pool`，`place` 来自 [`placeNames`](../prototype/js/scene-backgrounds.js#L13-L14)；
+   其中 `src` 来自 `L.ConsoleMap?.thumbUrl?.(key) ?? sceneArt[key] ?? sceneArt.pool`，`place` 来自 [`placeNames`](../../prototype/js/scene-backgrounds.js#L13-L14)；
 3. 这样 `src/ui/system/SaveFolio.vue` 与 `src/ui/system/SavePage.vue` **零静态图片 import**，`vite build --mode static-panel` 产物仍保持 `~150 KB` 极轻体积，零重复 PNG 拷贝！
 
 #### 3. 挂载方式与跨入口联动
 - **新增 Vue 组件**：`src/ui/system/SaveFolio.vue`（复用 `mount.ts` 同套 Vue 运行时，导出 `mountSaveFolio(el, host)`，与 `SystemPanel` 共享单一 `system-panel.js` 打包产物，零额外框架体积！）+ `prototype/css/save-folio.css`（并在 `prototype/index.html` 引入）。
 - **全局服务接口**：在 `prototype/js/system.js` 挂载 `L.SaveFolio = { open(mode, opts), close(), isOpen() }`：
-  - **标题页联动**（[`prototype/js/title.js:203-211`](../prototype/js/title.js#L203-L211)）：
+  - **标题页联动**（[`prototype/js/title.js:203-211`](../../prototype/js/title.js#L203-L211)）：
     - 点击「读取存档（`action === 'load'`）」改为直接调用 `L.SaveFolio.open('load', { fromTitle: true })`（标题页保持背后静默，关闭留影簿时直接回到标题页；成功读取某个槽位后调用 `L.Title.close({ instant: true })` 进入对应观察窗或陆上场景！）；
     - 点击「观察舱设置（`action === 'system'`）」保持打开 `#sheet`（默认音频/设置页）。
   - **剧场工具栏联动**（§2）：点击「存档」或按 `S` 调用 `L.SaveFolio.open('save')`（可切 `LOAD`）。
@@ -348,7 +348,7 @@ function resolveExcerpt(run: RunV3): string {
     - 渲染 1 张精美的「当前进度留影横卡」（带 16:9 实景缩略窗、当前季候与记忆摘录、`[立即保存]` + 主按钮 **`[ 打开观测留影簿 ]`**）；
     - 下方紧凑两行收口：`导出全部备份 / 导入备份` 与 `重置本轮 / 清空全部记录`。
   - **同步更新测试契约**：
-    - [`tests/koma-sound-game.mjs:206-207`](../tests/koma-sound-game.mjs#L206-L207)：点击 `[data-title-action="load"]` 后，改为验证 `#saveFolio` 留影簿已以 `LOAD` 模式打开、6 槽位网格可见且无 `backdrop-filter: blur`，随后关闭留影簿再经 `[data-title-action="system"]` 验证音频设置持久化恢复；
+    - [`tests/koma-sound-game.mjs:206-207`](../../tests/koma-sound-game.mjs#L206-L207)：点击 `[data-title-action="load"]` 后，改为验证 `#saveFolio` 留影簿已以 `LOAD` 模式打开、6 槽位网格可见且无 `backdrop-filter: blur`，随后关闭留影簿再经 `[data-title-action="system"]` 验证音频设置持久化恢复；
     - 新增 `tests/save-slots.test.mjs` 单测：覆盖 `setSlotNote`、富元数据派生（`excerpt` / `hydKind` / `hasMind`）、`bud_insight`/`core_reunion` 安全回退 `'pool'`，以及旧版 v3 备份无 `note` 字段的无损导入。
 
 ---

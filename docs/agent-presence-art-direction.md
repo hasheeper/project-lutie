@@ -16,7 +16,7 @@
 
 ![实机对白框内的等待与回应，1280 × 720](../references/agent-presence/runtime-dialog-1280.webp)
 
-以上两帧由 Chromium 从实时预览截图。早期设计样张曾裁取概念球心作为材质比对，留档见[第一版构图](../references/agent-presence/styleframe-a-season-1600.png)。[原概念图](../references/agent-presence/concept-transition-orb.jpg) · [实机对照图](../references/agent-presence/v3-presence-context.jpg) · [Opus 5.5 两轮评审原文](./agent-presence-opus-review.md)
+以上两帧由 Chromium 从实时预览截图。早期设计样张曾裁取概念球心作为材质比对，留档见[第一版构图](../references/agent-presence/styleframe-a-season-1600.png)。[原概念图](../references/agent-presence/concept-transition-orb.jpg) · [实机对照图](../references/agent-presence/v3-presence-context.jpg) · [Opus 5.5 两轮评审原文](archive/agent-presence-opus-review.md)
 
 ## A 的构图与排字
 

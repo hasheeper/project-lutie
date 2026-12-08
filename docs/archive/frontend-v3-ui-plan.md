@@ -6,26 +6,26 @@
 
 **建议第一批只验一屏。** 打开现有青白光带的 WEB，依次查看一颗未满的幼星、一颗刚出现心智切面的混合星、一颗饱和主星。先看总览能否认出缺口、色泽和体量，再打开右翼读三枚定性词。用这一屏校准墨色、弧光、字号和伴星间距，再把同一套画法用于闭环、退化和柜藏。这样改一颗星的材质时，档案物镜和检视翼也能一起校准。
 
-设计依据为[全案设计总结](./游戏全案设计总纲（v2.0）.md)、[终端设计语言](./console-ui-design-system.md)、[V3 引擎方案](./core-engine-v3-plan.md)及[场景资产交接](./scene-background-handoff.md)。视觉参照取自[概念网原稿](../refs/in-game/console/02-concept-web.png)、[档案原稿](../refs/in-game/console/03-archive-relics.png)和[信物物镜参考](../refs/in-game/console/03b-archive-icons-ref.png)。旧稿中的精确遥测以本轮去数值化规格为准。
+设计依据为[全案设计总结](游戏全案设计总纲（v2.0）.md)、[终端设计语言](../console-ui-design-system.md)、[V3 引擎方案](core-engine-v3-plan.md)及[场景资产交接](scene-background-handoff.md)。视觉参照取自[概念网原稿](../../refs/in-game/console/02-concept-web.png)、[档案原稿](../../refs/in-game/console/03-archive-relics.png)和[信物物镜参考](../../refs/in-game/console/03b-archive-icons-ref.png)。旧稿中的精确遥测以本轮去数值化规格为准。
 
 ## 1. 现状与需要改动的入口
 
 | 现状 | 后续施工位置与处理 |
 | --- | --- |
-| 星图已有液滴、切面、辉光缓存、力学避让、平移缩放、连线及键盘代理。节点与 DOM 先由固定 `NODES` 建立，`arrange()` 又取固定目录锚点，升职出来的陌生 ID 缺少完整入口。 | [web.js](../prototype/js/web.js)、[web-layout.js](../prototype/js/web-layout.js)、[web-dock.js](../prototype/js/web-dock.js)、[web.css](../prototype/css/web.css)。保留镜头、绕线和曲底轨，改为按稳定 ID 创建及回收星体、伴星和可聚焦按钮。目录只能给熟悉的星提供初始机位。 |
-| 检视翼有物镜、概览/伴星分页、滚动与焦点恢复。目前依赖 `shieldOf`、固定 `THEMES` 和 `ambientSats/seedSats`。 | [web-inspector.js](../prototype/js/web-inspector.js)、[web-inspector.css](../prototype/css/web-inspector.css)。主星、册页及档案物镜共用星体画法。读数换 V3 标签。伴星保留独立页。 |
-| 终端已有三页导航、三只常驻右翼槽，以及按同一轮廓烘焙的玻璃和遮罩。当前设计坐标下 WEB 翼 **452 × 756**，ARCHIVE 翼 **568 × 672**，MAP 翼 **356 × 688**。 | [console.js](../prototype/js/console.js)、[console-optics.js](../prototype/js/console-optics.js)、[console.css](../prototype/css/console.css)。沿用实际开翼尺寸、`prepareWebWing()`、退场后换形及局部磨砂。新内容装入现有槽，开翼时镜头对准剩余可见区。 |
-| 档案已有信物、快照、研究所记录三页，左侧选择、右翼看样本。旧研究记录会解析充能分数，独行的快照也可能按行程标地点。 | [console-archive.js](../prototype/js/console-archive.js)、[archive-relief.js](../prototype/js/archive-relief.js)、[snapshot-print.js](../prototype/js/snapshot-print.js)、[memory-record.js](../prototype/js/memory-record.js)。保留原页。加入历代柜藏与结局簿，图像按实际镜头取，行程单列。旧分数表盘退出 V3 显示。 |
-| AVG 有对白、表情、玻璃触碰、跳读、结算和只读回放。现从 V2 provider 装剧本，回放位置依赖 `room`。汇总已用曲面玻璃书页，但现有“重新开始”调用 `game.reset()`。 | [theatre.js](../prototype/js/theatre.js)、[theatre.css](../prototype/css/theatre.css)、[run-summary.js](../prototype/js/run-summary.js)、[run-summary.css](../prototype/css/run-summary.css)、[passage.js](../prototype/js/passage.js)。共用 `presentBeat`，分别管理行动、只读回看、尾声的游标。汇总依次进入凝晶、尾声、归档、次局摇篮。 |
-| MAP、房间与外出面板从 V2 预测消耗。现有 shore 画面认识客厅、餐厨、培养室。 | [console-map.js](../prototype/js/console-map.js)、[rooms.js](../prototype/js/rooms.js)、[outing-panel.js](../prototype/js/outing-panel.js)、[forecast-display.js](../prototype/js/forecast-display.js)、[shore.js](../prototype/js/shore.js)。改读行动预估、器具与实际演出地点，复用确认键、预览照片和量级珠。 |
-| 主舞台固定为 1820 × 1024，按视口统一缩放。角色、气泡、岸上前景、感官世界、玻璃和 HUD 已分层。主舞台已有共享绘制循环。 | [index.html](../prototype/index.html)、[main.js](../prototype/js/main.js)、[water.js](../prototype/js/water.js)、[stage.css](../prototype/css/stage.css)、[modes.css](../prototype/css/modes.css)、[shore.css](../prototype/css/shore.css)。接场景资源表，后景/前景分别夹在现有角色两侧。 |
-| 游戏状态入口还贯穿切季、仪表、横幅、低语、设置存档与开发预览。只换 WEB 的 import 会让同一季同时受两套逻辑驱动。 | 从 [entry.js](../prototype/js/entry.js) 核对挂载。正常流程迁移时覆盖 `hud / vitals / season / feedback / settle-ledger / settlement-record / console / system / whisper`。`demo / feedback-preview` 独立为验收场景。只调整 `prototype/js` 的调用方。 |
+| 星图已有液滴、切面、辉光缓存、力学避让、平移缩放、连线及键盘代理。节点与 DOM 先由固定 `NODES` 建立，`arrange()` 又取固定目录锚点，升职出来的陌生 ID 缺少完整入口。 | [web.js](../../prototype/js/web.js)、[web-layout.js](../../prototype/js/web-layout.js)、[web-dock.js](../../prototype/js/web-dock.js)、[web.css](../../prototype/css/web.css)。保留镜头、绕线和曲底轨，改为按稳定 ID 创建及回收星体、伴星和可聚焦按钮。目录只能给熟悉的星提供初始机位。 |
+| 检视翼有物镜、概览/伴星分页、滚动与焦点恢复。目前依赖 `shieldOf`、固定 `THEMES` 和 `ambientSats/seedSats`。 | [web-inspector.js](../../prototype/js/web-inspector.js)、[web-inspector.css](../../prototype/css/web-inspector.css)。主星、册页及档案物镜共用星体画法。读数换 V3 标签。伴星保留独立页。 |
+| 终端已有三页导航、三只常驻右翼槽，以及按同一轮廓烘焙的玻璃和遮罩。当前设计坐标下 WEB 翼 **452 × 756**，ARCHIVE 翼 **568 × 672**，MAP 翼 **356 × 688**。 | [console.js](../../prototype/js/console.js)、[console-optics.js](../../prototype/js/console-optics.js)、[console.css](../../prototype/css/console.css)。沿用实际开翼尺寸、`prepareWebWing()`、退场后换形及局部磨砂。新内容装入现有槽，开翼时镜头对准剩余可见区。 |
+| 档案已有信物、快照、研究所记录三页，左侧选择、右翼看样本。旧研究记录会解析充能分数，独行的快照也可能按行程标地点。 | [console-archive.js](../../prototype/js/console-archive.js)、[archive-relief.js](../../prototype/js/archive-relief.js)、[snapshot-print.js](../../prototype/js/snapshot-print.js)、[memory-record.js](../../prototype/js/memory-record.js)。保留原页。加入历代柜藏与结局簿，图像按实际镜头取，行程单列。旧分数表盘退出 V3 显示。 |
+| AVG 有对白、表情、玻璃触碰、跳读、结算和只读回放。现从 V2 provider 装剧本，回放位置依赖 `room`。汇总已用曲面玻璃书页，但现有“重新开始”调用 `game.reset()`。 | [theatre.js](../../prototype/js/theatre.js)、[theatre.css](../../prototype/css/theatre.css)、[run-summary.js](../../prototype/js/run-summary.js)、[run-summary.css](../../prototype/css/run-summary.css)、[passage.js](../../prototype/js/passage.js)。共用 `presentBeat`，分别管理行动、只读回看、尾声的游标。汇总依次进入凝晶、尾声、归档、次局摇篮。 |
+| MAP、房间与外出面板从 V2 预测消耗。现有 shore 画面认识客厅、餐厨、培养室。 | [console-map.js](../../prototype/js/console-map.js)、[rooms.js](../../prototype/js/rooms.js)、[outing-panel.js](../../prototype/js/outing-panel.js)、[forecast-display.js](../../prototype/js/forecast-display.js)、[shore.js](../../prototype/js/shore.js)。改读行动预估、器具与实际演出地点，复用确认键、预览照片和量级珠。 |
+| 主舞台固定为 1820 × 1024，按视口统一缩放。角色、气泡、岸上前景、感官世界、玻璃和 HUD 已分层。主舞台已有共享绘制循环。 | [index.html](../../prototype/index.html)、[main.js](../../prototype/js/main.js)、[water.js](../../prototype/js/water.js)、[stage.css](../../prototype/css/stage.css)、[modes.css](../../prototype/css/modes.css)、[shore.css](../../prototype/css/shore.css)。接场景资源表，后景/前景分别夹在现有角色两侧。 |
+| 游戏状态入口还贯穿切季、仪表、横幅、低语、设置存档与开发预览。只换 WEB 的 import 会让同一季同时受两套逻辑驱动。 | 从 [entry.js](../../prototype/js/entry.js) 核对挂载。正常流程迁移时覆盖 `hud / vitals / season / feedback / settle-ledger / settlement-record / console / system / whisper`。`demo / feedback-preview` 独立为验收场景。只调整 `prototype/js` 的调用方。 |
 
-**材质和字阶。** M2 用于翼壳、档案搁架、槽壁，左上入光，轮廓与内倒角共路径。M1 用于可按的主键、管内液面和晶蕾凝聚。M3 承载字、线、霜纹与水膜。霜落在星体表面，柜里的凹槽把光压入下唇，底部行动键留一条承光上缘。面板保持原曲率。正文基线水平，沿曲线逐行调内缩。页标题从现有 20–22 设计像素起、正文约 15–17，快照引句用文楷，AVG 沿用对白宋体。英文仅跟随必要标题。小屏先收起重复英文、分段滚动，关键字与主操作保有可读尺寸。[字体及动效 tokens](../prototype/css/tokens.css)
+**材质和字阶。** M2 用于翼壳、档案搁架、槽壁，左上入光，轮廓与内倒角共路径。M1 用于可按的主键、管内液面和晶蕾凝聚。M3 承载字、线、霜纹与水膜。霜落在星体表面，柜里的凹槽把光压入下唇，底部行动键留一条承光上缘。面板保持原曲率。正文基线水平，沿曲线逐行调内缩。页标题从现有 20–22 设计像素起、正文约 15–17，快照引句用文楷，AVG 沿用对白宋体。英文仅跟随必要标题。小屏先收起重复英文、分段滚动，关键字与主操作保有可读尺寸。[字体及动效 tokens](../../prototype/css/tokens.css)
 
 ## 2. 可直接交给逻辑侧核对的契约
 
-正式接线从 [engine-v3.js](../prototype/js/runtime/game/engine-v3.js) 导入。字段名已经对照类型、实际投影与定性翻译实现。[RunView / AnimationEvent](../src/game/core-types.ts) · [readGame / diffAnimations](../src/game/view-v3.ts) · [readings](../src/game/readings.ts)
+正式接线从 [engine-v3.js](../../prototype/js/runtime/game/engine-v3.js) 导入。字段名已经对照类型、实际投影与定性翻译实现。[RunView / AnimationEvent](../../src/game/core-types.ts) · [readGame / diffAnimations](../../src/game/view-v3.ts) · [readings](../../src/game/readings.ts)
 
 画图可消费归一化比例，玩家看到的读数（含辅助技术播报）取 `Reading.label`。按钮动词和页签沿用本地 UI 词表，剧情、节点名、金句与结局取本地引擎输出。宏观年份、出处周目、快照数和已有环境温度各有自己的叙事用途。玩家路径隐藏总切面数与精确玩法数。验收同时检查 title、ARIA、提示、日志和确认对话框。
 
@@ -39,7 +39,7 @@
 | 柜藏、摇篮与科研器具 | `cabinet[].{id,name,runIndex,isMind,isWild,snapshot}`。`cradle[].{coreId,name,status,awakenedNodeId?}`。`instruments[].{id,name,canClaim,claimed}`。`claimInstrument`、`reserveReunion`、`startNextRun` | 名称、金句和出处来自柜藏。摇篮只存选中的 ID。未解锁器具可能根本没有条目。有条目且 `canClaim` 时才开放申领。 |
 | 凝晶与终局 | `finale.{intents,candidates,ending}`。`previewEnding(state,{intent,nodeIds})`。`finalizeRun(state,choice,createdAt)`。`canonArchive`、`wildArchive` | 终局意向和入晶名单一次提交。预览返回空代表当前组合尚不可确认。归档用 `EndingRecord.{stage,beats,coreIds,runIndex,completedAt}`。尾声取该条记录，读档后可重温。 |
 
-**事件与存档的所有权。** 在 `prototype/js` 设一个很薄的 V3 入口，延续现有 `get / update / subscribe` 习惯。持有原始状态，调用同步 reducer，真实变化才生成 `diffAnimations(previous,next)`，并按需缓存该状态的 `readGame`。拖动镜头、逐帧绘制和回看都只读投影。五类事件 `graph_changed / bud_ready / decay_applied / core_resonance / ending_ready` 共用一次差分。同一次升职、苏醒或退化由对应演出消费相关 ID，普通出生效果跳过这些 ID。WEB 关闭时暂留相关事件及旧坐标给本季结算看。恢复存档直接呈现静帧，快速切页、跳过或换周目时撤销旧演出。V3 走独立存档键，沿用自动记录与预览隔离。柜藏/档案来自 `profile`，常规起新周目只走 `startNextRun`。开发样本内存运行。[现有浏览器入口](../src/browser/run.ts) · [V3 存档约定](./core-engine-v3-plan.md)
+**事件与存档的所有权。** 在 `prototype/js` 设一个很薄的 V3 入口，延续现有 `get / update / subscribe` 习惯。持有原始状态，调用同步 reducer，真实变化才生成 `diffAnimations(previous,next)`，并按需缓存该状态的 `readGame`。拖动镜头、逐帧绘制和回看都只读投影。五类事件 `graph_changed / bud_ready / decay_applied / core_resonance / ending_ready` 共用一次差分。同一次升职、苏醒或退化由对应演出消费相关 ID，普通出生效果跳过这些 ID。WEB 关闭时暂留相关事件及旧坐标给本季结算看。恢复存档直接呈现静帧，快速切页、跳过或换周目时撤销旧演出。V3 走独立存档键，沿用自动记录与预览隔离。柜藏/档案来自 `profile`，常规起新周目只走 `startNextRun`。开发样本内存运行。[现有浏览器入口](../../src/browser/run.ts) · [V3 存档约定](core-engine-v3-plan.md)
 
 ### 需要同步给逻辑侧的差距
 
@@ -132,7 +132,7 @@ ARCHIVE     感官信物    快照记忆    研究所记录           右侧曲�
 
 ## 5. 背景资产与主观察舱九层
 
-**先接单图。** 在 `prototype/js` 放一份小型场景资源表，分别登记全景、缩略图、观察舱动态成品。使用 Vite 可静态解析的资源 URL，验证开发入口、生产子路径与普通静态 HTTP。主图先显示现用背景，下一张 `decode` 完成后在现有转场中换图。来回快速选场时只接受最后一次请求。MAP 和拍立得用预制缩略图。可用快照优先取实录内容。要用场景美术代替真照片时，按地点相纸展示。[仓库素材与尺寸核对](./scene-background-handoff.md) · [背景联系表](./scene-background-contact-sheet.jpg)
+**先接单图。** 在 `prototype/js` 放一份小型场景资源表，分别登记全景、缩略图、观察舱动态成品。使用 Vite 可静态解析的资源 URL，验证开发入口、生产子路径与普通静态 HTTP。主图先显示现用背景，下一张 `decode` 完成后在现有转场中换图。来回快速选场时只接受最后一次请求。MAP 和拍立得用预制缩略图。可用快照优先取实录内容。要用场景美术代替真照片时，按地点相纸展示。[仓库素材与尺寸核对](scene-background-handoff.md) · [背景联系表](scene-background-contact-sheet.jpg)
 
 | 入口与字段 | 画面 |
 | --- | --- |
@@ -142,7 +142,7 @@ ARCHIVE     感官信物    快照记忆    研究所记录           右侧曲�
 | MAP 子空间 | 卧室用 `room-bedroom.png`，亲水平台用 `room-wetdeck.png`，供 04 / 01 子空间预览。目前没有独立可消耗切面的卧室或平台行动。 |
 | WEB / ARCHIVE、通用终端 | WEB 保留已入库 `terminal-web.png` 与当前偏亮青白光带。ARCHIVE 和通用终端直接复用主观察舱静图。切换到终端即暂停活动背景。 |
 
-**九层统一机位。** PSD 为 2496 × 1664、3:2 母版，七张新场景图为 2816 × 1584、16:9。沿现有 `.scene` 留边、cover 及 `object-position: 50% 44%` 做一份源画布到 16:9 舞台的变换。两组背景容器共用它。输入复用 `main.js` 已平滑的视差，接管后只应用一次。HUMAN 观察窗中，后景先绘 L1–L7，前景单独绘 L8–L9，中间沿用真实角色宿主与本地气泡。可由图像合成器负责透明片与位移，L3 局部水面 UV 扰动用小型裁剪渲染通道。近远景 DoF 仅作用于对应局部层。色调、雾与现有焦散核对一次叠加。[图层 ID 对照](./observation-background-layer-sheet.jpg)
+**九层统一机位。** PSD 为 2496 × 1664、3:2 母版，七张新场景图为 2816 × 1584、16:9。沿现有 `.scene` 留边、cover 及 `object-position: 50% 44%` 做一份源画布到 16:9 舞台的变换。两组背景容器共用它。输入复用 `main.js` 已平滑的视差，接管后只应用一次。HUMAN 观察窗中，后景先绘 L1–L7，前景单独绘 L8–L9，中间沿用真实角色宿主与本地气泡。可由图像合成器负责透明片与位移，L3 局部水面 UV 扰动用小型裁剪渲染通道。近远景 DoF 仅作用于对应局部层。色调、雾与现有焦散核对一次叠加。[图层 ID 对照](observation-background-layer-sheet.jpg)
 
 | 自远至近 | 动什么、锚在哪里 |
 | --- | --- |
@@ -152,7 +152,7 @@ ARCHIVE     感官信物    快照记忆    研究所记录           右侧曲�
 | **角色与本地上浮气泡** | 在 L7 之后、L8 之前绘制。前玻璃敲击、感官粒子与 HUD 各自在原有平面。 |
 | L8 室内前景草、L9 两角暗石 | 草根固定、叶尖清晰。边角暗石略虚，最近且视差最快。两层可真正掩住角色与气泡边缘。 |
 
-**美术交接与降级。** 仓库包含完全对齐的静态原图和九张运行 PNG，工作 PSD 保留在本地。美术交付需以遮罩划出可见区和最大揭露带。可见区锚定原像素，抗锯齿边按透射率反合成。只在遮挡补丁侧局部校色、羽化 2–3 px。中性帧用原生分辨率逐像素差分，关闭景深、动态灯光与位移，只有逐 RGB 像素一致才标记“静止态无损”，其余差异回到蒙版修补。极值帧检窗梁、玻璃格、阶后、石缝和两个画角。九层单份 RGBA 解码约 143 MiB，另有 GPU 副本。先给静图，只在 `observe + window + human` 且动效开启时按需解码。整套准备好再切。缺层、解码/上下文失败、减动效或低内存档位都走同机位静图，卸载不再使用的纹理。转 MAP/WEB/ARCHIVE、岸上、VIEW 感官、后台时停动画。法叶街当前为晴天，蓝调傍晚仍是待补美术。通用终端已有可用底图。[完整离线管线](./scene-background-handoff.md)
+**美术交接与降级。** 仓库包含完全对齐的静态原图和九张运行 PNG，工作 PSD 保留在本地。美术交付需以遮罩划出可见区和最大揭露带。可见区锚定原像素，抗锯齿边按透射率反合成。只在遮挡补丁侧局部校色、羽化 2–3 px。中性帧用原生分辨率逐像素差分，关闭景深、动态灯光与位移，只有逐 RGB 像素一致才标记“静止态无损”，其余差异回到蒙版修补。极值帧检窗梁、玻璃格、阶后、石缝和两个画角。九层单份 RGBA 解码约 143 MiB，另有 GPU 副本。先给静图，只在 `observe + window + human` 且动效开启时按需解码。整套准备好再切。缺层、解码/上下文失败、减动效或低内存档位都走同机位静图，卸载不再使用的纹理。转 MAP/WEB/ARCHIVE、岸上、VIEW 感官、后台时停动画。法叶街当前为晴天，蓝调傍晚仍是待补美术。通用终端已有可用底图。[完整离线管线](scene-background-handoff.md)
 
 ## 6. 施工与分批验收
 
@@ -169,4 +169,4 @@ ARCHIVE     感官信物    快照记忆    研究所记录           右侧曲�
 
 **本次勘探实证。** 用仓库编译版 V3 在内存实际走通水域观测、整局、空选凝晶和次局。开局六颗星中「水」的投影为 `p=.3 / empty=.7 / halo=1`。前奏 `scene=null`，开戏后才有 `location.kind='window'`。结算快照带已选分支的回放。该路线空封得到「静水归初」和三张相纸，次局当前记忆清空，历史结局记录仍在。以上属于接口核对。F1–F5 的新画面和性能仍待施工验证。
 
-**咨询与取舍。** Opus 5.5 两轮看了参考稿和近版实机。落入本方案的是局部墨影、共边薄膜控制积亮、曲底三入口与灰度缩略验收。连续光谱满环、柔和接缝、按拓扑布点、冰蓝回幼、实际同行全屏、等规格正史与逸闻，以玩法和现有素材为准。咨询只服务设计评审，游戏运行使用本地引擎。[两轮咨询原文](./frontend-v3-art-consult.md)
+**咨询与取舍。** Opus 5.5 两轮看了参考稿和近版实机。落入本方案的是局部墨影、共边薄膜控制积亮、曲底三入口与灰度缩略验收。连续光谱满环、柔和接缝、按拓扑布点、冰蓝回幼、实际同行全屏、等规格正史与逸闻，以玩法和现有素材为准。咨询只服务设计评审，游戏运行使用本地引擎。[两轮咨询原文](frontend-v3-art-consult.md)

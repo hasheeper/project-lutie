@@ -30,22 +30,22 @@
 ### 1.1 快速文件地图（免施工 AI 盲扫全仓）
 | 层级 | 核心文件 | 当前职责与状态 |
 | --- | --- | --- |
-| **纯 TS 规则层** | [`src/game/catalog.ts`](../src/game/catalog.ts)、[`observation.ts`](../src/game/observation.ts)、[`care.ts`](../src/game/care.ts)、[`connections.ts`](../src/game/connections.ts)、[`progress.ts`](../src/game/progress.ts) | 共 344 行，仅覆盖旧版敲窗/照料/16 节点原型连线；经 `tsc -p tsconfig.runtime.json` 编译到 `prototype/js/runtime/game/` |
-| **持久化层** | [`src/browser/save.ts`](../src/browser/save.ts) | 仅 v1 存档（`discoveries / pending / connections / emergences` + `autoRecord`） |
-| **Vue 面板层** | [`src/ui/system/SystemPanel.vue`](../src/ui/system/SystemPanel.vue)、[`pages.ts`](../src/ui/system/pages.ts)、[`host.ts`](../src/ui/system/host.ts) | 4 页设置面板；「存档」页目前显示写死的 `CYCLE 04 / 08 · DAY 112` |
-| **观察舱与感官** | [`prototype/index.html`](../prototype/index.html)、[`prototype/js/core.js`](../prototype/js/core.js)、[`main.js`](../prototype/js/main.js)、[`hud.js`](../prototype/js/hud.js)、[`sense.js`](../prototype/js/sense.js) | `window.Lutie` store 与单一 RAF 渲染循环、液态玻璃 HUD、敲窗/照料/感官视角 |
-| **切面演示层（未入 TS）** | [`prototype/js/vitals.js`](../prototype/js/vitals.js)、[`rooms.js`](../prototype/js/rooms.js)、[`shore.js`](../prototype/js/shore.js)、[`passage.js`](../prototype/js/passage.js)、[`theatre.js`](../prototype/js/theatre.js)、[`demo.js`](../prototype/js/demo.js) | 当前工作区新增原型；42 切面 UI、三档工况、地图选房、岸上 3 房、5 套手写剧本均在此，**均未存档且未与概念网打通** |
-| **概念网渲染** | [`prototype/js/web.js`](../prototype/js/web.js)（2386 行） | 力导向物理、双级缩放 LOD、拖拽连线、隐性小点唤醒、桥词菱形与心智结晶动画 |
-| **3D 地图与工作台** | [`design-studio/space.mjs`](../design-studio/space.mjs)、[`overview.js`](../design-studio/overview.js)、[`prototype/js/map.js`](../prototype/js/map.js)、[`map-fields.js`](../prototype/js/map-fields.js) | 四区 100㎡ 模型（`habitat / office / support / living`），三视图叠加，**禁止破坏** |
-| **2D 活立绘** | [`prototype/js/rig-host.js`](../prototype/js/rig-host.js)、[`prototype/works/lutie/`](../prototype/works/lutie/koma-work.json) | 78 层 / 73 骨 / 14 态语义表情 / 贴玻璃右手差分 / 说话口型，**禁止破坏** |
-| **构建与测试** | [`vite.config.js`](../vite.config.js)、[`tests/game.test.mjs`](../tests/game.test.mjs)、[`tests/expressions.test.mjs`](../tests/expressions.test.mjs)、[`tests/smoke.mjs`](../tests/smoke.mjs) | `npm test` 32 项全通过；`design-studio` 9 项测试全通过 |
+| **纯 TS 规则层** | [`src/game/catalog.ts`](../../src/game/catalog.ts)、[`observation.ts`](../../src/game/observation.ts)、[`care.ts`](../../src/game/care.ts)、[`connections.ts`](../../src/game/connections.ts)、[`progress.ts`](../../src/game/progress.ts) | 共 344 行，仅覆盖旧版敲窗/照料/16 节点原型连线；经 `tsc -p tsconfig.runtime.json` 编译到 `prototype/js/runtime/game/` |
+| **持久化层** | [`src/browser/save.ts`](../../src/browser/save.ts) | 仅 v1 存档（`discoveries / pending / connections / emergences` + `autoRecord`） |
+| **Vue 面板层** | [`src/ui/system/SystemPanel.vue`](../../src/ui/system/SystemPanel.vue)、[`pages.ts`](../../src/ui/system/pages.ts)、[`host.ts`](../../src/ui/system/host.ts) | 4 页设置面板；「存档」页目前显示写死的 `CYCLE 04 / 08 · DAY 112` |
+| **观察舱与感官** | [`prototype/index.html`](../../prototype/index.html)、[`prototype/js/core.js`](../../prototype/js/core.js)、[`main.js`](../../prototype/js/main.js)、[`hud.js`](../../prototype/js/hud.js)、[`sense.js`](../../prototype/js/sense.js) | `window.Lutie` store 与单一 RAF 渲染循环、液态玻璃 HUD、敲窗/照料/感官视角 |
+| **切面演示层（未入 TS）** | [`prototype/js/vitals.js`](../../prototype/js/vitals.js)、[`rooms.js`](../../prototype/js/rooms.js)、[`shore.js`](../../prototype/js/shore.js)、[`passage.js`](../../prototype/js/passage.js)、[`theatre.js`](../../prototype/js/theatre.js)、[`demo.js`](../../prototype/js/demo.js) | 当前工作区新增原型；42 切面 UI、三档工况、地图选房、岸上 3 房、5 套手写剧本均在此，**均未存档且未与概念网打通** |
+| **概念网渲染** | [`prototype/js/web.js`](../../prototype/js/web.js)（2386 行） | 力导向物理、双级缩放 LOD、拖拽连线、隐性小点唤醒、桥词菱形与心智结晶动画 |
+| **3D 地图与工作台** | [`design-studio/space.mjs`](../../design-studio/space.mjs)、[`overview.js`](../../design-studio/overview.js)、[`prototype/js/map.js`](../../prototype/js/map.js)、[`map-fields.js`](../../prototype/js/map-fields.js) | 四区 100㎡ 模型（`habitat / office / support / living`），三视图叠加，**禁止破坏** |
+| **2D 活立绘** | [`prototype/js/rig-host.js`](../../prototype/js/rig-host.js)、[`prototype/works/lutie/`](../../prototype/works/lutie/koma-work.json) | 78 层 / 73 骨 / 14 态语义表情 / 贴玻璃右手差分 / 说话口型，**禁止破坏** |
+| **构建与测试** | [`vite.config.js`](../../vite.config.js)、[`tests/game.test.mjs`](../../tests/game.test.mjs)、[`tests/expressions.test.mjs`](../../tests/expressions.test.mjs)、[`tests/smoke.mjs`](../../tests/smoke.mjs) | `npm test` 32 项全通过；`design-studio` 9 项测试全通过 |
 
 ### 1.2 实测已暴露的 5 项核心缺陷（须在 M1 一并根治）
-1. **剧场结算与概念网完全脱节**：[`theatre.js`](../prototype/js/theatre.js#L984-L1000) 结算日记中打印的“种子萌芽 / 棱镜升职金色知识节点 / 星蕾充能”全是静态字符串，不修改 `L.Web` 也不写入存档。
-2. **快照记忆金句错配玩家分支**：[`theatre.js`](../prototype/js/theatre.js#L291-L296) 每套剧本只写死一句 `journal.quote`（例如在客厅选“棱镜彩虹”，结算却摘录另一分支的“看海”台词），且结算卡片关闭后即丢弃。
-3. **回合末自动补满凝润破坏“上岸↔回水”核心张力**：[`vitals.js`](../prototype/js/vitals.js#L528-L529) 在 `endSlice()` 中无条件执行 `refill`（`静水恒温` 下 `refill = 1`），导致玩家去了高耗水客厅后无需选 `01 水池`，下回合自动满血到 100。**修正原则**：回满凝润 / 大幅泄压必须由玩家主动选择 `01 水域与亲水台` 或使用池内照料触发；`静水恒温` 应加成**选水池时的恢复量**与每回合稳定降压，而不是让岸上探索白嫖回满。
-4. **v1 存档缺位 + 硬编码第 4 年中盘开局**：[`vitals.js`](../prototype/js/vitals.js#L58) 默认 `slice: 18`，刷新后切面、凝润、压力、工况全部重置，无法跑完整单周目。
-5. **岸上室内背景在生产构建包中 404**：[`shore.js`](../prototype/js/shore.js#L24-L28) 以裸字符串引用 `../references/game-hud/shore-*.png`，既未通过 Vite 资源导入（如 `new URL(..., import.meta.url).href`），也未列入 [`vite.config.js`](../vite.config.js#L44) 的静态复制列表，导致 `dist/` 预览全部 404。
+1. **剧场结算与概念网完全脱节**：[`theatre.js`](../../prototype/js/theatre.js#L984-L1000) 结算日记中打印的“种子萌芽 / 棱镜升职金色知识节点 / 星蕾充能”全是静态字符串，不修改 `L.Web` 也不写入存档。
+2. **快照记忆金句错配玩家分支**：[`theatre.js`](../../prototype/js/theatre.js#L291-L296) 每套剧本只写死一句 `journal.quote`（例如在客厅选“棱镜彩虹”，结算却摘录另一分支的“看海”台词），且结算卡片关闭后即丢弃。
+3. **回合末自动补满凝润破坏“上岸↔回水”核心张力**：[`vitals.js`](../../prototype/js/vitals.js#L528-L529) 在 `endSlice()` 中无条件执行 `refill`（`静水恒温` 下 `refill = 1`），导致玩家去了高耗水客厅后无需选 `01 水池`，下回合自动满血到 100。**修正原则**：回满凝润 / 大幅泄压必须由玩家主动选择 `01 水域与亲水台` 或使用池内照料触发；`静水恒温` 应加成**选水池时的恢复量**与每回合稳定降压，而不是让岸上探索白嫖回满。
+4. **v1 存档缺位 + 硬编码第 4 年中盘开局**：[`vitals.js`](../../prototype/js/vitals.js#L58) 默认 `slice: 18`，刷新后切面、凝润、压力、工况全部重置，无法跑完整单周目。
+5. **岸上室内背景在生产构建包中 404**：[`shore.js`](../../prototype/js/shore.js#L24-L28) 以裸字符串引用 `../references/game-hud/shore-*.png`，既未通过 Vite 资源导入（如 `new URL(..., import.meta.url).href`），也未列入 [`vite.config.js`](../../vite.config.js#L44) 的静态复制列表，导致 `dist/` 预览全部 404。
 
 ---
 
@@ -203,7 +203,7 @@ export interface WebState {
 #### 需求规格
 1. **状态机与存档迁移**：
    - 在 `src/game/` 建立 `RunState` 与纯函数状态推进引擎（`startNewRun`、`selectAir`、`commitAction`、`applyChoice`、`settleSlice`、`finishWebStep`、`advanceSlice`）。
-   - `src/browser/save.ts` 升级为 v2 完整存档，且 [SystemPanel.vue](../src/ui/system/pages.ts#L115-L117) 存档页的「当前记录」读取真实 `CYCLE / SLICE / 保存时间`，并增加「重置本轮（新开 Cycle 01）」入口。
+   - `src/browser/save.ts` 升级为 v2 完整存档，且 [SystemPanel.vue](../../src/ui/system/pages.ts#L115-L117) 存档页的「当前记录」读取真实 `CYCLE / SLICE / 保存时间`，并增加「重置本轮（新开 Cycle 01）」入口。
    - 默认新玩家从 **Cycle 01 / Slice 01**（幼体初始底盘词 + 满凝润 100 + 低压力）开局；保留 `?preview=...` 供验收和视觉审片秒跳各阶段。
 2. **修复 5 项实测缺陷**：
    - **结算真回写**：`theatre.js` 选项绑定结构化 `Effect[]`（点亮感知、生成氛围伴星、萌芽种子伴星、催化种子升职、星蕾充能、记录快照金句），在 `settle` 阶段真实提交到 `RunState` 并同步 `L.Web` 与本地存档。
@@ -266,7 +266,7 @@ export interface WebState {
 ### Milestone 3：舱门外出与全息物品系统闭环
 
 #### 需求规格
-1. **激活 MAP「推门外出」决策面板（替换 [`rooms.js`](../prototype/js/rooms.js#L191-L199) 占位）**：
+1. **激活 MAP「推门外出」决策面板（替换 [`rooms.js`](../../prototype/js/rooms.js#L191-L199) 占位）**：
    - 当 `hydCap >= 100`（未封门）且选择「推门外出」时，打开简洁的舱门外出面板（不画外部大地图、无商店/金钱买卖）：
      - **模式选择**：
        - **独行采买**（低耗，露缇留守舱内）：必带回 1 件对应去向的掌心信物，进入「露缇趴门等待」专属留守小剧场，积累 `等待 / 门外` 相关伴星或种子。
@@ -279,7 +279,7 @@ export interface WebState {
    - 在 Cycle 03、Cycle 05、Cycle 07（若舱门尚未在 C07 完全锁死前触发或通过研究所来访事件触发）安排关键节点事件：**「隐瞒她的智慧 vs 如实上报换取高级支持」**。
    - 选择「隐瞒」：保护露缇隐私、降低压力风险或解锁亲密/秘密类概念种子；选择「如实上报」：提升 `supportLevel`（换取额外高级补给/更高灵感或设备增益），同时抬升 `scrutiny` 与心理压力代价。结果持久化进 `RunState.institute` 并在后续切面/剧场文案中有可感知的反馈。
 3. **动态全息物品落桌与催化升职**：
-   - 将 [`rooms.js`](../prototype/js/rooms.js#L45-L58) 中写死的 5 个演示 `TOKENS` 替换为真实读取 `RunState.items`。
+   - 将 [`rooms.js`](../../prototype/js/rooms.js#L45-L58) 中写死的 5 个演示 `TOKENS` 替换为真实读取 `RunState.items`。
    - 所有信物归入 5 类抽象感官图标（触感 `◆` / 光影 `○` / 味觉 `△` / 声响 `≈` / 以太 `✦`），并携带归属房间与 3D 桌面坐标（每区预留多个桌面锚点避免重叠）。
    - 带回舱内后，物品自动浮现在 `MAP` 对应桌面；当玩家进入该房间或点击桌面物品带入本季互动时，若概念网存在匹配该物品的**种子伴星 `◎`**，直接触发对应催化剧本并让种子**原地升职为金色【知识】大节点**。
 

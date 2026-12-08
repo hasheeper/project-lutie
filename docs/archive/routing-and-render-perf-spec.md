@@ -175,9 +175,9 @@ Tier 3 · On-Demand In-Game Subsystems（进入游戏后，首次点击对应入
 不要把 `#stage` 里轻量的结构标签（如 `#agentPresence`、`.presence-inline`、`#whisper`、`.hud`、`.lutie`、`.w-env`、`.w-cycle`、`#hull`）整段从 `index.html` 删空——这些空壳 HTML 标签仅占 < 2ms 解析耗时，保留它们可以**零改动**满足锁定测试的 `DOMContentLoaded` 查询（见 §4.1）。真正必须从首屏 HTML 剥离的是**重型资源与样式**：
 
 1. **剥离 2 张 10.7 MB 静态大图**：
-   - [prototype/index.html:112](file:///Users/liuhang/Documents/project-lutie/prototype/index.html#L112)：`<img class="scene__bg" src="../references/game-hud/Koma-3-deep-bay.png">` → 改为 `data-src`（或由 `chamber-boot.js` 通过 Vite `new URL(..., import.meta.url).href` 赋值 `src`，**注意**：Vite 静态打包器只会自动处理 `src="..."` 或 JS 里的 `new URL(..., import.meta.url)`，**绝对不能把路径写死在 `data-src` 里而不在 JS 中用 `new URL()` 引用**，否则 `dist/` 里会丢失哈希路径！正确做法是 HTML 中不写 `src`，由 `chamber-boot.js` 静态导入 URL 后赋给 `.scene__bg.src`，`.scene__web.src` 则推迟到首次打开 WEB 时赋值！）。
+   - [prototype/index.html:112](../../prototype/index.html#L112)：`<img class="scene__bg" src="../references/game-hud/Koma-3-deep-bay.png">` → 改为 `data-src`（或由 `chamber-boot.js` 通过 Vite `new URL(..., import.meta.url).href` 赋值 `src`，**注意**：Vite 静态打包器只会自动处理 `src="..."` 或 JS 里的 `new URL(..., import.meta.url)`，**绝对不能把路径写死在 `data-src` 里而不在 JS 中用 `new URL()` 引用**，否则 `dist/` 里会丢失哈希路径！正确做法是 HTML 中不写 `src`，由 `chamber-boot.js` 静态导入 URL 后赋给 `.scene__bg.src`，`.scene__web.src` 则推迟到首次打开 WEB 时赋值！）。
 2. **移除 Koma Live 首屏预加载**：
-   - 删除 [prototype/index.html:19](file:///Users/liuhang/Documents/project-lutie/prototype/index.html#L19) 的 `<link vite-ignore rel="modulepreload" href="vendor/koma-live/player.js">`。
+   - 删除 [prototype/index.html:19](../../prototype/index.html#L19) 的 `<link vite-ignore rel="modulepreload" href="vendor/koma-live/player.js">`。
 3. **新增 Title 关键媒体预提示**：
    - 在 `title.js` 尽早挂载 poster 与 `<video preload="auto">`，让 `title-loop.webm` 在 `t < 80ms` 就拿到最高网络优先级，而不是被 128 个游戏资源挤到 `t = 1335ms`。
 4. **CSS 按路由隔离与休眠**：
@@ -199,12 +199,12 @@ Tier 3 · On-Demand In-Game Subsystems（进入游戏后，首次点击对应入
      > ⚠️ 注意检查：`tests/agent-presence-smoke.mjs:72` 在裸 `/prototype/` 上调用 `showTransition()` 后会断言 `getComputedStyle(document.querySelector('.hud')).opacity === '0'`，且 `koma-sound-game.mjs:251-256` 会检查 `.lutie/.w-env/.w-cycle/.hull` 的 `checkVisibility({visibilityProperty:true, opacityProperty:true}) === false`。上述 CSS 规则同时 100% 满足这两项断言！
    - **可选 CSS 拆包**：`console.css`（89 KB）、`theatre.css`（38 KB）、`hud.css`（33 KB）、`ending.css`（30 KB）、`feedback.css`（24 KB）、`shore.css`（23 KB）、`web-inspector.css`（16 KB）、`rooms.css`（14 KB）、`web.css`（13 KB）、`map.css`（10 KB）等可在 Vite 模式下移入 `chamber-boot.js` 通过 ES `import '../css/...'` 按需加载；若需保留脱离 Vite 直接静态 HTTP 打开 `prototype/index.html` 的兼容，则可保留精简 `<link>` 或在 `chamber-boot.js` 动态插入 `<link rel="stylesheet">`（实测单 CSS 解析仅 ~8ms，不是主要卡顿源，按需拆包为加分项）。
 5. **Google Fonts 外链瘦身（实测阻塞 1,175 ms / 918 KB CSS）**：
-   - [prototype/index.html:16](file:///Users/liuhang/Documents/project-lutie/prototype/index.html#L16) 加载了 4 个字族共 14 个字重的 Google Fonts CSS（解码 918 KB），在弱网/离线/国内环境下经常延迟 >1s 并在 Logo 入场中途引发字体回流闪烁。
+   - [prototype/index.html:16](../../prototype/index.html#L16) 加载了 4 个字族共 14 个字重的 Google Fonts CSS（解码 918 KB），在弱网/离线/国内环境下经常延迟 >1s 并在 Logo 入场中途引发字体回流闪烁。
    - **建议**：检查项目内 `prototype/vendor/lxgw-wenkai-screen-1.7.0/` 本地字体覆盖率；主菜单 Logo 已 100% 矢量路径化不依赖任何字体，仅菜单按钮用了 `Noto Serif SC` / `Montserrat`——至少精简掉未使用的字重（如 `Noto Sans SC:200,300` / `Cormorant Garamond:600`），并加上 `font-display=swap`，或将核心拉丁/展示字重本地化子集，消除 1.1s 外部网络抖动。
 
 ### 2.5 Logo 入场动画「首帧干净就绪」守卫（根治看不到入场动画）
 
-即使拆完路由，如果 `title.js` 在视频首帧解码或样式首绘之前就立刻设置 `data-logo-state="intro"`，在低配设备上仍可能丢失前几帧。必须在 [prototype/js/title.js](file:///Users/liuhang/Documents/project-lutie/prototype/js/title.js#L223-L226) 补上**干净起播守卫**：
+即使拆完路由，如果 `title.js` 在视频首帧解码或样式首绘之前就立刻设置 `data-logo-state="intro"`，在低配设备上仍可能丢失前几帧。必须在 [prototype/js/title.js](../../prototype/js/title.js#L223-L226) 补上**干净起播守卫**：
 
 1. `open()` 首次挂载 `#titleScreen` 时，先设 `root.dataset.logoState = 'priming'`（CSS 中令 `intro` 涉及的初始隐藏元素保持 `opacity: 0` 静止待命，不提前跑时间轴）；
 2. 等待以下两个条件先到者（带 **250ms 超时兜底**，防止慢网络或无视频环境卡死）：
@@ -231,21 +231,21 @@ Pass 2 的 `koma-sound-game.mjs:220-256` 对主菜单点「观察舱设置」有
 
 ### 3.1 消除 `.bevel` 全屏 `1600×900` 实时 `backdrop-filter`（收益：+26 FPS）
 
-- **病灶**：[prototype/css/stage.css:304-311](file:///Users/liuhang/Documents/project-lutie/prototype/css/stage.css#L304-L311) 给 `inset: 0` 全屏元素 `.bevel` 挂了 `backdrop-filter: blur(3px) brightness(1.18) saturate(1.3)`，再用 `clip-path: path(evenodd, ...)` 只露出舷窗边一圈 14px 细环。Chromium 每帧必须拷贝模糊整张 1600×900 活体画面再丢弃 96% 像素，A/B 实测独吞一半帧率（`26.0 → 52.2 FPS`）。
+- **病灶**：[prototype/css/stage.css:304-311](../../prototype/css/stage.css#L304-L311) 给 `inset: 0` 全屏元素 `.bevel` 挂了 `backdrop-filter: blur(3px) brightness(1.18) saturate(1.3)`，再用 `clip-path: path(evenodd, ...)` 只露出舷窗边一圈 14px 细环。Chromium 每帧必须拷贝模糊整张 1600×900 活体画面再丢弃 96% 像素，A/B 实测独吞一半帧率（`26.0 → 52.2 FPS`）。
 - **零画质损耗改造**：
   1. 在 `stage.css` 中移除 `.bevel` 的 `backdrop-filter` / `-webkit-backdrop-filter`；
-  2. 在 [prototype/js/frame.js](file:///Users/liuhang/Documents/project-lutie/prototype/js/frame.js#L82-L206) 的 `shade()`（或 `.bevel` 自身的轻量 CSS / 预烘焙环面）里，把舷窗内沿 `dist ∈ [-14, 0]` 这 14px 厚玻璃倒角直接烘焙为**一次性的光学高光环**：
+  2. 在 [prototype/js/frame.js](../../prototype/js/frame.js#L82-L206) 的 `shade()`（或 `.bevel` 自身的轻量 CSS / 预烘焙环面）里，把舷窗内沿 `dist ∈ [-14, 0]` 这 14px 厚玻璃倒角直接烘焙为**一次性的光学高光环**：
      - 靠垫圈外缘（`dist ≈ -1.5..0`）压一道极细深蓝内吸收线；
      - 倒角斜面（`dist ≈ -14..-1.5`）用半透明冰青-白方向性高光渐变（上沿迎光亮 `rgba(218, 248, 255, 0.24)`、下沿接池底柔反光 `rgba(148, 232, 240, 0.14)`、两侧收敛 `0.06`），叠加 `mix-blend-mode: screen`（或直接画入半分辨率 `hull` canvas，让 `.bevel` 退场/淡出时继续保持 `opacity` 过渡）。
   3. **保留 `port.bevel` 返回值与 `.bevel` DOM 节点**（防止任何外部样式/测试引用报错），仅彻底消除其运行时全屏 `backdrop-filter`。
 
 ### 3.2 `glass.js` + `shapes.js` 清理废弃烘焙 & 简化 SVG 位移管线（收益：启动省 ~300ms+，消除 416ms 帧尖峰）
 
-- **病灶 1（废弃烘焙）**：[prototype/js/shapes.js](file:///Users/liuhang/Documents/project-lutie/prototype/js/shapes.js) 中以下形状的 `backdrop-filter` 已被 CSS 强制 `none !important`，但 `bend` 仍非 0，启动白算 `lensMap` + `patches` + `toDataURL()` 并塞入 DOM 无用 `<filter>`：
+- **病灶 1（废弃烘焙）**：[prototype/js/shapes.js](../../prototype/js/shapes.js) 中以下形状的 `backdrop-filter` 已被 CSS 强制 `none !important`，但 `bend` 仍非 0，启动白算 `lensMap` + `patches` + `toDataURL()` 并塞入 DOM 无用 `<filter>`：
   - `sheet`、`nav0..nav4`、`lobes3`、`pip`、`bannerShort/Medium/Long`、`confirmAccept`、`ledgerKey`（检查 `feedback.css` / `system.css` / `map.css` / `console.css` 所有 `backdrop-filter: none` 目标）。
   - **改造**：在 `shapes.js` 将上述确认无折射的形状显式标为 `bend: 0`；并在 `glass.js:430` 仅当 `o.bend && isChromium` 时生成 `<filter>`。预期直接砍掉 `~250ms` 启动阻塞与十余个冗余 SVG `<filter>`。
 - **病灶 2（单滤镜 10×`<feImage>` + `<feMerge>`）**：
-  - [prototype/js/glass.js:380-403](file:///Users/liuhang/Documents/project-lutie/prototype/js/glass.js#L380-L403) 的 `refract()` 为 `lens-view` 生成了 **10 张 base64 PNG `<feImage>` + `<feMerge>`**，`lens-bubbleFeed` 生成 6 张，`lens-bubbleWater/Light` 各 4 张。合成器每帧要重新合成这些 `<feImage>` 再跑 `feDisplacementMap`！
+  - [prototype/js/glass.js:380-403](../../prototype/js/glass.js#L380-L403) 的 `refract()` 为 `lens-view` 生成了 **10 张 base64 PNG `<feImage>` + `<feMerge>`**，`lens-bubbleFeed` 生成 6 张，`lens-bubbleWater/Light` 各 4 张。合成器每帧要重新合成这些 `<feImage>` 再跑 `feDisplacementMap`！
   - **改造（100% 像素级无损）**：在 `refract()` 构建期，直接在 1 张 offscreen Canvas 上先画 `coarse` 图，再把所有 `fine` patches `drawImage` 叠画到**同一张 Canvas** 里，最后**只导出 1 个 `<feImage>` + 1 个 `<feDisplacementMap>`**（零 `<feMerge>`！）。视觉结果与原来逐像素一致，SVG 滤镜节点数和每帧合成 pass 骤减 70–90%！
 - **病灶 3（宽幅文字容器与不可见元素的实时 `backdrop-filter`）**：
   - 3 个 `.choice` 选项按钮在非选项阶段不可见（`visibility: hidden`），但仍挂着 `url(#lens-choice)`；`#dialog` 在 `shore` 陆地房间用的是 `.shore-frame` 静态画框而非液囊，却仍挂着 `749×158` 的 `url(#lens-dialog)`！
@@ -257,21 +257,21 @@ Pass 2 的 `koma-sound-game.mjs:220-256` 对主菜单点「观察舱设置」有
   - `choice` 推迟到第一次出现选项时 `mount`，`bubbleNext` 推迟到 `canAdvance` 为真时 `mount`，`sheet/nav*/lobes*/pip/banner*` 全部推迟到对应界面首次打开时 `mount`。
   - 如剩余首屏液囊总烘焙仍超过 80ms，可在 `740ms` Logo 退场窗口内按每批 2–3 个、间隔 1 个 `rAF` 分片构建，保证退场动画全程满 60 FPS 零掉帧！
 
-### 3.3 `#crystal` 视角切换水晶减负 ~85%（[prototype/js/crystal.js](file:///Users/liuhang/Documents/project-lutie/prototype/js/crystal.js)）
+### 3.3 `#crystal` 视角切换水晶减负 ~85%（[prototype/js/crystal.js](../../prototype/js/crystal.js)）
 
 A/B 实测 `#crystal` 是造成观察舱 100ms 卡顿尖峰的最后一颗钉子（400×472 画布 × 40 面 × 5 反弹 × 3 通道 ≈ 1.13 亿次平面求交/帧）。零画质损耗优化 4 件套：
 
-1. **Fragment Shader 外接球早退**（[crystal.js:156](file:///Users/liuhang/Documents/project-lutie/prototype/js/crystal.js#L156) 紧接 `vec2 xy = ...` 后加 1 行）：
+1. **Fragment Shader 外接球早退**（[crystal.js:156](../../prototype/js/crystal.js#L156) 紧接 `vec2 xy = ...` 后加 1 行）：
    - 水晶所有顶点距中心最大半径 ≤ `1.0`（`top=1.0, bottom=-1.0, ridge≈0.80`），在透视投影 `CAM=7.0` 下投影半径严格 `< 1.06`；
    - 加 `if (dot(xy, xy) > 1.14) { gl_FragColor = vec4(0.0); return; }`，直接零开销跳过画布周围 **~55–60% 空白透明像素**，绝不进入 40 面求交循环！
-2. **分辨率跟随屏幕物理像素**（[crystal.js:267-268](file:///Users/liuhang/Documents/project-lutie/prototype/js/crystal.js#L267-L268)）：
+2. **分辨率跟随屏幕物理像素**（[crystal.js:267-268](../../prototype/js/crystal.js#L267-L268)）：
    - 改为 `const dpr = Math.min((window.devicePixelRatio || 1) * stageScale, 1.5);`（替代无脑写死 `2×`），在 1600×900/1280×720 窗口下减少 ~44% 片元数，与物理屏幕像素 1:1 对齐，边缘同样锐利。
-3. **静息 30 FPS / 交互 60 FPS 动态节流**（[crystal.js:279](file:///Users/liuhang/Documents/project-lutie/prototype/js/crystal.js#L279)）：
+3. **静息 30 FPS / 交互 60 FPS 动态节流**（[crystal.js:279](../../prototype/js/crystal.js#L279)）：
    - 水晶静息旋转极慢（`0.26 rad/s`，24 秒转一圈），当 `!hover && Math.abs(pose.lift) < 0.01 && Math.abs(targetEther - pose.ether) < 0.01` 时按 `t - lastDraw < 1/30 - 0.001` 限帧 30 FPS；悬停、切换视角或跟随明显移动时立刻切回 60 FPS。
-4. **严格休眠守卫**（[crystal.js:281](file:///Users/liuhang/Documents/project-lutie/prototype/js/crystal.js#L281)）：
+4. **严格休眠守卫**（[crystal.js:281](../../prototype/js/crystal.js#L281)）：
    - 改为 `if (document.hidden || stage.dataset.route === 'title' || stage.dataset.title === 'open' || stage.dataset.title === 'system' || stage.dataset.place === 'shore' || L.store.get('mode') !== 'observe') return;`（陆地房间下 `#viewSwitch` 被隐藏，绝不白算！）。
 
-### 3.4 `.rays i` 去除 5 条全屏 `filter: blur(20px)` 动画（[prototype/css/stage.css](file:///Users/liuhang/Documents/project-lutie/prototype/css/stage.css#L98-L118)）
+### 3.4 `.rays i` 去除 5 条全屏 `filter: blur(20px)` 动画（[prototype/css/stage.css](../../prototype/css/stage.css#L98-L118)）
 
 - **病灶**：5 个占屏高 92% 的 `.rays i` 持续运行 CSS 动画同时挂 `filter: blur(20px)` + 父容器 `mix-blend-mode: screen`，迫使 GPU 每帧重做 5 次大半径模糊。
 - **零画质损耗替代**：
@@ -286,7 +286,7 @@ A/B 实测 `#crystal` 是造成观察舱 100ms 卡顿尖峰的最后一颗钉子
     ```
   - 视觉上柔光层次几乎完全一致，**0 像素运行时高斯模糊**。
 
-### 3.5 Koma Live 活体立绘分辨率适配与显存减半（[prototype/js/rig-host.js](file:///Users/liuhang/Documents/project-lutie/prototype/js/rig-host.js#L272-L285)）
+### 3.5 Koma Live 活体立绘分辨率适配与显存减半（[prototype/js/rig-host.js](../../prototype/js/rig-host.js#L272-L285)）
 
 - **病灶**：`mountPerformance` 写死 `maxDpr: 2`，在 `1600×900` 窗口下生成了 **3 张 `1696×2528` 画布（合计 12.87 MP ≈ 51.5 MB RGBA 显存）**，而其在屏幕上的实际 CSS 渲染尺寸仅 `795×1185`。
 - **改造**：
@@ -311,7 +311,7 @@ A/B 实测 `#crystal` 是造成观察舱 100ms 卡顿尖峰的最后一颗钉子
 | `map.js` (Three.js 模型) | — | — | — | 仅 `map` **✓** | — | — | — |
 | `web.js` (概念网画布) | — | — | — | 仅 `web` **✓** | — | — | — |
 
-> **关键补丁**：在 [prototype/js/core.js](file:///Users/liuhang/Documents/project-lutie/prototype/js/core.js#L63-L79) 为 `L.loop` 增加 `pause()` / `resume()`（或当 `document.hidden || stage.dataset.route === 'title'` 时不空转整个 `L.loop`），避免在主菜单下哪怕遍历空 `return` 的 `rAF` 回调。
+> **关键补丁**：在 [prototype/js/core.js](../../prototype/js/core.js#L63-L79) 为 `L.loop` 增加 `pause()` / `resume()`（或当 `document.hidden || stage.dataset.route === 'title'` 时不空转整个 `L.loop`），避免在主菜单下哪怕遍历空 `return` 的 `rAF` 回调。
 
 ### 3.7 重型子系统按需分配 & WebGL 上下文治理（9 个 → ≤ 4 个，201 MB → ≤ 70 MB）
 

@@ -4,6 +4,8 @@
 
 从本目录启动 `npm run serve`，打开 `http://127.0.0.1:8767/`。也可通过项目根目录的 HTTP 服务访问 `/design-studio/`。浏览器需要 WebGL；ES 模块需要 HTTP 服务，不能双击 HTML 直接运行。
 
+本文记录空间工作台的方案。游戏内 MAP 通过 `createOverview(canvas, { style: 'map' })` 选用游戏布局，材质和灯光与工作台共用。[MAP 基线](../docs/pre-llm-baseline.md#map-定案)
+
 ## 使用
 
 - 总览：默认从西北水池侧俯看，靠近镜头的两面外墙自动剖开，只保留墙脚。拖动旋转、滚轮缩放、右键平移；“默认视角”回到同一构图。

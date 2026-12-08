@@ -2,7 +2,7 @@
 
 来源：[3-光与水的孩子.txt](../3-光与水的孩子.txt)。下文原样收录诺瓦大陆、诺伦斯议和国、以太、研究设施与幽影水凝体物种的公共设定；露缇的专属资料另见 characters/lutie/profile.md。
 
-其中 `facility`（研究设施）一节已于 2026-11-17 按空间方案 A-01 改写，不再与原稿逐字一致：分区名称、布局与标高以 [design-studio/space.mjs](../design-studio/space.mjs) 的初始参数为准，改动缘由见 [docs/map-room-audit-2026-11-16.md](../docs/map-room-audit-2026-11-16.md)。原稿对设施的描述仍保留在来源文件中；其余各节原样收录。
+其中 `facility`（研究设施）一节已于 2026-11-17 按空间方案 A-01 改写，不再与原稿逐字一致：分区名称、布局与标高以 [design-studio/space.mjs](../design-studio/space.mjs) 的初始参数为准，改动缘由见 [docs/map-room-audit-2026-11-16.md](../docs/archive/map-room-audit-2026-11-16.md)。原稿对设施的描述仍保留在来源文件中；其余各节原样收录。
 
 
 Nova_Continent:

@@ -1,5 +1,5 @@
 # Pre-LLM 前端终局精修（Pass 2）嫁接规格书
-> **用途**：本文件是基于 Pass 1 前端收口（[pre-llm-frontend-final-closure-spec.md](./pre-llm-frontend-final-closure-spec.md)）实机验收结果撰写的二次精修嫁接规格，供接手执行的 AI 直接按文件、行号、契约与验收闸门落地。  
+> **用途**：本文件是基于 Pass 1 前端收口（[pre-llm-frontend-final-closure-spec.md](pre-llm-frontend-final-closure-spec.md)）实机验收结果撰写的二次精修嫁接规格，供接手执行的 AI 直接按文件、行号、契约与验收闸门落地。\
 > **核心目标**：彻底根除残余的「**廉价塑料盒感**」与「**通用 Web Modal / SaaS 后台味**」，回归本作「深海液态光学玻璃 × 无框书卷印刷 × 暗银盐实体相纸」的原生视觉语汇，并根治主菜单音频与设置页背景隔离问题。  
 > **五大改造范围**：
 > 1. 观测留影簿（`#saveFolio`）：去塑料化、去 Web 网格盒子与药丸按钮、信息大瘦身；

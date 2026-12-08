@@ -2,7 +2,7 @@
 
 一款以露缇（Lutie）为中心的「近未来深海／以太科研箱庭养成与跨物种观察」游戏企划。玩家作为研究员，在温暖、幽静的半水下生态观察舱中照料她，通过日常互动逐渐理解一种与人类感知方式不同的生命。
 
-当前重点是**生态观察舱主界面的概念设计与素材准备**。本目录汇集角色与世界设定、HUD 设计说明及主要美术素材，供 Koma 辅助理解、讨论和推进创作。
+当前版本为 **V3 Pre-LLM 可玩基线**。仓库包含网页游戏、空间与声音工作台，以及角色、世界观和美术资料。下一阶段是在线 LLM 接入，实施待启动。[项目基线](docs/pre-llm-baseline.md) · [文档索引](docs/README.md)
 
 ## 玩家在这里做什么
 
@@ -38,7 +38,7 @@
 
 ## 运行网页游戏
 
-在仓库根目录执行 `npm ci` 和 `npm run dev`，打开开发服务器显示的地址即可进入观察舱。空间工作台位于同一地址的 `/design-studio/`。执行 `npm run build` 可生成供静态托管的 `dist/`。玩法测试、浏览器冒烟检查和截图位置见[网页游戏重构计划](docs/web-game-refactor-plan.md)。
+在仓库根目录执行 `npm ci` 和 `npm run dev`，打开开发服务器显示的地址即可进入游戏。空间工作台位于同一地址的 `/design-studio/`，调音台位于 `/design-studio/sound/`。执行 `npm run build` 可生成供静态托管的 `dist/`。[运行与核验记录](docs/pre-llm-baseline.md#运行与核验)
 
 [多周目试玩](prototype/?preview=v3-showcase)从第八周目第四年「暖流经过」的地图开始，沿用档案样本里的信物、星图和留影。确认进场或完成本季观测时会显示 Agent，随后进入对白或切季演出。试玩进度保存在当前页面，刷新可回到同一个起点。
 
@@ -46,7 +46,9 @@
 
 ## 实机截图
 
-以下是 2026 年 11 月 18 日从可运行的 [网页原型](prototype/)（`225c908`）直接截取的画面，统一放在 `refs/in-game/`。AI 概念稿与场景素材仍保留在 `references/game-hud/`。
+2026 年 12 月 8 日的 MAP 同机位实机对照记录了新版布局和旧版材质。[当前 MAP 基线图](refs/in-game/pre-llm-map-comparison.jpg)
+
+下表是 2026 年 11 月 18 日的网页原型截图（`225c908`）。概念稿与场景素材保存在 `references/game-hud/`。
 
 | 界面 | 截图 |
 | --- | --- |
@@ -69,6 +71,7 @@
 
 | 想了解的内容 | 资料 |
 | --- | --- |
+| 游戏设计、当前基线、LLM 规格及归档 | [项目文档索引](docs/README.md) |
 | 当前主界面的目标与设计要求 | [lore/game-hud.md](lore/game-hud.md) |
 | 露缇的人设、非人感官、行为与生命周期 | [characters/lutie/profile.md](characters/lutie/profile.md) |
 | 诺瓦大陆、诺伦斯、以太与研究设施背景 | [lore/world.md](lore/world.md) |
@@ -77,4 +80,4 @@
 
 本 README 提供项目总览与素材入口；角色、世界与 HUD 的细节分别以对应专题原文为依据。
 
-Koma 中可从「企划集 → 设定」阅读本 README 和设计文档，从「角色 → 露缇」查看当前人设图与透明底补充，从「参考 → game-hud」查看 UI 概念与公共场景背景。需要通过外部 Agent 协作画板时，再阅读本目录的 [PROTOCOL.md](PROTOCOL.md)。
+Koma 中可从「企划集 → 设定」阅读本 README 和设计文档，从「角色 → 露缇」查看当前人设图与透明底补充，从「参考 → game-hud」查看 UI 概念与公共场景背景。外部 Agent 协作画板时，查阅 Koma 在企划根目录生成的 `PROTOCOL.md`。

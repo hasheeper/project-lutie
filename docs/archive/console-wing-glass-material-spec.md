@@ -1,12 +1,12 @@
 # 《光与水的孩子 · Lutie》统一终端侧栏（`console-wing`）去塑料板改造规格（跨 AI 交接稿）
 
-> **用途与定位**：承接上一轮 [《UI 底材光学与字体权重校准规格》](./ui-material-typography-calibration-spec.md) 的验收结果。上一轮已成功解决档案左栏裸奔、字重发虚、塑料白边按钮与主 HUD 液囊反光问题；但终端三页共用的**统一 3D 侧栏翼板（`.console-wing`）本体依然呈现严重的「实心深蓝塑料板 + LED 灯带发光边」观感**。本文档给出彻底将侧栏改造为「通透厚切面深海光学熏玻璃」的完整工程方案。
+> **用途与定位**：承接上一轮 [《UI 底材光学与字体权重校准规格》](ui-material-typography-calibration-spec.md) 的验收结果。上一轮已成功解决档案左栏裸奔、字重发虚、塑料白边按钮与主 HUD 液囊反光问题；但终端三页共用的**统一 3D 侧栏翼板（`.console-wing`）本体依然呈现严重的「实心深蓝塑料板 + LED 灯带发光边」观感**。本文档给出彻底将侧栏改造为「通透厚切面深海光学熏玻璃」的完整工程方案。
 >
 > **参考锚点（实施前请务必对照）**：
-> * 概念视觉定调：[`refs/in-game/console/01-facility-control.png`](../refs/in-game/console/01-facility-control.png)、[`02-concept-web.png`](../refs/in-game/console/02-concept-web.png)、[`03-archive-relics.png`](../refs/in-game/console/03-archive-relics.png)（三张定调稿中，左右侧翼均为**能隐约透出深海大厅暖灯与水景深度的厚切面熏玻璃**，绝非不透明实心板）。
+> * 概念视觉定调：[`refs/in-game/console/01-facility-control.png`](../../refs/in-game/console/01-facility-control.png)、[`02-concept-web.png`](../../refs/in-game/console/02-concept-web.png)、[`03-archive-relics.png`](../../refs/in-game/console/03-archive-relics.png)（三张定调稿中，左右侧翼均为**能隐约透出深海大厅暖灯与水景深度的厚切面熏玻璃**，绝非不透明实心板）。
 > * 仓内已验证的材质标杆：
->   * 通透感基准：[`prototype/css/console.css`](../prototype/css/console.css) 的 `.cslot-catalog-plate`（档案左栏，半透深海冷青 `0.38–0.46`）与 [`ending.css`](../prototype/css/ending.css) 的 `.cabinet-case`；
->   * 7mm 厚玻璃内墙折光基准：[`prototype/js/settle-ledger.js`](../prototype/js/settle-ledger.js) 的 `drawRelief()`（`L19-46`）与 `bake()`（`L58-70`）。
+>   * 通透感基准：[`prototype/css/console.css`](../../prototype/css/console.css) 的 `.cslot-catalog-plate`（档案左栏，半透深海冷青 `0.38–0.46`）与 [`ending.css`](../../prototype/css/ending.css) 的 `.cabinet-case`；
+>   * 7mm 厚玻璃内墙折光基准：[`prototype/js/settle-ledger.js`](../../prototype/js/settle-ledger.js) 的 `drawRelief()`（`L19-46`）与 `bake()`（`L58-70`）。
 >
 > **严禁红线**：
 > 1. **严禁触碰 `agent-presence` 相关任何文件**。
@@ -17,7 +17,7 @@
 
 ## 一、 塑料板病灶的精确代码根因（为什么看着像 PVC 塑料板）
 
-直接对照 [`prototype/js/console.js`](../prototype/js/console.js)（`L140-217`）与 [`prototype/js/console-optics.js`](../prototype/js/console-optics.js)（`L198-365`），当前统一侧栏存在 **4 处叠加失真**：
+直接对照 [`prototype/js/console.js`](../../prototype/js/console.js)（`L140-217`）与 [`prototype/js/console-optics.js`](../../prototype/js/console-optics.js)（`L198-365`），当前统一侧栏存在 **4 处叠加失真**：
 
 1. **致命伤 · 100% 不透明死色填充（`console.js:202`）**
    ```js
@@ -75,7 +75,7 @@
 
 ### Step 2：重铸统一侧栏翼板配方（`prototype/js/console.js` `getWingCanvas`）
 
-改造 [`prototype/js/console.js`](../prototype/js/console.js) 的 `getWingCanvas(side, w, h, sillInset = 0, mode = 'map')`（`L140-229`）：
+改造 [`prototype/js/console.js`](../../prototype/js/console.js) 的 `getWingCanvas(side, w, h, sillInset = 0, mode = 'map')`（`L140-229`）：
 
 1. **按场景传入双档熏玻璃透明度（彻底替换 `#0e283b` 死色）**
    * `layoutWings()` 中把 `wing.dataset.wingMode || 'map'` 传入 `getWingCanvas`，缓存 key 纳入档位（`clear` 用于 `map` / `archive`，`web` 用于 `web`）：

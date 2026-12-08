@@ -5,7 +5,7 @@
 > **实施纪律（红线）**：
 > 1. **严禁触碰 `agent-presence` 相关任何文件**（`prototype/js/agent-presence*.js`、`presence-orb.js`、`prototype/css/agent-presence.css`、`tests/agent-presence-smoke.mjs`），该模块已按项目方决策定稿。
 > 2. **零业务逻辑侵入**：本轮仅校准视觉材质、色彩阶梯、字重排布与极小范围内的语义容器包裹，不修改 `src/game/` 核心引擎规则、状态机或任何玩家文案语义。
-> 3. **严守「UI 分治」与零卡顿红线**：控制台页（`map` / `web` / `archive`）**禁止引入运行时 `backdrop-filter: blur()` 或重型 SVG 滤镜**，继续遵守 [`console.css`](../prototype/css/console.css) 既有「静态光学板 + 清晰无模糊深海玻璃」原则。
+> 3. **严守「UI 分治」与零卡顿红线**：控制台页（`map` / `web` / `archive`）**禁止引入运行时 `backdrop-filter: blur()` 或重型 SVG 滤镜**，继续遵守 [`console.css`](../../prototype/css/console.css) 既有「静态光学板 + 清晰无模糊深海玻璃」原则。
 
 ---
 
@@ -17,7 +17,7 @@
 * **业内验证**：GDC UI/UX 分享、Game UI Database 高分实例与 Apple visionOS / Liquid Glass 人机界面指南（HIG）共同指出：**背景模糊只能抹平高频纹理，无法消除大块宏观明暗极值**（例如本作虚化大厅中明亮的黄铜立柱与青色水柱）。
 * **工程解法**：
   * Apple Liquid Glass 明确界定：**高通透薄玻璃（Thin Material）只用于顶层轻量导航与悬浮控件；密集列表、档案目录与阅读区必须落在均匀吸光的中厚材质（Regular/Thick Material）或局部暗色内衬板（Inner Plate / Scrim）之上**。
-  * **本作内部实证**：第三页第 4 子页「历代封存 · 晶核静置柜」之所以观感明显优于前 3 个列表子页，正是因为 [`ending.css`](../prototype/css/ending.css) 的 `.cabinet-case` + `.cabinet-bay__plinth` 为左侧提供了均匀低对比的深海光学承托面，直接把背后杂乱的亮柱子压稳了。
+  * **本作内部实证**：第三页第 4 子页「历代封存 · 晶核静置柜」之所以观感明显优于前 3 个列表子页，正是因为 [`ending.css`](../../prototype/css/ending.css) 的 `.cabinet-case` + `.cabinet-bay__plinth` 为左侧提供了均匀低对比的深海光学承托面，直接把背后杂乱的亮柱子压稳了。
 
 ### 2. APCA 感知对比度与暗底光晕效应（Halation & Polarity）
 * **业内验证**：WCAG 3.0 候选算法 **APCA（Advanced Perceptual Contrast Algorithm）** 与暗色游戏 HUD 眼动研究表明，暗色环境下人眼瞳孔扩张，在深底上直接使用纯白 `#FFFFFF` 会引发明显的**球差光晕（Halation）**——笔画边缘向外发毛泛白，视觉上直接脱离底板变成“浮贴在屏幕表面的塑料白贴纸”。
@@ -67,16 +67,16 @@
 ### 2. 三层 Z 轴材质梯度（去塑料白边）
 
 * **L1 · 轻透吸光背板（用于档案左栏目录承载）**：
-  * 参考基准：[`ending.css`](../prototype/css/ending.css) `.cabinet-case`（`L428-441`），略微加深 6%–10% 以稳住纯文字列表读数。
+  * 参考基准：[`ending.css`](../../prototype/css/ending.css) `.cabinet-case`（`L428-441`），略微加深 6%–10% 以稳住纯文字列表读数。
   * 边框：`1px solid rgba(176, 228, 242, 0.16)`（极克制收边，不发白）。
   * 填充：低对比深海冷青渐层，例如 `linear-gradient(180deg, rgba(6, 26, 40, 0.44) 0%, rgba(4, 20, 32, 0.36) 56%, rgba(5, 22, 36, 0.46) 100%)` 叠极淡顶角柔光 `radial-gradient(75% 45% at 22% 0%, rgba(112, 206, 232, 0.08), transparent 68%)`。
   * 阴影：以微内凹影为主 `inset 0 6px 18px rgba(2, 12, 20, 0.24), inset 0 1px 0 rgba(208, 242, 252, 0.10)`。
 * **L2 · 凹槽与柔和选中态（用于筛选轨道、选中列表行、激活胶囊）**：
-  * 参考基准：[`console.css`](../prototype/css/console.css) `.cslot-inline-seg` / `.cslot-dest.is-on`（`L1066-1096`, `L1497-1509`）。
+  * 参考基准：[`console.css`](../../prototype/css/console.css) `.cslot-inline-seg` / `.cslot-dest.is-on`（`L1066-1096`, `L1497-1509`）。
   * **轨道（Groove）**：深凹感 `background: rgba(3, 18, 28, 0.56)`、`border: 1px solid rgba(176, 228, 242, 0.16)`、`box-shadow: inset 0 1px 3px rgba(1, 10, 18, 0.54)`（**去掉旧版 `0 0 10px` 青色外发光**）。
   * **选中态（Selected Pill / Row）**：边框上限不超过 `rgba(178, 234, 246, 0.38)`，顶高光上限不超过 `inset 0 1px 0 rgba(226, 248, 255, 0.32)`，**禁用 `0 0 12px` 外发光**；用**左侧微光指示竖条 / 呼吸微点 + 温润青蓝填充渐变**建立焦点，而非靠白边框发光！
 * **L3 · 主按钮与凹槽托盘（用于右翼底部 CTA）**：
-  * 参考基准：[`console.css`](../prototype/css/console.css) `#consoleMapRightSlot .cslot-cta-stack` & `.cslot-cta`（`L1518-1554`）。
+  * 参考基准：[`console.css`](../../prototype/css/console.css) `#consoleMapRightSlot .cslot-cta-stack` & `.cslot-cta`（`L1518-1554`）。
   * 外层套紧致同心凹槽托盘（cradle），按钮本体 `border: 1px solid rgba(178, 236, 248, 0.36)`、`inset 0 1px 0 rgba(226, 250, 255, 0.40)`，彻底消灭 `0.72` 边框 + `0.78` 死白顶高光。
 
 ---
@@ -135,17 +135,17 @@
 
 #### 2.1 `.w-env`（生理液囊）与 `.w-cycle`（周期囊）去硬塑料化与「壳—字」耦合
 1. **柔化 `VESICLE` 顶缘死白硬高光（严禁误伤 `AIR` 气泡和 `view` 透镜！）**：
-   * 仅调整 [`shapes.js`](../prototype/js/shapes.js) 中的 `VESICLE` 预设（`L47-53`）：
+   * 仅调整 [`shapes.js`](../../prototype/js/shapes.js) 中的 `VESICLE` 预设（`L47-53`）：
      * 原：`gloss: 100, spec: 1, haze: 0.1, sheen: 0.3, rim: 0.3, line: 0.36, arcs: [[0.95, 0.74, 0.9, 1]]`
      * 校准方向：降低死白月牙强度并略微加宽过渡，例如 `spec: 0.62–0.70`、`gloss: 68–80`、`haze: 0.16`、`arcs: [[0.54, 0.72, 0.90, 1]]`（可保留清晰水膜立体感，彻底去掉“黑漆塑料壳上方一条 100% 死白粗线”的质感）。
-   * 在 [`glass.js`](../prototype/js/glass.js) 的 `arcs` 与 `spec` 着色处（`L197-236`），可支持可选色温参数（或将 `arcs` 从纯白 `255, 255, 255` 微调为柔冷海白 `230, 248, 252`，并把 `smooth` 羽化区间从 `0.022 / 0.018` 略放柔至 `0.036 / 0.030`），让高光读起来像**湿润曲面光学玻璃**而非亮面硬亚克力。
+   * 在 [`glass.js`](../../prototype/js/glass.js) 的 `arcs` 与 `spec` 着色处（`L197-236`），可支持可选色温参数（或将 `arcs` 从纯白 `255, 255, 255` 微调为柔冷海白 `230, 248, 252`，并把 `smooth` 羽化区间从 `0.022 / 0.018` 略放柔至 `0.036 / 0.030`），让高光读起来像**湿润曲面光学玻璃**而非亮面硬亚克力。
 2. **建立文字与液囊的真实 Z 轴景深耦合（把字“封进”玻璃内壁）**：
-   * 当前 [`glass.js`](../prototype/js/glass.js)（`L474-476`）把 `.glass__body` 和 `.glass__light` 都 `prepend` 到最底层，文字完全浮在玻璃反光之外。
+   * 当前 [`glass.js`](../../prototype/js/glass.js)（`L474-476`）把 `.glass__body` 和 `.glass__light` 都 `prepend` 到最底层，文字完全浮在玻璃反光之外。
    * **低风险高收益方案**：
      * 方案 A（推荐 · 零交互风险）：保留 `.glass__body` 与 `.glass__light` 底层结构不变，在 `.w-env` 与 `.w-cycle` 上挂载一层覆盖在文字**上方**的极薄曲面玻璃釉面层（`pointer-events: none`，复用液囊的 `clip-path`，渲染 6%–10% 透明度的左上柔青环境扫光 + 极微弱内缘折光，**绝不模糊文字本身、不遮挡 `.dial__knob` 拖拽事件**）；
      * 方案 B（进阶）：在 `glass.js` 中对带特定选项（如 `glaze: true`）的 `VESICLE` 将柔和顶缘高光层拆出轻薄前层 `append` 盖于内容上方（`pointer-events: none; z-index: 5`）。
    * 两种方案的共同验收体感：**左侧的 `充盈 / 20.0°C / 02 / 低空雾季` 要像右侧金色压力表盘与绿色流动水脉一样，稳稳沉在曲面液囊内部**。
-3. **校准液囊与周期囊内部的字体墨量与字重落差**（[`hud.css`](../prototype/css/hud.css) `L266-315`, `L438-470`）：
+3. **校准液囊与周期囊内部的字体墨量与字重落差**（[`hud.css`](../../prototype/css/hud.css) `L266-315`, `L438-470`）：
    * **`.w-env` 内部**：
      * `.vital-hyd__band`（`充盈`）：`38px` 文楷墨量最大，色值从 `#e4f6ee` 收至 `#cde6e0`（配合极轻的内发光融边 `text-shadow: 0 1px 1px rgba(2, 16, 24, 0.55), 0 0 10px rgba(138, 224, 212, 0.14)`），字号可微收至 `34–36px`，不再像巨幅白贴纸压倒整颗液囊；
      * `.vital-hyd__label`（`凝润`）：字重从 `500` 收至 `400`，色值微调至 `#8ec4be`，与左侧 `水温`（`400`）形成统一轻盈仪表格调；
@@ -155,7 +155,7 @@
      * `.cycle-crown .num`（`02`）：字重从 `500` 收至 `400`（或略降亮度至 `#b9d2d4`），减弱厚重印刷感；
      * `#briefName`（`低空雾季`）：色值从 `#c8dad7` 微融至 `#c4dad8` 并共享极轻内荧光融边；`.cycle-crown__label`（`CYCLE`）从 `500` 收至 `400`。
 
-#### 2.2 地图右翼细节微调（[`console.css`](../prototype/css/console.css) `L1098-1175`）
+#### 2.2 地图右翼细节微调（[`console.css`](../../prototype/css/console.css) `L1098-1175`）
 * **`.cslot-room-title`（`02 错层观察室`）**：
   * 主标题色值从 `#eef7f3` 收至 `#d8eae8`（对 `21px` 文楷做适度墨量收敛，贴合哑光深蓝翼板）；
   * 前缀 `em`（`02`）：略微放大至 `14.5px`、提高对比至 `rgba(184, 226, 236, 0.84)`，缩小与 `错层观察室` 的视觉体量断层；
