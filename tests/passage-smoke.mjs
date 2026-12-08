@@ -283,7 +283,7 @@ test('leaving the map during decode cancels the pending room and its cost', asyn
 for (const [mode, dest, query, room] of [
   ['carry', 'shoal', '', 'shoal'],
   ['solo', 'street', '', 'pool'],
-  ['carry', 'institute', '?preview=v3-play&scenario=growth-year3', 'pool'],
+  ['carry', 'institute', '?preview=v3-play&scenario=growth-year3', 'institute'],
 ]) {
   test(`${mode} to ${dest} uses the scripted camera (${room}) with reduced motion`, async t => {
     const page = await openMap(t, 'reduce', query);
@@ -297,3 +297,41 @@ for (const [mode, dest, query, room] of [
     await assertShot(page, 'act', room);
   });
 }
+
+test('a staged finale goes from the sealing folio through two choices into a replayable archive', async t => {
+  const page = await browser.newPage({ viewport: { width:1440, height:900 }, reducedMotion:'reduce' });
+  t.after(() => page.close());
+  // Supply only the content adapter. The real folio, theatre, store and archive handle the entire visit.
+  await page.route('**/assets/v3-play-samples-*.js', route => route.fulfill({
+    contentType:'text/javascript',
+    body:`
+      import { playSample as offline } from ${JSON.stringify(route.request().url() + '?offline')};
+      const line = text => ({ speaker:'lutie', expression:'calm', text });
+      const fork = (text, labels) => ({ ...line(text), choices:labels.map(label => ({label, hint:''})) });
+      export function playSample() {
+        return { ...offline('finale-still'),
+          endingOpening: sheet => ({ id:'last-window', where:sheet.title, beats:[fork('在吗？', ['在这里'])] }),
+          prepareReply: async (_signal, _index, run) => run.turn.decisions?.length
+            ? { kind:'close', afterBeat:1, beats:[line('我也听到了。')], snapshotQuote:'我也听到了。', journal:{entry:'听了一会儿雨。'} }
+            : { kind:'continue', afterBeat:0, beats:[fork('听到什么？', ['风', '水', '脚步', '雨'])] }
+        };
+      }`,
+  }));
+  await page.goto(url + '?preview=v3-play&scenario=finale-still', {waitUntil:'domcontentloaded'});
+  await page.locator('#restartRun').click();
+  await page.locator('#choices.is-open button').filter({hasText:'在这里'}).click();
+  await page.locator('#choices.is-open button').filter({hasText:'雨'}).click();
+  await page.waitForFunction(() => Lutie.V3Preview.inspect().view.scene?.beat === 2 &&
+    document.querySelector('#dialog').classList.contains('is-ready'));
+  await page.locator('#dialog').press('ArrowRight');
+  await page.waitForFunction(() => !!Lutie.V3Preview.inspect().view.finale?.ending);
+  const ending = await page.evaluate(() => Lutie.V3Preview.inspect().view.finale.ending);
+  assert.deepEqual(ending.decisions.map(d => [d.afterBeat, d.label]), [[0,'在这里'], [1,'雨']]);
+  await page.getByRole('button', {name:'重温尾声'}).click();
+  await page.waitForFunction(() => document.querySelector('#stage').hasAttribute('data-memory-replay') && !Lutie.Passage.busy());
+  assert.match(await page.locator('#memoryReplayPage').innerText(), /01\s*\/\s*05/);
+  await page.waitForFunction(() => document.querySelector('#dialog').classList.contains('is-ready'));
+  await page.locator('#dialog').press('ArrowRight');
+  assert.equal(await page.locator('#memoryReplayDecision').isVisible(), true);
+  assert.equal(await page.locator('#whisper').innerText(), '在这里');
+});

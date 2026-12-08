@@ -3,7 +3,7 @@ import { briefAtmosphere, seasonStamp } from './season-brief.js';
 import { vitalMetrics } from './confirm.js';
 import { checkOuting, DESTINATIONS, outingForecast } from './runtime/game/outings.js';
 import { ROOMS as ROOM_ACCESS, capOf } from './runtime/game/state.js';
-import { createInstituteDesk, createOutingPanel } from './outing-panel.js';
+import { createItemLedger, createOutingPanel } from './outing-panel.js';
 
 /* Where to meet her this quarter.
 
@@ -72,7 +72,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
   let tokens = [];
   let displayedItems;
   let selectedItem = null;
-  let outingPanel, instituteDesk;
+  let outingPanel, itemLedger;
   let bead = null;
   let go = null;
   let door = null;
@@ -268,7 +268,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     cap.className = 'rooms__cap';
     const head = L.$('.map__head');
     head.appendChild(cap);
-    instituteDesk = createInstituteDesk(head, () => { if (choose(0)) enter(); });
+    itemLedger = createItemLedger(head);
   }
 
   /** Which is chosen, which have gone, and what the drop on the rim says. */
@@ -322,7 +322,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     }
 
     outingPanel.render(run);
-    instituteDesk(run);
+    itemLedger(run);
 
     lookback.hidden = !!depart || run.slice !== 42 || !!run.caseRecalled || !selecting;
     const open = ROOMS.filter((_, i) => !shut[i]).map((r) => r.where.slice(0, 2));
@@ -535,11 +535,6 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     });
   }
 
-  /** Receive institute visitors at the waterfront deck. */
-  function receiveInstitute() {
-    if (choose(0)) enter();
-  }
-
   L.Rooms = {
     init,
     ROOMS,
@@ -553,7 +548,6 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     departOuting,
     outingForecast: run => outingPanel?.forecast(run),
     lookback: triggerLookback,
-    receiveInstitute,
     onChange: (fn) => { watchers.push(fn); },
     /** Which rooms cannot be reached now, in ROOMS' order. */
     shut: () => shut.slice(),

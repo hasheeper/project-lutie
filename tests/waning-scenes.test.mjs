@@ -17,7 +17,7 @@ import {
 
 const provider = new StaticContentProvider();
 function context(values = {}) {
-  return { ...contextFor(commitAction(previewSlice(startNewRun(), 38), 'pool')), instituteYear: null, ...values };
+  return { ...contextFor(commitAction(previewSlice(startNewRun(), 38), 'pool')), ...values };
 }
 function speech(script) {
   const fork = script.beats[2];
@@ -56,25 +56,24 @@ test('the next scene follows the most recent critical loss, even when an older w
   assert.ok(speech(empty).every((line) => line === '……'));
   assert.ok(empty.beats[2].choices.every((c) => c.then.some((b) => b.text === c.snapshotQuote)));
 });
-test('an empty whitelist also applies to priority visitors, and the last indoor case can be lifted exactly once', async () => {
+test('an empty whitelist also applies to late singularities, and the last indoor case can be lifted exactly once', async () => {
   const empty = context({
     slice: 42,
     cycle: 8,
     caseRecalled: false,
     knownWhitelist: [],
     extinguishedNodes: ['name'],
-    instituteYear: 7,
   });
   const peak = THEMES[0],
     bud = { ...peak, id: 'bud-boundary', hatched: false, charge: peak.required };
   for (const singularity of [null, bud]) {
     const script = await provider.generateSlice({ ...empty, singularity });
     assert.ok(validScript(script));
-    assert.equal(script.id, singularity ? bud.singularityEventId : 'institute-7');
+    assert.equal(script.id, singularity ? bud.singularityEventId : 'wane-silent');
     assert.ok(speech(script).every((line) => line === '……'));
     const offer = script.beats[2].choices.find((c) => c.effects.some((e) => e.kind === 'lookback'));
     assert.ok(offer);
-    assert.ok(offer.effects.some((e) => e.kind === 'report'));
+    assert.ok(!offer.effects.some((e) => e.kind === 'report'));
     if (singularity) assert.ok(offer.effects.some((e) => e.kind === 'hatch'));
     const marked = await provider.generateSlice({ ...empty, singularity, caseRecalled: true });
     assert.match(marked.beats[0].text, /二十公斤.*轻如一捧水/);

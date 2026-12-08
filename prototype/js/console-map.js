@@ -2,7 +2,7 @@ import { sceneArt as defaultArt } from './scene-backgrounds.js';
 import { AIR, ROOMS as ROOM_ACCESS, capOf } from './runtime/game/state.js';
 import { bindForecastIntent, forecastRows } from './forecast-display.js';
 import { AIRS, briefAtmosphere, stageOf } from './season-brief.js';
-import { DESTINATIONS, OUTING_MODES, instituteYear } from './runtime/game/outings.js';
+import { DESTINATIONS, OUTING_MODES } from './runtime/game/outings.js';
 
 /* LUTIE OS — Live MAP Wings Controller.
    Left Wing: Editorial Season Briefing (atmospheric thumb + lead copy + 3 telemetry rows) + 3 stacked horizontal Climate Capsules.
@@ -174,12 +174,9 @@ export function installConsoleMap(L, game, {
     );
     const nextDoorCloses = run.vitals.hydCap === 100 && nextCap < 100;
     const drawnIn = nextDoorCloses || run.cycle >= 7 || openCodes.length < 4;
-    const visitYear = instituteYear(run);
 
     let footHtml = '';
-    if (visitYear && selecting) {
-      footHtml = `<button type="button" class="cslot-brief-link is-amber" data-map-action="receive-institute">${L.Icons.ui('archive')}<span>第 ${visitYear} 年研究所来访 · 前往接待</span><i>›</i></button>`;
-    } else if (!selecting) {
+    if (!selecting) {
       footHtml = `<button type="button" class="cslot-brief-link" data-map-action="goto-web">${L.Icons.ui('cognition')}<span>本季调度已完成 · 前往概念网</span><i>›</i></button>`;
     } else if (drawnIn) {
       const warnText = nextDoorCloses
@@ -192,7 +189,7 @@ export function installConsoleMap(L, game, {
       footHtml = `<span class="cslot-brief-link is-amber">${L.Icons.ui('pressure')}<span>${esc(warnText)}</span></span>`;
     }
 
-    const leftSig = [run.slice, run.cycle, run.phase, brief.id, run.air, run.vitals.hydCap, visitYear || '', openCodes.join(',')].join('|');
+    const leftSig = [run.slice, run.cycle, run.phase, brief.id, run.air, run.vitals.hydCap, openCodes.join(',')].join('|');
     if (leftSig === lastLeftSig && leftSlot.childElementCount) return;
     lastLeftSig = leftSig;
 
@@ -257,7 +254,6 @@ export function installConsoleMap(L, game, {
 
     const gate = outingMode === 'carry' ? carry : solo;
     const total = outingForecast(run, outingDest, outingMode);
-    const visit = instituteYear(run, { dest: outingDest, mode: outingMode });
 
     rightSlot.innerHTML =
       '<div class="cslot-zone cslot-zone--right">' +
@@ -284,7 +280,6 @@ export function installConsoleMap(L, game, {
               '</button>'
             ).join('') +
           '</div>' +
-          (visit ? `<p class="cslot-outing-warn">第 ${visit} 年 · 研究所将借此询问露缇的认知表现。</p>` : '') +
           '<div class="cslot-fbox" aria-label="归舱预估">' + forecastRows(run.vitals,total) + '</div>' +
         '</div>' +
         '<div class="cslot-cta-stack">' +
@@ -326,13 +321,10 @@ export function installConsoleMap(L, game, {
 
     const isLivingZone = roomKey === 'living' || roomKey === 'dining';
     const showLookback = lookbackAvailable(run) && selecting;
-    const visitYear = instituteYear(run);
 
     let ctaZh = activeItem ? `携「${activeItem.name}」进入` : '前往此处相处';
     if (subspace && accessible && selecting) ctaZh = roomKey === 'pool' ? '回到主水域相处' : '回到客厅相处';
-    if (visitYear && roomKey === 'pool' && selecting && !activeItem) {
-      ctaZh = '在亲水台接待来访';
-    } else if (lockReason) {
+    if (lockReason) {
       ctaZh = lockReason;
     }
 
@@ -349,7 +341,7 @@ export function installConsoleMap(L, game, {
 
     const rightSig = [
       'room', roomKey, subspace, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, accessible, risk || '', est.hydAt <= 0,
-      selectedItemId || '', roomItems.map((i) => i.id).join(','), sealed, showLookback, visitYear || '',
+      selectedItemId || '', roomItems.map((i) => i.id).join(','), sealed, showLookback,
     ].join('|');
     if (rightSig === lastRightSig && rightSlot.childElementCount) return;
     lastRightSig = rightSig;
@@ -383,7 +375,7 @@ export function installConsoleMap(L, game, {
                 `<div class="cslot-tray__head"><span>${trayTitle}</span><em>${trayMeta}</em></div>` +
                 '<div class="cslot-tray__list">' +
                   tools.map((tool) => {
-                    const stateText = tool.claimed ? '已申领' : tool.canClaim ? '可申领' : '待来访';
+                    const stateText = tool.claimed ? '已申领' : tool.canClaim ? '可申领' : '暂不可领';
                     const stateCls = tool.claimed ? ' is-done' : tool.canClaim ? ' is-ready' : '';
                     return `<button type="button" class="cslot-tray__item${stateCls}" data-instrument="${esc(tool.id)}"${tool.canClaim ? '' : ' disabled'}>` +
                       `<span class="cslot-tray__ico">${L.Icons.ui('shield')}</span>` +
@@ -466,8 +458,7 @@ export function installConsoleMap(L, game, {
       }
       const act = e.target.closest('[data-map-action]');
       if (!act) return;
-      if (act.dataset.mapAction === 'receive-institute') L.Rooms?.receiveInstitute?.();
-      else if (act.dataset.mapAction === 'goto-web') L.Console.open('web');
+      if (act.dataset.mapAction === 'goto-web') L.Console.open('web');
       else if (act.dataset.mapAction === 'goto-archive') L.Console.open('archive');
     });
 

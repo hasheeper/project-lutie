@@ -25,13 +25,21 @@ function presentation(beat) {
 
 const decisionBeat = (text, expression = 'calm') => ({ speaker: 'inner', expression, text, decision: true });
 
+// V3 recordings made before decision positions existed all used the same three-beat opening.
+export function replayBeats(record) {
+  const decisions = record.decisions ?? (record.choice ? [{ afterBeat: 2, ...record.choice }] : []);
+  const byBeat = new Map(decisions.map(d => [d.afterBeat, d.label]));
+  return record.beats.flatMap((beat, index) => byBeat.has(index)
+    ? [beat, decisionBeat(byBeat.get(index), beat.expression)] : [beat]);
+}
+
 export function captureMemory(run) {
   const { script, choice } = run.turn;
   const fork = script.beats.findIndex(beat => beat.choices);
   const selected = script.beats[fork].choices[choice];
   const context = { cycle: run.cycle, where: script.where, hydCap: run.vitals.hydCap };
-  const beats = [...script.beats.slice(0, fork + 1), decisionBeat(selected.label, script.beats[fork].expression),
-    ...selected.then, ...script.close];
+  const beats = replayBeats({ beats: [...script.beats, ...selected.then, ...script.close],
+    decisions: run.turn.decisions ?? [{ afterBeat: fork, label: selected.label }] });
   return { where: script.where, beats: beats.map(beat => ({ ...presentation(beat), text: formatBeatText(beat.text, context) })) };
 }
 
@@ -42,7 +50,7 @@ function validBeat(beat) {
 export function readMemory(entry, run, place) {
   const { replay } = entry;
   if (typeof replay?.where === 'string' && Array.isArray(replay.beats) && replay.beats.length && replay.beats.every(validBeat)) {
-    return { slice: entry.slice, room: entry.room, where: replay.where, beats: replay.beats.map(presentation) };
+    return { slice: entry.slice, room: entry.room, where: replay.where, beats: replayBeats(replay).map(presentation) };
   }
   const log = run.history.findLast(log => log.slice === entry.slice && log.room === entry.room && log.quote === entry.quote
     && log.outing?.dest === entry.outing?.dest && log.outing?.mode === entry.outing?.mode);

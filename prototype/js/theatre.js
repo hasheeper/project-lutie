@@ -22,9 +22,8 @@ export function installTheatre(L, game, {
   carryForward,
   applyChoice, attachScript, cacheScript, commitAction, commitOuting, contextFor, enterWebStep,
   finishWebStep, previewSlice, recallCase, setBeat, settleSlice, settleWithLedger, provider,
-  startScene, prepareScene, prepareReply, closeSeason, sceneRoom = run => run.turn.target, sceneText = formatBeatText, gains,
+  startScene, prepareScene, prepareReply, seasonFlow, closeSeason, sceneRoom = run => run.turn.target, sceneText = formatBeatText, gains,
   choiceImpact, previewChoice = (run, k) => applyChoice(run, k),
-  previewReport = (run, k) => settleSlice(applyChoice(run, k)),
 }) {
 
   const PAUSE = { '…': 75, '，': 130, '、': 110, '。': 170, '？': 170, '！': 170, '—': 70 };
@@ -101,7 +100,7 @@ export function installTheatre(L, game, {
       const text = i === index && !ready && phase !== 'choice'
         ? activeSpans.filter(span=>span.classList.contains('is-on')).map(span=>span.textContent).join('') : streamedLines.get(i) ?? fill(b.text);
       if (text) append(b.speaker, text);
-      if (i === fork && picked >= 0) append('choice', b.choices[picked].label);
+      if (decisions.has(i)) append('choice', decisions.get(i));
     }
     backlogLocked = Array.from(stage.children).filter(el => el !== backlog && el.id !== 'actionConfirm' && !el.inert);
     backlogLocked.forEach(el => { el.inert = true; });
@@ -146,8 +145,8 @@ export function installTheatre(L, game, {
   let dialogSpeakerEl = null;
   let whisperEl = null;
   let dotsEl = null;
-  let choicesEl = null;
-  let drops = [];
+  let choicesEl = null, freeForm, freeField, composing = false;
+  let drops = [], choiceTemplate;
   let notesEl = null;
   let whereEl = null;
   let replayHead = null;
@@ -156,6 +155,7 @@ export function installTheatre(L, game, {
   let phase = 'idle';         // idle | prelude | act | choice | settle
   let play = null;
   let beats = [];             // active beat sequence (fork branch inserted after pick)
+  let decisions = new Map();
   let fork = 0;               // index of the choice beat
   let index = -1;
   let picked = -1;
@@ -168,6 +168,7 @@ export function installTheatre(L, game, {
   let frame = null;            // Last persisted cursor rendered on the pane.
   let request = null;          // Pending content for this visit to the prelude.
   let reply = null;
+  let waitingForJournal = false;
   let skipMotion = false;
   let replay = null;
   const timers = new Set();
@@ -399,6 +400,11 @@ export function installTheatre(L, game, {
   async function begin(instant = false) {
     if (game.get().phase !== 'prelude' || (!instant && L.store.get('mode') !== 'observe')) return false;
     clearInterval(tick);
+    if (seasonFlow?.shouldOpen(game.get())) {
+      if (L.Title?.inMenu()) return false;
+      await seasonFlow.open();
+      return game.get().phase === 'theatre';
+    }
     if (startScene) {
       const turn=game.get().turn;
       const prepared=prepareScene?.();
@@ -464,6 +470,13 @@ export function installTheatre(L, game, {
   /* ── The choice ───────────────────────────────────────── */
 
   function openChoices(list) {
+    while (drops.length < list.length) {
+      const button = choiceTemplate.cloneNode(true);
+      choicesEl.append(button);
+      drops.push(button);
+    }
+    choicesEl.classList.toggle('choices--many', list.length > 3);
+    choicesEl.scrollTop = 0;
     L.Glass.mountAll(choicesEl);
     drops.forEach((drop, k) => {
       const c = list[k];
@@ -478,10 +491,18 @@ export function installTheatre(L, game, {
     });
     choicesEl.classList.remove('is-nudge');
     choicesEl.classList.add('is-open');
+    syncSceneInput();
+  }
+
+  function syncSceneInput() {
+    const run = game.get();
+    freeForm.hidden = replay || !seasonFlow?.showInput(run);
+    freeForm.querySelector('#sceneLookback').hidden = freeForm.hidden || !seasonFlow?.canLookback(run);
   }
 
   function closeChoices() {
     choicesEl.classList.remove('is-open', 'is-nudge');
+    if (freeForm) freeForm.hidden = true;
   }
 
   function nudge() {
@@ -490,28 +511,20 @@ export function installTheatre(L, game, {
     choicesEl.classList.add('is-nudge');
   }
 
+  async function chooseOnline(choice, lookback = false) {
+    if (replay || L.Passage.busy() || phase !== 'choice' || !choicesEl.classList.contains('is-open')) return;
+    closeChoices();
+    freeField.blur();
+    await seasonFlow.pick(choice, lookback);
+  }
+
   async function pick(k) {
     if (reply || L.Passage.busy() || phase !== 'choice' || picked >= 0 || !beats[fork]?.choices?.[k]) return;
     const run = game.get();
+    if (seasonFlow?.generated(run)) return chooseOnline(k);
     const effects = beats[fork].choices[k].effects || [];
-    const report = effects.find(e => e.kind === 'report');
     const lookback = !run.caseRecalled && effects.some(e => e.kind === 'lookback');
-    if (report) {
-      const send = report.decision === 'report';
-      const end = previewReport(run, k);
-      const ok = await L.Confirm.ask({ title: send ? '如实上报她的智慧？' : '隐去她的智慧？',
-        en: 'INSTITUTE REPORT', icon: 'archive', warning: true,
-        note: lookback ? '寄出这份回函，再到池边提一次水箱。寄出的记录无法撤回。'
-          : send ? '研究所会给予更多支持，也会更加关注她。寄出的报告无法撤回。'
-          : '只寄出生理记录，把她的回答留在舱里。这一季的回函无法改写。',
-        rows: send ? [
-          { label: '研究所支持', icon: 'shield', reading: end.institute.supportLevel > run.institute.supportLevel ? '补给增加' : '维持现有补给' },
-          { label: '研究所关注', icon: 'locate', reading: end.institute.scrutiny > run.institute.scrutiny ? '观察趋密' : '关注如常' },
-        ] : [{ label: '季末心绪', icon: 'pressure', from: run.vitals.press, to: end.vitals.press, cap: run.vitals.pressCap }],
-        accept: send ? '寄出报告' : '寄出节略记录', cancel: '重选回应',
-      });
-      if (!ok || game.get() !== run) return;
-    } else if (lookback) {
+    if (lookback) {
       const ok = await L.Confirm.lookback('重选回应');
       if (!ok || game.get() !== run) return;
     }
@@ -597,6 +610,7 @@ export function installTheatre(L, game, {
       } finally { departing = false; }
     }
     else if (run.phase === 'web_step') {
+      const epoch = game.records?.sessionEpoch;
       if (run.inspiration > 0) {
         const kept = carryForward?.(run) ?? 0;
         const reading = kept === 0 ? '季末消散' : kept < run.inspiration ? '部分留存' : '留至下季';
@@ -605,9 +619,11 @@ export function installTheatre(L, game, {
         const ok = await L.Confirm.ask({ title: '完成本季观测？', en: 'SEASON CLOSURE', icon: 'cognition',
           note, rows: [{ label: '本季剩余灵感', icon: 'satellites', reading }],
           accept: run.slice === 42 ? '查看本轮汇总' : '结束本季', cancel: '继续观测' });
-        if (!ok || game.get() !== run) return;
+        const now = game.get();
+        if (!ok || game.records?.sessionEpoch !== epoch || now.runIndex !== run.runIndex || now.slice !== run.slice || now.phase !== 'web_step') return;
       }
-      if (closeSeason) await closeSeason();
+      if (seasonFlow?.shouldFinish(run)) await seasonFlow.finish();
+      else if (closeSeason) await closeSeason();
       else {
         game.update(finishWebStep);
         L.Web.close();
@@ -710,6 +726,15 @@ export function installTheatre(L, game, {
       streamedLines.clear();
       transcriptVisit = turn?.before;
     }
+    if (waitingForJournal !== !!turn?.journalRequested) {
+      waitingForJournal = !!turn?.journalRequested;
+      if (waitingForJournal) L.AgentPresence?.showDialogLoading('正在整理这一页手记…');
+      else L.AgentPresence?.clearDialogLoading();
+    }
+    if (!replay) {
+      if (turn?.finale) stage.dataset.endingTheme = turn.finale.visualTheme;
+      else delete stage.dataset.endingTheme;
+    }
     const visibleScript = run.phase === 'prelude' ? null : turn?.script?.id;
     const cursor = [run.slice, run.phase, turn?.target, visibleScript, turn?.beat, turn?.choice, turn?.script];
     if (frame && cursor.every((v, i) => v === frame[i])) return;
@@ -738,8 +763,10 @@ export function installTheatre(L, game, {
     play = turn.script;
     fork = play.beats.findIndex(b => b.choices);
     picked = turn.choice ?? -1;
+    decisions = new Map((turn.decisions ?? (picked >= 0
+      ? [{ afterBeat: fork, label: play.beats[fork].choices[picked].label }] : [])).map(d => [d.afterBeat, d.label]));
     const follow = picked >= 0 ? play.beats[fork].choices[picked].then : [];
-    beats = [...play.beats, ...(follow ?? []), ...(play.close ?? [])];
+    beats = picked < 0 ? play.beats : [...play.beats, ...(follow ?? []), ...(play.close ?? [])];
     paintHead();
     if (run.phase === 'settle') settle(instant);
     else {
@@ -799,7 +826,7 @@ export function installTheatre(L, game, {
     if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
       e.preventDefault();
       next();
-    } else if (phase === 'choice' && e.key >= '1' && e.key <= '3') {
+    } else if (phase === 'choice' && /^[1-9]$/.test(e.key)) {
       pick(Number(e.key) - 1);
     }
   }
@@ -936,7 +963,34 @@ export function installTheatre(L, game, {
     whisperEl = L.$('#whisper');
     dotsEl = L.$('#preludeDots');
     choicesEl = L.$('#choices');
+    freeForm = L.$('#sceneInputForm');
+    freeField = freeForm.querySelector('input');
+    freeField.addEventListener('compositionstart',()=>{composing=true;});
+    freeField.addEventListener('compositionend',()=>{composing=false;});
+    freeField.addEventListener('keydown',e=>{
+      if (e.key==='Enter' && (e.isComposing || composing || e.keyCode===229)) e.preventDefault();
+    });
+    freeForm.querySelector('#sceneLookback').addEventListener('click',async () => {
+      const before = game.get(), epoch = game.records.sessionEpoch;
+      if (!seasonFlow?.canLookback(before)) return;
+      const ok = await L.Confirm.lookback('继续相处');
+      if (ok && game.records.sessionEpoch === epoch && game.get().turn === before.turn && seasonFlow.canLookback(game.get()))
+        void chooseOnline({kind:'custom',text:seasonFlow.lookbackIntent}, true);
+    });
+    freeForm.addEventListener('submit',e=>{
+      e.preventDefault();
+      const text=freeField.value;
+      if (composing || freeForm.hidden || !text.trim() || !seasonFlow?.showInput(game.get())) return;
+      freeField.value='';
+      void chooseOnline({kind:'custom',text});
+    });
+    game.records?.onRecordsChanged(()=>{
+      if (phase==='choice' && choicesEl.classList.contains('is-open')) syncSceneInput();
+    });
+    game.records?.onSessionReset(()=>{freeField.value='';composing=false;});
     drops = L.$$('.choice', choicesEl);
+    choiceTemplate = drops[0].cloneNode(true);
+    choiceTemplate.querySelectorAll('.glass__body, .glass__light').forEach(el => el.remove());
     notesEl = L.$('#notes');
     whereEl = L.$('#notesWhere');
     replayHead = L.$('#memoryReplayHead');
@@ -970,7 +1024,7 @@ export function installTheatre(L, game, {
       const next = previewChoice(run, k);
       return {hydAt:next.vitals.hyd, pressAt:next.vitals.press, source:'choice'};
     });
-    drops.forEach((drop, k) => drop.addEventListener('click', () => pick(k)));
+    choicesEl.addEventListener('click', e => pick(drops.indexOf(e.target.closest('.choice'))));
 
     // Clicking the main dialogue box turns the page during a live slice.
     dialogEl.parentElement.addEventListener(

@@ -1,7 +1,7 @@
 import { hydBand, pressBand } from './runtime/game/readings.js';
 import { LocalWhisperProvider } from './runtime/game/whisper.js';
 
-export function installWhisper(game, provider = new LocalWhisperProvider()) {
+export function installWhisper(game, provider = new LocalWhisperProvider(), online) {
 const L = window.Lutie;
 let ticket;
 const stage = document.querySelector('#stage');
@@ -11,14 +11,21 @@ const name = dialog.querySelector('#dialogSpeaker'), letters = dialog.querySelec
 const trace = dialog.querySelector('.whisper-trace');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const segmenter = new Intl.Segmenter('zh', { granularity: 'grapheme' });
-const characters = value => Array.from(segmenter.segment(value), part => part.segment);
+function firstCharacters(value, limit) {
+  const chars = [];
+  for (const part of segmenter.segment(value)) {
+    chars.push(part.segment);
+    if (chars.length === limit) break;
+  }
+  return chars;
+}
 let state = 'idle', session = 0, timer, composing = false;
 let previousLine = '', lastSend = -Infinity, sent = [], recent = [];
 let place, slice, previousFocus, touchingGlass = false;
 const effects = new Set();
 
 function available() {
-  return !document.hidden && L.store.get('mode') === 'observe' && L.store.get('view') === 'human' &&
+  return !document.hidden && stage.dataset.route !== 'title' && L.store.get('mode') === 'observe' && L.store.get('view') === 'human' &&
     L.Theatre.phase() === 'idle' && ['brief','choose'].includes(game.get().phase) && !L.Passage.busy() &&
     !stage.matches('[data-modal],[data-ceremony],[data-memory-replay],.is-passing');
 }
@@ -31,7 +38,7 @@ function paint() {
   const label = input ? '送出低语' : '对露缇低语';
   key.setAttribute('aria-label', label);
   key.title = input ? label : label + '（T）';
-  key.setAttribute('aria-disabled', String(input && (!field.value.trim() || performance.now() - lastSend < 2500)));
+  key.setAttribute('aria-disabled', String(input && (!field.value.trim() || (!online?.enabled() && performance.now() - lastSend < 2500))));
 }
 function animate(el, frames, timing) {
   if (motion.matches) return;
@@ -67,6 +74,7 @@ function restore(giveFocus = false) {
   if (giveFocus && available()) (previousFocus?.matches('button') && previousFocus.isConnected ? previousFocus : key).focus({preventScroll:true});
 }
 function sync() {
+  if (state === 'error_frozen') { paint(); return; }
   if (state !== 'idle' && (!available() || slice !== game.get().slice || place !== L.Shore.place())) restore();
   paint();
 }
@@ -88,10 +96,12 @@ function open() {
 }
 function typed() {
   if (state !== 'input' || composing) return;
-  const chars = characters(field.value);
-  if (chars.length > 28) field.value = chars.slice(0, 28).join('');
+  if (!online?.enabled()) {
+    const chars = firstCharacters(field.value,29);
+    if (chars.length > 28) field.value = chars.slice(0,28).join('');
+  }
   paint();
-  trace.style.setProperty('--voice-origin', Math.min(85, 9 + characters(field.value.slice(0, field.selectionStart)).length * 2.5) + '%');
+  trace.style.setProperty('--voice-origin', Math.min(85, 9 + firstCharacters(field.value.slice(0, field.selectionStart),31).length * 2.5) + '%');
   for (const a of trace.getAnimations()) a.cancel();
   animate(trace, [{transform:'scaleX(.04)',opacity:0},{opacity:.68,offset:.23},{transform:'scaleX(1)',opacity:0}],420);
 }
@@ -103,30 +113,38 @@ function settle() {
 }
 function send() {
   if (state !== 'input' || composing || !available()) return;
-  const input = characters(field.value.trim()).slice(0,28).join('');
+  const connected = online?.enabled(), epoch = online?.epoch();
+  const input = connected ? field.value : firstCharacters(field.value.trim(),28).join('');
   const now = performance.now();
-  if (!input || now - lastSend < 2500) return;
-  lastSend = now;
-  sent = sent.filter(at => now - at < 10000);
-  sent.push(now);
-  const token = session, run = game.get();
-  const context = {cycle:run.cycle, hydBand:hydBand(run.vitals), pressBand:pressBand(run.vitals),
-    litNodes:[...run.web.litNodes], extinguishedNodes:[...run.web.extinguishedNodes],
-    ...(run.liveStars ? {liveStars:run.liveStars} : {}),
-    ...(run.extinguishedStars ? {extinguishedStars:run.extinguishedStars} : {}),
-    recent:[...recent]};
-  const tired = sent.length >= 3 && context.hydBand !== 'critical' && context.pressBand !== 'overload';
+  if (!input.trim() || (!connected && now - lastSend < 2500)) return;
+  const token = session;
+  function localReply() {
+    lastSend = now;
+    sent = sent.filter(at => now - at < 10000);
+    sent.push(now);
+    const run = game.get();
+    const context = {cycle:run.cycle, hydBand:hydBand(run.vitals), pressBand:pressBand(run.vitals),
+      litNodes:[...run.web.litNodes], extinguishedNodes:[...run.web.extinguishedNodes],
+      ...(run.liveStars ? {liveStars:run.liveStars} : {}),
+      ...(run.extinguishedStars ? {extinguishedStars:run.extinguishedStars} : {}),
+      recent:[...recent]};
+    const tired = sent.length >= 3 && context.hydBand !== 'critical' && context.pressBand !== 'overload';
+    return tired ? {text:'……', expression:'drowsy', glow:'steady'} : provider.reply(input,context,signal);
+  }
   ticket = new AbortController();
   const signal = ticket.signal;
-  const reply = tired ? Promise.resolve({text:'……', expression:'drowsy', glow:'steady'}) : Promise.resolve().then(()=>provider.reply(input,context,signal));
-  // The listening animation can outlast an immediate rejection. Observe it in the same turn.
-  const outcome = reply.then(value=>({value}),error=>({error}));
-  const live = expected => token === session && state === expected && available();
+  function attempt() {
+    // Observe immediate rejections while the listening prelude is still playing.
+    return Promise.resolve().then(async () => connected
+      ? online.request(input,place,signal) : {reply:await localReply()}).then(value=>({value}),error=>({error}));
+  }
+  const live = expected => token === session && state === expected && !signal.aborted && epoch === online?.epoch() && available();
+  const outcome = attempt();
   change('sending');
   field.value = '';
   name.textContent = 'LUTIE';
-  const chars = characters(input);
   if (!motion.matches) {
+    const chars = firstCharacters(input,28);
     const end = Math.min(360, (chars.length - 1) * 40);
     chars.forEach((ch, i) => {
       const span = document.createElement('span');
@@ -150,13 +168,28 @@ function send() {
     touchingGlass = !place;
     L.setExpression?.('curious', {glassTouch:touchingGlass, holdMs:850, quietBody:motion.matches});
     timer = setTimeout(async () => {
-      const response = await outcome;
+      let response = await outcome;
+      while (live('listening') && 'error' in response) {
+        if (!connected) { restore(); L.Feedback?.banner('archive','archive','低语未能送达'); return; }
+        const error = response.error;
+        if (error?.name === 'AbortError') { restore(); return; }
+        change('error_frozen');
+        const diagnostic = error?.diagnostic ?? {initial:{role:'fast',raw:'',elapsedMs:0,failure:String(error)},repairTrace:[]};
+        const action = await online.gate.recover(diagnostic,token,input,epoch,signal);
+        if (token !== session || signal.aborted) return;
+        if (action !== 'retry' || !available() || epoch !== online.epoch() || slice !== game.get().slice || place !== L.Shore.place()) {
+          restore(true); return;
+        }
+        change('listening');
+        response = await attempt();
+      }
       if (!live('listening')) return;
-      if ('error' in response) { restore(); L.Feedback?.banner('archive','archive','低语未能送达'); return; }
-      const result = response.value;
+      const {reply: result, diagnostic} = response.value;
+      if (connected) online.gate.record(diagnostic,token,input);
       game.recordWhisper?.(input,result.text);
+      if (!live('listening')) return;
       change('responding');
-      recent = [...recent.slice(-5), result.text];
+      if (!connected) recent = [...recent.slice(-5), result.text];
       stage.dataset.whisperGlow = motion.matches ? 'steady' : result.glow || 'steady';
       touchingGlass = !place && !!result.glassTouch;
       L.setExpression?.(result.expression, {body:result.body, glassTouch:touchingGlass,
@@ -202,7 +235,8 @@ L.Shore.on(sync);
 L.store.on('mode',sync,true);
 L.store.on('view',sync,true);
 game.subscribe(sync);
-new MutationObserver(sync).observe(stage,{attributes:true,attributeFilter:['data-modal','data-ceremony','data-memory-replay','class']});
+online?.onReset(() => { restore(); recent = []; sent = []; lastSend = -Infinity; });
+new MutationObserver(sync).observe(stage,{attributes:true,attributeFilter:['data-route','data-modal','data-ceremony','data-memory-replay','class']});
 document.addEventListener('visibilitychange',sync);
 window.addEventListener('pagehide',() => restore());
 change('idle');

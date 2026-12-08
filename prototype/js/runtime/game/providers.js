@@ -1,6 +1,6 @@
 import { waningScript, latePresentation } from "./waning-scenes.js";
 import { drawOutingItem } from "./outings.js";
-import { itemScene, instituteScene, outingScene, reportEcho, witnessedReport, withOutingFrame, } from "./outing-scenes.js";
+import { itemScene, outingScene, withOutingFrame, } from "./outing-scenes.js";
 import { seasonalStudy, singularityScript } from "./studies.js";
 import { ASSOCIATIONS, NODES } from "./catalog.js";
 import { roomScript } from "./scripts.js";
@@ -36,16 +36,23 @@ export const BODY_CUES = [
     'shake',
     'brace',
 ];
+export function validBeat(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+        return false;
+    const b = value;
+    const touch = b.glassTouch;
+    return typeof b.text === 'string' && !!b.text.trim() && ['inner', 'yuma', 'lutie'].includes(b.speaker ?? '') &&
+        !!b.expression && EXPRESSIONS.includes(b.expression) && (b.body === undefined || BODY_CUES.includes(b.body)) &&
+        (b.glow === undefined || typeof b.glow === 'string') && (b.pulse === undefined || typeof b.pulse === 'boolean') &&
+        (touch === undefined || typeof touch === 'boolean' || (!!touch && typeof touch === 'object' && !Array.isArray(touch) &&
+            typeof touch.active === 'boolean' && (touch.press === undefined || Number.isFinite(touch.press))));
+}
 export class StaticContentProvider {
     async generateSlice(ctx) {
         const item = ctx.outing ? await this.resolveOutingItem(ctx.outing.dest, ctx.outing.mode, ctx) : null;
         let script;
         if (ctx.singularity)
-            script = ctx.instituteYear
-                ? witnessedReport(ctx.singularity, ctx.instituteYear)
-                : singularityScript(ctx.singularity);
-        else if (ctx.instituteYear)
-            script = instituteScene(ctx.instituteYear);
+            script = singularityScript(ctx.singularity);
         else if (ctx.cycle >= 7)
             script = waningScript(ctx);
         else if (ctx.catalyst)
@@ -56,12 +63,11 @@ export class StaticContentProvider {
             script = seasonalStudy(ctx, roomScript(ctx));
         if (ctx.outing && item)
             script = withOutingFrame(script, ctx.outing, item);
-        script = reportEcho(script, ctx);
         if (ctx.cycle >= 7)
             return latePresentation(script, ctx);
-        if (ctx.singularity || ctx.instituteYear)
+        if (ctx.singularity)
             return script;
-        const fork = script.beats[2];
+        const fork = script.beats.at(-1);
         const choices = await Promise.all(fork.choices.map(async (choice) => {
             const effects = [...choice.effects];
             // New knowledge receives its first satellites here. When a study is
@@ -91,7 +97,7 @@ export class StaticContentProvider {
             }
             return { ...choice, effects };
         }));
-        return { ...script, beats: [...script.beats.slice(0, 2), { ...fork, choices }] };
+        return { ...script, beats: [...script.beats.slice(0, -1), { ...fork, choices }] };
     }
     async resolveLinkBridge(a, b, ctx) {
         const entry = ASSOCIATIONS.find(({ pair }) => pair.includes(a) && pair.includes(b));

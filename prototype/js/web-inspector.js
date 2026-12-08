@@ -598,9 +598,6 @@ function init(webEl) {
       dismiss.focus({ preventScroll: true });
     }
   });
-  L.store.on('mode', (mode, previous) => {
-    if (mode !== 'web' && previous === 'web') focus(null);
-  }, true);
   game.subscribe(render);
   render();
 }

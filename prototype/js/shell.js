@@ -7,6 +7,7 @@ import './confirm.js';
 import { installTitle } from './title.js';
 import { installAgentPresence } from './agent-presence.js';
 import { createGame } from './runtime/browser/store-v3.js';
+import { createErrorGate } from './runtime/llm/error-gate.js';
 import { installAudio } from './runtime/audio/lutie-bridge.js';
 import { fitStage } from './stage-layout.js';
 import { sceneArt } from './scene-backgrounds.js';
@@ -52,6 +53,24 @@ export async function installShell(stage, params, direct) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let chamber, chamberMount, system, systemMount, port, transition;
   let title;
+  const errorGate = createErrorGate({
+    epoch: () => game.sessionEpoch,
+    choose: (signal, {lane, word}) => L.Confirm.choose({
+      caption:lane ?? '观察窗', title:word ? '这句题词还没落下' : lane ? '这一页暂时停住了' : '声音没有传回来',
+      note:word ? '星图已记录，可以再听一次，也可以留下原词。' : lane ? '已经发生的相处还在。可以再试一次，也可以沿既有记录继续。' : '这句话还留在窗边。可以再试一次，或等会儿再说。',
+      actions:[lane ? {id:'default',label:word ? '保留默认词' : '使用默认继续'} : {id:'abandon',label:'放弃这句'},{id:'settings',label:'前往设置与调试'},{id:'retry',label:'重新尝试'}],
+      dismissible:false, signal,
+    }),
+    async openSettings() {
+      const requestId = errorGate.debugBridge.read()?.requestId;
+      const ui = await ensureSystem();
+      const current = errorGate.debugBridge.read();
+      if (current?.canRetry && current.requestId === requestId) ui.open('ai');
+    },
+    closeSettings: () => L.System.close(),
+  });
+  game.onSessionReset(errorGate.reset);
+  L.store.on('mode', (mode, previous) => { if (previous === 'system' && mode !== 'system') errorGate.settingsClosed(); });
   stage.dataset.engine = 'v3';
   if (preview || showcase) stage.dataset.preview = params.get('preview');
   stage.querySelector('#demo')?.setAttribute('hidden', '');
@@ -75,7 +94,7 @@ export async function installShell(stage, params, direct) {
 
   function ensureSystem() {
     return systemMount ??= import('./system.js').then(({ installSystem }) => {
-      system = installSystem(L, runPort, stage, applySettings, enterLoaded);
+      system = installSystem(L, runPort, stage, applySettings, enterLoaded, errorGate.debugBridge);
       if (port) system.attach(port);
       return system;
     }).catch(error => {
@@ -151,7 +170,7 @@ export async function installShell(stage, params, direct) {
     const loading = import('./v3-play.js');
     chamberMount = (async () => {
       const { mountChamber } = await loading;
-      chamber = await mountChamber(L, { stage, params, game, runPort, sample, preview, showcase, presenceDemo });
+      chamber = await mountChamber(L, { stage, params, game, runPort, sample, preview, showcase, presenceDemo, errorGate });
       await still;
       await nextFrame();
     })().catch(error => {
@@ -175,6 +194,7 @@ export async function installShell(stage, params, direct) {
       chamber.resume();
       if (!restore && fromTitle) L.Opening?.beginIfNeeded(runPort.get(), replayOpening);
       title.dismiss();
+      chamber.resumeSeason?.();
       await nextFrame();
       delete stage.dataset.routing;
     })().catch(error => {
@@ -193,13 +213,24 @@ export async function installShell(stage, params, direct) {
   }
 
   function showTitle({ historyMethod = 'push', focusFirst = true } = {}) {
-    if (transition || stage.dataset.modal || overlayOpen() ||
-        stage.hasAttribute('data-presence') || L.Passage?.busy()) return;
+    if (transition || ((stage.dataset.modal || overlayOpen()) && !canLeaveRecovery()) ||
+        (stage.hasAttribute('data-presence') && !canLeaveRecovery()) || L.Passage?.busy()) return;
     L.Opening?.abort();
+    if (stage.dataset.route === 'play') {
+      const closeDebug = errorGate.debugBridge.read()?.canRetry;
+      game.invalidateSession();
+      if (closeDebug) L.System.close();
+    }
     stage.dataset.route = 'title';
     syncHash('title', historyMethod);
     chamber?.suspend();
     title.show({ focusFirst });
+  }
+
+  function canLeaveRecovery() {
+    if (!errorGate.pending) return false;
+    if (stage.dataset.modal) return !!stage.querySelector('#actionConfirm[data-multiple]:not([hidden])');
+    return errorGate.debugBridge.read()?.canRetry === true;
   }
 
   function restoreLoaded() {
@@ -210,6 +241,7 @@ export async function installShell(stage, params, direct) {
       if (!['prelude', 'theatre', 'settle'].includes(phase)) L.Shore.restore('');
       L.Theatre.restorePlace();
     }
+    chamber?.resumeSeason?.();
   }
 
   function enterLoaded() {
@@ -222,6 +254,10 @@ export async function installShell(stage, params, direct) {
 
   title = installTitle(L, runPort, { enterPlay, showTitle, ensureSystem, reportError });
   window.addEventListener('hashchange', () => {
+    if ((!location.hash || location.hash === '#/title') && canLeaveRecovery()) {
+      showTitle({ historyMethod:'replace' });
+      return;
+    }
     if (transition || stage.dataset.modal || overlayOpen() ||
         stage.hasAttribute('data-presence') || L.Passage?.busy()) {
       syncHash(stage.dataset.route, 'replace');

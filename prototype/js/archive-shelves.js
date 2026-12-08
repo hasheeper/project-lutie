@@ -12,7 +12,7 @@ const pad2 = n => String(n ?? 0).padStart(2, '0');
 
 export function archiveShelves(game) {
   let left, right, refresh, archiveTab, page = 0, index = 0, volume = 0, section, signature = '';
-  const stages = Object.keys(stageNames);
+  const stagesFor = view => Object.keys(stageNames).filter(id => id !== 'NORLENS' || view.canonArchive[id]?.length);
   const pageSize = tab => tab === 'cabinet' ? 4 : 5;
   const unlocked = () => game.get().metaUnlocked;
 
@@ -45,6 +45,7 @@ export function archiveShelves(game) {
 
     const L = window.Lutie;
     const v = game.get();
+    const stages = stagesFor(v);
     const size = pageSize(tab);
     const entries = tab === 'cabinet' ? v.cabinet : tab === 'wild' ? v.wildArchive : stages;
     const maxPage = tab === 'canon' ? 0 : Math.max(0, Math.ceil(entries.length / size) - 1);
@@ -203,7 +204,7 @@ export function archiveShelves(game) {
         '<div class="ending-prints">' +
           record.stage.keySnapshots.map(c => printCard(c, record, game)).join('') +
         '</div>' +
-        sealedRow;
+        sealedRow + (record.gmNote ? '<p class="shelf-provenance">'+esc(record.gmNote)+'</p>' : '');
       right.innerHTML = `<article class="archive-sheet shelf-detail shelf-detail--ending" data-detail="${tab}"><div class="archive-sheet__body">${body}</div>${action}</article>`;
     } else {
       const title = tab === 'canon' ? stageNames[stages[index]] : SHELVES.find(s => s.id === tab)?.zh || '';
@@ -244,7 +245,7 @@ export function archiveShelves(game) {
     left.addEventListener('keydown', e => {
       if (!e.target.closest('[data-shelf-index]') || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
       const tab = archiveTab();
-      const n = tab === 'cabinet' ? game.get().cabinet.length : tab === 'canon' ? stages.length : game.get().wildArchive.length;
+      const n = tab === 'cabinet' ? game.get().cabinet.length : tab === 'canon' ? stagesFor(game.get()).length : game.get().wildArchive.length;
       index = Math.max(0, Math.min(n - 1, index + (e.key === 'ArrowLeft' ? -1 : 1)));
       page = tab === 'canon' ? 0 : Math.floor(index / pageSize(tab));
       volume = 0;

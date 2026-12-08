@@ -3,7 +3,7 @@ import { sceneBeats, sceneLocation } from "../game/scenes-v3.js";
 import { starMetrics } from "../game/concept-graph.js";
 import { hydBand } from "../game/readings.js";
 import { parseGame } from "../game/save-v3.js";
-import { defaults, emptyConfig, validConfig } from "./preferences.js";
+import { defaults, emptyConfig, normalizeConfig, validConfig } from "./preferences.js";
 export const keys = { core: 'lutie.game.core.v3', slots: 'lutie.game.slots.v3', settings: 'lutie.settings.v1', config: 'lutie.llm.config.v1' };
 export const slotIds = Array.from({ length: 6 }, (_, i) => 'slot-' + (i + 1));
 export const slotNoteLimit = 28;
@@ -16,7 +16,7 @@ function metadata(state, mode) {
     const shot = turn && sceneLocation(turn);
     const locationKey = shot?.kind === 'room' ? shot.room : shot?.kind === 'outing' ? shot.dest : 'pool';
     const script = turn?.script;
-    const choice = turn?.choice != null ? script?.beats[2]?.choices?.[turn.choice] : undefined;
+    const choice = turn?.choice != null ? script?.beats.at(-1)?.choices?.[turn.choice] : undefined;
     const line = run.phase === 'theatre' && script && turn ? sceneBeats(script, choice)[turn.beat]?.text.trim() : '';
     const quote = line || run.snapshots.at(-1)?.quote?.trim() || run.seasonBrief.summary.split(/[，。]/u, 1)[0] + '。';
     const excerpt = Array.from(quote.replaceAll('{cycle}', String(run.cycle).padStart(2, '0'))
@@ -131,7 +131,7 @@ export function createGame({ initial, storage, onError = () => { } } = {}) {
             Object.assign(settings, { [k]: prefs[k] });
     }
     const storedConfig = readJSON(keys.config);
-    let config = validConfig(storedConfig) ? storedConfig : emptyConfig();
+    let config = validConfig(storedConfig) ? normalizeConfig(storedConfig) : emptyConfig();
     let corrupt = null, auto = null;
     const raw = read(keys.core);
     if (raw !== null) {
@@ -159,7 +159,16 @@ export function createGame({ initial, storage, onError = () => { } } = {}) {
     const recordsChanged = () => { for (const notify of recordListeners)
         notify(); };
     let delivering = false;
+    let sessionEpoch = 0;
+    const resetListeners = new Set();
+    function invalidateSession() {
+        sessionEpoch++;
+        for (const notify of resetListeners)
+            notify();
+    }
     function publish(next, restored = false) {
+        if (restored || current.run.runIndex !== next.run.runIndex)
+            invalidateSession();
         const old = view;
         const events = restored ? [] : diffAnimations(current, next);
         view = readGame(next);
@@ -201,7 +210,7 @@ export function createGame({ initial, storage, onError = () => { } } = {}) {
         return true;
     }
     function restore(saved) {
-        const next = { version: 3, run: saved.run, profile: mergeProfile(current.profile, saved.profile) };
+        const next = { version: 3, run: structuredClone(saved.run), profile: mergeProfile(current.profile, saved.profile) };
         const start = saved.folio.opening ?? starting(next);
         if (!persist(next, start))
             return false;
@@ -210,6 +219,8 @@ export function createGame({ initial, storage, onError = () => { } } = {}) {
         return true;
     }
     const port = {
+        get sessionEpoch() { return sessionEpoch; }, invalidateSession,
+        onSessionReset(fn) { resetListeners.add(fn); return () => resetListeners.delete(fn); },
         get: () => view, select: (fn) => fn(current),
         get settings() { return { ...settings }; }, get config() { return structuredClone(config); },
         setSetting(k, v) {
@@ -224,9 +235,12 @@ export function createGame({ initial, storage, onError = () => { } } = {}) {
             return true;
         },
         setConfig(value) {
-            if (!validConfig(value) || !write([[keys.config, JSON.stringify(value)]]))
+            if (!validConfig(value))
                 return false;
-            config = JSON.parse(JSON.stringify(value));
+            const serialized = JSON.stringify(normalizeConfig(value));
+            if (!write([[keys.config, serialized]]))
+                return false;
+            config = JSON.parse(serialized);
             recordsChanged();
             return true;
         },

@@ -35,7 +35,7 @@ function settleRoom(state, action = pool, choice = 0) {
   return game.settleSlice(game.applyChoice(game.playScene(game.commitAction(state, action)), choice));
 }
 
-test('six equal canon routes include any pair of surviving mature or high-order minds for Reversal', () => {
+test('five canon routes include any pair of surviving mature or high-order minds for Reversal', () => {
   const base = summary();
   assert.equal(confirm(base).run.ending.stage.stageId, 'STILL_WATER');
   assert.equal(confirm(base, 'farewell').run.ending.stage.stageId, 'LETTING_GO');
@@ -55,13 +55,14 @@ test('six equal canon routes include any pair of surviving mature or high-order 
   assert.equal(confirm({ ...selfOnly, run: { ...selfOnly.run, history: [{ outing }] } }, 'release').run.ending.stage.stageId, 'FOG_SEA');
   const { institute } = pair.run;
   const disclosed = { ...pair, run: { ...pair.run, institute: { ...institute, reports: { ...institute.reports, 3: 'report' } } } };
-  assert.equal(confirm(disclosed, 'keep'), disclosed);
-  const ending = confirm(disclosed, 'institute').run.ending;
-  assert.equal(ending.stage.stageId, 'NORLENS');
+  assert.equal(confirm(disclosed, 'institute'), disclosed);
+  assert.ok(!game.readGame(disclosed).finale.intents.includes('institute'));
+  const ending = confirm(disclosed, 'keep').run.ending;
+  assert.equal(ending.stage.stageId, 'PRIVATE_GARDEN');
   assert.equal(ending.beats.length, 6);
   assert.equal(ending.stage.keySnapshots.length, 3);
   assert.match(ending.stage.toneGuardrail, /选择/);
-  assert.equal(game.finalizeRun(disclosed, { intent: 'institute', nodeIds: [] }, 123, [{ text: '无效台词' }]), disclosed);
+  assert.equal(game.finalizeRun(disclosed, { intent: 'keep', nodeIds: [] }, 123, [{ text: '无效台词' }]), disclosed);
 });
 
 test('wild routing covers the exact 1.3 edge, absence of fruit and the single combined crystal choice', () => {
@@ -140,17 +141,21 @@ test('research unlocks from prior-run facts and only issued physical instruments
   previous = { ...previous, profile: { ...previous.profile, researchFacts: ['dried_out', 'outing_strain', 'cycle_7_decay'] } };
   const next = game.startNextRun(confirm(previous), []);
   assert.deepEqual(next.run.research.eligible, ['local_mist_seat', 'soundproof_carrier', 'ether_tuning_fork']);
-  assert.equal(game.claimInstrument(next, 'local_mist_seat'), next);
-  let report = atSeason(next, 14);
-  for (const id of report.run.research.eligible) report = game.claimInstrument(report, id);
-  assert.equal(report.run.research.claimed.length, 3);
-  const plain = atSeason(next, 14);
+  const active = game.commitAction(next, pool);
+  assert.equal(game.claimInstrument(active, 'local_mist_seat'), active);
+  let equipped = game.claimInstrument(next, 'local_mist_seat');
+  assert.deepEqual(equipped.run.research.claimed, ['local_mist_seat']);
+  assert.equal(game.claimInstrument(equipped, 'local_mist_seat'), equipped);
+  equipped = game.chooseAction(equipped);
+  for (const id of equipped.run.research.eligible) equipped = game.claimInstrument(equipped, id);
+  assert.equal(equipped.run.research.claimed.length, 3);
+  const plain = game.chooseAction(next);
   const shore = room('living');
-  assert.ok(game.forecastAction(report, shore).impact.hydrationFill > game.forecastAction(plain, shore).impact.hydrationFill);
+  assert.ok(game.forecastAction(equipped, shore).impact.hydrationFill > game.forecastAction(plain, shore).impact.hydrationFill);
   const outing = { kind: 'outing', mode: 'carry', dest: 'street' };
-  assert.ok(game.forecastAction(report, outing).impact.pressureFill < game.forecastAction(plain, outing).impact.pressureFill);
+  assert.ok(game.forecastAction(equipped, outing).impact.pressureFill < game.forecastAction(plain, outing).impact.pressureFill);
   const tide = state => game.forecastAction(game.selectAir(state, 'tide'), shore).impact.pressureFill;
-  assert.ok(tide(report) < tide(plain));
+  assert.ok(tide(equipped) < tide(plain));
 });
 
 test('v3 save starts fresh on old or invalid JSON and rejects dangling active graph references', () => {
@@ -181,8 +186,8 @@ test('scene location separates the chosen action from the room used by the actua
     { state: fresh, action: trip('shoal', 'solo'), location: { kind: 'window' } },
     { state: fresh, action: trip('shoal', 'carry'), location: { kind: 'outing', dest: 'shoal' } },
     { state: fresh, action: trip('institute', 'carry'), location: { kind: 'outing', dest: 'institute' } },
-    { state: atSeason(fresh, 12), action: trip('institute', 'carry'), location: { kind: 'window' }, script: 'institute-3' },
-    { state: atSeason(fresh, 33), action: room('office'), location: { kind: 'window' }, script: 'institute-7' },
+    { state: atSeason(fresh, 12), action: trip('institute', 'carry'), location: { kind: 'outing', dest: 'institute' }, script: 'outing-institute-carry' },
+    { state: atSeason(fresh, 33), action: room('office'), location: { kind: 'window' }, script: 'wane-familiar' },
   ];
   for (const { state, action, location, script } of cases) {
     const theatre = game.playScene(game.commitAction(state, action));
@@ -192,11 +197,7 @@ test('scene location separates the chosen action from the room used by the actua
     const outing = action.kind === 'outing' ? { dest: action.dest, mode: action.mode } : null;
     assert.deepEqual(scene.outing, outing);
     if (script) assert.equal(scene.id, script);
-    if (script?.startsWith('institute-')) {
-      const disclosed = game.settleSlice(game.applyChoice(theatre, 1));
-      assert.equal(disclosed.run.institute.supportLevel, theatre.run.institute.supportLevel + 1);
-      assert.equal(disclosed.run.inspirationBonus, state.run.cycle < 7 ? 1 : 0);
-    }
+    assert.deepEqual(game.settleSlice(game.applyChoice(theatre, 1)).run.institute, fresh.run.institute);
     const archive = game.readGame(game.settleSlice(game.applyChoice(theatre, 0))).memories.at(-1);
     assert.deepEqual(archive.location, location);
     assert.deepEqual(archive.outing, outing);

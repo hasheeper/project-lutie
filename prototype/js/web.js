@@ -369,7 +369,7 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
       if (!n.onChart || n.extinguished) { n.sats = []; n.clusterKey = null; continue; }
       const ambient = web.ambientSats.filter(s => s.hostId === n.id);
       const seeds = web.seedSats.filter(s => s.hostId === n.id && !s.promoted);
-      const key = JSON.stringify([ambient.map(s => [s.id, s.lost]), seeds.map(s => s.id)]);
+      const key = JSON.stringify([ambient.map(s => [s.id, s.lost, s.zh]), seeds.map(s => s.id)]);
       if (key === n.clusterKey) continue;
       const recorded = new Set([...ambient, ...seeds].map(s => s.zh));
       const traces = n.traces.filter(([, zh]) => !recorded.has(zh));
@@ -2606,7 +2606,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
   }
 
   function inspirationInk(state, previous) {
-    const capacity = actions?.inspirationCapacity?.(state) ?? inspirationBudget(state.air, state.institute);
+    const capacity = actions?.inspirationCapacity?.(state) ?? inspirationBudget(state.air);
     const gems = budgetEl.firstElementChild;
     const changed = previous && previous.slice === state.slice;
     const paid = changed && state.inspirationSpent > previous.inspirationSpent;
@@ -2626,10 +2626,10 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     }
     budgetEl.classList.toggle('is-empty', state.inspiration === 0);
     const empty = actions && state.inspiration === 0;
-    const caption = empty ? state.cycle >= 7 ? '退潮封线' : state.inspirationSpent ? '余光已用' : '待凝灵感' : '连线灵感';
+    const caption = empty ? state.inspirationSpent ? '余光已用' : '待凝灵感' : '连线灵感';
     budgetEl.querySelector('small').textContent = caption;
-    const hint = empty ? state.cycle >= 7 ? '退潮期间，星线静止。' : state.inspirationSpent
-      ? '本季灵感已经牵成星线。' : state.phase === 'brief' || state.phase === 'choose'
+    const hint = empty ? state.inspirationSpent
+      ? '本季灵感已经牵成星线。' : state.cycle < 7 && (state.phase === 'brief' || state.phase === 'choose')
       ? '可在地图选择以太潮汐，凝起灵感。' : '新的理解也会凝成灵感。'
       : state.inspiration ? '本季可以牵起星线。' : '本季灵感已用尽。';
     budgetEl.title = hint;
@@ -2710,8 +2710,10 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
   }
 
   function projectBridges(beads, previous = []) {
-    return beads.map(b => previous.find(p => p.id === b.id) ?? {
-      id:b.id, zh:b.name, en:'', s:.5, side:1, bornAt:-10, x:0, y:0, nx:0, ny:0, shown:0,
+    return beads.map(b => {
+      const bead = previous.find(p => p.id === b.id);
+      if (bead) { bead.zh = b.name; return bead; }
+      return {id:b.id, zh:b.name, en:'', s:.5, side:1, bornAt:-10, x:0, y:0, nx:0, ny:0, shown:0};
     });
   }
 
@@ -3112,7 +3114,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
 
   function onDown(e) {
     if (L.store.get('mode') !== 'web' || e.button) return;
-    if (e.target.closest('.w, .lobes, .entry, .console-tabs-crest, .console-wing, .web__foot, [data-bud]')) return;
+    if (e.target.closest('.w, .lobes, .entry, .console-tabs-crest, .console-wing, .web__foot, .web__word-notice, [data-bud]')) return;
     endSeasonTour(false);
     const el = e.target.closest('.web__node');
     const n = el ? nodes[Number(el.dataset.i)] : null;
@@ -3304,6 +3306,11 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     status.className = 'web__status';
     status.append(decayNote);
     webEl.append(status);
+    if (actions?.words) {
+      const notice = document.createElement('button');
+      notice.type = 'button'; notice.className = 'web__word-notice';
+      webEl.append(notice); actions.words.attach(notice);
+    }
     finishButton.addEventListener('click', () => {
       if (game.get().phase !== 'web_step') return;
       endSeasonTour();
@@ -3386,10 +3393,12 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
         ensureBuffers();
         playDockInk(340);
         startDecay();
+        if (prev === 'system' && actions?.words?.recovering) return;
         if (game.update) { beginSeasonTour(game.get()); game.update(revealWeb); }
         entry?.classList.remove('has-news');
         // Each opening starts from the whole web.
         focused = null;
+        L.WebInspector.focus(null);
         cam.tx = cam.x = 0;
         cam.ty = cam.y = 0;
         cam.tz = cam.fit;
@@ -3408,7 +3417,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
         hovered = null;
         pan = null;
         stage.classList.remove('is-panning');
-        L.WebInspector?.focus(null);
+        if (mode !== 'system' || !actions?.words?.recovering) L.WebInspector.focus(null);
         releaseBuffers = setTimeout(() => {
           if (L.store.get('mode') !== 'web') {
             for (const buffer of [canvas, soft, softer]) buffer.width = buffer.height = 0;

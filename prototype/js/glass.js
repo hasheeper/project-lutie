@@ -8,7 +8,7 @@
 
    The body is clear in the middle. Only the rim, where the surface curves
    down to the glass, bends the view (a displacement map; Chromium only — other
-   engines keep a plain soft blur). Nothing outlines the shape: the side facing
+   engines keep the surface tint). Nothing outlines the shape: the side facing
    the key light carries one wet highlight, the far side gathers a little of
    the light that passed through, and in between the edge is left to the dark. */
 (function (L) {
@@ -408,8 +408,7 @@
     ].join('');
     L.$('.defs defs').appendChild(filter);
 
-    const blur = o.blur ? ` blur(${o.blur}px)` : '';
-    return `url(#lens-${name})${blur} saturate(1.3) brightness(1.08)`;
+    return `url(#lens-${name}) saturate(1.3) brightness(1.08)`;
   }
 
   /* ── Build and mount ──────────────────────────────────── */

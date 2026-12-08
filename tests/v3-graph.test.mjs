@@ -89,10 +89,10 @@ test('both promotion topologies retain the specified endpoint weights and respec
     { kind: 'promote', satelliteId: second.id, concept: { name: '微温', points: { p: 25, k: 0, m: 0 } } },
     ...['一', '二', '三'].map(name => ({ kind: 'add_satellite', nodeId: 'water', concept: { name, points: { p: 12, k: 0, m: 0 } } })),
   ], quota);
-  assert.equal(result.satellites[second.id].status, 'attached');
+  assert.equal(result.satellites[second.id].status, 'promoted');
   assert.equal(result.nodes[star.id].repeatCount, 1);
-  assert.equal(findConcept(result, '微温'), undefined);
-  assert.deepEqual(quota, { added: 2, promoted: true });
+  assert.equal(findConcept(result, '微温').id, result.satellites[second.id].promotedTo);
+  assert.deepEqual(quota, { added: 3, promoted: true });
 });
 
 test('unoriented loop keys are stable, chorded quads are absent and a dense 42-node graph yields only triangles', () => {

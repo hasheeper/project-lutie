@@ -5,7 +5,7 @@ import { mountArchiveRelief } from './archive-relief.js';
 
 /* LUTIE OS — Live ARCHIVE Controller (3 Subtabs: Sensorial Relics / Snapshots / Research Log).
    Mounts cleanly into `#consoleArchiveLeft` and the wide 568×672 Right Detail Wing (`#consoleRightSlot`). */
-export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMemory, cameraPlace, reportReadings, shelves, catalogue = NODES}) {
+export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMemory, cameraPlace, shelves, catalogue = NODES}) {
 
   const SUBTABS = [
     { key: 'relics', zh: '感官信物', en: 'SENSORIAL RELICS' },
@@ -497,8 +497,7 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
       const litCount = run.web.litNodes.length;
       const webReading = litCount <= 8 ? '初现微光' : litCount <= 18 ? '渐成星脉' : litCount <= 30 ? '群星交织' : '星网繁密';
       const facts = relicField('archive', '观察周期', 'CYCLE ' + pad2(run.cycle), { detail: stageOf(run.cycle) ?? '观察舱 01' }) +
-        relicField('cognition', '星图状态', webReading, { detail: run.cycle >= 7 ? '退潮守望中' : '持续延展' }) +
-        relicField('locate', '例行回访', '第 3、5、7 年');
+        relicField('cognition', '星图状态', webReading, { detail: run.cycle >= 7 ? '退潮守望中' : '持续延展' });
       rightSlot.innerHTML = archiveSheet('archive-research', stamp + brief + `<dl class="relic-fields research-brief">${facts}</dl>`,
         archiveAction('goto-map', '前往空间调度', 'FACILITY', 'facility'));
       return;
@@ -568,27 +567,9 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
     }
   }
   function renderLog(run) {
-    const inst = run.institute || { reports: { 3: null, 5: null, 7: null }, supportLevel: 0, scrutiny: 0 };
     const logs = [...(run.history || [])].reverse(); // newest first
     if (selectedLogIdx >= logs.length) selectedLogIdx = 0;
     const active = logs[selectedLogIdx] || null;
-
-    const repSummary = [3, 5, 7].map((yr) => {
-      const r = inst.reports?.[yr];
-      const done = r === 'hide' || r === 'report';
-      const txt = r === 'hide' ? '隐瞒' : r === 'report' ? '上报' : '';
-      return `<span class="cslot-inst-mark${done ? ' is-done' : ''}">` +
-        `<i aria-hidden="true"></i><em>Y${yr}</em>${txt ? `<b>${txt}</b>` : ''}</span>`;
-    }).join('');
-
-    const report = reportReadings?.(inst);
-    const ribbonHtml =
-      '<div class="cslot-inst-ribbon">' +
-        `<div class="cslot-inst-kv"><span>补给</span><b>${report?.support ?? inst.supportLevel}</b></div>` +
-        '<i class="cslot-inst-sep" aria-hidden="true"></i>' +
-        `<div class="cslot-inst-kv"><span>关注</span><b class="${inst.scrutiny > 0 ? 'is-amber' : ''}">${report?.scrutiny ?? inst.scrutiny}</b></div>` +
-        `<div class="cslot-inst-years"><span class="cslot-inst-years__hd">回访</span>${repSummary}</div>` +
-      '</div>';
 
     let rowsHtml;
     if (!logs.length) {
@@ -646,7 +627,7 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
         '</div>';
     }
 
-    renderCatalog(ribbonHtml, rowsHtml);
+    renderCatalog('', rowsHtml);
 
     renderResearchDetail(run, active);
   }
@@ -668,7 +649,7 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
     const selection = () => `${subtab}:${selectedRelicId}:${selectedSnapIdx}:${selectedLogIdx}`;
     const inputs = subtab === 'relics' ? [run.items, run.web, run.history, run.phase]
       : subtab === 'snapshots' ? [run.snapshots, run.history, run.items, run.web, run.slice, run.cycle]
-      : [run.history, run.institute, run.snapshots, run.web.litNodes, run.web.ambientSats, run.peakNodes, run.slice, run.cycle];
+      : [run.history, run.snapshots, run.web.litNodes, run.web.ambientSats, run.peakNodes, run.slice, run.cycle];
     inputs.push(shelves?.unlocked());
     if (selection() === lastDetailKey && senseFilter === lastFilter && inputs.every((v, i) => v === lastInputs[i])
       && leftEl.childElementCount && rightSlot.childElementCount) return;

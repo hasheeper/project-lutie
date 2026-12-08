@@ -1,8 +1,7 @@
-import type { SliceContext, AuthoredScript as SliceScript } from './providers.ts';
-import { DESTINATIONS, DISTANT_WORD, type Destination, type InstituteYear, type Outing } from './outings.ts';
-import type { PlacedItem, SeedSat, StarBud } from './state.ts';
+import type { AuthoredScript as SliceScript } from './providers.ts';
+import { DESTINATIONS, DISTANT_WORD, type Destination, type Outing } from './outings.ts';
+import type { PlacedItem, SeedSat } from './state.ts';
 import { NODES } from './catalog.ts';
-import { singularityScript } from './studies.ts';
 
 const rooms: Record<string, string> = {
   pool: '亲水台',
@@ -110,102 +109,6 @@ export function outingScene(outing: Outing, item: PlacedItem): SliceScript {
   };
 }
 
-function instituteChoices(year: InstituteYear) {
-  return [
-    {
-      decision: 'hide' as const,
-      label: '隐瞒她的智慧，只交生理观察',
-      hint: '保留秘密 · 减轻压力',
-      quote: '……这句话，只有你听见。',
-    },
-    {
-      decision: 'report' as const,
-      label: '如实上报，申请高级支持',
-      hint: '获得支持 · 增加关注与压力',
-      quote: '……你把我的声音，交给他们听了吗？',
-    },
-  ].map((c) => ({ ...c, effect: { kind: 'report' as const, year, decision: c.decision } }));
-}
-function requestLine(year: InstituteYear) {
-  if (year === 3) return '研究所第一次追问了她模仿敲击的记录。回函的末行只留了一个问题：她能主动回答吗？';
-  if (year === 5) return '本部送来的复访单上，有人把她上一次回答的节奏圈了出来，要我确认那是不是语言。';
-  return '舱门已经封好。研究员把来访箱放在潜邮管外，留下最后一张关于她认知能力的核对表。';
-}
-export function instituteScene(year: InstituteYear): SliceScript {
-  const branches = instituteChoices(year);
-  return {
-    id: 'institute-' + year,
-    where: '研究所联络 · 第 ' + year + ' 年',
-    beats: [
-      { speaker: 'inner', text: requestLine(year), expression: 'calm', body: 'open' },
-      { speaker: 'lutie', text: '……你在写，我说过的话？', expression: 'puzzled', body: 'peek' },
-      {
-        speaker: 'inner',
-        text: '多写一句，研究所或许会拨给她更好的设备；这张记录也将离开我们的观察舱。',
-        expression: 'curious',
-        choices: branches.map((c) => ({
-          label: c.label,
-          hint: c.hint,
-          nodeId: 'name',
-          snapshotQuote: c.quote,
-          effects: [c.effect],
-          then: [
-            {
-              speaker: 'inner',
-              text:
-                c.decision === 'hide'
-                  ? '我合起速记，只把温度、水量和伞缘读数抄进回函。'
-                  : '我把对话原句抄在附件上，签字申请一组新的维生补给。',
-              expression: 'calm',
-            },
-            {
-              speaker: 'lutie',
-              text: c.quote,
-              expression: c.decision === 'hide' ? 'happy' : 'teary',
-              body: 'pause',
-            },
-          ],
-        })),
-      },
-    ],
-    close: [{ speaker: 'inner', text: '回函离开了传递槽，我留在窗边等她再一次伸手。', expression: 'calm' }],
-    journal: { entry: '完成了研究所第 ' + year + ' 年的认知核对。' },
-  };
-}
-
-// The institute can request its last report on the same visit as a singularity.
-// Let one choice express both decisions and retain both outcomes in the played branch.
-export function witnessedReport(bud: StarBud, year: InstituteYear): SliceScript {
-  const play = singularityScript(bud);
-  const [one, two, fork] = play.beats;
-  const reports = instituteChoices(year);
-  return {
-    ...play,
-    beats: [
-      one,
-      two,
-      {
-        ...fork,
-        text: fork.text + requestLine(year),
-        choices: fork.choices!.map((c, i) => ({
-          ...c,
-          label: reports[i].label,
-          hint: '见证心智 · ' + reports[i].hint,
-          effects: [...c.effects, reports[i].effect],
-          then: [
-            ...c.then,
-            {
-              speaker: 'inner',
-              text: i === 0 ? '我把这句话留在私人的观察本里。' : '我把这句话的原文随支持申请一起送回研究所。',
-              expression: 'calm',
-            },
-          ],
-        })),
-      },
-    ],
-  };
-}
-
 export function itemScene(item: PlacedItem, seed: SeedSat): SliceScript {
   const node = NODES.find((n) => n.id === seed.targetKnowledgeId)!;
   const reveals: Record<PlacedItem['kind'], string> = {
@@ -264,13 +167,4 @@ export function withOutingFrame(play: SliceScript, outing: Outing, item: PlacedI
     outingItem: item,
     beats: [{ ...play.beats[0], text: intro + play.beats[0].text }, ...play.beats.slice(1)],
   };
-}
-export function reportEcho(play: SliceScript, ctx: SliceContext): SliceScript {
-  const last = [7, 5, 3].map((y) => ctx.institute.reports[y as InstituteYear]).find(Boolean);
-  if (!last) return play;
-  const line =
-    last === 'hide'
-      ? '桌边那本私人的速记仍上着锁，她经过时，朝我眨了一下眼。'
-      : '研究所新拨的补给模块正亮着绿灯。旁边的记录仪也多了一枚监测灯，她在我身边挪近了一点。';
-  return { ...play, journal: { entry: [...[play.journal.entry].flat(), line] } };
 }

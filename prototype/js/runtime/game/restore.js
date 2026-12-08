@@ -66,7 +66,7 @@ function effect(v) {
     }
 }
 function line(v) {
-    if (!record(v) || !str(v.text) || !['inner', 'yuma', 'lutie'].includes(String(v.speaker)))
+    if (!record(v) || !str(v.text) || !v.text.trim() || !['inner', 'yuma', 'lutie'].includes(String(v.speaker)))
         return false;
     if (!EXPRESSIONS.some((x) => x === v.expression) || !opt(v.body, (b) => BODY_CUES.some((x) => x === b)))
         return false;
@@ -85,17 +85,14 @@ function choice(v) {
     return list(v.effects, effect) && opt(v.hyd, finite) && opt(v.press, finite);
 }
 export function validScript(v) {
-    if (!record(v) || !str(v.id) || !str(v.where) || !Array.isArray(v.beats) || v.beats.length !== 3)
+    if (!record(v) || !str(v.id) || !str(v.where) || !Array.isArray(v.beats) || !v.beats.length)
         return false;
-    if (!v.beats.every(line) || v.beats[0].choices !== undefined || v.beats[1].choices !== undefined)
+    if (!v.beats.every(line) || v.beats.slice(0, -1).some(b => b.choices !== undefined))
         return false;
-    const choices = v.beats[2].choices;
-    if (!Array.isArray(choices) || choices.length < 2 || choices.length > 3 || !choices.every(choice))
+    const choices = v.beats.at(-1)?.choices;
+    if (!Array.isArray(choices) || !choices.length || !choices.every(choice))
         return false;
     if (!Array.isArray(v.close) || !v.close.every((b) => line(b) && b.choices === undefined))
-        return false;
-    const closing = v.close.length;
-    if (!choices.every((c) => 3 + c.then.length + closing >= 4 && 3 + c.then.length + closing <= 6))
         return false;
     return (opt(v.outingItem, placedItem) && record(v.journal) && (str(v.journal.entry) || strings(v.journal.entry)));
 }
@@ -203,11 +200,11 @@ function validTurn(t, phase) {
         return false;
     if (phase === 'prelude')
         return t.beat === 0 && t.choice === null;
-    const opts = script.beats[2].choices;
+    const opts = script.beats.at(-1).choices;
     if (t.choice === null)
-        return phase === 'theatre' && integer(t.beat, 0, 2);
+        return phase === 'theatre' && integer(t.beat, 0, script.beats.length - 1);
     return (integer(t.choice, 0, opts.length - 1) &&
-        integer(t.beat, 0, 2 + opts[t.choice].then.length + script.close.length));
+        integer(t.beat, 0, script.beats.length - 1 + opts[t.choice].then.length + script.close.length));
 }
 function institute(v) {
     if (!record(v) || !record(v.reports) || !integer(v.scrutiny, 0, 100) || !integer(v.supportLevel, 0, 100))
@@ -286,9 +283,16 @@ export function restoreRun(data, initial = startNewRun()) {
         if (!validRun(data))
             return initial;
         const { savedAt: _stamp, ...run } = data;
+        const turn = run.turn;
+        if (turn?.script && (run.phase === 'prelude' || run.phase === 'theatre') &&
+            turn.script.beats.at(-1)?.choices?.some(c => c.effects.some(e => e.kind === 'report'))) {
+            run.phase = 'prelude';
+            run.turn = { ...turn, script: null, beat: 0, choice: null };
+        }
         const inspirationSpent = run.inspirationSpent ?? Math.max(0, 2 + Number(run.air === 'tide') - Number(run.inspiration));
         return {
             ...run,
+            institute: initial.institute,
             caseRecalled: run.caseRecalled ?? false,
             inspirationSpent,
             seasonBrief: briefOf(run.slice),

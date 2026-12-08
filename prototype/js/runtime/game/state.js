@@ -1,7 +1,7 @@
 import { NODES, LINKS } from "./catalog.js";
 import { decayWeb } from "./decay.js";
 import { applyWebEffect, chargeBuds, connectNodes, readyBud, shedAmbient, THEMES } from "./web-engine.js";
-import { checkOuting, outingCost, instituteYear, catalystFor, itemSeed, DISTANT_WORD, DESTINATIONS, } from "./outings.js";
+import { checkOuting, outingCost, catalystFor, itemSeed, DISTANT_WORD, DESTINATIONS, } from "./outings.js";
 export const BRIEFS = [
     {
         id: 'warm-current',
@@ -186,7 +186,7 @@ export function changeVitals(s, delta) {
 export function selectAir(s, air) {
     if (!(air in AIR) || !['brief', 'choose'].includes(s.phase) || air === s.air)
         return s;
-    const budget = inspirationBudget(air, s.institute);
+    const budget = inspirationBudget(air);
     return { ...s, air, inspiration: Math.max(0, budget - s.inspirationSpent) };
 }
 export function chooseAction(s) {
@@ -203,11 +203,11 @@ function roomDelta(s, target) {
         : Math.round(room.hyd * air.shore * (m.shoreHydMul ?? 1));
     return { hyd, press: room.press };
 }
-export function inspirationBudget(air, institute) {
-    return 2 + Number(air === 'tide') + Math.min(2, institute.supportLevel);
+export function inspirationBudget(air) {
+    return 2 + Number(air === 'tide');
 }
 export function climatePressure(s) {
-    return AIR[s.air].press + (s.seasonBrief.modifiers.pressDelta ?? 0) + 2 * s.institute.scrutiny;
+    return AIR[s.air].press + (s.seasonBrief.modifiers.pressDelta ?? 0);
 }
 export function forecast(s, target) {
     const entered = changeVitals(s, roomDelta(s, target));
@@ -275,23 +275,23 @@ export function setBeat(s, beat) {
     const t = s.turn;
     if (s.phase !== 'theatre' || !t?.script || !Number.isInteger(beat) || beat < 0 || beat === t.beat)
         return s;
-    const choice = t.choice === null ? undefined : t.script.beats[2].choices?.[t.choice];
+    const choice = t.choice === null ? undefined : t.script.beats.at(-1)?.choices?.[t.choice];
     const count = t.script.beats.length + (choice?.then.length ?? 0) + t.script.close.length;
-    if (beat >= count || (!choice && beat > 2))
+    if (beat >= count || (!choice && beat >= t.script.beats.length))
         return s;
     return { ...s, turn: { ...t, beat } };
 }
 export function applyChoice(s, index) {
-    const t = s.turn, c = t?.script?.beats[2].choices?.[index];
+    const t = s.turn, c = t?.script?.beats.at(-1)?.choices?.[index];
     if (s.phase !== 'theatre' || !t || !c || t.choice !== null || !Number.isInteger(index))
         return s;
-    return { ...changeVitals(s, { hyd: c.hyd, press: c.press }), turn: { ...t, choice: index, beat: 3 } };
+    return { ...changeVitals(s, { hyd: c.hyd, press: c.press }), turn: { ...t, choice: index, beat: t.script.beats.length } };
 }
 export function settleSlice(s) {
     const t = s.turn;
     if (s.phase !== 'theatre' || !t?.script || t.choice === null)
         return s;
-    const c = t.script.beats[2].choices?.[t.choice];
+    const c = t.script.beats.at(-1)?.choices?.[t.choice];
     if (!c)
         return s;
     let next = changeVitals(s, { press: climatePressure(s) });
@@ -303,25 +303,6 @@ export function settleSlice(s) {
                 next = { ...next, caseRecalled: true };
                 changes.push('最后一次提箱 · 轻如一捧水');
             }
-            continue;
-        }
-        if (effect.kind === 'report') {
-            const year = instituteYear(next, t.outing);
-            const eventId = readyBud(s.web)?.singularityEventId;
-            if (year !== effect.year || (t.script.id !== 'institute-' + year && t.script.id !== eventId))
-                continue;
-            const report = effect.decision === 'report';
-            next = changeVitals({
-                ...next,
-                institute: {
-                    reports: { ...next.institute.reports, [year]: effect.decision },
-                    scrutiny: next.institute.scrutiny + Number(report),
-                    supportLevel: next.institute.supportLevel + Number(report),
-                },
-            }, { press: report ? 12 : -8 });
-            if (!report)
-                next = withWeb(next, applyWebEffect(next.web, { kind: 'ambient', hostId: 'name', zh: '只告诉你的', en: 'kept between us' }, s.slice));
-            changes.push(report ? '如实上报 · 研究所支持 +1、关注 +1' : '隐瞒智慧 · 压力减轻');
             continue;
         }
         if (effect.kind === 'charge') {
@@ -451,7 +432,7 @@ export function previewSlice(s, n, values = {}) {
         phase: 'brief',
         air,
         seasonBrief: briefOf(slice),
-        inspiration: inspirationBudget(air, s.institute),
+        inspiration: inspirationBudget(air),
         inspirationSpent: 0,
         vitals: {
             ...s.vitals,
@@ -482,7 +463,6 @@ export function contextFor(s, focusId) {
         actionTarget,
         caseRecalled: s.caseRecalled,
         outing: s.turn?.outing ?? null,
-        instituteYear: instituteYear(s, s.turn?.outing),
         catalyst: actionTarget === 'outing' ? null : catalystFor(s, actionTarget, s.turn?.itemId),
         slice: s.slice,
         cycle: s.cycle,
@@ -499,7 +479,6 @@ export function contextFor(s, focusId) {
         extinguishedThisSlice: [...s.web.extinguishedThisSlice],
         extinguishedNodes: [...s.web.extinguishedNodes],
         heldItems: [...s.items],
-        institute: s.institute,
     };
 }
 /** Read the complete observation log, including minds whose light has since gone out. */

@@ -15,7 +15,7 @@ export function semanticKey(name) {
     const key = name.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu, '');
     return synonyms.get(key) ?? key;
 }
-export const validName = (name) => typeof name === 'string' && name.length <= 120 && !!semanticKey(name);
+export const validName = (name) => typeof name === 'string' && !!semanticKey(name);
 export function findConcept(web, name) {
     const key = semanticKey(name);
     return Object.values(web.nodes).find(node => node.semanticKey === key);
@@ -119,13 +119,13 @@ export function addSatellite(web, starId, concept, source, catalyst) {
     };
     return { ...web, nextId: web.nextId + 1, satellites: { ...web.satellites, [id]: sat } };
 }
-export function connect(web, a, b, bridge, companion) {
+export function connect(web, a, b, bridge, companion, bornSlice) {
     const ends = [a, b].sort(compareId);
     if (a === b || !liveStar(web, a) || !liveStar(web, b) ||
         Object.values(web.edges).some(edge => edge.status === 'live' && edgeKey(...edge.ends) === edgeKey(a, b)))
         return web;
     const id = 'edge-' + web.nextId;
-    const edge = { id, ends, status: 'live' };
+    const edge = { id, ends, status: 'live', ...(bornSlice !== undefined && { bornSlice }) };
     const text = bridge ? { bridgeZh: bridge.zh, ...(bridge.en ? { bridgeEn: bridge.en } : {}) } : {};
     if (!companion)
         return { ...web, nextId: web.nextId + 1, edges: { ...web.edges, [id]: { ...edge, ...text } } };
@@ -142,7 +142,7 @@ export function connect(web, a, b, bridge, companion) {
         satellites: { ...web.satellites, [satelliteId]: sat },
     };
 }
-export function playerLink(web, from, to, bridge) {
+export function playerLink(web, from, to, bridge, bornSlice) {
     const a = liveStar(web, from), b = liveStar(web, to);
     if (!a || !b)
         return web;
@@ -151,7 +151,7 @@ export function playerLink(web, from, to, bridge) {
         ? { zh: bridge.zh.trim(), ...(validName(bridge.en) ? { en: bridge.en.trim() } : {}) }
         : { zh: associated?.[1] ?? a.name + '与' + b.name, ...(associated ? { en: associated[0] } : {}) };
     const points = clampPoints(sumPoints(starMetrics(web, from).points, starMetrics(web, to).points), 22, 22);
-    return connect(web, from, to, text, { source: 'link', points });
+    return connect(web, from, to, text, { source: 'link', points }, bornSlice);
 }
 export function birthStar(web, concept, place, parentIds, slice, runIndex, options = {}) {
     if (!validName(concept.name) || !validPoints(concept.points) || findConcept(web, concept.name))
@@ -177,8 +177,6 @@ export function birthStar(web, concept, place, parentIds, slice, runIndex, optio
         }
     }
     for (const companion of options.companions ?? []) {
-        if (companionCount === 3)
-            break;
         if (companion)
             attach(companion);
     }
@@ -207,8 +205,6 @@ export function promoteSatellite(web, satelliteId, concept, place, slice, runInd
     const existing = findConcept(web, concept.name) ?? liveStars(web).find(node => literal(node.name) === literal(concept.name));
     if (existing)
         return existing.alive ? reinforce(web, existing.id) : web;
-    if (liveStars(web).length >= 42)
-        return web;
     const nodeId = fixedId ?? 'run-' + runIndex + '-star-' + web.nextId;
     let next = birthStar(web, concept, place, parents, slice, runIndex, { id: nodeId, role: fixedId ? 'seed' : 'dynamic', companions });
     if (next === web)
@@ -218,6 +214,6 @@ export function promoteSatellite(web, satelliteId, concept, place, slice, runInd
         next = { ...next, edges: { ...next.edges, [edge.id]: { ...edge, status: 'split' } } };
     const points = scalePoints(sat.contribution, edge ? .8 : .9);
     for (const parent of parents)
-        next = connect(next, parent, nodeId, { zh: validName(bridgeZh) ? bridgeZh.trim() : '由此想起' }, { points, source: 'distillation' });
+        next = connect(next, parent, nodeId, { zh: validName(bridgeZh) ? bridgeZh.trim() : '由此想起' }, { points, source: 'distillation' }, slice);
     return next;
 }

@@ -5,7 +5,7 @@ import type { SystemHost } from './host';
  * confirmation temporarily owns focus and Escape independently of the film. */
 export function useSheet(host: SystemHost, root: HTMLElement, options: {
   mode: 'system' | 'folio'; entry: string; label: string; faces: number;
-  toggle(): void; escape(): void; active(on: boolean): void; warm(index: number): void;
+  returnMode?(): string; toggle(): void; escape(): void; active(on: boolean): void; warm(index: number): void;
 }) {
   const entry = host.stage.querySelector<HTMLButtonElement>(options.entry)!;
   const label = entry.querySelector<HTMLElement>('.bubble__label')!;
@@ -68,6 +68,6 @@ export function useSheet(host: SystemHost, root: HTMLElement, options: {
   return () => {
     if (host.store.get('mode') !== options.mode) return;
     if (!host.inTitleMenu()) entry.focus({preventScroll:true});
-    host.store.set('mode','observe');
+    host.store.set('mode',options.returnMode?.() ?? 'observe');
   };
 }

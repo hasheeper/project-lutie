@@ -1,4 +1,5 @@
 import type { GameStore } from '../../browser/store-v3';
+import type { LlmDebugBridge } from '../../llm/error-gate';
 /** Native observation-chamber services used by the settings panel. */
 export interface SystemHost {
   stage: HTMLElement;
@@ -17,6 +18,7 @@ export interface SystemHost {
     subscribe(fn: () => void): () => void;
   };
   records: GameStore;
+  llmDebug?: LlmDebugBridge;
   legacy: boolean;
   confirm(options: { title: string; note: string; accept: string; cancel?: string; warning?: boolean }): Promise<boolean>;
   restore(fn: () => boolean): boolean;

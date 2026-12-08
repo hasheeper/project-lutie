@@ -397,6 +397,12 @@
         <button class="w choice glass" type="button" data-glass="choice"><span class="choice__text" data-human></span><span class="choice__hint" data-human></span></button>
       </nav>
 
+      <form id="sceneInputForm" class="scene-input" hidden>
+        <input aria-label="自由回应" placeholder="此刻，我想……" autocomplete="off">
+        <button id="sceneLookback" type="button" hidden>提箱回望</button>
+        <button type="submit">回应</button>
+      </form>
+
       <!-- Speech: liquid-glass cell at the window; soft rounded fine-line frame ashore -->
       <section class="w w-dialog glass" id="dialog" data-glass="dialog" aria-label="Dialogue" tabindex="-1">
         <!-- A shallow pool of room light. The upper reflection follows the sill;
@@ -616,6 +622,7 @@
         </div>
         <footer class="confirm-foot">
           <button type="button" class="confirm-key confirm-key--back" data-answer="cancel"><span></span></button>
+          <button type="button" class="confirm-key confirm-key--back" data-extra-action hidden><span></span></button>
           <button type="button" class="confirm-key confirm-key--accept" data-answer="accept"><span></span></button>
         </footer>
       </div>

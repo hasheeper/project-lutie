@@ -70,41 +70,27 @@ export async function checkOuting(browser,url) {
     assert.equal(state.items.length,2);
     state = await advance();
 
-    // Use the same real save at the three scheduled years. All travel, dialogue
-    // and disclosure choices below are made through the normal player controls.
-    for (const [year,slice,choice,decision] of [[3,12,1,'report'],[5,23,0,'hide'],[7,33,1,'report']]) {
+    for (const slice of [12, 23]) {
       const atYear = previewSlice(state,slice,{hyd:100,press:12,air:'still'});
       await page.evaluate(save=>localStorage.setItem('lutie.game.progress',JSON.stringify(save)),atYear);
       await page.reload({waitUntil:'domcontentloaded'});
       await playerReady(page);
-      if (year < 7) state = await journey('institute','solo',choice);
-      else {
-        await map.click();
-        assert.ok(await door.isDisabled());
-        await page.locator('[data-map-action="receive-institute"]').click();
-        state = await performPlay(page,choice);
-      }
-      assert.equal(state.institute.reports[year],decision);
-      assert.equal(state.turn.script.id,'institute-'+year);
+      state = await journey('institute','solo',0);
+      assert.equal(state.turn.script.id,'outing-institute-solo');
+      assert.deepEqual(state.institute, atYear.institute);
+      assert.equal(await page.locator('[data-map-action="receive-institute"]').count(), 0);
       state = await advance();
     }
-    await page.reload({waitUntil:'domcontentloaded'});
-    await playerReady(page);
-    assert.deepEqual((await snapshot(page)).institute,state.institute);
-    assert.equal(state.institute.supportLevel,2);
-    assert.equal(state.institute.scrutiny,2);
     await page.locator('#archiveEntry').click();
     assert.equal(await page.locator('[data-relic-pick]').filter({ hasText: item.name }).count(), 1);
     await page.getByRole('tab', { name: /研究所记录/ }).click();
-    const log = await page.locator('.cslot-inst-years').innerText();
-    assert.match(log, /第 5 年 · 隐瞒/);
-    assert.match(log, /第 7 年 · 如实上报/);
+    assert.equal(await page.locator('.cslot-inst-years').count(), 0);
     await page.goto(url+'prototype/?preview=outing-low',{waitUntil:'domcontentloaded'});
     await playerReady(page);
     await door.click();
     assert.ok(await mode('carry').isDisabled());
     assert.match(await panel.locator('.cslot-outing-warn').innerText(), /先回池补足水分/);
     assert.deepEqual(errors,[]);
-    console.log('PASS M3 · solo keepsake, room catalyst, shared expedition, annual disclosures and visit, saved items');
+    console.log('PASS M3 · solo keepsake, room catalyst, shared expedition, institute trips, saved items');
   } finally { await page.close(); }
 }

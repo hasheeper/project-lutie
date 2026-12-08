@@ -50,32 +50,30 @@ test('all six outings call the asynchronous item provider once and keep their ac
   assert.equal(opening.size, 6);
 });
 
-test('a due report and ready singularity preserve the paid outing and both decisions', async () => {
+test('both singularity choices preserve the paid institute outing without report effects', async () => {
   const provider = new StaticContentProvider();
   const initial = commitOuting(previewSlice(startNewRun(), 12), 'institute', 'solo');
   const theme = THEMES[0],
     bud = { ...theme, id: 'bud-' + theme.targetMindId, charge: theme.required, hatched: false };
   const pending = { ...initial, web: { ...initial.web, starBuds: [bud] } };
   const ctx = contextFor(pending);
-  assert.equal(ctx.instituteYear, 3);
+  assert.equal(ctx.instituteYear, undefined);
   const script = await provider.generateSlice(ctx);
   assert.ok(validScript(script));
   assert.equal(script.id, bud.singularityEventId);
   assert.ok(script.outingItem);
-  for (const [index, decision] of ['hide', 'report'].entries()) {
+  for (const index of script.beats.at(-1).choices.keys()) {
     const fork = setBeat(attachScript(pending, script), 2);
     const end = settleSlice(applyChoice(fork, index));
-    assert.equal(end.institute.reports[3], decision);
+    assert.equal(end.institute.reports[3], null);
     assert.equal(end.items.length, 1);
     assert.ok(end.web.litNodes.includes(bud.targetMindId));
     const next = await provider.generateSlice({
       ...ctx,
       singularity: null,
-      instituteYear: null,
       outing: null,
       actionTarget: 'office',
-      institute: end.institute,
     });
-    assert.match(next.journal.entry.join(''), decision === 'hide' ? /速记仍上着锁/ : /监测灯/);
+    assert.doesNotMatch([next.journal.entry].flat().join(''), /速记仍上着锁|监测灯/);
   }
 });

@@ -32,7 +32,7 @@ test('physiology, climate, rooms and institutional decisions follow rule deltas'
   assert.deepEqual(changes.filter(e => e.type === 'roomLocked').map(e => e.room), ['support', 'living', 'dining']);
   assert.deepEqual(diffRun(dry, changeVitals(dry, { hyd: 90 })).filter(e => e.type === 'roomOpened').map(e => e.room), ['support', 'living', 'dining']);
   const institute = { ...start.institute, reports: { ...start.institute.reports, 3: 'hide' } };
-  assert.deepEqual(diffRun(start, { ...start, institute }), [{ type: 'institute', year: 3, decision: 'hide' }]);
+  assert.deepEqual(diffRun(start, { ...start, institute }), []);
 });
 
 test('new, promoted and lost stars, charge, hatching, items and undirected links retain their identities', () => {

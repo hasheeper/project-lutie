@@ -33,10 +33,12 @@ function select(index: number) {
   }
 }
 
+let returnMode = 'observe';
 function open(tab?: number | string) {
   const index = typeof tab === 'string' ? pages.findIndex(page => page.en.toLowerCase() === tab) : tab;
   if (index !== undefined && pages[index]) select(index);
   if (host.store.get('mode') === 'system') return;
+  returnMode = host.llmDebug?.read()?.canRetry && host.store.get('mode') === 'web' ? 'web' : 'observe';
   host.store.set('view', 'human');
   host.store.set('mode', 'system');
 }
@@ -48,7 +50,7 @@ function toggle() {
 let resting: number;
 const close = useSheet(host, sheet, {
   mode: 'system', entry: '#sysEntry', label: '设置', faces: pages.length,
-  toggle, escape: () => close(), warm: host.warmFace,
+  returnMode: () => returnMode, toggle, escape: () => close(), warm: host.warmFace,
   active(on) {
     window.clearTimeout(resting);
     if (on) select(current.value);

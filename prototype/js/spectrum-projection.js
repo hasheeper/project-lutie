@@ -21,7 +21,18 @@ export function spectrumProjection(game) {
       known.add(n.id);
     }
   }
+  let online = game.config?.mode === 'online';
   function project(view) {
+    if (online) {
+      const seen = new Set();
+      const pool = (view.brewingPool ?? []).filter(entry=>{
+        const key = JSON.stringify([...entry.nodeIds].sort());
+        if (seen.has(key)) return false;
+        seen.add(key); return true;
+      });
+      const pending = new Set(view.buds.filter(b=>b.status==='pending').map(b=>b.id));
+      view = {...view,brewingPool:pool,loops:view.loops.filter(loop=>pending.has(loop.budId))};
+    }
     register(view);
     const readings = new Map(view.nodes.map(n => [n.id,n]));
     const attached = new Map(view.satellites.filter(s => s.status === 'attached').map(s => [s.id,s]));
@@ -47,6 +58,20 @@ export function spectrumProjection(game) {
       b.loopNodeIds.length === loop.nodeIds.length && b.loopNodeIds.every(id => loop.nodeIds.includes(id))))
       .map(loop => ({loopNodeIds: loop.nodeIds, membrane: loop.membrane,
         bud: view.buds.find(b => b.id === loop.budId)}))];
+    if (online) {
+      const members = ids => JSON.stringify([...ids].sort());
+      const keys = new Set(themes.map(t=>members(t.loopNodeIds)));
+      for (const entry of view.brewingPool) {
+        const key=members(entry.nodeIds);
+        if (!keys.has(key)) {
+          keys.add(key);
+          themes.push({loopNodeIds:entry.nodeIds,membrane:'brewing',bud:view.buds.find(b=>b.status==='pending' && members(b.parentIds)===key)});
+        }
+      }
+      for (const bud of view.buds.filter(b=>b.status==='pending' && !themes.some(t=>t.bud?.id===b.id))) {
+        themes.push({loopNodeIds:bud.parentIds,membrane:'ready',bud});
+      }
+    }
     return {readings,bridges,themes,phase:view.phase, topology:view, reviewed:game.select(s=>s.run.review?.nodeId),
       snapshots:view.memories.map(m => {
         const place = m.location;
@@ -65,6 +90,13 @@ export function spectrumProjection(game) {
   game.subscribe((next, previous, events) => {
     const old = screen; screen = project(next);
     for (const fn of listeners) fn(screen,old,events);
+  });
+  game.onRecordsChanged?.(()=>{
+    const next = game.config.mode === 'online';
+    if (next===online) return;
+    online=next;
+    const old=screen; screen=project(game.get());
+    for (const fn of listeners) fn(screen,old,[]);
   });
   return {catalog:{...catalogue,NODES:definitions}, get:() => screen,
     subscribe(fn) {listeners.add(fn); return () => listeners.delete(fn);}};

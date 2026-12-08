@@ -1,4 +1,4 @@
-import { validName, addSatellite, compareId, liveEdges, liveStar, liveStars, starMetrics, INSTINCT_POINTS } from './concept-graph.ts';
+import { semanticKey, validName, addSatellite, compareId, liveEdges, liveStar, liveStars, starMetrics, INSTINCT_POINTS } from './concept-graph.ts';
 import type { DecayReport, GameV3, Id, Review, WebV3 } from './core-types.ts';
 import { eventPoints } from './growth.ts';
 import { EPS, totalPoints } from './spectrum.ts';
@@ -124,7 +124,7 @@ export function lingerReview(state: GameV3, id: Id, customLabel?: string): GameV
   if (!node) return state;
   const metrics = starMetrics(web, id);
   const capacity = bodyCapacity(metrics.reinforcement);
-  let added = 0;
+  const before = web.satellites;
   let kind: Review['kind'];
   if (previewNextDecay(state)?.extinguishedNodeIds.includes(id)) {
     kind = 'block_lethal';
@@ -134,18 +134,30 @@ export function lingerReview(state: GameV3, id: Id, customLabel?: string): GameV
   } else {
     kind = 'grow_shield';
     const existing = metrics.satellites.filter(sat => sat.source === 'review').length;
-    const remaining = 2 - (run.turn?.growthQuota?.added ?? 0);
-    const count = Math.min(remaining, 2 - existing, metrics.satellites.length ? 1 : 2);
+    const count = 2 - existing;
     if (count <= 0) return state;
     const name = validName(customLabel) ? customLabel.trim() : node.name.slice(0, 110) + '的重温';
     for (let i = 0; i < count; i++) {
       web = addSatellite(web, id, { name, points: eventPoints(web, id) }, 'review');
-      added++;
     }
   }
-  // A player can review during the second half, after Turn 2 has opened the season's quota.
-  const turn = run.turn?.growthQuota && added ? { ...run.turn,
-    growthQuota: { ...run.turn.growthQuota, added: run.turn.growthQuota.added + added },
-  } : run.turn;
-  return { ...state, run: { ...run, turn, web, review: { slice: run.slice, nodeId: id, kind, added } } };
+  const satelliteIds = Object.keys(web.satellites).filter(key => !Object.hasOwn(before, key));
+  return { ...state, run: { ...run, web, review: { slice: run.slice, nodeId: id, kind, added: satelliteIds.length,
+    ...(satelliteIds.length && { satelliteIds }) } } };
+}
+
+export function updateReviewLabel(state: GameV3, satelliteIds: readonly Id[], label: string): GameV3 {
+  const { run } = state, { review, web } = run;
+  if (run.phase === 'summary' || !validName(label) || review?.kind !== 'grow_shield' || review.slice !== run.slice ||
+      run.turn?.seasonEndRequested || !liveStar(web, review.nodeId)) return state;
+  const satellites = { ...web.satellites };
+  let changed = false;
+  for (const id of satelliteIds) {
+    const sat = satellites[id];
+    if (!review.satelliteIds?.includes(id) || sat?.source !== 'review' || sat.status !== 'attached' ||
+        sat.attachment.kind !== 'star' || sat.attachment.starId !== review.nodeId || sat.name === label.trim()) continue;
+    satellites[id] = { ...sat, name: label.trim(), semanticKey: semanticKey(label) };
+    changed = true;
+  }
+  return changed ? { ...state, run: { ...run, web: { ...web, satellites } } } : state;
 }

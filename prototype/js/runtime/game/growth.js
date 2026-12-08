@@ -1,12 +1,12 @@
 import { NODES } from "./catalog.js";
-import { addSatellite, findConcept, validName, liveStar, promoteSatellite, reinforce, starMetrics } from "./concept-graph.js";
-import { clampPoints, dominantAxis, ZERO } from "./spectrum.js";
+import { addSatellite, findConcept, validName, liveStar, playerLink, promoteSatellite, reinforce, starMetrics } from "./concept-graph.js";
+import { clampPoints, dominantAxis, validPoints, ZERO } from "./spectrum.js";
 const catalog = new Map(NODES.map(entry => [entry.id, entry]));
 export const placeOf = (target) => target === 'dining' || target === 'living' ? 'living' :
     target === 'office' || target === 'support' || target === 'outing' ? target : 'pool';
 export const eventPoints = (web, id) => ({ ...ZERO, [dominantAxis(starMetrics(web, id).points)]: 12 });
 export function localGrowth(context) {
-    const choice = context.script.beats[2]?.choices?.[context.branch];
+    const choice = context.script.beats.at(-1)?.choices?.[context.branch];
     if (!choice)
         return [];
     const proposals = [];
@@ -55,32 +55,67 @@ export function resolveLive(web, value) {
     const node = liveStar(web, id) ?? findConcept(web, id);
     return node?.alive ? node.id : undefined;
 }
-export function applyGrowth(state, web, place, proposals, quota) {
+export function validSatelliteProposal(value) {
+    if (!value || typeof value !== 'object' || !('nodeId' in value) || !('concept' in value))
+        return false;
+    const { nodeId, concept } = value;
+    return validName(nodeId) && validName(concept?.name) && validPoints(concept.points);
+}
+export function validLinkProposal(value) {
+    if (!value || typeof value !== 'object')
+        return false;
+    const { from, to, bridgeZh } = value;
+    return validName(from) && validName(to) && validName(bridgeZh);
+}
+export function auditSettlement(field, reason) {
+    console.warn('Lutie settlement', { field, reason });
+}
+export function settlementGrowth(settlement) {
+    const { reinforce, satellites, links } = settlement;
+    return [
+        ...(Array.isArray(reinforce) ? reinforce.map(nodeId => ({ kind: 'reinforce', nodeId })) : []),
+        ...(Array.isArray(satellites) ? satellites.map(sat => ({ ...sat, kind: 'add_satellite' })) : []),
+        ...('satellite' in settlement && settlement.satellite ? [{ ...settlement.satellite, kind: 'add_satellite' }] : []),
+        ...('growth' in settlement && Array.isArray(settlement.growth) ? settlement.growth : []),
+        ...(Array.isArray(links) ? links.map(link => ({ ...link, kind: 'add_link' })) : []),
+    ];
+}
+export function applyGrowth(state, web, place, proposals, quota, source = 'external', audit = auditSettlement) {
     for (const proposal of proposals) {
-        if (!proposal || typeof proposal !== 'object')
+        if (!proposal || typeof proposal !== 'object') {
+            if (source === 'external')
+                audit('growth', 'invalid proposal');
             continue;
+        }
         let next = web;
         const nodeId = 'nodeId' in proposal ? resolveLive(web, proposal.nodeId) : undefined;
-        if (state.run.cycle >= 7) {
-            if (quota.added < 2 && proposal.kind === 'add_satellite' && proposal.concept && nodeId &&
-                state.run.review?.nodeId === nodeId) {
-                next = addSatellite(web, nodeId, proposal.concept, 'review');
+        if (proposal.kind === 'reinforce' && nodeId) {
+            next = reinforce(web, nodeId);
+        }
+        else if (proposal.kind === 'add_satellite' && nodeId && validSatelliteProposal(proposal)) {
+            const existing = findConcept(web, proposal.concept.name);
+            if (source === 'external' && existing?.alive) {
+                next = reinforce(web, existing.id);
+            }
+            else if (source === 'external' || quota.added < 2) {
+                next = addSatellite(web, nodeId, proposal.concept, 'event');
                 if (next !== web)
                     quota.added++;
             }
         }
-        else if (proposal.kind === 'reinforce' && nodeId) {
-            next = reinforce(web, nodeId);
-        }
-        else if (proposal.kind === 'add_satellite' && nodeId && quota.added < 2 && proposal.concept) {
-            next = addSatellite(web, nodeId, proposal.concept, 'event');
-            if (next !== web)
-                quota.added++;
+        else if (proposal.kind === 'add_link' && validLinkProposal(proposal)) {
+            const from = resolveLive(web, proposal.from), to = resolveLive(web, proposal.to);
+            if (from && to) {
+                next = playerLink(web, from, to, { zh: proposal.bridgeZh }, state.run.slice);
+            }
         }
         else if (proposal.kind === 'promote' && !quota.promoted && proposal.concept) {
             next = promoteSatellite(web, proposal.satelliteId, proposal.concept, place, state.run.slice, state.run.runIndex, undefined, proposal.bridgeZh, Array.isArray(proposal.companions) ? proposal.companions : undefined);
-            if (next !== web)
+            if (next.satellites[proposal.satelliteId]?.status === 'promoted' && web.satellites[proposal.satelliteId]?.status === 'attached')
                 quota.promoted = true;
+        }
+        if (next === web && source === 'external') {
+            audit(proposal.kind, proposal.kind === 'promote' && quota.promoted ? 'season promotion already used' : 'invalid target or proposal');
         }
         web = next;
     }

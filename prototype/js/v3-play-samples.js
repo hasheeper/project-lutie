@@ -28,7 +28,7 @@ function atSlice(slice, opening=E.startNewRun()) {
 }
 // Finished real seasons supply the memories, history and decay report. Only the
 // surviving specimens are arranged to make every sealed capacity/route inspectable.
-function lastSeason(kind='canon', opening=E.startNewRun(), disclosed=true) {
+function lastSeason(kind='canon', opening=E.startNewRun()) {
   let state=opening;
   while (state.run.phase!=='summary') {
     const action=state.run.slice===E.DEMO_START_SLICE ? {kind:'room',room:'office'} : state.run.slice===E.DEMO_START_SLICE+1 ? {kind:'room',room:'living'} : pool;
@@ -47,7 +47,7 @@ function lastSeason(kind='canon', opening=E.startNewRun(), disclosed=true) {
     web={...web,nodes:{...web.nodes,[id]:node},fruitMaturedAt:fruit?{...web.fruitMaturedAt,[id]:20}:web.fruitMaturedAt};
   }
   const history=state.run.history.map((h,i)=>i===5?{...h,outing:{dest:'shoal',mode:'carry'}}:h);
-  return {...state,run:{...state.run,web,history,institute:{...state.run.institute,reports:{...state.run.institute.reports,3:disclosed?'report':'hide'}}}};
+  return {...state,run:{...state.run,web,history}};
 }
 function populateArchiveRun(opening) {
   const actions = [
@@ -75,10 +75,10 @@ function populateArchiveRun(opening) {
 }
 function archiveSample(scenario) {
   let previous;
-  const spells=[['none',[]],['farewell',[]],['keep',['ember','echo','tideline']],['institute',[]],['release',[]],['reverse',[]],['none',['twilight']]];
+  const spells=[['none',[]],['farewell',[]],['keep',['ember','echo','tideline']],['farewell',['home']],['release',[]],['reverse',[]],['none',['twilight']]];
   for(const [i,[intent,nodeIds]] of spells.entries()) {
     const opening=previous ? E.startNextRun(previous,[]) : E.startNewRun();
-    const ticket=lastSeason(i===0?'still':i===6?'wild':'canon', opening, intent!=='keep');
+    const ticket=lastSeason(i===0?'still':i===spells.length-1?'wild':'canon', opening);
     previous=E.finalizeRun(ticket,{intent,nodeIds},i+1);
 
   }
@@ -129,11 +129,10 @@ export function playSample(scenario) {
     s=E.advanceSlice(close(play(s,{kind:'outing',dest:'institute',mode:'carry'})));
     return {initial:s,tab:'map'};
   }
-  const report=scenario==='report';
-  let s=report ? atSlice(13) : E.startNewRun();
-  if (['office','street','shoal','institute','solo','report'].includes(scenario)) {
+  const s=E.startNewRun();
+  if (['office','street','shoal','institute','solo'].includes(scenario)) {
     const action=scenario==='office' ? {kind:'room',room:'office'}
-      : {kind:'outing',dest:report?'institute':scenario==='solo'?'street':scenario,mode:scenario==='solo'?'solo':'carry'};
+      : {kind:'outing',dest:scenario==='solo'?'street':scenario,mode:scenario==='solo'?'solo':'carry'};
     return {initial:play(s,action)};
   }
   return {initial:s,tab:'map'};

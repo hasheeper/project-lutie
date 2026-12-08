@@ -1,5 +1,5 @@
-import { AIR, changeVitals, climatePressure, cycleOf } from './state.ts';
 import { cycleOfV3 } from './season-v3.ts';
+import { AIR, changeVitals, climatePressure, cycleOf } from './state.ts';
 import type { PlacedItem, RoomId, RunState } from './state.ts';
 import { matchingSeeds } from './web-engine.ts';
 
@@ -47,25 +47,6 @@ export function outingForecast(s: RunState, dest: Destination, mode: OutingMode)
   const entered = changeVitals(s, outingCost(s, dest, mode));
   const { hyd: hydAt, press: pressAt } = changeVitals(entered, { press: climatePressure(s) }).vitals;
   return { hyd: hydAt - s.vitals.hyd, press: pressAt - s.vitals.press, hydAt, pressAt };
-}
-export function instituteYear(s: Readonly<Pick<RunState, 'cycle' | 'slice' | 'institute'>> & { history: readonly Pick<RunState['history'][number], 'slice'>[] }, outing?: Outing | null): InstituteYear | null {
-  const yearOf = 'runIndex' in s ? cycleOfV3 : cycleOf;
-  const current = INSTITUTE_YEARS.find((y) => y === s.cycle);
-  if (
-    current &&
-    s.institute.reports[current] === null &&
-    (outing?.dest === 'institute' || current === 7 || yearOf(s.slice + 1) > current)
-  )
-    return current;
-  // A visitor displaced by another event stays available on subsequent turns.
-  return (
-    INSTITUTE_YEARS.find(
-      (y) =>
-        y < s.cycle &&
-        s.institute.reports[y] === null &&
-        s.history.some((h) => yearOf(h.slice) === y && yearOf(h.slice + 1) > y),
-    ) ?? null
-  );
 }
 type Token = {
   templateId: string;
@@ -147,7 +128,7 @@ const TABLES: Record<RoomId, [number, number, number][]> = {
     [-4.9, 0.85, 2.25],
   ],
 };
-function placement(room: RoomId, index: number): [number, number, number] {
+export function placement(room: RoomId, index: number): [number, number, number] {
   const tables = TABLES[room],
     [x, y, z] = tables[index % tables.length];
   const slot = Math.floor(index / tables.length);

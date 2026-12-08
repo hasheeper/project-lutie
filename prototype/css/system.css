@@ -489,8 +489,13 @@
 }
 .sheet input::placeholder,.sheet textarea::placeholder {color:#7fa4b0;font-weight:300;}
 .sys-binding>div {flex:1;}
-.sys-binding select {width:36%;}
+.sys-binding select {width:28%;}
 .sys-binding input {width:26%;}
+.sys-timeout {display:grid;gap:2px;color:var(--ice-2);font-size:12px;}
+.sys-timeout input {width:6em;}
+.sys-diagnostic {border-left:2px solid var(--mint);padding:0 14px 12px;overflow-wrap:anywhere;}
+.sys-diagnostic p,.sys-diagnostic details {margin:6px 0;}
+.sys-diagnostic pre {white-space:pre-wrap;max-height:12em;overflow:auto;user-select:text;}
 .sys-form {margin:10px 0 6px;padding:12px 2px;border-block:1px solid rgba(170,224,242,.16);}
 .sys-form>label {display:grid;align-items:center;grid-template-columns:96px 1fr;gap:8px;margin:8px 0;font:400 var(--type-note)/1.4 var(--font-label);color:#b7d4dc;letter-spacing:.06em;}
 .sys-form__actions {margin-top:10px;justify-content:flex-end;}

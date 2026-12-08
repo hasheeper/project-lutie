@@ -39,17 +39,21 @@ import { installWhisper } from './whisper.js';
 import { installSeason } from './season.js';
 import { notices } from './feedback-notes.js';
 import { cameraKey, cameraPlace, placeNames, sceneArt } from './scene-backgrounds.js';
-import { formatBeatText } from './memory-record.js';
+import { formatBeatText, replayBeats } from './memory-record.js';
 import * as E from './runtime/game/engine-v3.js';
+import { createStarWords } from './star-words.js';
+import { createSeasonFlow } from './season-flow.js';
 import { sceneLocation } from './runtime/game/scenes-v3.js';
 import { setSeasonCalendar } from './season-brief.js';
 import { NODES } from './runtime/game/catalog.js';
 import { canVisit } from './runtime/game/state.js';
-import { checkOuting, instituteYear, OUTING_MODES } from './runtime/game/outings.js';
+import { checkOuting, OUTING_MODES } from './runtime/game/outings.js';
 import { beads } from './forecast-display.js';
 
-export async function mountChamber(L, { stage, params, game, runPort, sample, preview, showcase, presenceDemo }) {
+export async function mountChamber(L, { stage, params, game, runPort, sample, preview, showcase, presenceDemo, errorGate }) {
   if (stage.dataset.title === 'leaving' && !L.reducedMotion) await L.Glass.prepare(stage);
+  const flow = preview || showcase || presenceDemo ? null : createSeasonFlow(L,game,errorGate,stage);
+  const words = flow && createStarWords(game,errorGate);
   const chart=spectrumProjection(game);
   const getRun=() => game.select(s=>s.run);
   let seasonEvents=[];
@@ -75,15 +79,14 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
   }
   function replay(entry) {
     if (!entry.replay?.beats.length) return null;
-    const {where,choice,beats}=entry.replay;
+    const {where}=entry.replay;
     const context={cycle:E.cycleOfV3(entry.slice),where};
-    const lines=beats.map(b=>({...b,text:sceneText(b.text,context)}));
-    if (choice) lines.splice(3,0,{speaker:'inner',expression:'calm',decision:true,text:choice.label});
+    const lines=replayBeats(entry.replay).map(b=>({...b,text:sceneText(b.text,context)}));
     return {slice:entry.slice,room:cameraKey(entry.location),where:cameraPlace(entry).place,beats:lines};
   }
 
   // The saved prelude has no script yet. Resolve its actual shot once, including
-  // institute and waning overrides, and use that same scene when the dialogue starts.
+  // waning overrides, and use that same scene when the dialogue starts.
   const preparedScenes = new WeakMap();
   function preparePrelude(state) {
     if (!preparedScenes.has(state)) {
@@ -107,12 +110,8 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     const artKey = trip ? action.dest : action.room;
     const roomCode = ROOM_CODES[action.room] || '01';
     const carried = !trip && action.itemId ? run.items.find(i => i.id === action.itemId) : null;
-    const visitYear = trip
-      ? (action.dest === 'institute' ? instituteYear(run, { dest: action.dest, mode: action.mode }) : null)
-      : (action.room === 'pool' && !carried ? instituteYear(run) : null);
     const chips = [];
     if (carried) chips.push({ icon: 'sense-' + carried.kind, label: '携带 · ' + carried.name, accent: true });
-    if (visitYear) chips.push({ icon: 'archive', label: `第 ${visitYear} 年研究所来访`, warn: true });
     if (AIR_LABELS[run.air]) chips.push({ icon: run.air, label: '工况 · ' + AIR_LABELS[run.air] });
 
     const riskNote = impact.risk === 'both'
@@ -123,6 +122,7 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
           ? '按当前工况，本季结束后心绪将濒临过载。'
           : '';
 
+    const epoch = game.sessionEpoch;
     const ok=await L.Confirm.ask({
       title: placeNames[artKey],
       caption: trip ? OUTING_MODES[action.mode] : '区域相处',
@@ -154,15 +154,18 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
       cancel: '重新选择',
       warning: !!impact.risk,
     });
-    const stillCurrent = () => game.select(s => s === before);
+    const stillCurrent = () => game.sessionEpoch === epoch && getRun().slice === run.slice && getRun().phase === run.phase;
     if (!ok || !stillCurrent() || L.store.get('mode')!=='map') return;
-    const prelude = E.commitAction(before, action);
-    if (showcaseFlow) return showcaseFlow.enterScene(before, prelude, {title:'正在前往'+placeNames[artKey], room:artKey, origin});
-    const scene = preparePrelude(prelude);
+    const current = game.select(s => s);
+    const prelude = E.commitAction(current, action);
+    if (prelude === current) return;
+    if (showcaseFlow) return showcaseFlow.enterScene(current, prelude, {title:'正在前往'+placeNames[artKey], room:artKey, origin});
+    const shot = cameraKey(sceneLocation(prelude.run.turn, prelude.run.cycle));
+    const scene = flow?.shouldOpen(prelude.run) ? {room:shot, load:L.Shore.prepare(shot)} : preparePrelude(prelude);
     L.Passage.cross('map', () => {
       if (!stillCurrent()) return;
       L.Map.close();
-      game.update(() => prelude);
+      game.update(s => s === current ? prelude : E.commitAction(s,action));
     }, { origin, room: scene.room, ready: scene.load });
   }
   function enterFromWeb(reserve, title) {
@@ -183,8 +186,12 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
   function review(id) {
     const before=game.get();
     if (!before.reviewAvailable || !before.decay?.hitNodeIds.includes(id)) return;
-    const next=game.update(s=>E.lingerReview(s,id));
-    if (next!==before) {L.Web.showReview(id);L.Feedback.banner('web','shield','驻留温习 · '+nodeName(id));}
+    const online = !!words && game.config.mode === 'online';
+    const next = game.update(s => E.lingerReview(s,id), online);
+    if (next === before) return;
+    L.Web.showReview(id);
+    L.Feedback.banner('web','shield','驻留温习 · '+nodeName(id));
+    if (online) words.review(id,getRun().review?.satelliteIds);
   }
   async function reunite(id) {
     const slot=game.get().cradle.find(c=>c.coreId===id && c.reunionAvailable);
@@ -193,11 +200,20 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     if(!ok || L.store.get('mode')!=='web' || !game.get().cradle.some(c=>c.coreId===id&&c.reunionAvailable)) return;
     return enterFromWeb(s=>E.reserveReunion(s,id), '正在循光重逢');
   }
-  const actions={season:getRun, inspirationCapacity:run=>Math.max(E.inspirationSupply(run), E.carryLimit(run)),listen,reunite, canConnect:()=>game.get().cycle<7 && ['brief','choose','web_step'].includes(game.get().phase),
+  const actions={words,season:getRun, inspirationCapacity:run=>Math.max(run.inspiration, E.inspirationSupply(run), E.carryLimit(run)),listen,reunite,
+    canConnect:()=>game.get().inspiration>0 && ['brief','choose','web_step'].includes(game.get().phase),
     connect(a,b) {
       const before=game.get();
-      if (actions.canConnect() && game.update(s=>E.addLink(s,a,b))!==before) return true;
-      L.Feedback.banner('web','cognition',before.cycle>=7?'退潮期间，星线静止':before.inspiration?'此刻无法牵线':'灵感尚未凝聚');
+      const online = !!words && game.config.mode === 'online';
+      const graph = getRun().web;
+      if (actions.canConnect() && !getRun().turn?.seasonEndRequested && game.update(s=>E.addLink(s,a,b),online)!==before) {
+        if (online) {
+          const edge = Object.values(getRun().web.edges).find(e => !Object.hasOwn(graph.edges,e.id));
+          if (edge) words.edge(edge);
+        }
+        return true;
+      }
+      L.Feedback.banner('web','cognition',before.inspiration?'此刻无法牵线':'灵感尚未凝聚');
       return false;
     }};
   function gains(run) {
@@ -227,17 +243,17 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     sat.status === 'attached' && sat.catalyst?.itemTags?.some(tag => item.tags?.includes(tag)))
     .map(sat => ({ targetKnowledgeId: sat.catalyst.targetId, name: sat.name })));
   installConsoleArchive(L,{get:()=>({...getRun(),web:chart.get().web}),subscribe:game.subscribe},{
-    shelves:archiveShelves(game), reportReadings:i=>({support:i.supportLevel ? '补给增加' : '常规补给',scrutiny:i.scrutiny ? '观察趋密' : '例行观察'}),
+    shelves:archiveShelves(game),
     nodeName,matchingSeeds,readMemory:replay,cameraPlace,catalogue:chart.catalog.NODES});
   installVitals(L,runPort,{selectAir:E.selectAir,forecast});
   installTheatre(L,runPort,{applyChoice:E.applyChoice,setBeat:E.setBeat,startScene:E.playScene,
-    prepareReply:sample.prepareReply,
+    prepareReply:sample.prepareReply, seasonFlow:flow,
     commitAction:(s,room,id)=>E.commitAction(s,roomAction(room,id)),commitOuting:(s,dest,mode)=>E.commitAction(s,tripAction(dest,mode)),
     carryForward:E.carryForward, enterWebStep:E.enterWebStep,finishWebStep:E.advanceSlice,settleWithLedger:sample.settle ?? E.settleSlice,
     closeSeason:showcaseFlow?.finishSeason,
-    sceneRoom:run=>run.phase==='prelude' ? game.select(preparePrelude).room : cameraKey(game.get().scene?.location),
+    sceneRoom:run=>run.phase==='prelude' ? (flow?.shouldOpen(run) ? cameraKey(sceneLocation(run.turn, run.cycle)) : game.select(preparePrelude).room) : cameraKey(game.get().scene?.location),
     sceneText, gains, prepareScene:()=>game.select(preparePrelude),
-    previewChoice:(_,k)=>game.select(s=>E.applyChoice(s,k).run),previewReport:(_,k)=>game.select(s=>E.settleSlice(E.applyChoice(s,k)).run),
+    previewChoice:(_,k)=>game.select(s=>E.applyChoice(s,k).run),
     choiceImpact(host,k) {
       const c=game.get().scene?.choices[k];
       if (!c) {host.replaceChildren();return;}
@@ -252,7 +268,7 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     const draw=()=>{const v=game.get(), r=getRun();
       const hasResonance = v.cycle < 7 && r.items.some(item => matchingSeeds(null, { item }).length > 0);
       fn({selecting:['brief','choose'].includes(v.phase),canAdvance:v.phase==='web_step',
-      budReady:v.buds.some(b=>b.available),webPending:v.phase==='web_step',visitDue:!!instituteYear(r),hasResonance});};
+      budReady:v.buds.some(b=>b.available),webPending:v.phase==='web_step',hasResonance});};
     game.subscribe(draw);draw();},finish:()=>L.Theatre.finish()}, { deferLoop: true });
   installFeedback(runPort,(prev,next,events)=>{
     if (prev.runIndex!==next.runIndex) return [];
@@ -270,11 +286,20 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     liveStars:v.nodes.filter(n=>n.alive).map(n=>({id:n.id,name:n.name})),
     extinguishedStars:v.nodes.filter(n=>!n.alive).map(n=>({id:n.id,name:n.name}))};},subscribe:runPort.subscribe,
     recordWhisper(input,reply) { game.update(s=>E.recordWhisper(s,input,reply)); }};
-  installWhisper(readingPort);
+  installWhisper(readingPort, undefined, {
+    enabled: () => game.config.mode === 'online',
+    epoch: () => game.sessionEpoch, onReset: game.onSessionReset, gate: errorGate,
+    async request(input, place, signal) {
+      const config = game.config, run = getRun();
+      const { requestWhisperReply } = await import('./runtime/llm/writer-fast.js');
+      signal.throwIfAborted();
+      return requestWhisperReply(config, run, place, input, signal);
+    },
+  });
   if(!preview) installSeason(readingPort, { beforeReveal:showcaseFlow?.revealSeason });
   installOpening(L, { stage, preview, showcase, storage: params.has('preview') ? undefined : localStorage });
   installMusicGel(L, { stage });
-  installFinale(game,{cradle:sample.cradle});
+  installFinale(game,{seasonFlow:flow,cradle:sample.cradle, endingOpening:sample.endingOpening});
   game.subscribe((v,old,events)=>{
     if (v.phase==='prelude') L.Hud.stopSpeech?.();
     for(const e of events) if(e.type==='bud_ready') L.Feedback.banner('web','cognition','闭环里凝出了一枚晶蕾');
@@ -312,5 +337,5 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
   if(preview || showcase) L.V3Preview = Object.freeze({inspect:() => ({view:structuredClone(game.get()),slice:getRun().slice,save:game.select(E.serializeGame)})});
   if (presenceDemo) presenceDemo.play(stage.dataset.preview, params, L, game);
 
-  return chamber;
+  return {...chamber,resumeSeason:flow?.sync};
 }

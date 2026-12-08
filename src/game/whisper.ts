@@ -1,4 +1,5 @@
 import { NODES } from './catalog.ts';
+import type { Beat } from './providers.ts';
 import type { HydBand, PressBand } from './readings.ts';
 
 export interface WhisperStar {
@@ -17,8 +18,8 @@ export interface WhisperContext {
 }
 export interface WhisperReply {
   text: string;
-  expression: 'curious' | 'calm' | 'drowsy' | 'overload';
-  body?: 'flinch';
+  expression: Beat['expression'];
+  body?: Beat['body'];
   glassTouch?: boolean;
   glow?: 'pulse' | 'steady' | 'flicker';
   water?: 'ripple' | 'warm' | 'none';

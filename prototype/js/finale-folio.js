@@ -1,11 +1,11 @@
 import { dialog, heading, folio, pages, mountGlass, scrollEdges, openSummaryDialog, closeSummaryDialog } from './run-folio.js';
 import { coreCanvas, esc, playEnding, printCard, printCores, stamp, titleOf, tube } from './ending-exhibit.js';
-import { finalizeRun, previewEnding, startNextRun } from './runtime/game/engine-v3.js';
+import { beginEndingScene, finalizeRun, previewEnding, startNextRun } from './runtime/game/engine-v3.js';
 
-const intentions = {none:'让潮水自行落定', farewell:'与她道别', keep:'把灯留在家里', institute:'与研究所交接',
+const intentions = {none:'让潮水自行落定', farewell:'与她道别', keep:'把灯留在家里',
   release:'把提箱朝向海面', reverse:'再一次转动阀门'};
 
-export function installFinale(game, { cradle = false } = {}) {
+export function installFinale(game, { cradle = false, endingOpening, seasonFlow } = {}) {
   const L = window.Lutie, primary = folio.querySelector('#restartRun');
   const register = folio.querySelector('.run-folio__register');
   const footer = folio.querySelector('footer');
@@ -62,6 +62,11 @@ export function installFinale(game, { cradle = false } = {}) {
       ].filter(Boolean);
       pages.innerHTML = (subParts.length ? '<p class="folio-subtitle">' + esc(subParts.join('　·　')) + '</p>' : '')+
         '<h2>留存的回声</h2><div class="ending-prints ending-prints--folio">'+ending.stage.keySnapshots.map(c=>printCard(c,ending,game)).join('')+'</div>';
+      if (ending.gmNote) {
+        const note = document.createElement('p');
+        note.className = 'folio-note'; note.textContent = ending.gmNote;
+        pages.append(note);
+      }
       key('开启下一次观察');
     } else {
       heading.textContent = '初生摇篮';
@@ -119,7 +124,17 @@ export function installFinale(game, { cradle = false } = {}) {
   primary.addEventListener('click',()=>{
     if (primary.disabled || L.Passage.busy()) return;
     if (chapter==='seal') {
-      const end=game.update(s=>finalizeRun(s,choice(),Date.now())).finale?.ending;
+      const selection = choice(), createdAt = Date.now();
+      if (seasonFlow?.online()) {
+        closeSummaryDialog();
+        chapter = 'pending';
+        void seasonFlow.beginEnding(selection,createdAt);
+        return;
+      }
+      const view = game.update(s => endingOpening
+        ? beginEndingScene(s, selection, createdAt, endingOpening(previewEnding(s, selection)))
+        : finalizeRun(s, selection, createdAt));
+      const end = view.finale?.ending;
       if (end) screenEnding(end);
       else if (game.saveFailed) pages.querySelector('.folio-note').textContent='本机存储暂时无法写入。请检查存储空间后再次封存。';
     } else if (chapter==='record') show('cradle');
@@ -137,10 +152,15 @@ export function installFinale(game, { cradle = false } = {}) {
       if (dialog.open) closeSummaryDialog();
       chapter=''; return;
     }
-    if (prev?.phase==='summary' && chapter) return;
+    if (game.select(s => !!s.run.pendingEnding)) {
+      closeSummaryDialog(); chapter='pending'; return;
+    }
+    if (chapter === 'pending' && v.finale?.ending) { screenEnding(v.finale.ending); return; }
+    if (prev?.phase==='summary' && chapter && chapter!=='pending') return;
     intent='none'; chosen=[]; slots=[null,null,null]; held=null; shelf=0;
     L.Console.close();
     show(v.finale.ending ? cradle ? 'cradle':'record' : 'seal');
   }
+  game.onSessionReset(() => { chapter=''; });
   game.subscribe(sync); sync(game.get());
 }

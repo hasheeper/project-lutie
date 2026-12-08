@@ -86,9 +86,6 @@ export function notices(events, next, prev) {
         if (gain && item) add('item-' + item.kind, 'archive', 'sense-' + item.kind, '收存', 'RELIC', [item.name], '', 'amber');
         break;
       }
-      case 'institute':
-        if (gain) add('institute', 'archive', 'archive', '研究所回函', 'INSTITUTE', [e.decision === 'hide' ? '保留秘密' : '如实上报']);
-        break;
       case 'graph_changed': {
         if (!gain) break;
         const promotedIds = new Set((e.promotions ?? []).map(p => p.nodeId));

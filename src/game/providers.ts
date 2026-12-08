@@ -2,10 +2,7 @@ import { waningScript, latePresentation } from './waning-scenes.ts';
 import { drawOutingItem, type Destination, type InstituteYear, type Outing, type OutingMode } from './outings.ts';
 import {
   itemScene,
-  instituteScene,
   outingScene,
-  reportEcho,
-  witnessedReport,
   withOutingFrame,
 } from './outing-scenes.ts';
 import { seasonalStudy, singularityScript } from './studies.ts';
@@ -16,7 +13,6 @@ import type {
   AmbientSat,
   SeedSat,
   StarBud,
-  Institute,
   PlacedItem,
   RoomId,
   Vitals,
@@ -74,6 +70,17 @@ export interface Beat {
   glassTouch?: boolean | { active: boolean; press?: number };
   choices?: Choice[];
 }
+export function validBeat(value: unknown): value is Omit<Beat, 'choices'> & { choices?: unknown } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const b = value as Partial<Beat>;
+  const touch = b.glassTouch;
+  return typeof b.text === 'string' && !!b.text.trim() && ['inner', 'yuma', 'lutie'].includes(b.speaker ?? '') &&
+    !!b.expression && EXPRESSIONS.includes(b.expression) && (b.body === undefined || BODY_CUES.includes(b.body)) &&
+    (b.glow === undefined || typeof b.glow === 'string') && (b.pulse === undefined || typeof b.pulse === 'boolean') &&
+    (touch === undefined || typeof touch === 'boolean' || (!!touch && typeof touch === 'object' && !Array.isArray(touch) &&
+      typeof touch.active === 'boolean' && (touch.press === undefined || Number.isFinite(touch.press))));
+}
+
 export interface Choice {
   id?: string;
   tendency?: 'gentle' | 'guide' | 'bold';
@@ -86,8 +93,8 @@ export interface Choice {
   press?: number;
   effects: Effect[];
 }
-export type OpeningChoice = Omit<Choice, 'then' | 'effects' | 'snapshotQuote'> &
-  Partial<Pick<Choice, 'then' | 'effects' | 'snapshotQuote'>>;
+export type OpeningChoice = Omit<Choice, 'then' | 'effects' | 'snapshotQuote' | 'nodeId'> &
+  Partial<Pick<Choice, 'then' | 'effects' | 'snapshotQuote' | 'nodeId'>>;
 export interface SliceScript {
   id: string;
   where: string;
@@ -110,7 +117,6 @@ export interface SliceContext {
   air: AirMode;
   actionTarget: RoomId | 'outing';
   outing: Outing | null;
-  instituteYear: InstituteYear | null;
   catalyst: { item: PlacedItem; seed: SeedSat } | null;
   vitals: Vitals;
   activeMinds: string[];
@@ -123,7 +129,6 @@ export interface SliceContext {
   extinguishedThisSlice: string[];
   extinguishedNodes: string[];
   heldItems: PlacedItem[];
-  institute: Institute;
 }
 export interface Bridge {
   bridgeZh: string;
@@ -144,20 +149,15 @@ export class StaticContentProvider implements ContentProvider {
   async generateSlice(ctx: SliceContext): Promise<AuthoredScript> {
     const item = ctx.outing ? await this.resolveOutingItem(ctx.outing.dest, ctx.outing.mode, ctx) : null;
     let script: AuthoredScript;
-    if (ctx.singularity)
-      script = ctx.instituteYear
-        ? witnessedReport(ctx.singularity, ctx.instituteYear)
-        : singularityScript(ctx.singularity);
-    else if (ctx.instituteYear) script = instituteScene(ctx.instituteYear);
+    if (ctx.singularity) script = singularityScript(ctx.singularity);
     else if (ctx.cycle >= 7) script = waningScript(ctx);
     else if (ctx.catalyst) script = itemScene(ctx.catalyst.item, ctx.catalyst.seed);
     else if (ctx.outing && item) script = outingScene(ctx.outing, item);
     else script = seasonalStudy(ctx, roomScript(ctx));
     if (ctx.outing && item) script = withOutingFrame(script, ctx.outing, item);
-    script = reportEcho(script, ctx);
     if (ctx.cycle >= 7) return latePresentation(script, ctx);
-    if (ctx.singularity || ctx.instituteYear) return script;
-    const fork = script.beats[2];
+    if (ctx.singularity) return script;
+    const fork = script.beats.at(-1)!;
     const choices = await Promise.all(
       fork.choices!.map(async (choice) => {
         const effects = [...choice.effects];
@@ -187,7 +187,7 @@ export class StaticContentProvider implements ContentProvider {
         return { ...choice, effects };
       }),
     );
-    return { ...script, beats: [...script.beats.slice(0, 2), { ...fork, choices }] };
+    return { ...script, beats: [...script.beats.slice(0, -1), { ...fork, choices }] };
   }
 
   async resolveLinkBridge(a: string, b: string, ctx: SliceContext): Promise<Bridge> {

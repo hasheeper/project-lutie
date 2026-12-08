@@ -1,11 +1,12 @@
 import { isInstinct, semanticKey, validName } from './concept-graph.ts';
-import type { BrewingEntry, GameV3 } from './core-types.ts';
-import { validEndingBeats } from './endings.ts';
+import type { BrewingEntry, GameV3, SceneBrief, SceneSettlement } from './core-types.ts';
+import { previewEnding, validEndingBeats } from './endings.ts';
+import { auditSettlement, validLinkProposal, validSatelliteProposal } from './growth.ts';
 import { DESTINATIONS, OUTING_MODES } from './outings.ts';
-import { BODY_CUES, EXPRESSIONS } from './providers.ts';
+import { validBeat } from './providers.ts';
 import { SOIL_AXES } from './soil.ts';
 import { EPS, validPoints } from './spectrum.ts';
-import { cycleOfV3, inspirationSupply } from './season-v3.ts';
+import { cycleOfV3, inspirationSupply, validInspirationDelta } from './season-v3.ts';
 import { AIR, ROOMS, capOf, cycleOf } from './state.ts';
 
 const phases = ['brief', 'choose', 'prelude', 'theatre', 'settle', 'web_step', 'summary'];
@@ -19,13 +20,7 @@ const safeId = (value: unknown): value is string => typeof value === 'string' &&
 const integer = (value: unknown, min = 0): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= min;
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(safeId);
 const unique = (values: readonly string[]) => new Set(values).size === values.length;
-export const validBeat = (value: unknown) => record(value) && typeof value.text === 'string' && !!value.text.trim() &&
-  ['inner', 'yuma', 'lutie'].includes(String(value.speaker)) && EXPRESSIONS.some(expression => expression === value.expression) &&
-  (value.body === undefined || BODY_CUES.some(body=>body === value.body)) &&
-  (value.glow === undefined || typeof value.glow === 'string') &&
-  (value.pulse === undefined || typeof value.pulse === 'boolean') &&
-  (value.glassTouch === undefined || typeof value.glassTouch === 'boolean' || (record(value.glassTouch) &&
-    typeof value.glassTouch.active === 'boolean' && (value.glassTouch.press === undefined || Number.isFinite(value.glassTouch.press))));
+export { validBeat };
 const includesOnly = (value: unknown, allowed: readonly string[]) => strings(value) && unique(value) && value.every(item => allowed.includes(item));
 const gene = (value: unknown) => record(value) &&
   SOIL_AXES.every(axis => typeof value[axis] === 'number' && value[axis] >= 0 && value[axis] <= 1) &&
@@ -44,7 +39,7 @@ function validWeb(input: unknown): boolean {
         !validPoints(node.intrinsic) || !integer(node.repeatCount) || !gene(node.soilGene) ||
         !strings(node.parentIds) || !node.parentIds.every(parent => Object.hasOwn(nodes, parent)) ||
         !['pool', 'office', 'support', 'living', 'outing'].includes(String(node.place)) ||
-        (node.yumaNote !== undefined && !text(node.yumaNote,240)) ||
+        (node.yumaNote !== undefined && !text(node.yumaNote)) ||
         (node.bodyShield !== undefined && !integer(node.bodyShield))) return false;
   }
   if (!['water', 'light', 'touch'].every(id => (nodes[id] as { alive?: boolean } | undefined)?.alive === true)) return false;
@@ -54,6 +49,7 @@ function validWeb(input: unknown): boolean {
   const livePairs = new Set<string>();
   for (const [id, edge] of Object.entries(edges)) {
     if (!safeId(id) || !record(edge) || edge.id !== id || !strings(edge.ends) || edge.ends.length !== 2 ||
+        (edge.bornSlice !== undefined && !integer(edge.bornSlice)) ||
         edge.ends[0] >= edge.ends[1] || !edge.ends.every(known) || !['live', 'split', 'broken'].includes(String(edge.status))) return false;
     if (edge.status === 'live') {
       if (!edge.ends.every(alive) || livePairs.has(JSON.stringify(edge.ends))) return false;
@@ -87,8 +83,7 @@ function validWeb(input: unknown): boolean {
     strings(bud.parentIds) && bud.parentIds.every(known) && gene(bud.soilGene) &&
     ['pool', 'office', 'support', 'living', 'outing'].includes(String(bud.place)) &&
     ['pending', 'reserved', 'crystallized'].includes(String(bud.status)) &&
-    record(bud.concept) && validName(bud.concept.name) && validPoints(bud.concept.points) && validName(bud.theme)) &&
-    input.buds.filter(bud => bud.status !== 'crystallized').length <= 2;
+    record(bud.concept) && validName(bud.concept.name) && validPoints(bud.concept.points) && validName(bud.theme));
 }
 
 
@@ -113,37 +108,115 @@ function validSpectrum(value: unknown) {
 function validMemory(memory: unknown): boolean {
   if (!record(memory) || !safeId(memory.id) || !safeId(memory.nodeId) ||
       !integer(memory.slice, 1) || typeof memory.quote !== 'string' || !strings(memory.anchorKeys) ||
+      (memory.gmNote !== undefined && !text(memory.gmNote)) ||
       (memory.outing !== undefined && !validOuting(memory.outing))) return false;
   const { location, replay } = memory;
   if (location !== undefined && !validLocation(location)) return false;
   return replay === undefined || (record(replay) && safeId(replay.sceneId) && typeof replay.where === 'string' &&
     record(replay.choice) && integer(replay.choice.index) && typeof replay.choice.label === 'string' &&
-    Array.isArray(replay.beats) && replay.beats.length > 0 &&
-    replay.beats.every(beat => validBeat(beat) && beat.choices === undefined));
+    validEndingBeats(replay.beats) && validDecisions(replay.decisions, replay.beats.length));
 }
 
-const text = (v: unknown, max: number): v is string => typeof v === 'string' && !!v.trim() && v.length <= max;
+const text = (v: unknown): v is string => typeof v === 'string' && !!v.trim();
 export const validJournal = (v: unknown) => record(v) &&
-  (typeof v.entry === 'string' || (Array.isArray(v.entry) && v.entry.every(s => typeof s === 'string')));
+  (typeof v.entry === 'string' ? !!v.entry.trim() : Array.isArray(v.entry) && v.entry.length > 0 && v.entry.every(s => typeof s === 'string' && !!s.trim()));
+function validEffect(value: unknown): boolean {
+  if (!record(value)) return false;
+  switch (value.kind) {
+    case 'lookback': return true;
+    case 'hatch': return safeId(value.budId);
+    case 'light': return safeId(value.nodeId);
+    case 'charge': return safeId(value.hostId);
+    case 'ambient': return safeId(value.hostId) && safeId(value.zh) && safeId(value.en);
+    case 'seed':
+    case 'promote': return safeId(value.hostId) && safeId(value.nodeId);
+    case 'report': return [3, 5, 7].includes(Number(value.year)) && ['hide', 'report'].includes(String(value.decision));
+    default: return false;
+  }
+}
 export function validScript(script: unknown): boolean {
   if (!record(script) || !safeId(script.id) || typeof script.where !== 'string' ||
-      !Array.isArray(script.beats) || script.beats.length !== 3 || !script.beats.every(validBeat) ||
-      script.beats.slice(0,2).some(b=>b.choices !== undefined) ||
+      !Array.isArray(script.beats) || !script.beats.length || !script.beats.every(validBeat) ||
+      script.beats.slice(0,-1).some(b=>b.choices !== undefined) ||
       (script.close !== undefined && (!Array.isArray(script.close) || !script.close.every(b=>validBeat(b) && b.choices === undefined))) ||
       (script.journal !== undefined && !validJournal(script.journal))) return false;
-  const choices = script.beats[2].choices;
+  const choices = script.beats.at(-1)?.choices;
   return Array.isArray(choices) && choices.length > 0 && choices.every(c => record(c) &&
-    typeof c.label === 'string' && typeof c.hint === 'string' && safeId(c.nodeId) &&
+    typeof c.label === 'string' && !!c.label.trim() && typeof c.hint === 'string' && (c.nodeId === undefined || safeId(c.nodeId)) &&
     (c.tendency === undefined || ['gentle','guide','bold'].includes(String(c.tendency))) &&
     (c.then === undefined || (Array.isArray(c.then) && c.then.every(b=>validBeat(b) && b.choices === undefined))) &&
-    (c.snapshotQuote === undefined || typeof c.snapshotQuote === 'string') &&
+    (c.snapshotQuote === undefined || (typeof c.snapshotQuote === 'string' && !!c.snapshotQuote.trim())) &&
     (c.hyd === undefined || Number.isFinite(c.hyd)) && (c.press === undefined || Number.isFinite(c.press)) &&
-    (c.effects === undefined || (Array.isArray(c.effects) && c.effects.every(e => record(e) && typeof e.kind === 'string'))));
+    (c.effects === undefined || (Array.isArray(c.effects) && c.effects.every(validEffect))));
 }
-export function validPool(pool: unknown, known: (id: string) => boolean): pool is BrewingEntry[] {
-  return Array.isArray(pool) && pool.length <= 5 && pool.every(e => record(e) && safeId(e.id) &&
-    strings(e.nodeIds) && unique(e.nodeIds) && e.nodeIds.length >= 2 && e.nodeIds.every(known) &&
-    text(e.note,240)) && unique(pool.map(e => e.id));
+export function validBrewingEntry(entry: unknown, known: (id: string) => boolean): entry is BrewingEntry {
+  return record(entry) && safeId(entry.id) && strings(entry.nodeIds) &&
+    unique(entry.nodeIds) && entry.nodeIds.length >= 2 && entry.nodeIds.every(known) && text(entry.note);
+}
+
+export const validPool = (pool: unknown, known: (id: string) => boolean): pool is BrewingEntry[] =>
+  Array.isArray(pool) && pool.every(e => validBrewingEntry(e, known)) && unique(pool.map(e => e.id));
+function validDecisions(value: unknown, count: number) {
+  return value === undefined || (Array.isArray(value) && value.every((d, i) =>
+    record(d) && integer(d.afterBeat) && d.afterBeat < count && (i === 0 || d.afterBeat > value[i-1].afterBeat) &&
+    integer(d.index) && typeof d.label === 'string' && !!d.label.trim() && (d.custom === undefined || d.custom === true)));
+}
+
+const growthLists = { reinforce: validName, satellites: validSatelliteProposal, links: validLinkProposal };
+
+function validSettlementEnvelope(value: unknown): value is Record<string, unknown> {
+  return record(value) &&
+    Object.keys(value).every(key => ['nodeId', 'pressureDelta', 'inspirationDelta', 'gmNote', 'satellite'].includes(key) ||
+      Object.hasOwn(growthLists, key)) &&
+    (value.nodeId === undefined || validName(value.nodeId)) &&
+    (value.pressureDelta === undefined || Number.isFinite(value.pressureDelta)) &&
+    (value.inspirationDelta === undefined || validInspirationDelta(value.inspirationDelta)) &&
+    (value.gmNote === undefined || text(value.gmNote));
+}
+
+export function validSceneSettlement(value: unknown): value is SceneSettlement {
+  return validSettlementEnvelope(value) &&
+    (value.satellite === undefined || validSatelliteProposal(value.satellite)) &&
+    Object.entries(growthLists).every(([key, valid]) => {
+      const list = value[key];
+      return list === undefined || (Array.isArray(list) && list.every(entry => valid(entry)));
+    });
+}
+
+export function prepareSceneSettlement(value: unknown): SceneSettlement | undefined {
+  if (!validSettlementEnvelope(value)) return undefined;
+  const result = { ...value };
+  if (result.satellite !== undefined && !validSatelliteProposal(result.satellite)) {
+    auditSettlement('satellite', 'invalid proposal');
+    delete result.satellite;
+  }
+  for (const [key, valid] of Object.entries(growthLists)) {
+    const list = value[key];
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) return undefined;
+    result[key] = list.filter(entry => {
+      if (valid(entry)) return true;
+      auditSettlement(key, 'invalid proposal');
+      return false;
+    });
+  }
+  return structuredClone(result) as SceneSettlement;
+}
+
+export function validSceneBrief(value: unknown): value is SceneBrief {
+  const plain = (entry: unknown): entry is Record<string, unknown> => record(entry) &&
+    [Object.prototype, null].includes(Object.getPrototypeOf(entry));
+  const ancestors = new Set<object>();
+  function valid(entry: unknown): boolean {
+    if (entry === null || typeof entry === 'string' || typeof entry === 'boolean' || Number.isFinite(entry)) return true;
+    if ((!Array.isArray(entry) && !plain(entry)) || ancestors.has(entry)) return false;
+    ancestors.add(entry);
+    const values = Array.isArray(entry) ? Array.from(entry) : Object.values(entry);
+    const json = values.every(valid);
+    ancestors.delete(entry);
+    return json;
+  }
+  return plain(value) && valid(value);
 }
 function validTurn(turn: unknown, phase: unknown): boolean {
   if (phase === 'brief' || phase === 'choose' || phase === 'summary') return turn === null;
@@ -152,19 +225,36 @@ function validTurn(turn: unknown, phase: unknown): boolean {
   if (turn.target === 'outing' && !validOuting(turn.outing)) return false;
   if (turn.target === 'bud_insight' && (!record(turn.special) || turn.special.kind !== 'bud' || !safeId(turn.special.budId))) return false;
   if (turn.target === 'core_reunion' && (!record(turn.special) || turn.special.kind !== 'reunion' || !safeId(turn.special.coreId))) return false;
-  if (phase === 'prelude') return turn.script === null && turn.choice === null && turn.beat === 0;
+  if (turn.seasonEndRequested !== undefined && (turn.seasonEndRequested !== true || phase !== 'web_step')) return false;
+  if (turn.sceneBrief !== undefined && !validSceneBrief(turn.sceneBrief)) return false;
+  if (phase === 'prelude') return turn.script === null && turn.choice === null && turn.beat === 0 &&
+    turn.finale === undefined && turn.decisions === undefined && turn.settlement === undefined && turn.journalRequested === undefined;
   if ((turn.externalScript !== undefined && typeof turn.externalScript !== 'boolean') ||
       (turn.growthQuota !== undefined && (!record(turn.growthQuota) || !integer(turn.growthQuota.added) ||
-        turn.growthQuota.added > 2 || typeof turn.growthQuota.promoted !== 'boolean'))) return false;
+        typeof turn.growthQuota.promoted !== 'boolean'))) return false;
   const script = turn.script;
   if (!record(script) || !validScript(script) || !Array.isArray(script.beats)) return false;
-  const choices = script.beats[2].choices;
-  if (turn.choice === null) return phase === 'theatre' && turn.beat <= 2;
+  const choices = script.beats.at(-1)?.choices;
+  const count = script.beats.length;
+  if (!validDecisions(turn.decisions, count)) return false;
+  const last = Array.isArray(turn.decisions) ? turn.decisions.at(-1) : undefined;
+  if (turn.finale !== undefined && (phase !== 'theatre' || turn.target !== 'pool' || !record(turn.finale) ||
+      !validLocation(turn.finale.location) || typeof turn.finale.visualTheme !== 'string' ||
+      !record(turn.finale.choice) || !strings(turn.finale.choice.nodeIds) || !Number.isFinite(turn.finale.createdAt) ||
+      Number(turn.finale.createdAt) < 0)) return false;
+  if (turn.choice === null) return phase === 'theatre' && turn.settlement === undefined && turn.journalRequested === undefined && turn.beat < count &&
+    (!last || (last.afterBeat < count - 1 && turn.beat > last.afterBeat));
   if (!integer(turn.choice) || turn.choice >= choices.length) return false;
   const picked = choices[turn.choice];
-  return Array.isArray(picked.then) && Array.isArray(script.close) && validJournal(script.journal) &&
+  if (turn.finale !== undefined && turn.settlement === undefined) return false;
+  if (last && (last.afterBeat !== count - 1 || last.index !== turn.choice || last.label !== picked.label)) return false;
+  if (turn.settlement !== undefined && (!last || turn.beat < count || (turn.settlement === null
+    ? phase !== 'theatre' : !validSceneSettlement(turn.settlement)))) return false;
+  if (turn.journalRequested !== undefined && (turn.journalRequested !== true || turn.settlement !== null ||
+      !Array.isArray(picked.then) || !Array.isArray(script.close) || turn.beat !== count + picked.then.length + script.close.length - 1)) return false;
+  return safeId(picked.nodeId) && Array.isArray(picked.then) && Array.isArray(script.close) && validJournal(script.journal) &&
     Array.isArray(picked.effects) && typeof picked.snapshotQuote === 'string' &&
-    turn.beat < 3 + picked.then.length + script.close.length;
+    turn.beat < count + picked.then.length + script.close.length;
 }
 
 function validEnd(end: unknown, stageId?: string): boolean {
@@ -173,7 +263,10 @@ function validEnd(end: unknown, stageId?: string): boolean {
     [...stages, 'UNCLASSIFIED'].includes(end.stage.stageId) && (!stageId || end.stage.stageId === stageId) &&
     end.stage.isWild === (end.stage.stageId === 'UNCLASSIFIED') && typeof end.stage.title === 'string' &&
     typeof end.stage.visualTheme === 'string' && typeof end.stage.toneGuardrail === 'string' &&
-    validEndingBeats(end.stage.fallbackBeats) && validEndingBeats(end.beats) &&
+    validEndingBeats(end.stage.fallbackBeats) && validEndingBeats(end.beats) && validDecisions(end.decisions, end.beats.length) &&
+    (end.snapshotQuote === undefined || (typeof end.snapshotQuote === 'string' && !!end.snapshotQuote.trim())) &&
+    (end.journal === undefined || validJournal(end.journal)) &&
+    (end.gmNote === undefined || text(end.gmNote)) &&
     Array.isArray(end.stage.keySnapshots) && end.stage.keySnapshots.length === 3 &&
     end.stage.keySnapshots.every(card => record(card) && typeof card.quote === 'string' &&
       (card.location === undefined || validLocation(card.location)));
@@ -187,19 +280,19 @@ function validSave(input: unknown): input is GameV3 {
       !safeId(run.air) || !Object.hasOwn(AIR, run.air) || !record(run.seasonBrief) ||
       typeof run.seasonBrief.title !== 'string' || typeof run.seasonBrief.summary !== 'string' ||
       !record(run.seasonBrief.modifiers) ||
-      !integer(run.inspirationCarried) || run.inspirationCarried > 2 || !integer(run.inspirationBonus) || run.inspirationBonus > 1 ||
+      !integer(run.inspirationCarried) || run.inspirationCarried > 2 || !integer(run.inspirationBonus) ||
       !integer(run.inspiration) || !integer(run.inspirationSpent) || !integer(run.peakNodes) || typeof run.caseRecalled !== 'boolean' ||
       !validTurn(run.turn, run.phase) || !validWeb(run.web) || !record(run.vitals) || !record(run.institute) ||
       !record(run.institute.reports) || !integer(run.institute.supportLevel) || !integer(run.institute.scrutiny) ||
       !record(run.research) || !includesOnly(run.research.eligible, instruments) || !includesOnly(run.research.claimed, instruments)) return false;
-  if ((run.nextSeasonMemo !== undefined && (typeof run.nextSeasonMemo !== 'string' || run.nextSeasonMemo.length > 100)) ||
+  if ((run.nextSeasonMemo !== undefined && !text(run.nextSeasonMemo)) ||
       (run.brewingPool !== undefined && !validPool(run.brewingPool,id => Object.hasOwn((run.web as GameV3['run']['web']).nodes,id))) ||
       (run.whispersThisSlice !== undefined && (!Array.isArray(run.whispersThisSlice) ||
-        !run.whispersThisSlice.every(e => record(e) && text(e.input,112) && text(e.reply,1000))))) return false;
+        !run.whispersThisSlice.every(e => record(e) && text(e.input) && text(e.reply))))) return false;
   const supply = { cycle: run.cycle, air: run.air as keyof typeof AIR,
     inspirationCarried: run.inspirationCarried, inspirationBonus: run.inspirationBonus };
   if (run.inspiration !== Math.max(0, inspirationSupply(supply) - run.inspirationSpent) ||
-      (run.cycle >= 7 && (run.inspirationCarried !== 0 || run.inspirationBonus !== 0))) return false;
+      (run.cycle >= 7 && run.inspirationCarried !== 0)) return false;
   const v = run.vitals;
   const cap = capOf(run.slice);
   if (v.hydCap !== cap || v.pressCap !== cap || !integer(v.hyd) || v.hyd > cap || !integer(v.press) || v.press > cap ||
@@ -271,9 +364,29 @@ export function parseGame(json: string | null): GameV3 | null {
         const supply = { cycle: cycleOfV3(run.slice), air: run.air as keyof typeof AIR, inspirationCarried: 0, inspirationBonus: 0 };
         Object.assign(run, supply, { inspiration: Math.max(0, inspirationSupply(supply) - run.inspirationSpent) });
       }
+      if (typeof run.nextSeasonMemo === 'string' && !run.nextSeasonMemo.trim()) delete run.nextSeasonMemo;
       restorePrints(data, run, profile);
       const state = { version: 3, run, profile };
-      if (validSave(state)) return state;
+      if (!validSave(state)) return null;
+      run.institute = { reports: { 3: null, 5: null, 7: null }, supportLevel: 0, scrutiny: 0 };
+      const pending = state.run.pendingEnding;
+      if (pending !== undefined && (!record(pending) || !Number.isFinite(pending.createdAt) || pending.createdAt < 0 ||
+          (pending.sceneBrief !== undefined && !validSceneBrief(pending.sceneBrief)) || !previewEnding(state, pending.choice))) return null;
+      const review = state.run.review;
+      if (review?.satelliteIds !== undefined && (review.kind !== 'grow_shield' || !strings(review.satelliteIds) ||
+          !unique(review.satelliteIds) || review.satelliteIds.length !== review.added || !review.satelliteIds.every(id => {
+            const sat = state.run.web.satellites[id];
+            return sat?.source === 'review' && sat.attachment.kind === 'star' && sat.attachment.starId === review.nodeId;
+          }))) return null;
+      const turn = state.run.turn;
+      if (turn?.finale && (state.run.ending || !previewEnding({ ...state, run: { ...state.run, phase: 'summary', turn: null } }, turn.finale.choice))) return null;
+      // An old save paused inside a retired visit resumes its already-paid room or outing.
+      if (state.run.phase === 'theatre' && turn?.script && /^institute-[357]$/.test(turn.script.id)) {
+        return { ...state, run: { ...state.run, phase: 'prelude', turn: {
+          target: turn.target, outing: turn.outing, itemId: turn.itemId, before: turn.before, beat: 0, choice: null, script: null,
+        } } };
+      }
+      return state;
     }
   } catch {
     // Invalid local JSON starts a fresh prototype run.

@@ -10,7 +10,7 @@ import { downloadSave } from './save-download.js';
 
 /* Native drawing services for the Vue settings sheet. Glass, liquid and the
    port layout use the same stage coordinates as the observation chamber. */
-export function installSystem(L, game, stage, applySettings, enterLoaded) {
+export function installSystem(L, game, stage, applySettings, enterLoaded, llmDebug) {
   'use strict';
 
   const BOX = { left: 40, top: 172 };
@@ -73,7 +73,7 @@ export function installSystem(L, game, stage, applySettings, enterLoaded) {
   const film = createFilm(sheet, L.Shapes.sheet, L.Shapes.tongue, 'sheet');
   const folioFilm = createFilm(root, L.Shapes.folioSheet, L.Shapes.folioTongue, 'folio');
   const host = {
-    stage, store: L.store, run: game, records, legacy: !game.records,
+    stage, store: L.store, run: game, records, legacy: !game.records, llmDebug,
     confirm: options => L.Confirm.ask(options),
     notify: message => L.Feedback?.banner('archive','archive',message),
     restore: fn => L.Feedback ? L.Feedback.restore(fn) : fn(), download: downloadSave, applySettings,

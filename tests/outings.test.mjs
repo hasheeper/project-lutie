@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   checkOuting,
   drawOutingItem,
-  instituteYear,
   outingCost,
   outingForecast,
   SENSE_GLYPHS,
@@ -124,42 +123,26 @@ test('a waiting-at-the-door scene stores its pending item across reloads; its ta
   assert.ok(eaten.web.seedSats.find((seed) => seed.targetKnowledgeId === 'pudding').promoted);
   assert.equal(eaten.items.length, 1);
 });
-test('C03 and C05 allow deliberate institute visits and a last-season visitor; C07 reaches the same choice behind sealed doors', async () => {
+test('former visit years keep their normal outings, room scripts and waning scenes', async () => {
   const start = startNewRun();
-  assert.equal(instituteYear(previewSlice(start, 11)), null);
-  assert.equal(instituteYear(previewSlice(start, 11), { dest: 'institute', mode: 'solo' }), 3);
-  assert.equal(instituteYear(previewSlice(start, 16)), 3);
-  assert.equal(instituteYear(previewSlice(start, 26)), 5);
-  assert.equal(instituteYear(previewSlice(start, 33)), 7);
-  let s = previewSlice(start, 11);
-  const visit = await begin(commitOuting(s, 'institute', 'solo'));
-  assert.equal(visit.turn.script.id, 'institute-3');
-  const report = pick(visit, 1);
-  assert.equal(report.institute.reports[3], 'report');
-  assert.equal(report.institute.supportLevel, 1);
-  assert.equal(report.institute.scrutiny, 1);
-  assert.equal(report.items.length, 1);
-  const hidden = pick(visit, 0);
-  assert.equal(hidden.institute.reports[3], 'hide');
-  assert.equal(hidden.institute.supportLevel, 0);
-  assert.ok(hidden.vitals.press < report.vitals.press);
-  assert.ok(next(report).inspiration > next(hidden).inspiration);
-  assert.ok(climatePressure(next(report)) > climatePressure(next(hidden)));
-  s = previewSlice(next(report), 26);
-  s = pick(await begin(commitAction(s, 'office')), 0);
-  assert.equal(s.institute.reports[5], 'hide');
-  s = previewSlice(next(s), 33);
-  assert.equal(checkOuting(s, 'solo').allowed, false);
-  s = pick(await begin(commitAction(s, 'pool')), 1);
-  assert.deepEqual(reload(s).institute.reports, { 3: 'report', 5: 'hide', 7: 'report' });
-  assert.equal(instituteYear(next(s)), null);
+  for (const slice of [11, 16, 26, 33]) {
+    const current = previewSlice(start, slice);
+    const pending = slice === 11 ? commitOuting(current, 'institute', 'solo') : commitAction(current, 'pool');
+    const scene = await begin(pending);
+    assert.doesNotMatch(scene.turn.script.id, /^institute-/);
+    if (slice === 11) assert.equal(scene.turn.script.id, 'outing-institute-solo');
+    if (slice === 33) assert.match(scene.turn.script.id, /^wane-/);
+    const settled = pick(scene, 1);
+    assert.deepEqual(settled.institute, start.institute);
+    assert.equal(settled.items.length, Number(slice === 11));
+  }
 });
-test('a ready singularity and a due institute visit keep both one-shot consequences and the same outing reward', async () => {
+test('an institute outing can still hatch a ready singularity and award its keepsake', async () => {
   let s = previewSlice(previewWeb(startNewRun(), 'ready'), 16);
   const act = await begin(commitOuting(s, 'institute', 'solo'));
   assert.equal(act.turn.script.id, 'singularity-boundary');
   s = pick(act, 1);
   assert.ok(s.web.litNodes.includes('boundary'));
-  assert.equal(s.institute.reports[3], 'report');
+  assert.equal(s.institute.reports[3], null);
   assert.equal(s.items.length, 1);
 });

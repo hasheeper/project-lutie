@@ -8,7 +8,7 @@ import { previewSummary, previewWeb } from './runtime/game/web-preview.js';
 
 const shoreRooms = { 'feedback-shore': 'living', 'feedback-shore-dining': 'dining', 'feedback-shore-support': 'support' };
 const archiveTabs = { 'archive-empty': 'relics', 'archive-relics': 'relics', 'archive-memory': 'snapshots', 'archive-log': 'log' };
-export const feedbackPreviews = [...Object.keys(shoreRooms), ...Object.keys(archiveTabs), 'settle-ledger', 'settle-shore', 'settle-web', 'web-knowledge', 'web-inspector', 'web-touch', 'feedback-vitals', 'feedback-banners', 'feedback-climate', 'feedback-charge', 'feedback-loss', 'confirm-outing', 'confirm-risk', 'confirm-report', 'confirm-hide', 'confirm-season', 'confirm-lookback', 'confirm-restart'];
+export const feedbackPreviews = [...Object.keys(shoreRooms), ...Object.keys(archiveTabs), 'settle-ledger', 'settle-shore', 'settle-web', 'web-knowledge', 'web-inspector', 'web-touch', 'feedback-vitals', 'feedback-banners', 'feedback-climate', 'feedback-charge', 'feedback-loss', 'confirm-outing', 'confirm-risk', 'confirm-season', 'confirm-lookback', 'confirm-restart'];
 function press(selector) {
   const el = document.querySelector(selector);
   el.focus({ preventScroll: true });
@@ -29,8 +29,8 @@ async function touchObservation(base) {
 async function observeRoom(base, room, nodeId) {
   const turn = commitAction(base, room);
   const script = await provider.generateSlice(contextFor(turn));
-  const choice = script.beats[2].choices.findIndex(c => c.nodeId === nodeId);
-  const observed = settleWithLedger(applyChoice(setBeat(attachScript(turn, script), 2), choice));
+  const choice = script.beats.at(-1).choices.findIndex(c => c.nodeId === nodeId);
+  const observed = settleWithLedger(applyChoice(setBeat(attachScript(turn, script), script.beats.length - 1), choice));
   return finishWebStep(enterWebStep(observed));
 }
 
@@ -41,7 +41,7 @@ export async function reviewFeedback(key) {
   L.Passage.clear();
   L.Console.close();
   L.Shore.leave(true);
-  const slices = { 'feedback-loss': 33, 'confirm-lookback': 42, 'confirm-hide': 16, 'confirm-report': 16 };
+  const slices = { 'feedback-loss': 33, 'confirm-lookback': 42 };
   const slice = slices[key] ?? 1;
   let base = startNewRun();
   if (key === 'archive-relics') {
@@ -53,7 +53,7 @@ export async function reviewFeedback(key) {
       const turn = commitOuting(base, dest, mode);
       const script = await provider.generateSlice(contextFor(turn));
       if (game.get() !== previous || L.store.get('mode') !== 'observe') return;
-      base = finishWebStep(enterWebStep(settleWithLedger(applyChoice(setBeat(attachScript(turn, script), 2), 0))));
+      base = finishWebStep(enterWebStep(settleWithLedger(applyChoice(setBeat(attachScript(turn, script), script.beats.length - 1), 0))));
     }
   }
   const reviewObservation = ['web-touch', 'archive-memory', 'archive-log'].includes(key);
@@ -98,7 +98,7 @@ export async function reviewFeedback(key) {
     async function visit(state) {
       const turn = commitAction(state, room);
       const script = await provider.generateSlice(contextFor(turn));
-      return settleWithLedger(applyChoice(setBeat(attachScript(turn, script), 2), 0));
+      return settleWithLedger(applyChoice(setBeat(attachScript(turn, script), script.beats.length - 1), 0));
     }
     let settled = await visit(run);
     // A second visit turns the first season's prism seed into knowledge.
@@ -128,14 +128,9 @@ export async function reviewFeedback(key) {
   } else if (key === 'confirm-season') {
     const turn = commitAction(run, 'office');
     const script = await provider.generateSlice(contextFor(turn));
-    const settled = settleWithLedger(applyChoice(setBeat(attachScript(turn, script), 2), 0));
+    const settled = settleWithLedger(applyChoice(setBeat(attachScript(turn, script), script.beats.length - 1), 0));
     L.Feedback.restore(() => game.update(() => enterWebStep(settled)));
     press('.web__finish');
-  } else if (key === 'confirm-report' || key === 'confirm-hide') {
-    await L.Theatre.jump('choice', 'pool');
-    L.Feedback.clear();
-    L.Vitals.readings(game.get().vitals);
-    press('#choices .choice:nth-of-type(' + (key === 'confirm-hide' ? 1 : 2) + ')');
   } else if (key === 'confirm-restart') {
     const summary = await previewSummary();
     L.Feedback.restore(() => game.update(() => summary));

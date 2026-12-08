@@ -1,7 +1,6 @@
 import { NODES } from './catalog.ts';
 import { birthStar, compareId, findConcept, liveEdges, liveStar, reinforce, semanticKey, starMetrics } from './concept-graph.ts';
 import type { Core, CradleSlot, Frozen, GameV3, Id, InstrumentId, Place, Profile, ResearchFact, RunV3, WebV3 } from './core-types.ts';
-import { instituteYear } from './outings.ts';
 import type { OpeningChoice } from './providers.ts';
 
 export const instrumentNames: Record<InstrumentId, string> = {
@@ -32,9 +31,7 @@ export function recordResearch(state: GameV3, fact: ResearchFact): GameV3 {
 
 export function canClaimInstrument(run: RunV3, id: InstrumentId) {
   return (run.phase === 'brief' || run.phase === 'choose') && run.research.eligible.includes(id) &&
-    !run.research.claimed.includes(id) &&
-    (instituteYear(run) !== null || [3, 5, 7].some(year => year === run.cycle &&
-      run.institute.reports[year as 3 | 5 | 7] !== null));
+    !run.research.claimed.includes(id);
 }
 
 export function claimInstrument(state: GameV3, id: InstrumentId): GameV3 {
@@ -46,7 +43,7 @@ export function claimInstrument(state: GameV3, id: InstrumentId): GameV3 {
 const entryFor = (id: Id) => NODES.find(entry => entry.id === id);
 
 export function branchAnchors(run: RunV3, choice: Frozen<OpeningChoice>): ReadonlyMap<string, Id> {
-  const ids = [choice.nodeId];
+  const ids = choice.nodeId ? [choice.nodeId] : [];
   for (const effect of choice.effects ?? []) {
     if ('hostId' in effect) ids.push(effect.hostId);
     if ('nodeId' in effect) ids.push(effect.nodeId);
@@ -123,9 +120,9 @@ function awakenCore(run: RunV3, web: WebV3, core: Core, place: Place): { web: We
 export function settleCradle(state: GameV3, initial: WebV3, choice: Frozen<OpeningChoice>, place: Place) {
   const { run, profile } = state;
   let web = initial;
-  if (run.cycle >= 7 || !run.cradle.length) return { web, cradle: run.cradle };
-  const anchors = branchAnchors(run, choice);
   const special = run.turn?.special;
+  if (!run.cradle.length || (run.cycle >= 7 && special?.kind !== 'reunion')) return { web, cradle: run.cradle };
+  const anchors = branchAnchors(run, choice);
   const cradle = run.cradle.map((slot): CradleSlot => {
     if (slot.status === 'awakened') return slot;
     const core = profile.cabinet.find(entry => entry.id === slot.coreId);

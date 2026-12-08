@@ -433,20 +433,20 @@
     }
   }
 
-  function indicate({ canAdvance, selecting, visitDue, budReady, webPending, hasResonance }) {
+  function indicate({ canAdvance, selecting, budReady, webPending, hasResonance }) {
     if (nextSliceBtn) {
       nextSliceBtn.hidden = !canAdvance;
       nextSliceBtn.classList.toggle('has-news', canAdvance);
     }
-    tabEls.map?.classList.toggle('has-pip', selecting || visitDue || budReady);
-    tabEls.map?.classList.toggle('has-pip--amber', visitDue || budReady);
+    tabEls.map?.classList.toggle('has-pip', selecting || budReady);
+    tabEls.map?.classList.toggle('has-pip--amber', budReady);
     tabEls.web?.classList.toggle('has-pip', webPending);
     tabEls.web?.classList.toggle('has-pip--amber', budReady);
     tabEls.archive?.classList.toggle('has-pip', hasResonance);
     tabEls.archive?.classList.toggle('has-pip--amber', hasResonance);
 
-    mapEntry?.classList.toggle('has-news', selecting || visitDue || budReady);
-    mapEntry?.classList.toggle('has-amber', visitDue || budReady);
+    mapEntry?.classList.toggle('has-news', selecting || budReady);
+    mapEntry?.classList.toggle('has-amber', budReady);
     webEntry?.classList.toggle('has-amber', budReady);
     archiveEntry?.classList.toggle('has-news', hasResonance);
     archiveEntry?.classList.toggle('has-amber', hasResonance);

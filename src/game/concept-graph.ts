@@ -20,7 +20,7 @@ export function semanticKey(name: string) {
 }
 
 export const validName = (name: unknown): name is string =>
-  typeof name === 'string' && name.length <= 120 && !!semanticKey(name);
+  typeof name === 'string' && !!semanticKey(name);
 
 export function findConcept(web: WebV3, name: string) {
   const key = semanticKey(name);
@@ -124,12 +124,12 @@ export function addSatellite(web: WebV3, starId: Id, concept: Concept, source: S
 export type LinkBridge = Readonly<{ zh: string; en?: string }>;
 
 export function connect(web: WebV3, a: Id, b: Id, bridge?: LinkBridge,
-  companion?: Readonly<{ points: Points; source: 'link' | 'distillation' }>): WebV3 {
+  companion?: Readonly<{ points: Points; source: 'link' | 'distillation' }>, bornSlice?: number): WebV3 {
   const ends = [a, b].sort(compareId) as [Id, Id];
   if (a === b || !liveStar(web, a) || !liveStar(web, b) ||
       Object.values(web.edges).some(edge => edge.status === 'live' && edgeKey(...edge.ends) === edgeKey(a, b))) return web;
   const id = 'edge-' + web.nextId;
-  const edge: Edge = { id, ends, status: 'live' };
+  const edge: Edge = { id, ends, status: 'live', ...(bornSlice !== undefined && { bornSlice }) };
   const text = bridge ? { bridgeZh: bridge.zh, ...(bridge.en ? { bridgeEn: bridge.en } : {}) } : {};
   if (!companion) return { ...web, nextId: web.nextId + 1, edges: { ...web.edges, [id]: { ...edge, ...text } } };
   const satelliteId = 'sat-' + (web.nextId + 1);
@@ -146,7 +146,7 @@ export function connect(web: WebV3, a: Id, b: Id, bridge?: LinkBridge,
   };
 }
 
-export function playerLink(web: WebV3, from: Id, to: Id, bridge?: LinkBridge): WebV3 {
+export function playerLink(web: WebV3, from: Id, to: Id, bridge?: LinkBridge, bornSlice?: number): WebV3 {
   const a = liveStar(web, from), b = liveStar(web, to);
   if (!a || !b) return web;
   const associated = ASSOCIATIONS.find(entry => entry.pair.includes(from) && entry.pair.includes(to))?.bridge[0];
@@ -154,7 +154,7 @@ export function playerLink(web: WebV3, from: Id, to: Id, bridge?: LinkBridge): W
     ? { zh: bridge.zh.trim(), ...(validName(bridge.en) ? { en: bridge.en.trim() } : {}) }
     : { zh: associated?.[1] ?? a.name + '与' + b.name, ...(associated ? { en: associated[0] } : {}) };
   const points = clampPoints(sumPoints(starMetrics(web, from).points, starMetrics(web, to).points), 22, 22);
-  return connect(web, from, to, text, { source: 'link', points });
+  return connect(web, from, to, text, { source: 'link', points }, bornSlice);
 }
 
 export function birthStar(web: WebV3, concept: Concept, place: Place, parentIds: readonly Id[], slice: number,
@@ -177,7 +177,6 @@ export function birthStar(web: WebV3, concept: Concept, place: Place, parentIds:
     if (grown !== next) { next = grown; companionCount++; }
   }
   for (const companion of options.companions ?? []) {
-    if (companionCount === 3) break;
     if (companion) attach(companion);
   }
   const label = node.name.slice(0, 110);
@@ -202,13 +201,12 @@ export function promoteSatellite(web: WebV3, satelliteId: Id, concept: Concept, 
   const literal = (name: string) => semanticKey(name).replace(/[的了]/gu,'');
   const existing = findConcept(web, concept.name) ?? liveStars(web).find(node => literal(node.name) === literal(concept.name));
   if (existing) return existing.alive ? reinforce(web, existing.id) : web;
-  if (liveStars(web).length >= 42) return web;
   const nodeId = fixedId ?? 'run-' + runIndex + '-star-' + web.nextId;
   let next = birthStar(web, concept, place, parents, slice, runIndex, { id: nodeId, role: fixedId ? 'seed' : 'dynamic', companions });
   if (next === web) return web;
   next = { ...next, satellites: { ...next.satellites, [sat.id]: { ...sat, status: 'promoted', promotedTo: nodeId } } };
   if (edge) next = { ...next, edges: { ...next.edges, [edge.id]: { ...edge, status: 'split' } } };
   const points = scalePoints(sat.contribution, edge ? .8 : .9);
-  for (const parent of parents) next = connect(next, parent, nodeId, { zh: validName(bridgeZh) ? bridgeZh.trim() : '由此想起' }, { points, source: 'distillation' });
+  for (const parent of parents) next = connect(next, parent, nodeId, { zh: validName(bridgeZh) ? bridgeZh.trim() : '由此想起' }, { points, source: 'distillation' }, slice);
   return next;
 }

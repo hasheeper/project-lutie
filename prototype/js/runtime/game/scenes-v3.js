@@ -1,7 +1,7 @@
 import { liveEdges, liveStar, liveStars, starMetrics } from "./concept-graph.js";
 import { activeCatalysts } from "./growth.js";
-import { drawOutingItem, instituteYear } from "./outings.js";
-import { instituteScene, itemScene, outingScene, reportEcho, withOutingFrame } from "./outing-scenes.js";
+import { drawOutingItem } from "./outings.js";
+import { itemScene, outingScene, withOutingFrame } from "./outing-scenes.js";
 import { roomScript } from "./scripts.js";
 import { ROOMS } from "./state.js";
 import { seasonalStudy } from "./studies.js";
@@ -27,7 +27,7 @@ export function sceneContext(run) {
     });
     return {
         slice: run.slice, cycle: run.cycle, actionTarget: target, air: run.air, outing: turn.outing ?? null,
-        instituteYear: instituteYear(run, turn.outing), catalyst: target === 'outing' ? null : catalyst ?? null,
+        catalyst: target === 'outing' ? null : catalyst ?? null,
         vitals: { ...run.vitals }, caseRecalled: run.caseRecalled,
         activeMinds: live.filter(node => starMetrics(run.web, node.id).isMind).map(node => node.id),
         knownWhitelist: live.map(node => node.id), activeSeeds: seeds.filter(seed => nodes.includes(seed.hostId)), ambientSats: [], singularity: null,
@@ -38,13 +38,15 @@ export function sceneContext(run) {
         },
         extinguishedThisSlice: [...(run.lastDecay?.extinguishedNodeIds ?? [])],
         extinguishedNodes: Object.values(run.web.nodes).filter(node => !node.alive).map(node => node.id),
-        heldItems: items, institute: { ...run.institute, reports: { ...run.institute.reports } },
+        heldItems: items,
     };
 }
-export function sceneLocation(turn) {
+export function sceneLocation(turn, cycle = 0) {
+    if (turn.finale)
+        return turn.finale.location;
     const { script, target, outing } = turn;
-    // A report or waning script can take the stage in place of the selected action.
-    if (script?.id.startsWith('institute-') || script?.id.startsWith('wane-'))
+    // A waning script can take the stage in place of the selected action.
+    if (script?.id.startsWith('wane-') || (!script && cycle >= 7 && target in ROOMS))
         return { kind: 'window' };
     if (target === 'outing') {
         return outing?.mode === 'carry' && script?.id === 'outing-' + outing.dest + '-carry'
@@ -163,13 +165,11 @@ export function prepareScene(state) {
     const trip = ctx.outing;
     const item = trip ? drawOutingItem(trip.dest, trip.mode, ctx) : null;
     const firstVisit = ctx.actionTarget !== 'outing' && !state.run.history.some(entry => entry.room === ctx.actionTarget);
-    let script = ctx.instituteYear ? instituteScene(ctx.instituteYear)
-        : ctx.cycle >= 7 ? waningScript(ctx)
-            : ctx.catalyst ? itemScene(ctx.catalyst.item, ctx.catalyst.seed)
-                : trip && item ? outingScene(trip, item)
-                    : seasonalStudy(ctx, roomScript(ctx), firstVisit);
+    let script = ctx.cycle >= 7 ? waningScript(ctx)
+        : ctx.catalyst ? itemScene(ctx.catalyst.item, ctx.catalyst.seed)
+            : trip && item ? outingScene(trip, item)
+                : seasonalStudy(ctx, roomScript(ctx), firstVisit);
     if (trip && item)
         script = withOutingFrame(script, trip, item);
-    script = reportEcho(script, ctx);
     return ctx.cycle >= 7 ? latePresentation(script, ctx) : script;
 }

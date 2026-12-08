@@ -5,9 +5,25 @@ export const defaults = {
     heartbeatEcho: true, paneFilterVivid: false,
 };
 export const roles = ['fast', 'gm', 'writer'];
+export const DEFAULT_TIMEOUT_SEC = { fast: 180, gm: 600, writer: 300 };
+export function rebindSlots(slots, source, previousId) {
+    const next = { ...slots };
+    for (const role of roles) {
+        if (previousId === undefined || slots[role].providerId === previousId) {
+            next[role] = { ...slots[role], providerId: source.providerId, model: source.model };
+        }
+    }
+    return next;
+}
+export function normalizeConfig(config) {
+    const slots = { ...config.slots };
+    for (const role of roles)
+        slots[role] = { ...slots[role], timeoutSec: slots[role].timeoutSec ?? DEFAULT_TIMEOUT_SEC[role] };
+    return { ...config, slots };
+}
 export function emptyConfig() {
     const blank = () => ({ providerId: '', model: '' });
-    return { mode: 'offline', providers: [], slots: { fast: blank(), gm: blank(), writer: blank() }, stylePrompt: '', regexRules: [] };
+    return normalizeConfig({ mode: 'offline', providers: [], slots: { fast: blank(), gm: blank(), writer: blank() }, stylePrompt: '', regexRules: [] });
 }
 export function validProvider(p) {
     if (!p || !['gemini', 'openai'].includes(p.protocol) ||
@@ -26,6 +42,7 @@ export function validConfig(c) {
         new Set(c.providers.map(p => p.id)).size === c.providers.length && (c.mode === 'offline' || c.providers.length > 0) &&
         roles.every(role => {
             const b = c.slots?.[role];
-            return b && typeof b.model === 'string' && (b.providerId === '' || c.providers.some(p => p.id === b.providerId));
+            return b && typeof b.model === 'string' && (b.timeoutSec === undefined || (Number.isSafeInteger(b.timeoutSec) && b.timeoutSec >= 5)) &&
+                (b.providerId === '' || c.providers.some(p => p.id === b.providerId));
         }) && typeof c.stylePrompt === 'string' && Array.isArray(c.regexRules) && c.regexRules.every(r => r && [r.name, r.pattern, r.replacement].every(v => typeof v === 'string') && typeof r.enabled === 'boolean');
 }

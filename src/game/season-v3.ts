@@ -10,9 +10,12 @@ export function cycleOfV3(slice: number): number {
 type Supply = Pick<RunV3, 'cycle' | 'air' | 'inspirationCarried' | 'inspirationBonus'>;
 
 export function inspirationSupply(run: Supply): number {
-  if (run.cycle >= 7) return 0;
+  if (run.cycle >= 7) return run.inspirationBonus;
   return run.inspirationCarried + Number(run.cycle >= 4) + run.inspirationBonus + Number(run.air === 'tide');
 }
+
+export const validInspirationDelta = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
 export function carryLimit(run: Pick<RunV3, 'research'>): number {
   return run.research.claimed.includes('ether_tuning_fork') ? 2 : 1;

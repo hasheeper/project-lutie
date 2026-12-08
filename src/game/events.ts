@@ -1,5 +1,4 @@
 import { NODES, type TIERS } from './catalog.ts';
-import { INSTITUTE_YEARS, type InstituteYear } from './outings.ts';
 import { canVisit, ROOMS, type AirMode, type PlacedItem, type RoomId, type RunState } from './state.ts';
 
 export type FeedbackEvent =
@@ -15,8 +14,7 @@ export type FeedbackEvent =
   | { type: 'ambient' | 'ambientLost'; ids: string[] }
   | { type: 'budCharge'; id: string; from: number; to: number; required: number }
   | { type: 'item'; id: string; kind: PlacedItem['kind'] }
-  | { type: 'link'; from: string; to: string }
-  | { type: 'institute'; year: InstituteYear; decision: 'hide' | 'report' };
+  | { type: 'link'; from: string; to: string };
 
 const tiers = new Map(NODES.map(n => [n.id, n.tier]));
 const rooms = Object.keys(ROOMS) as RoomId[];
@@ -53,13 +51,6 @@ export function diffRun(prev: RunState, next: RunState): FeedbackEvent[] {
     const known = new Set(prev.items.map(i => i.id));
     for (const item of next.items) if (!known.has(item.id)) events.push({ type: 'item', id: item.id, kind: item.kind });
   }
-  if (prev.institute !== next.institute) {
-    for (const year of INSTITUTE_YEARS) {
-      const decision = next.institute.reports[year];
-      if (decision && decision !== prev.institute.reports[year]) events.push({ type: 'institute', year, decision });
-    }
-  }
-
   const before = prev.web, after = next.web;
   if (before === after) return events;
   for (const id of after.litNodes) {

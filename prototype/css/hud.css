@@ -79,8 +79,8 @@
    glass.js replaces it with the shape's own lens. */
 .glass__body {
   position: absolute;
-  -webkit-backdrop-filter: blur(4px) saturate(1.3) brightness(1.08);
-          backdrop-filter: blur(4px) saturate(1.3) brightness(1.08);
+  -webkit-backdrop-filter: saturate(1.3) brightness(1.08);
+          backdrop-filter: saturate(1.3) brightness(1.08);
   background:
     radial-gradient(120% 90% at 18% 0%, rgba(214, 246, 255, 0.1), transparent 60%),
     linear-gradient(180deg, rgba(140, 214, 236, 0.05), rgba(6, 40, 62, 0.18));

@@ -1,6 +1,7 @@
 import { compareId, liveStars, starMetrics } from "./concept-graph.js";
-import { EXPRESSIONS, BODY_CUES } from "./providers.js";
+import { validBeat } from "./providers.js";
 import { buildCore } from "./profile-v3.js";
+import { sceneBeats } from "./scenes-v3.js";
 import { EPS } from "./spectrum.js";
 const stages = {
     STILL_WATER: {
@@ -34,17 +35,6 @@ const stages = {
             { speaker: 'lutie', text: '……是回来的灯。你没有走远。', expression: 'happy', body: 'nestle', pulse: true, glow: 'warm', glassTouch: { active: true, press: 0.86 } },
             { speaker: 'inner', text: '我把写满私记的那一册留在她一眼就能望见的地方。', expression: 'squeeze', body: 'open', glow: 'warm' },
             { speaker: 'inner', text: '深湾外面雾色正浓，而这里仍有一盏灯，等着一双认路的手。', expression: 'happy', body: 'sway' },
-        ],
-    },
-    NORLENS: {
-        title: '献给诺伦斯', theme: 'institute',
-        beats: [
-            { speaker: 'inner', text: '研究所的接应灯穿过薄雾，沿着栈道缓缓停在观察舱门外。', expression: 'curious', body: 'pause' },
-            { speaker: 'inner', text: '递出交接单之前，我把她的名字工整地写在了样本编号前面。', expression: 'calm', body: 'peek' },
-            { speaker: 'inner', text: '新水槽调到她习惯的水温，记录仪被妥善隔在了玻璃另一侧。', expression: 'puzzled', body: 'sway', glassTouch: { active: true, press: 0.78 } },
-            { speaker: 'lutie', text: '……你也，会再来这里看我吗？', expression: 'sparkle', body: 'peek', pulse: true, glow: 'bright', glassTouch: { active: true, press: 0.9 } },
-            { speaker: 'inner', text: '我听见另一位研究员放轻声音，逐字读出了她的名字。', expression: 'happy', body: 'nod', glow: 'soft' },
-            { speaker: 'inner', text: '离开时，我把下一次来访的日期写进了自己手记的新一页。', expression: 'calm', body: 'open' },
         ],
     },
     FOG_SEA: {
@@ -82,7 +72,7 @@ const stages = {
     },
 };
 const stageForIntent = {
-    reverse: 'REVERSAL', institute: 'NORLENS', release: 'FOG_SEA', keep: 'PRIVATE_GARDEN', farewell: 'LETTING_GO',
+    reverse: 'REVERSAL', release: 'FOG_SEA', keep: 'PRIVATE_GARDEN', farewell: 'LETTING_GO',
 };
 function survivingMinds({ run }) {
     return liveStars(run.web).map(node => ({
@@ -98,13 +88,10 @@ export function finaleOptions(state) {
     const mature = minds.filter(entry => entry.mature);
     if (minds.filter(entry => entry.mature || entry.isMind).length >= 2)
         intents.push('reverse');
-    const disclosed = Object.values(run.institute.reports).includes('report');
-    if (mature.length && disclosed)
-        intents.push('institute');
     if (mature.some(entry => entry.node.id === 'freedom' || entry.node.id === 'identity') &&
         run.history.some(entry => entry.outing?.dest === 'shoal' && entry.outing.mode === 'carry'))
         intents.push('release');
-    if (mature.some(entry => entry.node.id === 'home') && !disclosed)
+    if (mature.some(entry => entry.node.id === 'home'))
         intents.push('keep');
     const candidates = awaitingEnding(state) ? minds.flatMap(({ node }) => {
         const core = buildCore(run, node.id, 0);
@@ -133,7 +120,7 @@ function snapshotCards({ run }, nodeId, stage) {
         .slice(0, 3).sort((a, b) => a.slice - b.slice);
     const cards = selected.map(entry => ({ quote: entry.quote, source: 'observation', memoryId: entry.id, ...(entry.location && { location: entry.location }) }));
     while (cards.length < 3)
-        cards.push({ quote: stage.beats[cards.length].text, source: 'fallback' });
+        cards.push({ quote: stage.beats[cards.length % stage.beats.length].text, source: 'fallback' });
     return [cards[0], cards[1], cards[2]];
 }
 function routeEnding(state, choice) {
@@ -146,7 +133,7 @@ function routeEnding(state, choice) {
         ? fruit.length || state.run.caseRecalled ? 'LETTING_GO' : 'STILL_WATER'
         : stageForIntent[choice.intent];
     let subtitle = wild[0]?.node ?? fruit[0]?.node;
-    const activeCanon = choice.intent === 'reverse' || choice.intent === 'institute' || choice.intent === 'release' || choice.intent === 'keep';
+    const activeCanon = choice.intent === 'reverse' || choice.intent === 'release' || choice.intent === 'keep';
     if (!activeCanon && wild.length && (!fruit.length || wild[0].reinforcement + EPS >= 1.3 * fruit[0].reinforcement || anchoredWild)) {
         stageId = 'UNCLASSIFIED';
         subtitle = (anchoredWild ? anchored[0] : wild[0]).node;
@@ -163,27 +150,64 @@ function routeEnding(state, choice) {
 export function previewEnding(state, choice) {
     return selectedCores(state, choice, 0) ? routeEnding(state, choice) : null;
 }
+export function matchesEndingReservation({ run }, choice, createdAt) {
+    const pending = run.pendingEnding;
+    return !pending || (pending.createdAt === createdAt && pending.choice.intent === choice.intent &&
+        pending.choice.nodeIds.length === choice.nodeIds.length && pending.choice.nodeIds.every((id, i) => id === choice.nodeIds[i]));
+}
+export function endingSheet(state) {
+    const { run } = state;
+    if (run.pendingEnding)
+        return previewEnding(state, run.pendingEnding.choice);
+    return run.turn?.finale ? previewEnding({ ...state, run: { ...run, turn: null, phase: 'summary' } }, run.turn.finale.choice) : null;
+}
+export function endingLocation(stage) {
+    switch (stage.visualTheme) {
+        case 'wild-memory': return stage.keySnapshots.find(card => card.location)?.location ?? { kind: 'window' };
+        case 'lamplight': return { kind: 'room', room: 'living' };
+        case 'fog-sea': return { kind: 'outing', dest: 'shoal' };
+        case 'institute': return { kind: 'outing', dest: 'institute' }; // Archived NORLENS readings.
+        default: return { kind: 'window' };
+    }
+}
 export function validEndingBeats(beats) {
-    return Array.isArray(beats) && beats.length >= 6 && beats.length <= 8 && beats.every(beat => beat && typeof beat.text === 'string' && !!beat.text.trim() && ['inner', 'yuma', 'lutie'].includes(beat.speaker) &&
-        EXPRESSIONS.includes(beat.expression) && (beat.body === undefined || BODY_CUES.includes(beat.body)) &&
-        (beat.glow === undefined || typeof beat.glow === 'string') &&
-        (beat.pulse === undefined || typeof beat.pulse === 'boolean') &&
-        (beat.glassTouch === undefined || typeof beat.glassTouch === 'boolean' ||
-            (beat.glassTouch && typeof beat.glassTouch.active === 'boolean' &&
-                (beat.glassTouch.press === undefined || Number.isFinite(beat.glassTouch.press)))) &&
-        beat.choices === undefined);
+    return Array.isArray(beats) && beats.length > 0 && beats.every(b => validBeat(b) && b.choices === undefined);
 }
 export function finalizeRun(state, choice, createdAt, renderedBeats) {
-    const cores = selectedCores(state, choice, createdAt);
-    if (!cores || (renderedBeats !== undefined && !validEndingBeats(renderedBeats)))
+    return archiveEnding(state, choice, createdAt, renderedBeats);
+}
+export function finishEndingScene(state) {
+    const turn = state.run.turn;
+    if (state.run.phase !== 'theatre' || !turn?.finale || !turn.script || turn.choice === null || !turn.settlement)
         return state;
-    const { run } = state;
+    const branch = turn.script.beats.at(-1)?.choices?.[turn.choice];
+    if (!branch || !turn.decisions?.length)
+        return state;
+    const beats = sceneBeats(turn.script, branch);
+    if (turn.beat !== beats.length - 1)
+        return state;
+    const summary = { ...state, run: { ...state.run, phase: 'summary', turn: null } };
+    const next = archiveEnding(summary, turn.finale.choice, turn.finale.createdAt, beats, {
+        decisions: turn.decisions, snapshotQuote: branch.snapshotQuote, journal: turn.script.journal,
+        ...(turn.settlement.gmNote !== undefined && { gmNote: turn.settlement.gmNote }),
+    });
+    return next === summary ? state : next;
+}
+function archiveEnding(state, choice, createdAt, renderedBeats, interaction) {
+    const cores = selectedCores(state, choice, createdAt);
+    if (!cores || !matchesEndingReservation(state, choice, createdAt) || (renderedBeats !== undefined && !validEndingBeats(renderedBeats)))
+        return state;
+    const { pendingEnding: _pending, ...run } = state.run;
     const stage = routeEnding(state, choice);
     const ending = {
         runIndex: run.runIndex, stage, beats: renderedBeats ? structuredClone(renderedBeats) : stage.fallbackBeats,
-        coreIds: cores.map(core => core.id), completedAt: createdAt,
+        ...interaction, coreIds: cores.map(core => core.id), completedAt: createdAt,
     };
     const profile = { ...state.profile, cabinet: [...state.profile.cabinet, ...cores.filter(core => !state.profile.cabinet.some(entry => entry.id === core.id))] };
+    const records = stage.stageId === 'UNCLASSIFIED' ? profile.wildArchive : profile.canonArchive[stage.stageId];
+    const existing = records.find(entry => entry.runIndex === run.runIndex && entry.completedAt === createdAt);
+    if (existing)
+        return { ...state, run: { ...run, ending: existing } };
     if (stage.stageId === 'UNCLASSIFIED')
         profile.wildArchive = [...profile.wildArchive, ending];
     else

@@ -16,7 +16,6 @@ let current = null;
 const CAPTION_BY_EN = {
   'HABITAT ENTRY': '区域相处',
   'FIELD DEPARTURE': '推门外出',
-  'INSTITUTE REPORT': '研究所评估回函',
   'SEASON CLOSURE': '本季观测收尾',
   'NEW OBSERVATION': '重新开始观测',
   'FINAL LOOKBACK': '临行回望',
@@ -169,11 +168,12 @@ function renderAlert(alertText) {
   alertBox.append(mark, text);
   alertBox.hidden = false;
 }
-function ask({
-  title, en = '', caption, stamp, note, icon = 'cognition', accept, cancel = '再想想',
+function choose({
+  title, en = '', caption, stamp, note, icon = 'cognition', actions, dismissible = true, signal,
   rows = [], warning = false, artKey = '', badge = '', chips = [], alert = '',
 }) {
-  if (current || stage.hasAttribute('data-ceremony')) return Promise.resolve(false);
+  if (current || signal?.aborted || stage.hasAttribute('data-ceremony')) return Promise.resolve(null);
+  if (!Array.isArray(actions) || ![2,3].includes(actions.length)) throw Error('确认窗需要两个或三个选项');
   const previous = document.activeElement;
   const siblings = [...stage.children].filter(el => el !== layer && !el.inert);
   const onWing = stage.dataset.mode === 'map' && (rows.length > 0 || !!artKey);
@@ -210,12 +210,22 @@ function ask({
   renderChips(chips);
   renderAlert(alert);
 
-  for (const [i, label] of [cancel, accept].entries()) {
-    const copy = buttons[i].querySelector('span');
-    copy.textContent = label;
-    if (i) copy.insertAdjacentHTML('beforeend', L.Icons.ui('next'));
+  layer.toggleAttribute('data-multiple',actions.length === 3);
+  const extra = buttons.find(b => b.hasAttribute('data-extra-action'));
+  extra.hidden = actions.length !== 3;
+  const visible = buttons.filter(b => !b.hidden);
+  for (const [i, action] of actions.entries()) {
+    const button = visible[i], copy = button.querySelector('span');
+    button.disabled = false;
+    button.dataset.answer = action.id;
+    copy.textContent = action.label;
+    if (button === visible.at(-1)) copy.insertAdjacentHTML('beforeend', L.Icons.ui('next'));
   }
-  const result = new Promise(resolve => { current = { resolve, previous, siblings, parentModal: stage.dataset.modal, closing: false }; });
+  const cancel = () => finish(null);
+  const result = new Promise(resolve => {
+    current = { resolve, previous, siblings, parentModal: stage.dataset.modal, closing: false, visible, dismissible, signal, cancel };
+  });
+  signal?.addEventListener('abort',cancel,{once:true});
   stage.dataset.modal = 'confirm';
   siblings.forEach(el => { el.inert = true; });
   layer.hidden = false;
@@ -231,16 +241,25 @@ function ask({
       for (const [el, row] of wavePairs) finishMetric(el, row);
     }));
   }
-  buttons[1].focus({ preventScroll: true });
+  visible.at(-1).focus({ preventScroll: true });
   return result;
 }
-async function answer(ok) {
+function ask({accept, cancel = '再想想', ...options}) {
+  return choose({...options, actions:[{id:'cancel',label:cancel},{id:'accept',label:accept}]}).then(id => id === 'accept');
+}
+async function answer(id) {
   if (!current || current.closing) return;
   current.closing = true;
+  current.visible.forEach(button => { button.disabled = true; });
   L.Feedback?.cue('confirm');
   const exit = layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' });
-  await exit.finished;
+  const owner = current;
+  await exit.finished.catch(() => {});
+  if (current === owner) finish(id);
+}
+function finish(id) {
   const { previous, siblings, parentModal, resolve } = current;
+  current.signal?.removeEventListener('abort',current.cancel);
   layer.hidden = true;
   layer.getAnimations({ subtree: true }).forEach(a => a.cancel());
   if (parentModal) stage.dataset.modal = parentModal;
@@ -248,12 +267,12 @@ async function answer(ok) {
   siblings.forEach(el => { el.inert = false; });
   current = null;
   if (previous?.isConnected) previous.focus({ preventScroll: true });
-  resolve(ok);
+  resolve(id);
 }
 layer.addEventListener('click', event => {
   event.stopPropagation();
   const button = event.target.closest('[data-answer]');
-  if (button) answer(button.dataset.answer === 'accept');
+  if (button && !button.hidden) answer(button.dataset.answer);
 });
 for (const event of ['pointerdown', 'pointerup', 'wheel']) layer.addEventListener(event, e => e.stopPropagation());
 window.addEventListener('keydown', e => {
@@ -262,8 +281,13 @@ window.addEventListener('keydown', e => {
   if (!['Tab', 'Enter', ' ', 'Escape'].includes(e.key)) return;
   e.preventDefault();
   if (current.closing || e.repeat) return;
-  if (e.key === 'Tab') buttons[document.activeElement === buttons[0] ? 1 : 0].focus({ preventScroll: true });
-  else answer(e.key !== 'Escape' && document.activeElement !== buttons[0]);
+  const { visible, dismissible } = current;
+  if (e.key === 'Tab') {
+    const i = visible.indexOf(document.activeElement);
+    visible[(i + (e.shiftKey ? -1 : 1) + visible.length) % visible.length].focus({ preventScroll: true });
+  } else if (e.key === 'Escape') {
+    if (dismissible) answer(null);
+  } else answer((visible.includes(document.activeElement) ? document.activeElement : visible.at(-1)).dataset.answer);
 }, true);
 function restart(cancel, demoStart = false) {
   return ask({ title: '重新开始一轮？', en: 'NEW OBSERVATION', caption: '重新开始观测', icon: 'archive',
@@ -274,4 +298,4 @@ function lookback(cancel) {
   return ask({ title: '在亲水台提箱回望？', en: 'FINAL LOOKBACK', caption: '临行回望', icon: 'door',
     note: '这是最后一个切面。提起水箱，陪她在池边再看一眼。', accept: '提箱回望', cancel });
 }
-L.Confirm = { ask, restart, lookback };
+L.Confirm = { ask, choose, restart, lookback };

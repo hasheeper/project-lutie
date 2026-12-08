@@ -53,13 +53,13 @@ export function loopSleeping(web, loop, catalyzed = false) {
     return !loop.effectiveDimensions.some((mask, i) => dimensionCount(mask) > 1 && (mask & ~(web.loopCooldownDimensions[loop.key]?.[i] ?? 0)) !== 0);
 }
 export const readyLoop = (loop, catalyzed = false) => loop.mean + EPS >= (catalyzed ? 3.4 : 4) && loop.minimum + EPS >= (catalyzed ? 1.8 : 2);
-export function eligibleLoops(web, catalyzed = false) {
-    if (web.buds.filter(bud => bud.status !== 'crystallized').length >= 2)
+export function eligibleLoops(web, catalyzed = false, source = 'local') {
+    if (source === 'local' && web.buds.filter(bud => bud.status !== 'crystallized').length >= 2)
         return [];
     const occupied = new Set([...web.completedLoops, ...web.buds.map(bud => bud.loopKey)]);
-    return scanLoops(web)
-        .filter(loop => readyLoop(loop, catalyzed) && !occupied.has(loop.key) && !loopSleeping(web, loop, catalyzed))
-        .slice(0, catalyzed ? 4 : 3);
+    const eligible = scanLoops(web)
+        .filter(loop => readyLoop(loop, catalyzed) && !occupied.has(loop.key) && !loopSleeping(web, loop, catalyzed));
+    return source === 'local' ? eligible.slice(0, catalyzed ? 4 : 3) : eligible;
 }
 export function localLoopVerdicts({ candidates, nodes }) {
     const byId = new Map(nodes.map(node => [node.id, node]));
@@ -82,7 +82,7 @@ export function localLoopVerdicts({ candidates, nodes }) {
 }
 export function reviewLoops(state, place, candidates, verdicts) {
     const { run } = state;
-    if (run.cycle >= 7 || !candidates.length || run.lastLoopReviewSlice === run.slice)
+    if (!candidates.length || run.lastLoopReviewSlice === run.slice)
         return state;
     let web = run.web;
     let approved = false;
@@ -119,7 +119,7 @@ export function reviewLoops(state, place, candidates, verdicts) {
 export function crystallizeBud(state, id) {
     const { run } = state;
     const bud = run.web.buds.find(entry => entry.id === id && entry.status === 'reserved');
-    if (run.cycle >= 7 || !bud)
+    if (!bud)
         return run.web;
     const existing = findConcept(run.web, bud.concept.name);
     if (existing && !existing.alive)
@@ -130,7 +130,7 @@ export function crystallizeBud(state, id) {
         return run.web;
     for (const parent of bud.parentIds) {
         if (liveStar(web, parent))
-            web = connect(web, parent, node.id, { zh: '一同想起' });
+            web = connect(web, parent, node.id, { zh: '一同想起' }, undefined, run.slice);
     }
     return {
         ...web, buds: web.buds.map(entry => entry === bud ? { ...entry, status: 'crystallized' } : entry),
@@ -165,12 +165,11 @@ export function matureFruits(state, place) {
 }
 export function addBud(state, bud) {
     const { run } = state, { web } = run;
-    if (run.phase !== 'web_step' || run.cycle >= 7 || run.lastLoopReviewSlice === run.slice ||
+    if (run.phase !== 'web_step' || run.lastLoopReviewSlice === run.slice ||
         !validName(bud?.concept?.name) || !validPoints(bud.concept.points) || !validName(bud.theme) ||
         !Array.isArray(bud.parentIds) || bud.parentIds.length < 2 || new Set(bud.parentIds).size !== bud.parentIds.length ||
         !bud.parentIds.every(id => liveStar(web, id)) || findConcept(web, bud.concept.name) ||
-        web.buds.some(b => semanticKey(b.concept.name) === semanticKey(bud.concept.name)) ||
-        web.buds.filter(b => b.status !== 'crystallized').length >= 2)
+        web.buds.some(b => semanticKey(b.concept.name) === semanticKey(bud.concept.name)))
         return state;
     const place = web.nodes[bud.parentIds[0]].place, id = 'bud-' + web.nextId;
     const entry = { id, loopKey: 'pool-' + id, parentIds: [...bud.parentIds], eventId: 'insight-' + id,

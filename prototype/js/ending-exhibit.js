@@ -1,3 +1,5 @@
+import { endingLocation } from './runtime/game/endings.js';
+import { replayBeats } from './memory-record.js';
 import { cameraKey, placeNames } from './scene-backgrounds.js';
 import { spectrumColour } from './spectrum-ink.js';
 
@@ -403,7 +405,7 @@ export function endingCamera(record, game) {
     const location = record.stage.keySnapshots.map(c => locationOf(c,record,game)).find(Boolean);
     if (location) return cameraKey(location);
   }
-  return { lamplight:'living', institute:'institute', 'fog-sea':'shoal' }[theme] ?? 'pool';
+  return cameraKey(endingLocation(record.stage));
 }
 export function printCard(card,record,game) {
   const place = locationOf(card,record,game);
@@ -415,7 +417,7 @@ export function printCard(card,record,game) {
 }
 export function playEnding(record, game, origin, onExit, exitLabel) {
   const L = window.Lutie, room = endingCamera(record,game);
-  const clips = record.beats.length ? record.beats : record.stage.fallbackBeats;
+  const clips = record.beats.length ? replayBeats(record) : record.stage.fallbackBeats;
   const positions = [1, Math.floor(clips.length/2), clips.length-1];
   const photo = document.getElementById('endingExposure');
   const onBeat = index => {

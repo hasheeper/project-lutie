@@ -1,6 +1,6 @@
 import { bindForecastIntent, forecastRows } from './forecast-display.js';
 import { yearStamp } from './season-brief.js';
-import { DESTINATIONS, OUTING_MODES, checkOuting, instituteYear, outingForecast } from './runtime/game/outings.js';
+import { DESTINATIONS, OUTING_MODES, checkOuting, outingForecast } from './runtime/game/outings.js';
 
 const selecting = state => state.phase === 'brief' || state.phase === 'choose';
 
@@ -20,7 +20,7 @@ export function createOutingPanel(rim, door, read, depart, estimate = outingFore
     `<fieldset><legend>同行方式</legend>${options(OUTING_MODES, 'travel-mode')}</fieldset>` +
     '<p class="outing-panel__description"></p><p class="outing-panel__gate"></p>' +
     `<fieldset><legend>去向</legend>${options(DESTINATIONS, 'dest')}</fieldset>` +
-    '<p class="outing-panel__route"></p><p class="outing-panel__cost"></p>' +
+    '<p class="outing-panel__cost"></p>' +
     '<button class="outing-panel__depart" type="button">出发</button>';
   rim.append(pane);
   door.setAttribute('aria-controls', pane.id);
@@ -57,10 +57,6 @@ export function createOutingPanel(rim, door, read, depart, estimate = outingFore
     const gate = pane.querySelector('.outing-panel__gate');
     gate.textContent = carry.allowed ? '' : `提箱同行 · ${carry.reason}`;
     gate.hidden = carry.allowed;
-    const visit = instituteYear(state,{dest,mode});
-    const route = pane.querySelector('.outing-panel__route');
-    route.textContent = visit ? `第 ${visit} 年 · 研究所将询问露缇的认知表现。` : '';
-    route.hidden = !visit;
     const total = estimate(state,dest,mode);
     pane.querySelector('.outing-panel__cost').innerHTML = forecastRows(state.vitals,total);
     window.Lutie.Vitals.paintPreview();
@@ -94,29 +90,19 @@ export function createOutingPanel(rim, door, read, depart, estimate = outingFore
   return { render, close, forecast: state => pane.hidden ? null : { ...estimate(state, dest, mode), source: 'outing' } };
 }
 
-export function createInstituteDesk(head, receive) {
+export function createItemLedger(head) {
   const controls = document.createElement('div');
   controls.className = 'w institute-desk';
-  controls.innerHTML = '<button class="institute-visit" type="button"></button>' +
-    '<details class="room-ledger"><summary>往来记录</summary><div class="room-ledger__entries"></div></details>';
+  controls.innerHTML = '<details class="room-ledger"><summary>往来记录</summary><div class="room-ledger__entries"></div></details>';
   head.append(controls);
-  const visit = controls.querySelector('button'), ledger = controls.querySelector('details');
+  const ledger = controls.querySelector('details');
   const entries = controls.querySelector('.room-ledger__entries');
-  let previousItems, previousInstitute;
-  visit.addEventListener('click', receive);
+  let previousItems;
   return state => {
-    const year = instituteYear(state);
-    visit.hidden = !year || !selecting(state);
-    visit.textContent = year ? `在亲水台接待研究所来访 · 第 ${year} 年` : '';
-    if (state.items === previousItems && state.institute === previousInstitute) return;
-    previousItems = state.items; previousInstitute = state.institute;
-    const reports = Object.entries(state.institute.reports).filter(([,choice]) => !!choice);
-    ledger.hidden = !state.items.length && !reports.length;
+    if (state.items === previousItems) return;
+    previousItems = state.items;
+    ledger.hidden = !state.items.length;
     const lines = [];
-    if (reports.length) {
-      lines.push(`研究所支持 ${state.institute.supportLevel} · 关注度 ${state.institute.scrutiny}`);
-      for (const [cycle, choice] of reports) lines.push(`第 ${cycle} 年　${choice === 'hide' ? '隐瞒了她的智慧' : '如实上报'}`);
-    }
     for (const item of [...state.items].reverse()) {
       const origin = [item.slice && yearStamp(item.slice), DESTINATIONS[item.dest]].filter(Boolean).join(' · ');
       lines.push([origin, item.name].filter(Boolean).join('　'));

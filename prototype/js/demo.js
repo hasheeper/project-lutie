@@ -153,7 +153,7 @@ import { game, provider } from './runtime/browser/run.js';
       const turn = commitAction(base, 'pool');
       provider.generateSlice(contextFor(turn)).then(script => {
         if (game.get() !== waiting) return;
-        const acted = applyChoice(setBeat(attachScript(turn, script), 2), 0);
+        const acted = applyChoice(setBeat(attachScript(turn, script), script.beats.length - 1), 0);
         game.update(() => enterWebStep(settleSlice(acted)));
       });
       return true;
@@ -188,20 +188,18 @@ import { game, provider } from './runtime/browser/run.js';
         const turn = commitAction(previewSlice(exposed, 33), 'pool');
         provider.generateSlice(contextFor(turn)).then(script => {
           if (game.get() !== peak) return;
-          const acted = applyChoice(setBeat(attachScript(turn, script), 2), 0);
+          const acted = applyChoice(setBeat(attachScript(turn, script), script.beats.length - 1), 0);
           game.update(() => enterWebStep(settleSlice(acted)));
         });
       }
       return true;
     }
-    const instituteVisits = { 'institute-3': 12, 'institute-5': 23, 'institute-7': 33 };
-    if (Object.hasOwn(instituteVisits, key) || key === 'outing-low') {
+    if (key === 'outing-low') {
       clearTimeout(pending);
       game.preview();
       L.Passage.clear();
       L.Shore.leave(true);
-      game.update(() => previewSlice(startNewRun(), instituteVisits[key] || 1,
-        key === 'outing-low' ? { hyd: 20 } : {}));
+      game.update(() => previewSlice(startNewRun(), 1, { hyd: 20 }));
       L.Map.open();
       return true;
     }
@@ -255,7 +253,7 @@ import { game, provider } from './runtime/browser/run.js';
   L.store.on('mode', mark, true);
 
   window.LutieDemo = {
-    states: [...STATES.map(s => s.key), 'whisper-window', 'whisper-shore', ...feedbackPreviews, 'web-stress', 'web-loop', 'web-ready', 'institute-3', 'institute-5', 'institute-7', 'outing-low', 'decay', 'decay-web', 'summary'],
+    states: [...STATES.map(s => s.key), 'whisper-window', 'whisper-shore', ...feedbackPreviews, 'web-stress', 'web-loop', 'web-ready', 'outing-low', 'decay', 'decay-web', 'summary'],
     web: (mode = 'stress') => preview('web-' + mode),
     preview,
     nextSlice,

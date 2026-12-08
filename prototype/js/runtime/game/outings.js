@@ -1,5 +1,5 @@
-import { AIR, changeVitals, climatePressure, cycleOf } from "./state.js";
 import { cycleOfV3 } from "./season-v3.js";
+import { AIR, changeVitals, climatePressure, cycleOf } from "./state.js";
 import { matchingSeeds } from "./web-engine.js";
 export const DESTINATIONS = { street: '法叶街生活区', shoal: '西北迷雾浅滩', institute: '生物研究所本部' };
 export const OUTING_MODES = { solo: '独行采买', carry: '提箱同行' };
@@ -43,18 +43,6 @@ export function outingForecast(s, dest, mode) {
     const entered = changeVitals(s, outingCost(s, dest, mode));
     const { hyd: hydAt, press: pressAt } = changeVitals(entered, { press: climatePressure(s) }).vitals;
     return { hyd: hydAt - s.vitals.hyd, press: pressAt - s.vitals.press, hydAt, pressAt };
-}
-export function instituteYear(s, outing) {
-    const yearOf = 'runIndex' in s ? cycleOfV3 : cycleOf;
-    const current = INSTITUTE_YEARS.find((y) => y === s.cycle);
-    if (current &&
-        s.institute.reports[current] === null &&
-        (outing?.dest === 'institute' || current === 7 || yearOf(s.slice + 1) > current))
-        return current;
-    // A visitor displaced by another event stays available on subsequent turns.
-    return (INSTITUTE_YEARS.find((y) => y < s.cycle &&
-        s.institute.reports[y] === null &&
-        s.history.some((h) => yearOf(h.slice) === y && yearOf(h.slice + 1) > y)) ?? null);
 }
 const stock = (templateId, name, kind, room, hostId, target, ...tags) => ({ templateId, name, kind, room, hostId, target, tags: [target, ...tags] });
 const STOCK = {
@@ -119,7 +107,7 @@ const TABLES = {
         [-4.9, 0.85, 2.25],
     ],
 };
-function placement(room, index) {
+export function placement(room, index) {
     const tables = TABLES[room], [x, y, z] = tables[index % tables.length];
     const slot = Math.floor(index / tables.length);
     // The same desk fills outwards from its first anchor before taking a new row.

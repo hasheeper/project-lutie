@@ -195,8 +195,7 @@ export function waningScript(ctx: SliceContext): SliceScript {
   };
 }
 
-/** A visitor or a long-prepared singularity may take the stage in the last
- * two years. Their old authored lines obey the same recognition limits. */
+/** Late singularities obey the same recognition limits as other waning scenes. */
 export function latePresentation(script: SliceScript, ctx: SliceContext): SliceScript {
   const forbidden = NODES.filter((n) => !ctx.knownWhitelist.includes(n.id)).map((n) => n.zh);
   if (!remembers(ctx, 'name')) forbidden.push('Yuma', 'YUMA', '露缇');
@@ -219,7 +218,7 @@ export function latePresentation(script: SliceScript, ctx: SliceContext): SliceS
     };
     beats[0] = { ...beats[0], text: poolScenes[ctx.singularity.targetMindId] ?? beats[0].text };
   }
-  const original = script.beats[2].choices!;
+  const original = script.beats.at(-1)!.choices!;
   const choices = original.map((c) => {
     const then = c.then.map(filtered),
       i = c.then.findIndex((b) => b.text === c.snapshotQuote);
@@ -227,9 +226,9 @@ export function latePresentation(script: SliceScript, ctx: SliceContext): SliceS
     if (quote === '……') quote = then.find((b) => b.speaker !== 'lutie')?.text ?? quote;
     return { ...c, then, snapshotQuote: quote };
   });
-  if (ctx.slice === 42 && !ctx.caseRecalled && (ctx.singularity || ctx.instituteYear) && choices.length === 2) {
+  if (ctx.slice === 42 && !ctx.caseRecalled && ctx.singularity && choices.length === 2) {
     const earlier = choices[0];
-    // The institute decision or insight still occurs if the player takes the
+    // The insight still occurs if the player takes the
     // optional last look here instead of selecting the case on the map.
     const memory = lookbackChoice();
     choices.push({
@@ -247,6 +246,6 @@ export function latePresentation(script: SliceScript, ctx: SliceContext): SliceS
   if (ctx.slice === 42 && ctx.caseRecalled && script.id !== 'wane-case') {
     beats[0] = { ...beats[0], text: caseLine + beats[0].text };
   }
-  beats[2] = { ...beats[2], choices };
+  beats[beats.length - 1] = { ...beats.at(-1)!, choices };
   return { ...script, beats, close: script.close.map(filtered) };
 }

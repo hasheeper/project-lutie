@@ -108,9 +108,9 @@ export async function previewSummary(): Promise<RunState> {
     run = commitAction(run, room);
     if (!run.turn) run = commitAction(run, 'pool');
     const script = await content.generateSlice(contextFor(run));
-    const choices = script.beats[2].choices!;
+    const choices = script.beats.at(-1)!.choices!;
     const choice = run.slice === 42 ? choices.length - 1 : run.slice % 2;
-    run = enterWebStep(settleSlice(applyChoice(setBeat(attachScript(run, script), 2), choice)));
+    run = enterWebStep(settleSlice(applyChoice(setBeat(attachScript(run, script), script.beats.length - 1), choice)));
     for (const theme of THEMES) {
       if (!theme.loopNodeIds.every(id => run.web.litNodes.includes(id))) continue;
       for (const [i, from] of theme.loopNodeIds.entries()) {

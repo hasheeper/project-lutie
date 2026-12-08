@@ -1,5 +1,4 @@
 import { NODES } from "./catalog.js";
-import { INSTITUTE_YEARS } from "./outings.js";
 import { canVisit, ROOMS } from "./state.js";
 const tiers = new Map(NODES.map(n => [n.id, n.tier]));
 const rooms = Object.keys(ROOMS);
@@ -46,13 +45,6 @@ export function diffRun(prev, next) {
         for (const item of next.items)
             if (!known.has(item.id))
                 events.push({ type: 'item', id: item.id, kind: item.kind });
-    }
-    if (prev.institute !== next.institute) {
-        for (const year of INSTITUTE_YEARS) {
-            const decision = next.institute.reports[year];
-            if (decision && decision !== prev.institute.reports[year])
-                events.push({ type: 'institute', year, decision });
-        }
     }
     const before = prev.web, after = next.web;
     if (before === after)

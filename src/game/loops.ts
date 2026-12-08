@@ -59,12 +59,12 @@ export function loopSleeping(web: WebV3, loop: Loop, catalyzed = false) {
 export const readyLoop = (loop: Loop, catalyzed = false) =>
   loop.mean + EPS >= (catalyzed ? 3.4 : 4) && loop.minimum + EPS >= (catalyzed ? 1.8 : 2);
 
-export function eligibleLoops(web: WebV3, catalyzed = false) {
-  if (web.buds.filter(bud => bud.status !== 'crystallized').length >= 2) return [];
+export function eligibleLoops(web: WebV3, catalyzed = false, source: 'local' | 'external' = 'local') {
+  if (source === 'local' && web.buds.filter(bud => bud.status !== 'crystallized').length >= 2) return [];
   const occupied = new Set([...web.completedLoops, ...web.buds.map(bud => bud.loopKey)]);
-  return scanLoops(web)
-    .filter(loop => readyLoop(loop, catalyzed) && !occupied.has(loop.key) && !loopSleeping(web, loop, catalyzed))
-    .slice(0, catalyzed ? 4 : 3);
+  const eligible = scanLoops(web)
+    .filter(loop => readyLoop(loop, catalyzed) && !occupied.has(loop.key) && !loopSleeping(web, loop, catalyzed));
+  return source === 'local' ? eligible.slice(0, catalyzed ? 4 : 3) : eligible;
 }
 
 export function localLoopVerdicts({ candidates, nodes }: LoopContext): readonly LoopVerdict[] {
@@ -89,7 +89,7 @@ export function localLoopVerdicts({ candidates, nodes }: LoopContext): readonly 
 
 export function reviewLoops(state: GameV3, place: Place, candidates: readonly Loop[], verdicts: readonly LoopVerdict[]): GameV3 {
   const { run } = state;
-  if (run.cycle >= 7 || !candidates.length || run.lastLoopReviewSlice === run.slice) return state;
+  if (!candidates.length || run.lastLoopReviewSlice === run.slice) return state;
   let web = run.web;
   let approved = false;
   for (const loop of candidates) {
@@ -124,14 +124,14 @@ export function reviewLoops(state: GameV3, place: Place, candidates: readonly Lo
 export function crystallizeBud(state: GameV3, id: Id): WebV3 {
   const { run } = state;
   const bud = run.web.buds.find(entry => entry.id === id && entry.status === 'reserved');
-  if (run.cycle >= 7 || !bud) return run.web;
+  if (!bud) return run.web;
   const existing = findConcept(run.web, bud.concept.name);
   if (existing && !existing.alive) return run.web;
   let web = existing ? reinforce(run.web, existing.id) : birthStar(run.web, bud.concept, bud.place, bud.parentIds, run.slice, run.runIndex, { soilGene: bud.soilGene });
   const node = findConcept(web, bud.concept.name);
   if (!node) return run.web;
   for (const parent of bud.parentIds) {
-    if (liveStar(web, parent)) web = connect(web, parent, node.id, { zh: '一同想起' });
+    if (liveStar(web, parent)) web = connect(web, parent, node.id, { zh: '一同想起' }, undefined, run.slice);
   }
   return {
     ...web, buds: web.buds.map(entry => entry === bud ? { ...entry, status: 'crystallized' } : entry),
@@ -165,12 +165,11 @@ export function matureFruits(state: GameV3, place: Place): WebV3 {
 
 export function addBud(state: GameV3, bud: BudProposal): GameV3 {
   const { run } = state, { web } = run;
-  if (run.phase !== 'web_step' || run.cycle >= 7 || run.lastLoopReviewSlice === run.slice ||
+  if (run.phase !== 'web_step' || run.lastLoopReviewSlice === run.slice ||
       !validName(bud?.concept?.name) || !validPoints(bud.concept.points) || !validName(bud.theme) ||
       !Array.isArray(bud.parentIds) || bud.parentIds.length < 2 || new Set(bud.parentIds).size !== bud.parentIds.length ||
       !bud.parentIds.every(id => liveStar(web,id)) || findConcept(web,bud.concept.name) ||
-      web.buds.some(b => semanticKey(b.concept.name) === semanticKey(bud.concept.name)) ||
-      web.buds.filter(b => b.status !== 'crystallized').length >= 2) return state;
+      web.buds.some(b => semanticKey(b.concept.name) === semanticKey(bud.concept.name))) return state;
   const place = web.nodes[bud.parentIds[0]].place, id = 'bud-' + web.nextId;
   const entry = { id, loopKey: 'pool-' + id, parentIds:[...bud.parentIds], eventId:'insight-'+id,
     status:'pending' as const, place, soilGene:inheritSoil(place,bud.parentIds.map(i=>web.nodes[i])),

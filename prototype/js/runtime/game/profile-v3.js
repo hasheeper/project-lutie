@@ -1,6 +1,5 @@
 import { NODES } from "./catalog.js";
 import { birthStar, compareId, findConcept, liveEdges, liveStar, reinforce, semanticKey, starMetrics } from "./concept-graph.js";
-import { instituteYear } from "./outings.js";
 export const instrumentNames = {
     soundproof_carrier: '隔音手提罐',
     local_mist_seat: '局部微雾座',
@@ -25,9 +24,7 @@ export function recordResearch(state, fact) {
 }
 export function canClaimInstrument(run, id) {
     return (run.phase === 'brief' || run.phase === 'choose') && run.research.eligible.includes(id) &&
-        !run.research.claimed.includes(id) &&
-        (instituteYear(run) !== null || [3, 5, 7].some(year => year === run.cycle &&
-            run.institute.reports[year] !== null));
+        !run.research.claimed.includes(id);
 }
 export function claimInstrument(state, id) {
     const { run } = state;
@@ -37,7 +34,7 @@ export function claimInstrument(state, id) {
 }
 const entryFor = (id) => NODES.find(entry => entry.id === id);
 export function branchAnchors(run, choice) {
-    const ids = [choice.nodeId];
+    const ids = choice.nodeId ? [choice.nodeId] : [];
     for (const effect of choice.effects ?? []) {
         if ('hostId' in effect)
             ids.push(effect.hostId);
@@ -122,10 +119,10 @@ function awakenCore(run, web, core, place) {
 export function settleCradle(state, initial, choice, place) {
     const { run, profile } = state;
     let web = initial;
-    if (run.cycle >= 7 || !run.cradle.length)
+    const special = run.turn?.special;
+    if (!run.cradle.length || (run.cycle >= 7 && special?.kind !== 'reunion'))
         return { web, cradle: run.cradle };
     const anchors = branchAnchors(run, choice);
-    const special = run.turn?.special;
     const cradle = run.cradle.map((slot) => {
         if (slot.status === 'awakened')
             return slot;

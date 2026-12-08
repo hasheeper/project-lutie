@@ -36,7 +36,7 @@ export function entryDelta(run, action) {
 export function climateDelta(run, target) {
     const air = run.air === 'still' && target !== 'pool' ? 0 : AIR[run.air].press;
     const fork = run.air === 'tide' && run.research.claimed.includes('ether_tuning_fork') ? 8 : 0;
-    return { press: air - fork + (run.seasonBrief.modifiers.pressDelta ?? 0) + 2 * run.institute.scrutiny };
+    return { press: air - fork + (run.seasonBrief.modifiers.pressDelta ?? 0) };
 }
 export function applyVitalDelta(vitals, delta) {
     const hyd = clamp(vitals.hyd + (delta.hyd ?? 0), 0, vitals.hydCap);

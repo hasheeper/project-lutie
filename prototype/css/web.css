@@ -410,3 +410,20 @@
 .web-perspective [aria-pressed="true"] {color:#d5fff0;background:rgba(138,214,204,.15);}
 .stage[data-web-perspective="lutie"] .web__field {filter:saturate(1.23);}
 .stage[data-web-perspective="lutie"] .insight__film {box-shadow:0 0 14px rgba(154,228,211,.2);}
+
+.web__word-notice {
+  position: absolute;
+  z-index: 4;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: .5em 1.2em;
+  border: 1px solid #9dd5d26b;
+  border-radius: 3px;
+  background: #102d39f0;
+  color: #e0f2ee;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.web__word-notice[hidden] { display: none; }

@@ -19,14 +19,14 @@ export function readStar(web, node) {
         texture: readTexture(spectrum), stability,
     };
 }
-export function contextForGrowth(state) {
+export function contextForGrowth(state, seasonFallback = false) {
     const { run } = state;
     const turn = run.turn;
-    if (run.cycle >= 7 || run.phase !== 'theatre' || !turn?.script || turn.choice === null || turn.special ||
-        turn.script.id.startsWith('institute-'))
+    if ((run.phase !== 'theatre' && !(seasonFallback && run.phase === 'web_step')) || !turn?.script || turn.choice === null || turn.special)
         return null;
     const ctx = sceneContext(run);
-    const selected = turn.script.beats[2]?.choices?.[turn.choice]?.nodeId;
+    const branchFocus = turn.script.beats.at(-1)?.choices?.[turn.choice]?.nodeId;
+    const selected = seasonFallback ? run.snapshots.at(-1)?.nodeId ?? branchFocus : branchFocus;
     const ids = [...new Set([selected, ...ctx.focus1HopSubgraph.nodes])].filter(id => id && run.web.nodes[id]?.alive).slice(0, 6);
     const focus = ids.map(id => readStar(run.web, run.web.nodes[id]));
     const satelliteIds = new Set(focus.flatMap(node => node.satelliteIds));
@@ -39,12 +39,14 @@ function readScene(state) {
     const turn = run.turn;
     if (!turn?.script)
         return null;
-    const options = turn.script.beats[2]?.choices ?? [];
+    const options = turn.script.beats.at(-1)?.choices ?? [];
     const selected = turn.choice === null ? undefined : options[turn.choice];
     return {
         id: turn.script.id, where: turn.script.where, beat: turn.beat, choice: turn.choice,
+        decisions: turn.decisions ?? (selected && turn.choice !== null
+            ? [{ afterBeat: turn.script.beats.length - 1, index: turn.choice, label: selected.label }] : []),
         beats: sceneBeats(turn.script, selected),
-        target: turn.target, location: sceneLocation(turn), outing: turn.outing ?? null,
+        target: turn.target, location: sceneLocation(turn, run.cycle), outing: turn.outing ?? null,
         choices: selected ? [] : options.map((choice, index) => {
             const hasResonance = prepareResonance(state, choice);
             const press = hasResonance && (choice.press ?? 0) > 0 ? (choice.press ?? 0) / 2 : choice.press;
@@ -79,7 +81,7 @@ export function readGame(state) {
             sleeping: loopSleeping(web, loop, catalyzed), budId: web.buds.find(bud => bud.loopKey === loop.key)?.id })),
         buds: web.buds.map(bud => ({
             id: bud.id, parentIds: bud.parentIds, status: bud.status, title: bud.concept.name,
-            available: actionOpen && run.cycle < 7 && bud.status === 'pending' && findConcept(web, bud.concept.name)?.alive !== false,
+            available: actionOpen && bud.status === 'pending' && findConcept(web, bud.concept.name)?.alive !== false,
         })),
         decay: decay && {
             hitNodeIds: decay.hitNodeIds, extinguishedNodeIds: decay.extinguishedNodeIds, hitSatelliteIds: decay.hitSatelliteIds,
@@ -98,7 +100,7 @@ export function readGame(state) {
             return {
                 coreId, status, awakenedNodeId, name: core?.name ?? '',
                 litAnchorNodeIds: liveStars(web).filter(node => core?.parentAnchors.includes(node.semanticKey)).map(node => node.id),
-                reunionAvailable: actionOpen && run.cycle >= 4 && run.cycle < 7 && status === 'ready_to_awaken' &&
+                reunionAvailable: actionOpen && run.cycle >= 4 && status === 'ready_to_awaken' &&
                     findConcept(web, core?.name ?? '')?.alive !== false,
             };
         }),

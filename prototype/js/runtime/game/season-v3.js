@@ -5,9 +5,10 @@ export function cycleOfV3(slice) {
 }
 export function inspirationSupply(run) {
     if (run.cycle >= 7)
-        return 0;
+        return run.inspirationBonus;
     return run.inspirationCarried + Number(run.cycle >= 4) + run.inspirationBonus + Number(run.air === 'tide');
 }
+export const validInspirationDelta = (value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 export function carryLimit(run) {
     return run.research.claimed.includes('ether_tuning_fork') ? 2 : 1;
 }
