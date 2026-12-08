@@ -408,7 +408,8 @@
     ].join('');
     L.$('.defs defs').appendChild(filter);
 
-    return `url(#lens-${name}) blur(${o.blur || 0}px) saturate(1.3) brightness(1.08)`;
+    const blur = o.blur ? ` blur(${o.blur}px)` : '';
+    return `url(#lens-${name})${blur} saturate(1.3) brightness(1.08)`;
   }
 
   /* ── Build and mount ──────────────────────────────────── */
@@ -475,7 +476,7 @@
   }
 
   function isDeferred(el) {
-    return !!el.closest('.choices, #notes, #runSummary, #sheet, [hidden]');
+    return !!el.closest('.choices, #notes, #runSummary, #sheet, #saveFolio, [hidden]');
   }
 
   function needsMount(el) {

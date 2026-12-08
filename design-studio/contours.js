@@ -8,10 +8,10 @@ import * as T from './vendor/three.module.js';
 // carry light; these have a width, add their light to what is behind them, and
 // are bright enough for the presentation's bloom to give them a fine halo.
 // Pale, not neon: an edge is nearly white, with only enough colour to say which kind of thing it belongs to.
-const COLORS={cyan:0xb6edf5,amber:0xffe6b0,water:0xbff7ee};
+const COLORS={cyan:0xb6edf5,amber:0xffe6b0,champagne:0xf0c784,water:0xbff7ee};
 const QUAD=[0,-1,0, 1,-1,0, 1,1,0, 0,1,0];   // x: along the segment, y: across it
 
-export function createContourMaterial(tone) {
+export function createContourMaterial(tone,{width=1,gain=1}={}) {
   const material=new T.ShaderMaterial({
     uniforms:{
       contourColor:{value:new T.Color(COLORS[tone])},
@@ -73,6 +73,7 @@ export function createContourMaterial(tone) {
       }`,
   });
   material.userData.contour=true;
+  material.userData.contourWidthScale=width;material.userData.contourGain=gain;
   // Light is only added, so the two faces need not be drawn one after the other: one call, not two, per contour.
   material.forceSinglePass=true;
   return material;
@@ -97,7 +98,7 @@ export function edgeSegments(geometry,weight=.9) {
 }
 
 /** Architecture is not drawn as boxes: a wall is one sheet, a floor is what is stood on. */
-export function architecturalSegments(mesh) {
+export function architecturalSegments(mesh,map=false) {
   const {width:w,height:h,depth:d}=mesh.geometry.parameters||{};
   if(!w||!h||!d)return null;
   const x=w/2,y=h/2,z=d/2;
@@ -107,11 +108,12 @@ export function architecturalSegments(mesh) {
     return [...segment(c[0],c[1],.85),...segment(c[1],c[2],1),...segment(c[2],c[3],.85),...segment(c[3],c[0],.62)];
   }
   if(mesh.userData.contourRole==='slab'){
-    const walked=loop([[-x,y,-z],[x,y,-z],[x,y,z],[-x,y,z]],1);
-    if(mesh.userData.kind==='stair'){
+    const stair=mesh.userData.kind==='stair';
+    const walked=loop([[-x,y,-z],[x,y,-z],[x,y,z],[-x,y,z]],map&&stair?.38:1);
+    if(stair){
       // A tread, and the riser down to the next: the block below it is buried.
       const r=mesh.userData.riser||0,last=mesh.userData.index===9;
-      return last?walked:[...walked,...[-x,x].flatMap(a=>segment([a,y-r,-z],[a,y,-z],.7))];
+      return last?walked:[...walked,...[-x,x].flatMap(a=>segment([a,y-r,-z],[a,y,-z],map?.22:.7))];
     }
     // The walking perimeter, and the plate's thickness wherever it is exposed (what is buried, depth hides).
     return [...walked,...loop([[-x,-y,-z],[x,-y,-z],[x,-y,z],[-x,-y,z]],.34),...[[-x,-z],[x,-z],[x,z],[-x,z]].flatMap(([a,b])=>segment([a,-y,b],[a,y,b],.5))];
@@ -186,7 +188,7 @@ export function tuneContours(materials,{width,height,line,gain}) {
   for(const material of materials){
     if(!material.userData.contour)continue;
     material.uniforms.resolution.value.set(width,height);
-    material.uniforms.contourWidth.value=line;
+    material.uniforms.contourWidth.value=line*(material.userData.contourWidthScale??1);
     material.uniforms.contourOpacity.value=gain*(material.userData.contourGain??1);
   }
 }

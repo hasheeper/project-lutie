@@ -87,7 +87,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
   function isVisible() {
     const view = L.store.get('view');
     const mode = L.store.get('mode');
-    return stage.dataset.route !== 'title' && !document.hidden && !lutieEl.hidden && view === 'human' && (mode === 'observe' || mode === 'system');
+    return stage.dataset.route !== 'title' && !document.hidden && !lutieEl.hidden && view === 'human' && (mode === 'observe' || mode === 'system' || mode === 'folio');
   }
 
   function clientToLogical(clientX, clientY) {
@@ -207,6 +207,8 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
   modal.observe(stage, { attributes:true, attributeFilter:['data-modal'] });
   const route = new MutationObserver(() => syncPlayback(true));
   route.observe(stage, { attributes:true, attributeFilter:['data-route'] });
+  const lutieVis = new MutationObserver(() => syncPlayback(true));
+  lutieVis.observe(lutieEl, { attributes:true, attributeFilter:['hidden'] });
   window.addEventListener('pointermove', onPointerMove, { passive:true, capture:true });
   window.addEventListener('blur', forgetPointer);
   document.addEventListener('pointerleave', forgetPointer);
@@ -237,10 +239,12 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     document.removeEventListener('pointerleave', forgetPointer);
     modal.disconnect();
     route.disconnect();
+    lutieVis.disconnect();
     motion.removeEventListener('change', onMotionChange);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     if (L.pulseRig === pulseRig) delete L.pulseRig;
     if (L.tapRig === tapRig) delete L.tapRig;
+    if (L.syncRigPlayback === syncPlayback) delete L.syncRigPlayback;
     lutieEl.classList.remove('lutie--live');
     try {
       live?.destroy();
@@ -324,6 +328,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     motion.addEventListener('change', onMotionChange);
     document.addEventListener('visibilitychange', onVisibilityChange);
     L.pulseRig = pulseRig;
+    L.syncRigPlayback = syncPlayback;
 
     syncPlayback(true);
   })().catch((error) => {

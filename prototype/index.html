@@ -201,6 +201,12 @@
   <!-- ─────────── The pod ─────────── -->
   <canvas id="hull" class="hull" aria-hidden="true"></canvas>
   <div id="lamps" class="lamps" aria-hidden="true"></div>
+  <!-- Opening prologue crossfade plates: sits above the pod hull during Acts 1–2, strictly below .hud -->
+  <div class="opening-plates" id="openingPlates" aria-hidden="true">
+    <div class="opening-plate" data-opening-plate="infant"></div>
+    <div class="opening-plate" data-opening-plate="blueprint"></div>
+    <div class="opening-plates__vignette"></div>
+  </div>
 
   <!-- ─────────── Instruments ─────────── -->
   <div class="hud">
@@ -322,43 +328,33 @@
     <!-- The system sheet: a film of water spread on the pane while the observation
          steps back. SystemPanel.vue owns the controls; system.js draws the glass. -->
     <div class="hud__layer" data-depth="6">
-      <section class="w sheet" id="sheet" aria-label="System settings" aria-hidden="true"></section>
+      <section class="w sheet" id="sheet" aria-label="观察舱设置" aria-hidden="true" inert></section>
+      <section class="w sheet folio-sheet" id="saveFolio" aria-label="观测留影" aria-hidden="true" inert></section>
     </div>
 
     <!-- What the hand reaches for: nearest the eye, and the only things that stand proud.
          They leave while the pane is being used for something else. -->
     <div class="hud__layer hud__reach" data-depth="9">
 
-      <!-- Unified Console physical shortcut bubbles (right rim) -->
+      <!-- Unified Console physical shortcut bubbles (right rim) — Vector-slimmed MingCute Line (Apache-2.0) -->
       <nav class="w-actions" aria-label="生态舱终端快捷入口">
         <button class="w bubble bubble--facility bubble--shortcut glass" type="button" id="mapEntry" data-glass="bubbleWater" aria-label="空间调度" aria-expanded="false">
-          <svg class="bubble__icon" viewBox="0 0 24 24" aria-hidden="true" data-human>
-            <path d="M12 2.4L20 7v10l-8 4.6L4 17V7z" opacity=".48"/>
-            <path d="M12 6.8L16.8 9.5v5L12 17.2 7.2 14.5v-5z"/>
-            <path d="M7.2 9.5L12 12.2l4.8-2.7M12 12.2v5"/>
+          <svg class="bubble__icon is-glyph" viewBox="0 0 24 24" aria-hidden="true" data-human>
+            <defs><path id="mcfp" d="M11.741 12.966a1 1 0 0 1-.607-.466c-.439-.76.29-1.69 1.127-1.466c.254.068.475.238.607.466c.439.76-.29 1.69-1.127 1.466m-4.187 4.277a1.2 1.2 0 0 1-.797-.796c-.266-.867.251-2.662.51-3.51c.391-1.277.925-2.739 1.863-3.721c1.022-1.07 2.891-1.704 4.289-2.089c.85-.234 2.681-.765 3.449-.15c.179.143.308.359.375.577c.266.867-.251 2.662-.51 3.509c-.391 1.277-.925 2.74-1.863 3.721c-1.018 1.067-2.872 1.696-4.265 2.082c-.768.214-2.272.617-3.051.377m1.21-2.007c1.269-.218 3.734-.907 4.649-1.823s1.605-3.38 1.823-4.649c-1.269.219-3.733.908-4.649 1.823c-.915.916-1.604 3.38-1.823 4.649m2.494 6.736c-1.75-.119-3.446-.731-4.895-1.712C1.054 16.668.538 9.075 5.166 4.701a9.8 9.8 0 0 1 3.148-1.999a10.2 10.2 0 0 1 4.428-.674c1.75.119 3.446.731 4.895 1.712c5.309 3.592 5.825 11.185 1.197 15.559a9.8 9.8 0 0 1-3.148 1.999a10.2 10.2 0 0 1-4.428.674m.116-17.947a8 8 0 0 0-4.377 1.733C2.03 9.744 3.51 17.709 9.585 19.629a8 8 0 0 0 7.418-1.387c4.967-3.985 3.487-11.951-2.588-13.871a8.1 8.1 0 0 0-3.041-.346"/><mask id="mcfm" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mcfp" fill="#fff" stroke="#000" stroke-width="0.86" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-sheath" href="#mcfp"/><use class="mc-core" href="#mcfp" mask="url(#mcfm)"/>
           </svg>
-          <span class="bubble__label" data-human id="mapEntryLabel">空间调度 <em>FACILITY</em></span>
+          <span class="bubble__label" data-human id="mapEntryLabel">空间调度</span>
         </button>
         <button class="w bubble bubble--cognition bubble--shortcut glass" type="button" id="webEntry" data-glass="bubbleLight" aria-label="认知概念网" aria-expanded="false">
-          <svg class="bubble__icon" viewBox="0 0 24 24" aria-hidden="true" data-human>
-            <circle cx="12" cy="12" r="7.4" opacity=".45"/>
-            <path d="M12 8.2L14.8 12 12 15.8 9.2 12z"/>
-            <circle class="fill" cx="12" cy="4.6" r="1.15"/>
-            <circle class="fill" cx="18.4" cy="8.4" r="1.05"/>
-            <circle class="fill" cx="18.4" cy="15.6" r="1.05"/>
-            <circle class="fill" cx="12" cy="19.4" r="1.15"/>
-            <circle class="fill" cx="5.6" cy="15.6" r="1.05"/>
-            <circle class="fill" cx="5.6" cy="8.4" r="1.05"/>
+          <svg class="bubble__icon is-glyph" viewBox="0 0 24 24" aria-hidden="true" data-human>
+            <defs><path id="mccp" d="M15.885 11.5h1.328c.571-1.203 1.875-1.824 3.16-1.347c.403.15.765.405 1.042.734c.378.449.589 1.025.589 1.613s-.211 1.164-.589 1.613a2.5 2.5 0 0 1-1.042.734c-1.285.477-2.589-.144-3.16-1.347h-1.328c-.173.756-.527 1.366-1.002 1.968l.703.704c.325-.106.568-.176.914-.176c1.364 0 2.504 1.14 2.504 2.504c0 .588-.211 1.164-.589 1.613a2.5 2.5 0 0 1-1.467.851c-1.514.273-2.952-.924-2.952-2.464c0-.346.07-.589.176-.914l-.937-.937c-1.217.513-2.527.432-3.714-.112l-.874 1.049c.215.459.356.9.356 1.414c0 1.844-1.669 3.26-3.488 2.964a3 3 0 0 1-1.638-.841a3.03 3.03 0 0 1-.3-3.897a3.01 3.01 0 0 1 3.587-.985l.803-.963c-1.144-1.451-1.232-3.171-.476-4.818l-.875-.728c-1.857.882-3.952-.62-3.58-2.68a2.5 2.5 0 0 1 1.591-1.899c1.946-.723 3.808 1.078 3.269 3.042l.878.731c.913-.72 2.021-.972 3.163-.901l.221-.661c-.337-.288-.619-.584-.826-.984c-.843-1.629-.021-3.652 1.72-4.23a3.03 3.03 0 0 1 1.896 0a3 3 0 0 1 1.475 1.076c1.084 1.479.584 3.599-1.043 4.442c-.429.222-.852.293-1.326.331l-.22.66a4.5 4.5 0 0 1 2.051 2.841M5.836 18.016c-1.286.211-.967 2.18.328 1.968c1.286-.211.967-2.18-.328-1.968m10.573-.004c-.645.168-.449 1.091.182.976c.659-.121.425-1.134-.182-.976m-5.224-7.991a2.5 2.5 0 0 0-1.553.82c-1.524 1.714-.087 4.421 2.183 4.138a2.5 2.5 0 0 0 1.553-.82c1.524-1.714.087-4.421-2.183-4.138m8.224 1.991c-.645.168-.449 1.091.182.976c.659-.121.425-1.134-.182-.976m-14-5c-.645.168-.449 1.091.182.976c.659-.121.425-1.134-.182-.976m8.427-2.996c-1.286.211-.967 2.18.328 1.968c1.286-.211.967-2.18-.328-1.968"/><mask id="mccm" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mccp" fill="#fff" stroke="#000" stroke-width="0.86" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-sheath" href="#mccp"/><use class="mc-core" href="#mccp" mask="url(#mccm)"/>
           </svg>
-          <span class="bubble__label" data-human id="webEntryLabel">认知概念网 <em>COGNITION</em></span>
+          <span class="bubble__label" data-human id="webEntryLabel">认知概念网</span>
         </button>
         <button class="w bubble bubble--archive bubble--shortcut glass" type="button" id="archiveEntry" data-glass="bubbleFeed" aria-label="信物与档案" aria-expanded="false">
-          <svg class="bubble__icon" viewBox="0 0 24 24" aria-hidden="true" data-human>
-            <path d="M7.2 4.2h7.2L18.8 8.6v11.2a1.4 1.4 0 0 1-1.4 1.4H7.2a1.4 1.4 0 0 1-1.4-1.4V5.6a1.4 1.4 0 0 1 1.4-1.4z"/>
-            <path d="M14.2 4.2v4.4h4.6" opacity=".68"/>
-            <path d="M9 12h6M9 15.6h4.2" opacity=".78"/>
+          <svg class="bubble__icon is-glyph" viewBox="0 0 24 24" aria-hidden="true" data-human>
+            <defs><path id="mcap" d="M6.92 21.997C5.253 21.885 4.051 20.684 4 19V5a3.16 3.16 0 0 1 .536-1.709C5.092 2.471 6.025 2.029 7 2h11c.343.013.675.089.976.258c.639.358.997 1.021 1.024 1.742v13c-.037.64-.55 1.124-.722 1.729c-.282.992 1.371 2.045.429 2.978c-.194.192-.439.276-.707.293H7ZM17.416 20a3 3 0 0 1 0-2H7.05c-.557.022-1.037.411-1.037 1s.48.978 1.037 1ZM10 4H7.04c-.622.025-1.015.418-1.04 1.04v11.137A3.5 3.5 0 0 1 7.01 16H18l-.006-11.994L16 4v7c-.06.914-1.019 1.311-1.707.707L13 10.414l-1.293 1.293c-.688.604-1.647.207-1.707-.707Zm2 0v4.586c.129-.129.326-.351.5-.452a1.01 1.01 0 0 1 1 0c.174.101.371.323.5.452V4Z"/><mask id="mcam" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mcap" fill="#fff" stroke="#000" stroke-width="0.86" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-sheath" href="#mcap"/><use class="mc-core" href="#mcap" mask="url(#mcam)"/>
           </svg>
-          <span class="bubble__label" data-human id="archiveEntryLabel">信物与档案 <em>ARCHIVE</em></span>
+          <span class="bubble__label" data-human id="archiveEntryLabel">信物与档案</span>
         </button>
       </nav>
 
@@ -385,11 +381,10 @@
 
       <!-- Advance to next season: pure main-UI refractive liquid optical bubble beside the VIEW crystal -->
       <button class="w bubble bubble--next bubble--shortcut glass" type="button" id="nextSliceBtn" data-glass="bubbleNext" hidden aria-label="进入下一季">
-        <svg class="bubble__icon" viewBox="0 0 24 24" aria-hidden="true" data-human>
-          <path d="M14.2 4.6a7.8 7.8 0 1 0 0 14.8 6 6 0 0 1 0-14.8z" opacity=".52"/>
-          <path d="M13.6 8.4L18.2 12l-4.6 3.6M8.2 12h9.8"/>
+        <svg class="bubble__icon is-glyph" viewBox="0 0 24 24" aria-hidden="true" data-human>
+          <defs><path id="mcnp" d="M13.592 3.142c1.54.223 3.104 1.035 4.279 2.037a9.1 9.1 0 0 1 2.416 3.306c2.187 5.079-.777 10.878-6.087 12.243a8.9 8.9 0 0 1-3.687.149a9.11 9.11 0 0 1-6.759-5.267a9 9 0 0 1-.46-1.323c-.152-.568-.341-1.23.181-1.67c.624-.526 1.349.016 1.996.186q.496.13 1.005.174a6.05 6.05 0 0 0 5.249-2.279a6.05 6.05 0 0 0 1.078-5.227l-.148-.479c-.069-.195-.24-.519-.267-.761c-.081-.714.534-1.187 1.204-1.089M5.623 14.881c.531 1.106 1.271 2.063 2.27 2.787A7 7 0 0 0 12 18.999c5.937 0 9.185-6.995 5.338-11.526c-.68-.801-1.515-1.398-2.457-1.85c.128.906.155 1.791.01 2.698c-.574 3.58-3.578 6.299-7.16 6.645c-.711.069-1.404.015-2.108-.085m1.373-5.568v.046c-.454.331-.876.644-1.185 1.131l-.285.504h-.052l-.285-.504c-.309-.487-.731-.8-1.185-1.131v-.046c.454-.331.876-.644 1.185-1.131l.285-.504h.052l.285.504c.309.487.731.8 1.185 1.131M8.56 2.806l.382.709c.257.422.574.807.94 1.14c.31.283.682.483.999.745v.073c-.317.262-.689.461-.999.744a5.2 5.2 0 0 0-.94 1.141l-.382.709l-.06.017l-.06-.017l-.382-.709a5.2 5.2 0 0 0-.94-1.141c-.311-.283-.683-.482-1-.744V5.4c.317-.262.689-.462 1-.745c.366-.333.683-.718.94-1.14l.382-.709l.06-.017Z"/><mask id="mcnm" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mcnp" fill="#fff" stroke="#000" stroke-width="0.84" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-sheath" href="#mcnp"/><use class="mc-core" href="#mcnp" mask="url(#mcnm)"/>
         </svg>
-        <span class="bubble__label" data-human>下一季 <em>NEXT SEASON</em></span>
+        <span class="bubble__label" data-human>下一季</span>
       </button>
 
       <!-- The chamber's three conditions, one touch each (vitals.js) -->
@@ -434,16 +429,13 @@
         </div>
         <div class="dialog-tools" role="group" aria-label="剧场控制">
           <button type="button" data-dialog-log aria-haspopup="dialog" aria-keyshortcuts="L" title="回看（L）">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h9a1.5 1.5 0 0 1 1.5 1.5V11H6l-3.5 2v-2.2A1.5 1.5 0 0 1 1.5 9.4V4.5A1.5 1.5 0 0 1 3 3Z"/><path d="M4.5 6h6M4.5 8.4h4"/></svg>回看
+            <svg class="is-glyph" viewBox="0 0 24 24" aria-hidden="true"><defs><path id="mclgp" d="m4.079 10.915l1.275-.332l.321-.031a1.1 1.1 0 0 1 .883 1.687l-.096.13l-2.252 2.587c-.208.219-.494.373-.802.377c-1.117.017-1.222-1.234-1.329-2.062a9.6 9.6 0 0 1-.074-1.618a10.05 10.05 0 0 1 4.96-8.293a9.7 9.7 0 0 1 3.066-1.166c5.117-.999 10.066 2 11.566 6.993a9.8 9.8 0 0 1 .34 3.931c-.593 4.997-4.805 8.896-9.89 8.882c-1.939-.005-3.879-.547-5.504-1.619l-.684-.487c-.385-.304-.889-.627-.936-1.169c-.065-.753.736-1.312 1.42-.992c.236.11.666.522.77.603l.549.386a8.05 8.05 0 0 0 5.079 1.244c4.477-.414 7.752-4.503 7.199-8.956a8.07 8.07 0 0 0-2.176-4.559a8 8 0 0 0-3.694-2.178c-4.695-1.258-9.286 1.878-9.991 6.642m8.921.671l2.707 2.707c.359.409.404 1.01 0 1.414s-1.005.359-1.414 0l-3-3l-.159-.207c-.101-.175-.121-.302-.134-.5V7c.03-.451.288-.844.741-.966c.656-.176 1.217.327 1.259.966Z"/><mask id="mclgm" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mclgp" fill="#fff" stroke="#000" stroke-width="0.38" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-core" href="#mclgp" mask="url(#mclgm)"/></svg>回看
           </button>
           <button type="button" data-dialog-auto aria-pressed="false" aria-keyshortcuts="A" title="自动推进（A）">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m6.8 5.4 3.8 2.6-3.8 2.6Z"/></svg>自动
+            <svg class="is-glyph" viewBox="0 0 24 24" aria-hidden="true"><defs><path id="mcaup" d="M10.36 7.59c.484.16.956.415 1.411.64a31 31 0 0 1 3.411 1.969c.398.266 1.373.838 1.565 1.309c.35.859-.518 1.34-1.094 1.743a30 30 0 0 1-4.253 2.47c-.402.192-1.083.586-1.547.521c-.877-.122-.884-.993-.947-1.666a29 29 0 0 1 .001-5.394c.056-.588.054-1.317.7-1.586c.251-.104.5-.089.753-.006m.488 6.176a31 31 0 0 0 3.257-1.88a31 31 0 0 0-3.257-1.881a31 31 0 0 0 0 3.761m1.894-11.738c1.75.119 3.446.731 4.895 1.712c5.309 3.592 5.825 11.185 1.197 15.559a9.8 9.8 0 0 1-3.148 1.999a10.2 10.2 0 0 1-4.428.674c-1.75-.119-3.446-.731-4.895-1.712C1.054 16.668.538 9.075 5.166 4.701a9.8 9.8 0 0 1 3.148-1.999a10.2 10.2 0 0 1 4.428-.674m-1.368 1.997a8 8 0 0 0-4.377 1.733C2.03 9.744 3.51 17.709 9.585 19.629a8 8 0 0 0 7.418-1.387c4.967-3.985 3.487-11.951-2.588-13.871a8.1 8.1 0 0 0-3.041-.346"/><mask id="mcaum" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mcaup" fill="#fff" stroke="#000" stroke-width="0.38" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-core" href="#mcaup" mask="url(#mcaum)"/></svg>自动
           </button>
           <button type="button" data-dialog-hide aria-keyshortcuts="H" title="隐屏（H）">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 7.8s2.1 3.5 6.5 3.5 6.5-3.5 6.5-3.5M3.7 10.1l-1.2 1.6m5.5-.4v2m4.3-3.2 1.2 1.6"/></svg>隐屏
-          </button>
-          <button type="button" data-dialog-save aria-haspopup="dialog" aria-keyshortcuts="S" title="存档（S）">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.8"/><path d="m8 5.3.9 2 2 .7-2 .8-.9 1.9-.9-1.9L5 8l2.1-.7Z"/></svg>存档
+            <svg class="is-glyph" viewBox="0 0 24 24" aria-hidden="true"><defs><path id="mchdp" d="m15.528 15.302l.414 1.547l.034.259c.001.872-1.09 1.324-1.707.707c-.142-.142-.195-.26-.258-.448l-.41-1.528a10 10 0 0 1-3.202 0l-.41 1.528c-.063.188-.116.306-.258.448c-.617.617-1.708.165-1.708-.707l.035-.259l.414-1.547c-1.009-.376-1.884-.97-2.704-1.657l-1.193 1.194c-.149.13-.254.206-.448.258c-.843.226-1.561-.71-1.125-1.466l.159-.207l1.272-1.272c-.595-.865-1.1-1.806-1.379-2.826l-.052-.256c-.052-.754.757-1.3 1.436-.969c.514.251.569.822.758 1.301l.284.635q.296.592.696 1.12c1.368 1.809 3.572 2.816 5.824 2.816s4.456-1.007 5.824-2.816q.399-.528.696-1.12l.284-.635c.189-.479.244-1.05.757-1.301c.68-.331 1.489.215 1.436.969c-.018.265-.296.972-.317 1.025c-.281.739-.667 1.409-1.113 2.057l1.272 1.272l.159.207c.436.756-.282 1.692-1.125 1.466c-.194-.052-.299-.128-.448-.258l-1.193-1.194c-.82.687-1.696 1.281-2.704 1.657"/><mask id="mchdm" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mchdp" fill="#fff" stroke="#000" stroke-width="0.38" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-core" href="#mchdp" mask="url(#mchdm)"/></svg>隐屏
           </button>
         </div>
         <p class="w-dialog__line" id="line" aria-live="polite" data-human></p>
@@ -479,21 +471,57 @@
           <button type="button" id="memoryReplayExit">返回档案</button>
         </div>
       </header>
+      <header class="opening-head" id="openingHead" hidden>
+        <div class="opening-head__stamp" id="openingStamp">
+          <strong id="openingTitle"></strong>
+          <span id="openingEyebrow"></span>
+        </div>
+        <button type="button" class="opening-skip" id="openingSkip" data-opening-skip aria-keyshortcuts="Escape">跳过</button>
+      </header>
     </div>
 
-    <!-- Upper-right system settings bubble (single entry on main window; aligns into Console top-right).
-         Also hosts the map view controls. -->
+    <!-- Twin pane entries follow the hull into the terminal toolbar (Vector-slimmed MingCute Line, Apache-2.0). -->
     <div class="hud__layer" data-depth="9">
-      <button class="w bubble entry entry--system glass" type="button" id="sysEntry" data-glass="entry" aria-label="System" aria-expanded="false">
-        <svg class="bubble__icon" viewBox="0 0 40 40" aria-hidden="true" data-human>
-          <g class="entry__mark">
-            <circle cx="20" cy="20" r="4.6"/>
-            <path d="M20 9.4v2.8M20 27.8v2.8M10.8 14.7l2.4 1.4M26.8 23.9l2.4 1.4M10.8 25.3l2.4-1.4M26.8 16.1l2.4-1.4"/>
-            <circle cx="20" cy="20" r="9.2" stroke-dasharray="3.2 3.8" opacity=".64"/>
-          </g>
-          <path class="entry__cross" d="M13.6 13.6 Q20.7 19.3 26.4 26.4 M26.4 13.6 Q19.3 20.7 13.6 26.4"/>
+      <button class="w bubble entry entry--music glass" type="button" id="musicEntry" data-glass="entryMusic" data-can-skip="false" aria-label="当前音乐">
+        <svg class="bubble__icon bubble__icon--music" viewBox="0 0 24 24" aria-hidden="true" data-human>
+          <path d="M9.5 17V6.6l9.5-2.1v10.4"/>
+          <path class="music-beam" d="M9.5 10.2l9.5-2.1"/>
+          <circle cx="7" cy="17.2" r="2.5"/>
+          <circle cx="16.5" cy="15.1" r="2.5"/>
         </svg>
-        <span class="bubble__label" data-human id="sysEntryLabel">SYSTEM</span>
+        <span class="bubble__label music-toast" data-human aria-live="polite">
+          <strong class="music-toast__title" id="musicTitle"></strong>
+          <span class="music-toast__meta">
+            <span class="music-toast__artist" id="musicArtist"></span>
+            <span class="music-toast__next" aria-hidden="true">· 下一首</span>
+          </span>
+        </span>
+      </button>
+      <button class="w bubble entry entry--folio glass" type="button" id="folioEntry" data-glass="entryFolio" aria-controls="saveFolio" aria-label="留影" aria-expanded="false">
+        <svg class="bubble__icon is-glyph" viewBox="0 0 24 24" aria-hidden="true" data-human>
+          <defs>
+            <path id="mcfep" d="m16.975 9.564l.418.216c.985.72.742 2.274-.418 2.656l-.475.077l-.475-.077l-.418-.216c-.985-.72-.742-2.274.418-2.656l.475-.077Zm3.483-3.518c.9.21 1.49.995 1.542 1.897v11.448c-.026.444-.153.845-.435 1.197c-.377.471-.915.711-1.508.745H6.943c-.593-.034-1.131-.274-1.508-.745c-.282-.352-.409-.753-.435-1.197V7.943c.063-1.1.843-1.88 1.943-1.943h13.114ZM7 18.676l.006.651h12.988l.006-.65l-2.375-2.376l-.354.354c.14.16.257.29.314.503c.195.73-.495 1.42-1.225 1.225c-.195-.053-.299-.128-.448-.259c-.268-.235-.511-.511-.763-.763l-3.417-3.417Zm.006-10.67L7 15.848l3.942-3.942l.46-.264h.661l.459.264l3.335 3.335l.978-.978l.46-.264h.66l.46.264L20 15.848l-.006-7.842Zm11.253-4.972c1.098.294.945 1.887-.259 1.966H5.04c-.23.009-.44.057-.628.195c-.28.204-.398.509-.412.845V17c-.057.869-1.052 1.362-1.707.707c-.197-.196-.275-.436-.293-.707V5.96C2.067 4.29 3.29 3.067 4.96 3H18Z"/>
+            <mask id="mcfem" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mcfep" fill="#fff" stroke="#000" stroke-width="0.52" stroke-linejoin="round" stroke-linecap="round"/></mask>
+            <path id="mcfcp" d="M10.586 12.001L4.929 6.344c-.359-.41-.404-1.01 0-1.414c.404-.405 1.005-.359 1.414 0L12 10.586l5.657-5.656c.409-.359 1.01-.404 1.414 0s.359 1.005 0 1.414l-5.657 5.657l5.657 5.656c.359.41.404 1.011 0 1.415s-1.005.359-1.414 0L12 13.415l-5.657 5.657c-.409.359-1.01.404-1.414 0s-.359-1.005 0-1.414Z"/>
+            <mask id="mcfcm" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mcfcp" fill="#fff" stroke="#000" stroke-width="0.52" stroke-linejoin="round" stroke-linecap="round"/></mask>
+          </defs>
+          <g class="entry__mark"><use class="mc-sheath" href="#mcfep"/><use class="mc-core" href="#mcfep" mask="url(#mcfem)"/></g>
+          <g class="entry__cross"><use class="mc-sheath" href="#mcfcp"/><use class="mc-core" href="#mcfcp" mask="url(#mcfcm)"/></g>
+        </svg>
+        <span class="bubble__label" data-human id="folioEntryLabel">留影</span>
+      </button>
+      <button class="w bubble entry entry--system glass" type="button" id="sysEntry" data-glass="entry" aria-label="设置" aria-controls="sheet" aria-expanded="false">
+        <svg class="bubble__icon is-glyph" viewBox="0 0 24 24" aria-hidden="true" data-human>
+          <defs>
+            <path id="mcsep" d="M12.474 8.03a3.9 3.9 0 0 1 2.02.845c3.12 2.54 1.029 7.522-2.968 7.096a3.9 3.9 0 0 1-2.02-.845c-3.12-2.54-1.029-7.522 2.968-7.096m-.747 1.991c-.43.058-.833.26-1.14.567c-1.345 1.345-.195 3.646 1.686 3.392c.43-.058.833-.26 1.14-.567c1.345-1.345.195-3.646-1.686-3.392m3.375-7.488c.414.054.809.251 1.178.429c.526.254.938.493 1.42.823c.36.246.813.538 1.046.937c.245.421.18.833.177 1.296a3.4 3.4 0 0 0 .44 1.732c.241.418.576.773.97 1.051c.605.427 1.234.519 1.474 1.309c.258.851.281 3.12-.057 3.938c-.083.2-.217.387-.379.532c-.213.189-.484.286-.728.425a3.4 3.4 0 0 0-1.28 1.247a3.4 3.4 0 0 0-.44 1.732c.002.28.053.563-.005.842a1.5 1.5 0 0 1-.269.592c-.542.707-2.515 1.821-3.384 2.023c-.803.187-1.198-.313-1.87-.623A3.3 3.3 0 0 0 12 20.503c-.482 0-.958.113-1.395.315c-.792.366-1.134.895-2.082.561c-.789-.279-1.535-.69-2.223-1.161c-.484-.331-.987-.668-1.176-1.244c-.108-.331-.049-.648-.047-.99a3.4 3.4 0 0 0-.44-1.732a3.3 3.3 0 0 0-.97-1.05c-.605-.427-1.234-.52-1.474-1.309c-.263-.868-.263-2.916 0-3.784c.067-.219.176-.404.329-.574c.232-.261.537-.368.834-.537c.42-.239.795-.556 1.083-.945a3.3 3.3 0 0 0 .623-1.667c.058-.637-.132-1.252.289-1.802c.252-.328.614-.57.949-.799c.482-.33.894-.569 1.42-.823c.396-.191.88-.442 1.347-.444c.487-.002.812.261 1.212.495A3.4 3.4 0 0 0 12 3.5c.482 0 .958-.114 1.395-.316c.581-.268 1.019-.741 1.707-.651M7.064 5.715c.119 2.215-.998 4.151-2.977 5.155a8.7 8.7 0 0 0 0 2.263c1.979 1.003 3.096 2.939 2.977 5.154c.61.468 1.248.838 1.958 1.133c1.86-1.212 4.096-1.212 5.956 0a8.6 8.6 0 0 0 1.958-1.133c-.119-2.215.998-4.15 2.977-5.154a8.7 8.7 0 0 0 0-2.263c-1.979-1.004-3.096-2.94-2.977-5.155a8.6 8.6 0 0 0-1.959-1.133c-1.859 1.212-4.095 1.212-5.954 0a8.6 8.6 0 0 0-1.959 1.133"/>
+            <mask id="mcsem" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mcsep" fill="#fff" stroke="#000" stroke-width="0.56" stroke-linejoin="round" stroke-linecap="round"/></mask>
+            <path id="mcscp" d="M10.586 12.001L4.929 6.344c-.359-.41-.404-1.01 0-1.414c.404-.405 1.005-.359 1.414 0L12 10.586l5.657-5.656c.409-.359 1.01-.404 1.414 0s.359 1.005 0 1.414l-5.657 5.657l5.657 5.656c.359.41.404 1.011 0 1.415s-1.005.359-1.414 0L12 13.415l-5.657 5.657c-.409.359-1.01.404-1.414 0s-.359-1.005 0-1.414Z"/>
+            <mask id="mcscm" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mcscp" fill="#fff" stroke="#000" stroke-width="0.56" stroke-linejoin="round" stroke-linecap="round"/></mask>
+          </defs>
+          <g class="entry__mark"><use class="mc-sheath" href="#mcsep"/><use class="mc-core" href="#mcsep" mask="url(#mcsem)"/></g>
+          <g class="entry__cross"><use class="mc-sheath" href="#mcscp"/><use class="mc-core" href="#mcscp" mask="url(#mcscm)"/></g>
+        </svg>
+        <span class="bubble__label" data-human id="sysEntryLabel">设置</span>
       </button>
       <div class="map__views" id="mapViews"></div>
     </div>
@@ -506,14 +534,13 @@
   <!-- Full-bleed living title screen overlay (title.js); sits below AgentPresence & Confirm -->
   <section class="title-screen" id="titleScreen" aria-label="光与水的孩子 · 主菜单" hidden></section>
   <div class="chamber-curtain" aria-hidden="true"></div>
-  <section id="saveFolio" class="save-folio" role="dialog" aria-modal="true" aria-label="观测留影簿" hidden></section>
   <dialog class="dialog-backlog" aria-labelledby="backlogTitle" aria-modal="true" tabindex="-1">
     <div class="dialog-backlog__stage">
       <header class="dialog-backlog__head">
         <h2 id="backlogTitle">本场回看</h2>
         <span class="dialog-backlog__scene"></span>
         <button type="button" class="dialog-backlog__close" aria-keyshortcuts="Escape L">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3m4.5-4.5L3 8l4.5 4.5"/></svg>返回
+          <svg class="is-glyph" viewBox="0 0 24 24" aria-hidden="true"><defs><path id="mcbkp" d="m6.757 13l3.95 3.95c.423.481.381 1.233-.207 1.573c-.407.235-.867.139-1.207-.159l-5.657-5.657c-.131-.149-.207-.254-.259-.448c-.096-.359.021-.695.259-.966l5.657-5.657c.34-.298.8-.394 1.207-.159c.588.34.63 1.092.207 1.573L6.757 11H20c.543.036 1 .428 1 1s-.457.964-1 1Z"/><mask id="mcbkm" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mcbkp" fill="#fff" stroke="#000" stroke-width="0.38" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-core" href="#mcbkp" mask="url(#mcbkm)"/></svg>返回
         </button>
       </header>
       <div class="dialog-backlog__lines" tabindex="0" role="region" aria-label="已读对白"></div>

@@ -1,6 +1,6 @@
 # Koma Sound · 开源音频署名与许可记录（CC-BY 4.0）
 
-本项目 `references/audio/music/` 下的全部 6 首官方配乐均来自 **Creative Commons Attribution 4.0 International (CC-BY 4.0)** 授权的独立作曲家公开曲库，已按许可要求注明原作者、原曲名、原始来源链接及技术改动说明。
+本项目 `references/audio/music/` 下的全部 8 首官方配乐均来自 **Creative Commons Attribution 4.0 International (CC-BY 4.0)** 授权的独立作曲家公开曲库，已按许可要求注明原作者、原曲名、原始来源链接及技术改动说明。
 
 许可证全文：https://creativecommons.org/licenses/by/4.0/
 
@@ -27,7 +27,9 @@
 
 | 场景槽位 | 项目文件 | 原曲名 | 原始链接 | 改动说明 |
 | :--- | :--- | :--- | :--- | :--- |
+| 开场序章（Act 1–2） | `opening-childhood` | *Childhood* | https://www.scottbuckley.com.au/library/childhood/ | 修剪首尾静音，加 2.8 秒平滑淡出，响度对齐至 −20 LUFS |
 | 观察窗日常 ①（C01–C06） | `window-sleep` | *Sleep* | https://www.scottbuckley.com.au/library/sleep/ | 修剪首尾静音，加 3 秒平滑淡出，响度对齐至 −20 LUFS |
 | 观察窗日常 ②（C01–C06 轮换） | `window-reverie` | *Reverie* | https://www.scottbuckley.com.au/library/reverie/ | 修剪首尾静音，加 3 秒平滑淡出，响度对齐至 −20 LUFS |
+| 观察窗日常 ③（C01–C06 轮换） | `window-growing-up` | *Growing Up* | https://www.scottbuckley.com.au/library/growing-up/ | 修剪首尾静音，加 3 秒平滑淡出，响度对齐至 −20 LUFS |
 | 陆上场景 / 04 人类生活区 | `living-elementary` | *Elementary* | https://www.scottbuckley.com.au/library/elementary/ | 修剪末尾静音尾，加 2.8 秒平滑淡出，响度对齐至 −20 LUFS |
 | 告别期（C07–C08） | `waning-hiraeth` | *Hiraeth* | https://www.scottbuckley.com.au/library/hiraeth/ | 修剪首尾静音，加 3.5 秒平滑淡出，响度对齐至 −20 LUFS |

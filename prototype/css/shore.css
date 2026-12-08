@@ -232,11 +232,15 @@
 /* ── Her ──────────────────────────────────────────────── */
 
 /* Nearer: across a table, not across a room. And she is the only cool light in it. */
-.stage[data-place="shore"] .lutie {
+.stage[data-place="shore"][data-mode="observe"] .lutie {
   --portrait-y: 15px;
   scale: 1.045;
   translate: 0 var(--portrait-y);
-  transition: none;
+}
+
+.stage[data-place="shore"] .shore { transition: filter 1.2s var(--ease); }
+.stage[data-place="shore"]:is([data-mode="system"], [data-mode="folio"]) .shore {
+  filter: blur(3px) brightness(.64) saturate(.9);
 }
 
 .stage.is-passing .lutie {
@@ -280,6 +284,9 @@
   pointer-events: none;
   transition: opacity .4s var(--ease);
 }
+
+/* The room's illustrated dialogue sill belongs only to the reading view. */
+.stage[data-place="shore"]:is([data-mode="system"],[data-mode="folio"]) #dialog { display: none; }
 
 .sf-ink-near { stop-color: var(--room-ink); }
 .sf-ink-deep { stop-color: var(--room-deep); }

@@ -32,7 +32,7 @@ export function installTheatre(L, game, {
   /* ── State ────────────────────────────────────────────── */
 
   let auto = false, autoTimer = 0;
-  let backlog, lines, restoreScreen, logKey, autoKey, hideKey, saveKey;
+  let backlog, lines, restoreScreen, logKey, autoKey, hideKey;
   let hideOrigin, saveOrigin;
   let wakeKey = '';
   const streamedLines = new Map();
@@ -43,7 +43,7 @@ export function installTheatre(L, game, {
     scheduleAuto();
   }
   function theatreBlocked() {
-    return L.store.get('mode') !== 'observe' || stage.matches('[data-title="open"], [data-title="leaving"], [data-modal], [data-ceremony], [data-presence]') ||
+    return L.store.get('mode') !== 'observe' || stage.matches('[data-title="open"], [data-title="leaving"], [data-modal], [data-ceremony], [data-presence], [data-opening]') ||
       L.Passage.busy() || L.SaveFolio?.isOpen();
   }
   function readingControlsAvailable() {
@@ -134,10 +134,8 @@ export function installTheatre(L, game, {
   function openSave() {
     if (!readingControlsAvailable()) return;
     setAuto(false);
-    if (L.SaveFolio) { L.SaveFolio.open('save'); return; }
     saveOrigin = readingFocus();
-    L.System.open('save');
-    queueMicrotask(() => stage.querySelector('#sheet [role="tab"][aria-selected="true"]')?.focus({ preventScroll: true }));
+    L.SaveFolio?.open('save');
   }
   function closeReadingOverlays() {
     closeBacklog();
@@ -786,7 +784,12 @@ export function installTheatre(L, game, {
     }
     const on = e.target instanceof Element ? e.target : null;
     if (on?.closest('input, textarea, select, [role="slider"], [contenteditable]:not([contenteditable="false"])')) return;
-    const shortcut = e.key.length === 1 && { l: logKey, a: autoKey, h: hideKey, s: saveKey }[e.key.toLowerCase()];
+    if (e.key.toLowerCase() === 's' && readingControlsAvailable()) {
+      e.preventDefault();
+      if (!e.repeat) openSave();
+      return;
+    }
+    const shortcut = e.key.length === 1 && { l: logKey, a: autoKey, h: hideKey }[e.key.toLowerCase()];
     if (shortcut && readingControlsAvailable()) {
       e.preventDefault();
       if (!e.repeat) shortcut.click();
@@ -839,11 +842,9 @@ export function installTheatre(L, game, {
     logKey = L.$('[data-dialog-log]', dialogEl);
     autoKey = L.$('[data-dialog-auto]', dialogEl);
     hideKey = L.$('[data-dialog-hide]', dialogEl);
-    saveKey = L.$('[data-dialog-save]', dialogEl);
     logKey.addEventListener('click', e => { e.stopPropagation(); openBacklog(); });
     autoKey.addEventListener('click', () => { if (readingControlsAvailable()) setAuto(!auto); });
     hideKey.addEventListener('click', () => setHudHidden(true));
-    saveKey.addEventListener('click', openSave);
 
     closeKey.addEventListener('click', closeBacklog);
     backlog.addEventListener('cancel', e => { e.preventDefault(); closeKey.click(); });
@@ -1001,6 +1002,7 @@ export function installTheatre(L, game, {
       render(skipMotion);
     });
     L.store.on('mode', mode => {
+      if (mode === 'folio') setAuto(false);
       if (mode !== 'observe') { reply?.abort(); closeReadingOverlays(); }
       if (saveOrigin && mode === 'observe') {
         restoreReadingFocus(saveOrigin);

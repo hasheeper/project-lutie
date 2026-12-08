@@ -125,9 +125,9 @@ import { sceneArt } from './scene-backgrounds.js';
     L.Vitals.readings(L.Vitals.get());
     set('');
     L.Vitals.on(paint);
-    // The pane's other uses belong to the window. Asked for from a room ashore, the slice is put down first.
+    // Terminal views use the observation window. Both films stay in the current room.
     L.store.on('mode', (mode) => {
-      if (mode !== 'observe' && place) set('');
+      if (['map', 'web', 'archive'].includes(mode) && place) set('');
       if (mode === 'observe') L.Theatre?.restorePlace();
     }, true);
   }

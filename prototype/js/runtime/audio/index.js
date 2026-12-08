@@ -212,6 +212,9 @@ export async function createKomaSound(options = {}) {
         music,
         bgm,
         get currentBgm() { return deck?.currentTrack ?? ''; },
+        get bgmState() { return deck?.state ?? null; },
+        nextBgm(crossfadeSec = 1.4) { return bgmEnabled && deck ? deck.next(crossfadeSec) : false; },
+        onBgmChange(fn) { return deck ? deck.onTrackChange(fn) : () => { }; },
         loadSamples(manifest) { return samples?.load(manifest); },
         dispose() {
             score?.stop();

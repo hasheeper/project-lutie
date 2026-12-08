@@ -1,4 +1,5 @@
 import type { Sound } from './index.ts';
+import type { BgmState } from './dsp/music-deck.ts';
 import { clamp } from './core/params.ts';
 import type { SampleManifest } from './dsp/sampler.ts';
 import type { GameStore } from '../browser/store-v3.ts';
@@ -17,9 +18,11 @@ type Game = Pick<GameStore, 'get' | 'subscribe' | 'settings'>;
 const terminalModes = new Set(['map', 'web', 'archive']);
 const starCue: Record<string, string> = { perception: 'web.star.p', knowledge: 'web.star.k', mind: 'web.star.m' };
 const dialogueControl = '.dialog-tools button, .dialog-backlog button, .dialog-restore button';
-const folioControl = '#saveFolio button, .save-preview button';
+const folioControl = '#saveFolio button';
+const titleControl = '.title-btn';
 const gelControl = [
-  'button.bubble:not(#mapEntry):not(#webEntry):not(#archiveEntry)',
+  'button.bubble:not(#mapEntry):not(#webEntry):not(#archiveEntry):not(#musicEntry)',
+  '#musicEntry[data-can-skip="true"]',
   'button.choice',
   'button[data-glass^="bubble"]',
   '#viewSwitch',
@@ -28,6 +31,7 @@ const gelControl = [
   '#ledgerRead',
   '#ledgerEnter',
   '#sheet button',
+  '#openingSkip',
   dialogueControl, folioControl,
 ].join(',');
 const terminalControl = [
@@ -38,12 +42,16 @@ const terminalExitControl = '#consoleBack, [data-console-close], [data-answer="a
 const hydrationCeiling = { critical: 0.25, parched: 0.4, steady: 0.7, brim: 1 };
 const pressureRange = { calm: [0, 0.39], lively: [0.4, 0.68], strained: [0.73, 0.94], overload: [0.95, 1] };
 
-export function soundSpace(title: string | undefined, room: string, mode: string, view: string) {
-  if (title === 'open' || title === 'leaving' || title === 'system') {
-    return { base:'title', overlay:mode === 'system' ? 'system_sheet' : 'none', sense:false };
+export function soundSpace(title: string | undefined, room: string, mode: string, view: string, opening?: string) {
+  const sheet = mode === 'system' || mode === 'folio';
+  if (title === 'open' || title === 'leaving' || title === 'system' || title === 'folio') {
+    return { base:'title', overlay:sheet ? 'system_sheet' : 'none', sense:false };
+  }
+  if (opening === 'scene') {
+    return { base:'opening', overlay:sheet ? 'system_sheet' : 'none', sense:false };
   }
   const base = room === 'living' ? 'shore_living' : room ? 'shore_other' : 'window';
-  const overlay = mode === 'system' ? 'system_sheet' : terminalModes.has(mode) ? 'terminal' : 'none';
+  const overlay = sheet ? 'system_sheet' : terminalModes.has(mode) ? 'terminal' : 'none';
   return { base, overlay, sense: view === 'sense' };
 }
 
@@ -63,6 +71,8 @@ export function installAudio(L: Host, game: Game, store: Store) {
   const listeners = new AbortController();
   const { signal } = listeners;
   const unsubs: (() => void)[] = [];
+  const bgmListeners = new Set<(state: BgmState) => void>();
+  let unsubDeck: (() => void) | undefined;
   let ctx: AudioContext | undefined;
   let sound: Sound | undefined;
   let playing = false;
@@ -73,6 +83,7 @@ export function installAudio(L: Host, game: Game, store: Store) {
   let dragging = false;
   let lastHoverAt = 0;
   let lastConfirmAt = 0;
+  let lastTitleEnterAt = 0;
   let hoverMuteUntil = 0;
   let voiceSuppressUntil = 0;
   let hoverArmed = true;
@@ -80,11 +91,13 @@ export function installAudio(L: Host, game: Game, store: Store) {
   let lastHoveredKey = '';
   let lastActionX = -1;
   let lastActionY = -1;
+  let pendingCue: { cue: string; x: number; at: number } | undefined;
 
   function controlKey(el: Element | null) {
     if (!el) return '';
     const d = (el as HTMLElement).dataset;
     return (
+      d.titleAction ||
       d.archTab ||
       d.archSense ||
       d.archAction ||
@@ -103,11 +116,20 @@ export function installAudio(L: Host, game: Game, store: Store) {
   }
 
   function readSpace() {
-    return soundSpace(stage.dataset.title, stage.dataset.room ?? '', store.get('mode'), store.get('view'));
+    return soundSpace(stage.dataset.title, stage.dataset.room ?? '', store.get('mode'), store.get('view'), stage.dataset.opening);
   }
 
   function trigger(cue: string, x?: number, variant?: string) {
     if (playing && !document.hidden) sound?.trigger(cue, undefined, x, variant);
+  }
+
+  function triggerOrQueue(cue: string, x = 0.5) {
+    if (document.hidden) return;
+    if (playing) {
+      sound?.trigger(cue, undefined, x);
+      return;
+    }
+    if (ctx) pendingCue = { cue, x, at: performance.now() };
   }
 
   function disarmHover(x?: number, y?: number, muteMs = 360) {
@@ -123,6 +145,8 @@ export function installAudio(L: Host, game: Game, store: Store) {
     const next = readSpace();
     if (next.base === space.base && next.overlay === space.overlay && next.sense === space.sense) return;
     const wasTerminal = space.overlay === 'terminal';
+    const wasTitle = space.base === 'title' && space.overlay === 'none';
+    const isTitle = next.base === 'title' && next.overlay === 'none';
     space = next;
     sound?.setSpace(next.base, next.overlay, next.sense);
     if (wasTerminal && next.overlay !== 'terminal') {
@@ -130,13 +154,18 @@ export function installAudio(L: Host, game: Game, store: Store) {
       lastHovered = null;
       lastHoveredKey = '';
     }
-    if (!wasTerminal && next.overlay === 'terminal') {
+    if ((!wasTerminal && next.overlay === 'terminal') || (!wasTitle && isTitle)) {
       // Wait for an actual pointer move before hovering controls that slid under a still cursor.
       hoverArmed = false;
       lastHovered = null;
       lastHoveredKey = '';
     }
-    if (wasTerminal !== (next.overlay === 'terminal')) trigger(wasTerminal ? 'ui.focus.out' : 'ui.focus.in', 0.5);
+    if (wasTerminal !== (next.overlay === 'terminal')) {
+      const enteringTerminal = !wasTerminal && next.overlay === 'terminal';
+      if (!enteringTerminal || performance.now() - lastTitleEnterAt > 600) {
+        trigger(wasTerminal ? 'ui.focus.out' : 'ui.focus.in', 0.5);
+      }
+    }
   }
 
   function syncRun(view: RunView) {
@@ -157,6 +186,7 @@ export function installAudio(L: Host, game: Game, store: Store) {
     engine.setVolume('voice', next.audioVoice, fade);
     sound.setHeartbeat(next.heartbeatEcho);
     sound.setPaneFilter(next.paneFilterVivid);
+    if (sound.bgmState) for (const fn of bgmListeners) fn(sound.bgmState);
   }
 
   async function startPlayback() {
@@ -166,6 +196,11 @@ export function installAudio(L: Host, game: Game, store: Store) {
     playing = true;
     sound.bed(true);
     sound.bgm(true);
+    if (pendingCue) {
+      const queued = pendingCue;
+      pendingCue = undefined;
+      if (performance.now() - queued.at < 1200) sound.trigger(queued.cue, undefined, queued.x);
+    }
   }
 
   async function boot(context: AudioContext) {
@@ -181,6 +216,10 @@ export function installAudio(L: Host, game: Game, store: Store) {
         return;
       }
       sound = audio;
+      unsubDeck?.();
+      unsubDeck = audio.onBgmChange((state) => {
+        for (const fn of bgmListeners) fn(state);
+      });
       space = readSpace();
       sound.setSpace(space.base, space.overlay, space.sense);
       applySettings(settings);
@@ -227,6 +266,17 @@ export function installAudio(L: Host, game: Game, store: Store) {
 
   const api = {
     get sound() { return sound; },
+    bgmState(): BgmState | null { return sound?.bgmState ?? null; },
+    isBgmMuted() { return settings.audioMaster <= 0.001 || settings.audioBgm <= 0.001; },
+    nextBgm() {
+      if (!sound || !playing || space.base !== 'window' || space.overlay !== 'none') return false;
+      return sound.nextBgm(1.4);
+    },
+    onBgmChange(fn: (state: BgmState) => void) {
+      bgmListeners.add(fn);
+      if (sound?.bgmState?.slug) fn(sound.bgmState);
+      return () => { bgmListeners.delete(fn); };
+    },
     applySettings,
     speak(speaker: string, text: string, variant?: string) {
       if (speaker !== 'lutie' || store.get('mode') !== 'observe' || space.base === 'title') return;
@@ -241,6 +291,18 @@ export function installAudio(L: Host, game: Game, store: Store) {
     },
     dew() {
       if (space.base === 'window' && space.overlay === 'none') trigger('world.dew', 0.5);
+    },
+    titleHover(x?: number) {
+      if (space.base !== 'title' || space.overlay !== 'none' || !playing || document.hidden) return;
+      const now = performance.now();
+      if (now < hoverMuteUntil || now - lastHoverAt < 85) return;
+      lastHoverAt = now;
+      if (x !== undefined) sound?.setParam('pointerX', x);
+      trigger('ui.sonar.hover', x);
+    },
+    titleDew(x = 0.26) {
+      if (space.base !== 'title' || space.overlay !== 'none') return;
+      triggerOrQueue('world.dew', x);
     },
     terminalHover(x?: number) {
       if (space.overlay !== 'terminal' || !hoverArmed) return;
@@ -290,6 +352,9 @@ export function installAudio(L: Host, game: Game, store: Store) {
     dispose() {
       listeners.abort();
       for (const unsub of unsubs) unsub();
+      unsubDeck?.();
+      unsubDeck = undefined;
+      bgmListeners.clear();
       observer?.disconnect();
       sound?.dispose();
       sound = undefined;
@@ -306,7 +371,7 @@ export function installAudio(L: Host, game: Game, store: Store) {
   if (silent) return api;
 
   observer = new MutationObserver(refreshSpace);
-  observer.observe(stage, { attributes: true, attributeFilter: ['data-title', 'data-room'] });
+  observer.observe(stage, { attributes: true, attributeFilter: ['data-title', 'data-room', 'data-opening'] });
   unsubs.push(store.on('mode', refreshSpace, true), store.on('view', refreshSpace, true));
   unsubs.push(game.subscribe(syncRun));
   const capture = { signal, capture: true };
@@ -319,10 +384,12 @@ export function installAudio(L: Host, game: Game, store: Store) {
   }, { signal });
   window.addEventListener('pagehide', (event) => { if (!event.persisted) api.dispose(); }, { signal });
   stage.addEventListener('pointermove', (event) => {
-    if (space.overlay !== 'terminal' || event.buttons) return;
+    const inTerminal = space.overlay === 'terminal';
+    const inTitle = space.base === 'title' && space.overlay === 'none';
+    if ((!inTerminal && !inTitle) || event.buttons) return;
     if (!hoverArmed && (lastActionX < 0 || Math.hypot(event.clientX - lastActionX, event.clientY - lastActionY) >= 5)) {
       hoverArmed = true;
-      const over = control(event.target, terminalControl);
+      const over = control(event.target, inTerminal ? terminalControl : titleControl);
       const key = controlKey(over);
       if (over && over !== lastHovered && (!key || key !== lastHoveredKey)) hoverMuteUntil = 0;
     }
@@ -343,6 +410,22 @@ export function installAudio(L: Host, game: Game, store: Store) {
       }
       return;
     }
+    if (space.base === 'title' && space.overlay === 'none') {
+      const button = control(event.target, titleControl) as HTMLElement | null;
+      if (button) {
+        lastHovered = button;
+        lastHoveredKey = controlKey(button);
+        disarmHover(event.clientX, event.clientY, 380);
+        const x = pointerX(event);
+        if (button.dataset.titleAction === 'enter') {
+          lastTitleEnterAt = performance.now();
+          triggerOrQueue('ui.focus.in', x);
+        } else {
+          triggerOrQueue('ui.gel.down', x);
+        }
+        return;
+      }
+    }
     if ((space.base === 'title' && space.overlay !== 'system_sheet' && !control(event.target, folioControl)) || !control(event.target, gelControl)) return;
     gelPointer = event.pointerId;
     gelDownAt = performance.now();
@@ -358,13 +441,15 @@ export function installAudio(L: Host, game: Game, store: Store) {
     if (event.pointerId === gelPointer) gelPointer = undefined;
   }, capture);
   stage.addEventListener('pointerover', (event) => {
-    if (space.overlay !== 'terminal' || event.buttons) return;
+    const inTerminal = space.overlay === 'terminal';
+    const inTitle = space.base === 'title' && space.overlay === 'none';
+    if ((!inTerminal && !inTitle) || event.buttons) return;
     const moved = lastActionX < 0 || Math.hypot(event.clientX - lastActionX, event.clientY - lastActionY) >= 5;
     if (!hoverArmed) {
       if (!moved) return;
       hoverArmed = true;
     }
-    const button = control(event.target, terminalControl);
+    const button = control(event.target, inTerminal ? terminalControl : titleControl);
     if (!button) {
       lastHovered = null;
       lastHoveredKey = '';
@@ -377,9 +462,23 @@ export function installAudio(L: Host, game: Game, store: Store) {
     if (performance.now() < hoverMuteUntil) return;
     lastHovered = button;
     lastHoveredKey = key;
-    api.terminalHover(pointerX(event));
+    if (inTerminal) api.terminalHover(pointerX(event));
+    else api.titleHover(pointerX(event));
   }, capture);
   stage.addEventListener('click', (event) => {
+    if (event.detail === 0 && space.base === 'title' && space.overlay === 'none') {
+      const button = control(event.target, titleControl) as HTMLElement | null;
+      if (button) {
+        disarmHover(undefined, undefined, 380);
+        if (button.dataset.titleAction === 'enter') {
+          lastTitleEnterAt = performance.now();
+          triggerOrQueue('ui.focus.in', 0.26);
+        } else {
+          triggerOrQueue('ui.gel.down', 0.26);
+        }
+        return;
+      }
+    }
     if (event.detail === 0 && (control(event.target, folioControl) ||
         (space.base !== 'title' && space.overlay === 'none' && control(event.target, dialogueControl)))) {
       trigger('ui.gel.down', 0.5);

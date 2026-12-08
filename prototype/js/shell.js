@@ -92,6 +92,7 @@ export async function installShell(stage, params, direct) {
   L.System = {
     attach(next) { port = next; system?.attach(next); },
     open(index) {
+      if (title?.isOpen()) return title.openOverlay('system', index);
       if (system) return system.open(index);
       void ensureSystem().then(ui => ui.open(index)).catch(reportError);
     },
@@ -99,15 +100,20 @@ export async function installShell(stage, params, direct) {
   };
   L.SaveFolio = {
     open(mode, options) {
+      if (title?.isOpen()) return title.openOverlay('folio', mode);
       if (system) return system.openFolio(mode, options);
       void ensureSystem().then(ui => ui.openFolio(mode, options)).catch(reportError);
     },
-    close(returnFocus) { system?.closeFolio(returnFocus); },
-    isOpen() { return !stage.querySelector('#saveFolio').hidden; },
+    close() { system?.closeFolio(); },
+    isOpen() { return L.store.get('mode') === 'folio'; },
   };
   const sysEntry = stage.querySelector('#sysEntry');
   sysEntry.addEventListener('click', () => {
     if (!system?.hasPanel()) L.System.open();
+  });
+
+  stage.querySelector('#folioEntry').addEventListener('click', () => {
+    if (!system?.hasFolio()) L.SaveFolio.open('save');
   });
 
   L.AgentPresence = installAgentPresence(stage);
@@ -155,7 +161,7 @@ export async function installShell(stage, params, direct) {
     return chamberMount;
   }
 
-  function enterPlay({ historyMethod = 'push', restore, fromTitle = true } = {}) {
+  function enterPlay({ historyMethod = 'push', restore, fromTitle = true, replayOpening = false } = {}) {
     if (transition) return transition;
     if (stage.dataset.route === 'play' && chamber) { restore?.(); return Promise.resolve(); }
     syncHash('play', historyMethod);
@@ -165,7 +171,9 @@ export async function installShell(stage, params, direct) {
     transition = (async () => {
       await Promise.all([leaving, ensureChamber()]);
       restore?.();
+      if (!restore && fromTitle) await L.Opening?.prepareFor(runPort.get(), replayOpening);
       chamber.resume();
+      if (!restore && fromTitle) L.Opening?.beginIfNeeded(runPort.get(), replayOpening);
       title.dismiss();
       await nextFrame();
       delete stage.dataset.routing;
@@ -180,9 +188,14 @@ export async function installShell(stage, params, direct) {
     return transition;
   }
 
+  function overlayOpen() {
+    return [stage.dataset.title, L.store.get('mode')].some(state => state === 'system' || state === 'folio');
+  }
+
   function showTitle({ historyMethod = 'push', focusFirst = true } = {}) {
-    if (transition || stage.dataset.modal || stage.dataset.title === 'system' || L.store.get('mode') === 'system' ||
+    if (transition || stage.dataset.modal || overlayOpen() ||
         stage.hasAttribute('data-presence') || L.Passage?.busy()) return;
+    L.Opening?.abort();
     stage.dataset.route = 'title';
     syncHash('title', historyMethod);
     chamber?.suspend();
@@ -201,16 +214,15 @@ export async function installShell(stage, params, direct) {
 
   function enterLoaded() {
     if (title.inMenu()) {
-      title.leaveSettings();
+      title.leaveOverlay();
       return enterPlay({ restore: restoreLoaded });
     }
-    system?.close();
     restoreLoaded();
   }
 
   title = installTitle(L, runPort, { enterPlay, showTitle, ensureSystem, reportError });
   window.addEventListener('hashchange', () => {
-    if (transition || stage.dataset.modal || stage.dataset.title === 'system' || L.store.get('mode') === 'system' ||
+    if (transition || stage.dataset.modal || overlayOpen() ||
         stage.hasAttribute('data-presence') || L.Passage?.busy()) {
       syncHash(stage.dataset.route, 'replace');
     } else if (location.hash === '#/play') {
@@ -222,5 +234,5 @@ export async function installShell(stage, params, direct) {
 
   if (direct) return enterPlay({ historyMethod: 'replace', fromTitle: false });
   showTitle({ historyMethod: 'replace', focusFirst: false });
-  if (game.corrupt !== null) L.SaveFolio.open('load', { fromTitle: true });
+  if (game.corrupt !== null) await title.openOverlay('folio');
 }

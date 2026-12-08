@@ -9,6 +9,7 @@ const observers = new Set(), tickers = new Map();
 const pending = [], ceremonies = [], visible = [];
 const skins = new Map();
 const settings = stage.querySelector('#sysEntry');
+const folioEntry = stage.querySelector('#folioEntry');
 const facility = stage.querySelector('#mapEntry');
 const slots = Array.from({ length: 3 }, () => {
   const el = document.createElement('div');
@@ -56,8 +57,8 @@ function arrange() {
     top = (lane.bottom - box.top) * k + (lane.height ? 8 : 0);
   } else if (site === 'window') {
     right = facility.offsetLeft - 12;
-    // Start just below the gear's centreline, leaving the upper rim visible.
-    top = settings.offsetTop + settings.offsetHeight / 2 + 10;
+    // Leave both bubble captions clear of the notification lane.
+    top = Math.max(settings.offsetTop + settings.offsetHeight, folioEntry.offsetTop + folioEntry.offsetHeight) + 22;
   }
   const placed = [];
   for (const el of visible) {

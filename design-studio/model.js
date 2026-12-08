@@ -1,11 +1,12 @@
 import * as T from './vendor/three.module.js';
 import { SITE, ROOMS, metrics } from './space.mjs';
 import { createFinishes, createWaterTextures, createHologramMaterial, createSparkMaterial } from './finishes.js';
+import { createMapDetails } from './map-details.js';
 import { createContourMaterial, createContour, setContourSegments, setContourCenter, boxSegments, edgeSegments, architecturalSegments, addSurfaceRim, addEdgeLight, measureFaces } from './contours.js';
 
 const PALETTE={edge:0xa1c4ce,metal:0x819da5,brass:0xaf9868};
-export function createFacility(parameters) {
-  const finishes=createFinishes(),M=finishes.M;
+export function createFacility(parameters,{style='workbench'}={}) {
+  const map=style==='map',finishes=createFinishes(),M=finishes.M;
   const m=metrics(parameters), root=new T.Group(), selectable=[], labels=[], materialSet=finishes.materials, sectionBoxes=[], outerWalls=[], furnitureAssets=[], textures=finishes.textures;
   const groups={};
   for(const name of ['structure','furniture','water','glass','equipment','dimensions','human','lutie','plumbing','section','selection','roof','caps','wallCaps']) {
@@ -16,6 +17,10 @@ export function createFacility(parameters) {
   // Contours are light, drawn with a width (contours.js). Which tone each takes is settled once everything is in place.
   const contourMaterials={cyan:createContourMaterial('cyan'),amber:createContourMaterial('amber'),water:createContourMaterial('water')};
   Object.values(contourMaterials).forEach(material=>materialSet.add(material));
+  const wallCapMaterial=new T.MeshBasicMaterial({color:0xb6edf5,transparent:true,opacity:.05,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide});
+  const rimMaterial=createContourMaterial('cyan',{gain:1.12});
+  materialSet.add(wallCapMaterial);materialSet.add(rimMaterial);
+  const details=map?createMapDetails(M,groups):null;
   function edge(mesh,nominal=null) {
     const lines=createContour(nominal?boxSegments(...nominal):edgeSegments(mesh.geometry),contourMaterials.cyan);
     lines.position.copy(mesh.position);lines.rotation.copy(mesh.rotation);lines.scale.copy(mesh.scale);mesh.parent.add(lines);mesh.userData.edge=lines;return lines;
@@ -61,13 +66,28 @@ export function createFacility(parameters) {
     const mesh=wall(x1,z1,x2,z2,base,height,material);
     outerWalls.push({side,mesh,edge:mesh.userData.edge,cut:new T.Plane(new T.Vector3(0,-1,0),base+.12)});
   }
-  function glass(x1,z1,x2,z2,base=0,height=SITE.ceiling) {
+  function glass(x1,z1,x2,z2,base=0,height=SITE.ceiling,framed=true) {
     const panel=wall(x1,z1,x2,z2,base,height,M.glass,'glass',.035);panel.castShadow=false;
+    if(!framed)return;
     [0,1].forEach(k=>{const post=cylinder(x1+(x2-x1)*k,z1+(z2-z1)*k,.023,base,height,M.metal,'glass',8);post.userData.cutawayHeight=1.1;});
     wall(x1,z1,x2,z2,base,.035,M.metal,'glass',.035);
     wall(x1,z1,x2,z2,base+height-.035,.035,M.metal,'glass',.035);
   }
+  function partition(x1,z1,x2,z2,base=0,height=SITE.ceiling){
+    if(!map)return glass(x1,z1,x2,z2,base,height);
+    // The gaps between these sills are the actual door openings.
+    box((x1+x2)/2,(z1+z2)/2,Math.max(.035,x2-x1),Math.max(.035,z2-z1),base,.24,M.glass,'glass',false);
+  }
   function table(x,z,w,d,y=.0) {
+    if(map){
+      details.stock(x,z,y+.733,w,d,.044,M.wood);
+      for(const side of [-1,1]){
+        details.stock(x,z+side*(d/2-.084),y+.634,w-.12,.038,.10,M.wood);
+        details.stock(x+side*(w/2-.082),z,y+.634,.038,d-.12,.10,M.wood);
+        for(const end of [-1,1])details.stock(x+side*(w/2-.082),z+end*(d/2-.084),y,.057,.057,.735,M.wood);
+      }
+      return;
+    }
     box(x,z,w,d,y+.72,.07,M.wood,'furniture');
     for(const a of [-1,1])for(const b of [-1,1])box(x+a*(w/2-.07),z+b*(d/2-.07),.045,.045,y,.72,M.metal,'furniture',false);
   }
@@ -79,6 +99,7 @@ export function createFacility(parameters) {
   function chair(x,z,floor=0,facing='west',id='chair') {
     const yaw={west:0,east:Math.PI,north:-Math.PI/2,south:Math.PI/2}[facing];
     return assembly(id,x,z,floor,yaw,()=>{
+      if(map){details.chairFrame();return;}
       box(0,0,.46,.46,.4,.09,M.soft,'furniture').name='seat';
       box(.21,0,.065,.46,.46,.42,M.soft,'furniture').name='back';
       for(const a of [-1,1])for(const b of [-1,1])box(a*.16,b*.16,.035,.035,0,.4,M.metal,'furniture',false);
@@ -101,38 +122,50 @@ export function createFacility(parameters) {
   // Recessed cultivation well. Its cylinders cross the service-floor level.
   box(2.97,-2.5,1.79,2.9,m.office-.14,.14,M.floor,'structure',true,'support');
   box(5.0575,-1.6,2.385,4.8,-.15,.15,livingFinish,'structure',true,'support');
-  box(2.97,-.125,1.79,1.85,-.15,.15,livingFinish,'structure',true,'support');
-  box(2.97,-3.925,1.79,.15,-.15,.15,M.slab);
-  // Fine joints give the polished floors a real, metre-scaled surface.
+  const wellDeck=box(2.97,-.125,1.79,1.85,-.15,.15,livingFinish,'structure',!map,'support');
+  if(map)wellDeck.userData.plainFace=true;
+  else box(2.97,-3.925,1.79,.15,-.15,.15,M.slab);
+  const joints=[];
   function floorJoints(x1,z1,x2,z2,y){
-    for(let x=Math.ceil(x1);x<x2;x++){
-      const joint=line([[x,y+.009,z1],[x,y+.009,z2]],0x87b0bd,'dimensions');joint.material.transparent=true;joint.material.opacity=.12;
-    }
-    for(let z=Math.ceil(z1);z<z2;z++){
-      const joint=line([[x1,y+.009,z],[x2,y+.009,z]],0x87b0bd,'dimensions');joint.material.transparent=true;joint.material.opacity=.12;
-    }
+    for(let x=Math.ceil(x1);x<x2;x++)joints.push(x,y+.009,z1,x,y+.009,z2);
+    for(let z=Math.ceil(z1);z<z2;z++)joints.push(x1,y+.009,z,x2,y+.009,z);
   }
   floorJoints(-6.18,.86,6.18,3.93,0);floorJoints(-.98,-3.93,2.0,-.15,m.office);floorJoints(3.95,-3.93,6.18,.73,0);
+  const jointLines=new T.BufferGeometry();jointLines.setAttribute('position',new T.Float32BufferAttribute(joints,3));
+  const jointMaterial=new T.LineBasicMaterial({color:0x87b0bd,transparent:true,opacity:.12});
+  groups.floorGrid=new T.Group();groups.floorGrid.name='floorGrid';groups.dimensions.add(groups.floorGrid);
+  groups.floorGrid.add(new T.LineSegments(jointLines,jointMaterial));
   outerWall('west',-6.25,-4,-6.25,4,-2.2,5);
   outerWall('north',-6.25,-4,6.25,-4,-2.2,5);
-  outerWall('east',6.25,-4,6.25,4,-.15,2.95);
-  outerWall('south',-6.25,4,-2.1,4);outerWall('south',-1.0,4,6.25,4);
+  if(map)details.livingShell(wallCapMaterial,rimMaterial);
+  else{
+    outerWall('east',6.25,-4,6.25,4,-.15,2.95);
+    outerWall('south',-1.0,4,6.25,4);
+  }
+  outerWall('south',-6.25,4,-2.1,4);
   // Retaining faces reveal the actual pool and office drops in section.
   wall(-6.25,m.front,-1.05,m.front,-2.2,2.2,M.wall,'structure',.1);
   wall(-1.05,.8,2.075,.8,m.office,-m.office,M.wall,'structure',.12);
   glass(-1.05,-4,-1.05,.8,-2.2,5);
-  glass(2.075,-4,2.075,-.15,m.office,2.8-m.office);
+  if(map){
+    // Below the service deck the seated observer still looks into the well.
+    const pane=box(2.075,-2.46,.035,2.68,m.office,-.22-m.office,M.glass,'glass',false);
+    pane.name='well-observation-window';pane.castShadow=false;pane.userData.plainFace=true;
+  }else glass(2.075,-4,2.075,-.15,m.office,2.8-m.office);
   // Solid backing retains the service deck beside the cultivation well.
-  const backing=wall(3.865,-4,3.865,-1.05,m.office,2.8-m.office,M.panel,'structure',.15);
-  backing.name='cultivation-backing';backing.userData.cutawayHeight=1.65;backing.userData.edge.userData.cutawayHeight=1.65;
-  const wellEnd=wall(2.075,-1.05,3.865,-1.05,m.office,-m.office,M.wall,'structure',.15);wellEnd.name='well-retaining-end';
+  const backing=map?box(3.865,-2.525,.15,2.95,m.office,.18-m.office,M.panel,'structure',false):wall(3.865,-4,3.865,-1.05,m.office,2.8-m.office,M.panel,'structure',.15);
+  if(map)backing.userData.plainFace=true;
+  backing.name='cultivation-backing';
+  if(!map){backing.userData.cutawayHeight=1.65;backing.userData.edge.userData.cutawayHeight=1.65;}
+  const wellEnd=map?box(2.97,-1.05,1.79,.15,m.office,-m.office,M.wall,'structure',false):wall(2.075,-1.05,3.865,-1.05,m.office,-m.office,M.wall,'structure',.15);
+  wellEnd.name='well-retaining-end';if(map)wellEnd.userData.plainFace=true;
   // Upper-side service hatches belong to the equipment, not the cutaway shell.
-  for(const z of [-3.2,-1.95])box(3.948,z,.025,.62,.25,.65,M.metal,'equipment');
-  glass(-6.25,.8,-4.7,.8);glass(-3.5,.8,-1.05,.8);
+  if(!map)for(const z of [-3.2,-1.95])box(3.948,z,.025,.62,.25,.65,M.metal,'equipment');
+  partition(-6.25,.8,-4.7,.8);partition(-3.5,.8,-1.05,.8);
   // Sliding panel shown parked clear of a 1.2m doorway.
-  glass(-5.9,.86,-4.72,.86,0,2.2);
-  glass(-1.05,.8,-.55,.8);glass(.45,.8,3.0,.8);glass(4.0,.8,6.25,.8);
-  glass(.45,.86,1.35,.86,0,2.2);glass(4.0,.86,4.9,.86,0,2.2);
+  if(!map)glass(-5.9,.86,-4.72,.86,0,2.2);
+  partition(-1.05,.8,-.55,.8);partition(.45,.8,3.0,.8);if(!map)partition(4.0,.8,6.25,.8);
+  if(!map){glass(.45,.86,1.35,.86,0,2.2);glass(4.0,.86,4.9,.86,0,2.2);}
   // 10 risers / 270mm going, with upper and lower landings.
   for(let i=0;i<10;i++) {
     const top=-(i+1)*m.riser;
@@ -141,9 +174,11 @@ export function createFacility(parameters) {
     if(i%3===0)cylinder(.82,-.15-(i+.5)*.27,.018,top,.9,M.metal,'structure',8);
   }
   tube([[.82,.9,-.15],[.82,m.office+.9,-2.85]],.021,PALETTE.metal,'structure');
-  glass(-1.0,-.15,.8,-.15,0,1.0);
-  tube([[3.91,1,-3.8],[3.91,1,-1.05],[2.15,1,-1.05]],.022,PALETTE.metal,'structure');
-  for(const z of [-3.7,-2.4,-1.05])cylinder(3.91,z,.018,0,1,M.metal,'structure',8);
+  partition(-1.0,-.15,.8,-.15,0,1.0);
+  if(!map){
+    tube([[3.91,1,-3.8],[3.91,1,-1.05],[2.15,1,-1.05]],.022,PALETTE.metal,'structure');
+    for(const z of [-3.7,-2.4,-1.05])cylinder(3.91,z,.018,0,1,M.metal,'structure',8);
+  }
   box(-1.02,-1.6,.025,4.65,-2.16,.025,M.glow,'glass',false);
   box(2.105,-2.5,.025,2.8,m.office+.025,.025,M.glow,'glass',false);
 
@@ -171,7 +206,8 @@ export function createFacility(parameters) {
   const points=volume.geometry.attributes.position,colors=new Float32Array(points.count*3),deep=new T.Color(0x094a6a),shallow=new T.Color(0x35c2cf);
   for(let i=0;i<points.count;i++){const t=(points.getY(i)/(m.water+2.2))+.5,c=deep.clone().lerp(shallow,t);colors.set([c.r,c.g,c.b],i*3);}volume.geometry.setAttribute('color',new T.BufferAttribute(colors,3));
   // The net of light is thin and bright: it is what says "water" from across the room.
-  const causticMaterial=new T.MeshBasicMaterial({map:caustics,transparent:true,opacity:.8,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-1});causticMaterial.color.multiplyScalar(1.3);materialSet.add(causticMaterial);
+  const causticMaterial=new T.MeshBasicMaterial({map:caustics,transparent:true,opacity:.8,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-1});materialSet.add(causticMaterial);
+  causticMaterial.color.multiplyScalar(1.3);
   // A second, finer net lies just under the surface and drifts the other way, so the surface itself reads as lit.
   const sheen=caustics.clone();sheen.repeat.set(2.3,1.9);sheen.needsUpdate=true;textures.add(sheen);
   const sheenMaterial=new T.MeshBasicMaterial({map:sheen,transparent:true,opacity:.2,depthWrite:false,blending:T.AdditiveBlending});materialSet.add(sheenMaterial);
@@ -209,6 +245,12 @@ export function createFacility(parameters) {
   }
   const grainGeometry=new T.BufferGeometry();grainGeometry.setAttribute('position',new T.BufferAttribute(grainAt,3));grainGeometry.setAttribute('phase',new T.BufferAttribute(grainPhase,1));
   const grains=new T.Points(grainGeometry,createSparkMaterial(0xbdf6ff,{size:3}));materialSet.add(grains.material);groups.furniture.add(grains);
+  if(map){
+    // Turn the mouth of the hollow toward the open section, with the back and the glints fixed to it.
+    const alcove=new T.Group();alcove.position.copy(shelter.position);groups.furniture.add(alcove);
+    for(const part of [shelter,shelterBack,grains]){part.position.sub(alcove.position);alcove.add(part);}
+    alcove.rotation.y=-2.56;
+  }
   // Wet edge: a small fixed table, with the main dry seating across the door.
   box(-2.3,(m.front+.8)/2,.66,.42,.42,.06,M.white,'furniture');
   for(const a of [-1,1])for(const b of [-1,1])cylinder(-2.3+a*.25,(m.front+.8)/2+b*.14,.025,0,.42,M.metal,'furniture');
@@ -220,36 +262,50 @@ export function createFacility(parameters) {
   // Their medium is lit from within; samples hang in it and fine bubbles rise past them.
   const medium=new T.MeshPhysicalMaterial({color:0x58e2ea,transparent:true,opacity:.4,depthWrite:false,roughness:.25,metalness:0,emissive:0x1cc4d6,emissiveIntensity:.42});materialSet.add(medium);addSurfaceRim(medium,'cyan',1.1);
   const bubbleMaterial=createSparkMaterial(0xd6fbff,{size:3});materialSet.add(bubbleMaterial);
+  // Glass transmits the room colour. Keep its far surface in depth before drafting lines
+  // are drawn, so a floor joint behind the liquid cannot be printed across a sample.
+  const vesselDepth=map?new T.MeshBasicMaterial({side:T.BackSide,transparent:true,colorWrite:false,depthWrite:true}):null;
+  if(vesselDepth)materialSet.add(vesselDepth);
   const bubbles=[];
-  for(const z of [-3.2,-1.95]){
-    cylinder(2.94,z,.43,m.office,.13,M.metal);
-    cylinder(2.94,z,.405,m.office+.13,2.85,M.vessel,'glass').castShadow=false;
-    cylinder(2.94,z,.38,m.office+.15,2.57,medium,'water').castShadow=false;
-    cylinder(2.94,z,.43,m.office+2.98,.1,M.brass);
-    for(const h of [.5,1.15,1.8]){
-      const sample=new T.Mesh(new T.SphereGeometry(.085,20,14),M.glow);sample.position.set(2.94,m.office+h,z);groups.equipment.add(sample);
+  const vessels=map?[[3.12,-3.27],[2.75,-1.80]]:[[2.94,-3.2],[2.94,-1.95]];
+  for(const [x,z] of vessels){
+    if(map)details.columnFittings(x,z,m.office);
+    else cylinder(x,z,.43,m.office,.13,M.metal);
+    cylinder(x,z,.405,m.office+.13,2.85,M.vessel,'glass').castShadow=false;
+    cylinder(x,z,.38,m.office+.15,2.57,medium,'water').castShadow=false;
+    if(vesselDepth){
+      const back=cylinder(x,z,.40,m.office+.13,2.85,vesselDepth,'glass');
+      back.castShadow=back.receiveShadow=false;back.renderOrder=5;
     }
-    cylinder(2.94,z,.414,m.office+.14,.035,M.glow);
-    cylinder(2.94,z,.414,m.office+2.93,.035,M.glow);
+    if(!map)cylinder(x,z,.43,m.office+2.98,.1,M.brass);
+    for(const h of [.5,1.15,1.8]){
+      const sample=new T.Mesh(new T.SphereGeometry(.085,20,14),M.glow);sample.position.set(x,m.office+h,z);groups.equipment.add(sample);
+    }
+    cylinder(x,z,.414,m.office+.14,.035,M.glow);
+    cylinder(x,z,.414,m.office+2.93,.035,M.glow);
     const count=16,rise=new Float32Array(count*3),phase=new Float32Array(count);
     for(let i=0;i<count;i++){const a=i*2.399963,r=.09+.22*((i*.618034)%1);rise.set([Math.cos(a)*r,0,Math.sin(a)*r],i*3);phase[i]=(i*.381966+z)%1;if(phase[i]<0)phase[i]+=1;}
     const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(rise,3));geometry.setAttribute('phase',new T.BufferAttribute(phase,1));
-    const cloud=new T.Points(geometry,bubbleMaterial);cloud.position.set(2.94,m.office+.2,z);cloud.frustumCulled=false;groups.water.add(cloud);bubbles.push(cloud);
+    const cloud=new T.Points(geometry,bubbleMaterial);cloud.position.set(x,m.office+.2,z);cloud.frustumCulled=false;groups.water.add(cloud);bubbles.push(cloud);
   }
   const cultivationLight=new T.PointLight(0x79dce6,3.4,4.5,2);cultivationLight.position.set(2.94,m.office+1.9,-2.6);groups.equipment.add(cultivationLight);
-  table(4.9,-3.48,2.0,.62);
-  for(const x of [4.5,5.15])cylinder(x,-2.2,.28,0,1.1,M.metal);
-  const boiler=cylinder(5.55,-.35,.39,0,1.28,M.brass);boiler.name='sealed-boiler';
-  const dome=new T.Mesh(new T.SphereGeometry(.39,32,16,0,Math.PI*2,0,Math.PI/2),M.brass);dome.position.set(5.55,1.28,-.35);dome.name='boiler-dome';groups.equipment.add(dome);dome.castShadow=true;
-  cylinder(5.55,-.35,.41,.07,.08,M.metal);cylinder(5.55,-.35,.07,1.65,.16,M.metal);
-  const gauge=new T.Mesh(new T.CircleGeometry(.1,24),M.white);gauge.rotation.y=Math.PI;gauge.position.set(5.55,.91,-.748);groups.equipment.add(gauge);
-  line([[5.55,.91,-.75],[5.6,.96,-.75]],0x415350,'equipment');
-  box(4.55,-.25,.8,.6,0,1.0,M.white,'equipment');
-  tube([[5.55,1.81,-.35],[5.55,1.81,-1.3],[5.15,1.3,-2.2],[5.15,1.1,-2.2]],.035);
-  tube([[4.5,1.1,-2.2],[4.15,1.1,-2.2],[4.15,.28,-3.5],[3.4,.28,-3.5]],.03);
+  if(map)details.serviceBay(m.office,vessels[1]);
+  else{
+    table(4.9,-3.48,2.0,.62);
+    for(const x of [4.5,5.15])cylinder(x,-2.2,.28,0,1.1,M.metal);
+    const boiler=cylinder(5.55,-.35,.39,0,1.28,M.brass);boiler.name='sealed-boiler';
+    const dome=new T.Mesh(new T.SphereGeometry(.39,32,16,0,Math.PI*2,0,Math.PI/2),M.brass);dome.position.set(5.55,1.28,-.35);dome.name='boiler-dome';groups.equipment.add(dome);dome.castShadow=true;
+    cylinder(5.55,-.35,.41,.07,.08,M.metal);cylinder(5.55,-.35,.07,1.65,.16,M.metal);
+    const gauge=new T.Mesh(new T.CircleGeometry(.1,24),M.white);gauge.rotation.y=Math.PI;gauge.position.set(5.55,.91,-.748);groups.equipment.add(gauge);
+    line([[5.55,.91,-.75],[5.6,.96,-.75]],0x415350,'equipment');
+    box(4.55,-.25,.8,.6,0,1.0,M.white,'equipment');
+    tube([[5.55,1.81,-.35],[5.55,1.81,-1.3],[5.15,1.3,-2.2],[5.15,1.1,-2.2]],.035);
+    tube([[4.5,1.1,-2.2],[4.15,1.1,-2.2],[4.15,.28,-3.5],[3.4,.28,-3.5]],.03);
+  }
 
   // South: independent domestic program with a compact sanitary room.
   assembly('sofa',-4.4,3.35,0,0,()=>{
+    if(map){details.sofa();return;}
     box(0,0,2.5,.82,.12,.28,M.wood,'furniture').name='sofa-base';
     box(0,.34,2.5,.16,.4,.48,M.soft,'furniture').name='sofa-back';
     for(const side of [-1,1]){
@@ -263,6 +319,7 @@ export function createFacility(parameters) {
   round(-4.25,2.25,.26,0,.31,M.dark);round(-4.25,2.25,.425,.31,.016,M.brass);round(-4.25,2.25,.42,.326,.034,M.wood);chair(-2.8,2.3,0,'west','lounge-chair');
   round(-5.88,3.1,.15,0,.035,M.brass);round(-5.88,3.1,.014,.035,1.23,M.brass);
   const shade=new T.Mesh(new T.SphereGeometry(.095,24,16),M.warm);shade.position.set(-5.88,1.29,3.1);groups.furniture.add(shade);
+  if(map)details.turned(-5.88,3.1,1.285,[[.155,0],[.16,.01],[.075,.154],[.055,.16],[0,.16]],M.linen,'furniture');
   const loungeLight=new T.PointLight(0xffd45f,3.6,3.4,2);loungeLight.position.set(-5.7,1.25,3.04);groups.furniture.add(loungeLight);
   box(.7,3.65,2.7,.58,0,.86,M.dark,'furniture').name='kitchen-base';box(.7,3.65,2.75,.63,.86,.055,M.wood,'furniture');
   for(const x of [-.17,.7,1.57]){box(x,3.354,.82,.018,.12,.65,M.panel,'furniture',false);box(x,3.338,.32,.016,.68,.012,M.brass,'furniture',false);}
@@ -271,8 +328,9 @@ export function createFacility(parameters) {
   for(const x of [1.2,1.65])round(x,3.65,.115,.918,.012,M.dark);
   table(.5,2.1,1.3,.7);chair(-.55,2.1,0,'east','dining-west');chair(1.55,2.1,0,'west','dining-east');
   // Bedroom entrance on the north; privacy walls are physical, not a screen.
-  wall(2.65,1.7,2.65,4);wall(2.65,2.1,3.1,2.1);wall(3.95,2.1,6.25,2.1);
-  assembly('bed',4.65,3.05,0,0,()=>{
+  if(!map){wall(2.65,1.7,2.65,4);wall(2.65,2.1,3.1,2.1);wall(3.95,2.1,6.25,2.1);}
+  assembly('bed',4.65,map?3.15:3.05,0,0,()=>{
+    if(map){details.bed();return;}
     box(0,0,2,1.3,0,.28,M.wood,'furniture');box(0,0,1.96,1.26,.28,.2,M.soft,'furniture');
     box(1.02,0,.12,1.3,.28,.55,M.wood,'furniture');
     box(-.22,0,1.45,1.26,.46,.055,M.linen,'furniture',false);
@@ -282,12 +340,15 @@ export function createFacility(parameters) {
   round(5.95,2.55,.1,.5,.035,M.brass);round(5.95,2.55,.018,.53,.27,M.brass);
   const bedsideOrb=new T.Mesh(new T.SphereGeometry(.085,24,16),M.warm);bedsideOrb.position.set(5.95,.88,2.55);groups.furniture.add(bedsideOrb);
   const bedsideLight=new T.PointLight(0xffd15a,3,3.5,2);bedsideLight.position.set(5.8,1.05,2.5);groups.furniture.add(bedsideLight);
-  // Bathroom access: sliding door in its south-west edge.
-  wall(4.45,.8,4.45,1.2);wall(4.45,1.9,4.45,2.1);
-  glass(5.35,.88,5.35,2.02,0,2.2);
+  if(!map){wall(4.45,.8,4.45,1.2);wall(4.45,1.9,4.45,2.1);}
+  if(!map)glass(5.35,.88,5.35,2.02,0,2.2);
   box(5.75,1.45,.76,1.0,0,.05,M.white,'furniture');
   round(4.87,1.22,.19,0,.4,M.white);box(4.87,1.0,.34,.18,0,.65,M.white,'furniture');
-  box(4.85,1.92,.46,.28,.65,.12,M.white,'furniture');
+  if(map){
+    details.stock(5.80,1.82,.035,.66,.38,.55,M.panel);
+    details.stock(5.80,1.82,.585,.68,.40,.055,M.white);
+    details.stock(5.80,1.82,.642,.41,.235,.008,M.metal);
+  }else box(4.85,1.92,.46,.28,.65,.12,M.white,'furniture');
   // Scale figure at the seated eye height used by the camera.
   // It is a projection of a person, not a piece of furniture: light at its outline, clear within.
   const humanMaterial=createHologramMaterial(0x8fe6f2,{body:.34,rim:1.6,power:2,opacity:.42});materialSet.add(humanMaterial);
@@ -333,7 +394,10 @@ export function createFacility(parameters) {
   label('短坡 / 水下浅台',[-4.3,.12,m.front-.7],'detail','habitat');
   label('10 级楼梯',[1.35,.5,-1.5],'detail','office');
   label('下沉培育井',[2.94,1.5,-2.6],'detail','support');
-  label('过滤 / 换热',[5.2,1.65,-.3],'detail','support');
+  if(map){
+    label('恒温循环罐',[4.50,1.52,-.06],'detail','support');
+    label('双联过滤',[5.66,1.18,-2.10],'detail','support');
+  }else label('过滤 / 换热',[5.2,1.65,-.3],'detail','support');
   label('卫生间',[5.1,1.15,1.4],'detail','living');
   label('卧室',[4.7,.75,3.1],'detail','living');
   label('入口',[-1.55,.12,4.08],'detail','living');
@@ -363,6 +427,7 @@ export function createFacility(parameters) {
     if(!['structure','furniture','equipment','glass','roof'].includes(group.name))return;
     const world=object.getWorldPosition(new T.Vector3());
     object.userData.contourTone=group.name==='furniture'&&world.z>=.8?'amber':'cyan';
+    if(object.userData.plainFace)return;
     if(object.geometry.type==='BoxGeometry'&&object.material.userData.opticalDensity!==undefined)object.userData.contourRole='panel';
     else if(group.name==='glass'&&object.material.userData.opticalDensity===undefined&&object.material.name!=='vessel')object.userData.contourRole='frame';
     else if(group.name==='structure'&&(object.userData.kind==='stair'||object.geometry.parameters?.height<.2||object.material===M.wet))object.userData.contourRole='slab';
@@ -378,7 +443,7 @@ export function createFacility(parameters) {
       if(Math.min(bounds.x,bounds.y,bounds.z)>.055){const p=mesh.geometry.parameters;contour=edge(mesh,mesh.geometry.type==='BoxGeometry'?[p.width,p.height,p.depth]:null);}
     }
     if(contour){
-      const segments=architecturalSegments(mesh);if(segments)setContourSegments(contour,segments);
+      const segments=architecturalSegments(mesh,map);if(segments)setContourSegments(contour,segments);
       contour.material=contourMaterials[mesh.userData.contourTone];
       // Exterior walls have independent camera-dependent cuts; never share their contour material.
       if(outerWalls.some(wall=>wall.mesh===mesh)){contour.material=contour.material.clone();materialSet.add(contour.material);}
@@ -413,8 +478,7 @@ export function createFacility(parameters) {
     if(object.isMesh&&object.geometry.type==='BoxGeometry'&&height!==null)cutSources.push(object);
   });
   // Where the cutaway cuts a wall, the cut is marked: a rim on everything, and the faintest face of light on solid stock.
-  const wallCapMaterial=new T.MeshBasicMaterial({color:0xb6edf5,transparent:true,opacity:.05,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}),wallCaps=[];materialSet.add(wallCapMaterial);
-  const rimMaterial=createContourMaterial('cyan');rimMaterial.userData.contourGain=1.12;materialSet.add(rimMaterial);
+  const wallCaps=[];
   for(const source of cutSources){
     const {width,height,depth}=source.geometry.parameters,outer=outerWalls.find(w=>w.mesh===source),cutawayHeight=source.userData.cutawayHeight;
     if(!outer&&(cutawayHeight<=source.position.y-height/2||cutawayHeight>=source.position.y+height/2))continue;
@@ -426,6 +490,10 @@ export function createFacility(parameters) {
     const run=thin?(width>depth?[-x,0,0,x,0,0,1]:[0,0,-z,0,0,z,1]):[[-x,-z],[x,-z],[x,z],[-x,z]].flatMap((p,i,c)=>[p[0],0,p[1],c[(i+1)%4][0],0,c[(i+1)%4][1],1]);
     const rim=createContour(run,rimMaterial);setContourCenter(rim,[0,-2,0]);rim.renderOrder=8;cap.add(rim);
     wallCaps.push({source,cap,cutawayHeight,outer});
+  }
+  if(map){
+    for(const material of materialSet)if(material.transparent&&material.side===T.DoubleSide)material.forceSinglePass=true;
+    waterCapMaterial.forceSinglePass=true;
   }
   function select(id){const room=ROOMS.find(r=>r.id===id);groups.selection.visible=Boolean(room);if(!room)return;const [a,b,c,d]=room.bounds;const y=id==='office'?m.office+.02:.035;selection.geometry.dispose();selection.geometry=new T.BufferGeometry().setFromPoints([[a,y,b],[c,y,b],[c,y,d],[a,y,d]].map(v=>new T.Vector3(...v)));}
   function dispose(){root.traverse(o=>{o.geometry?.dispose();});materialSet.forEach(material=>material.dispose());textures.forEach(texture=>texture.dispose());capMaterial.dispose();waterCapMaterial.dispose();}

@@ -35,13 +35,22 @@ async function checkRoom(width, height, room) {
   const log = page.locator('.dialog-backlog');
   const hidden = page.locator('.dialog-restore[open]');
   const shot = name => page.screenshot({ path: directory + '/' + width + 'x' + height + '-' + room + '-' + name + '.png' });
+  // Idle bubbles keep bobbing. Touch their live centre and verify the hit target.
+  async function tapBubble(locator) {
+    const point = await locator.evaluate(el => {
+      const rect = el.getBoundingClientRect(), x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+      return { x, y, hit: el.contains(document.elementFromPoint(x, y)) };
+    });
+    assert.ok(point.hit);
+    await page.mouse.click(point.x, point.y);
+  }
   const cursor = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).run.turn, keys.core);
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await rail.waitFor();
     await page.waitForFunction(() => document.querySelector('.lutie--live') && !Lutie.Passage.busy(), null, { timeout: 30000 });
     if (room !== 'pool') await page.waitForFunction(() => document.querySelector('#stage').hasAttribute('data-art'));
-    assert.equal(await rail.getByRole('button').count(), 4);
+    assert.deepEqual(await rail.getByRole('button').allTextContents().then(names => names.map(name => name.trim())), ['回看','自动','隐屏']);
     const geometry = await rail.evaluate(el => {
       const rect = el.getBoundingClientRect(), dialog = document.querySelector('#dialog'), box = dialog.getBoundingClientRect();
       return { below: rect.top >= box.bottom - .5, inside: rect.right <= box.right, visible: rect.bottom <= innerHeight,
@@ -157,19 +166,15 @@ async function checkRoom(width, height, room) {
     await hidden.waitFor({ state: 'hidden' });
     assert.equal((await cursor()).choice, null);
     if (room === 'living') {
-      await rail.getByRole('button', { name: '存档' }).click();
-      await page.locator('#saveFolio[data-mode="save"]').waitFor();
+      const choiceCursor = await cursor();
+      await tapBubble(page.locator('#folioEntry'));
+      await page.locator('#stage[data-mode="folio"] #saveFolio[data-mode="save"]').waitFor();
+      assert.deepEqual(await cursor(), choiceCursor);
       await page.keyboard.press('Escape');
       await choice.waitFor();
       assert.equal((await cursor()).choice, null);
     }
-    // Window choice bubbles keep floating at rest. Hit-test the live target, then tap it.
-    const point = await choice.evaluate(el => {
-      const rect = el.getBoundingClientRect(), x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
-      return { x, y, hit: el.contains(document.elementFromPoint(x, y)) };
-    });
-    assert.ok(point.hit);
-    await page.mouse.click(point.x, point.y);
+    await tapBubble(choice);
     await page.keyboard.press('l');
     await log.waitFor();
     assert.equal(await log.locator('[data-speaker="choice"]').count(), 1);

@@ -32,6 +32,8 @@ import { spectrumInk } from './spectrum-ink.js';
 import { spectrumProjection } from './spectrum-projection.js';
 import './confirm.js';
 import { installFinale } from './finale-folio.js';
+import { installOpening } from './opening.js';
+import { installMusicGel } from './music-gel.js';
 import { archiveShelves } from './archive-shelves.js';
 import { installWhisper } from './whisper.js';
 import { installSeason } from './season.js';
@@ -270,6 +272,8 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     recordWhisper(input,reply) { game.update(s=>E.recordWhisper(s,input,reply)); }};
   installWhisper(readingPort);
   if(!preview) installSeason(readingPort, { beforeReveal:showcaseFlow?.revealSeason });
+  installOpening(L, { stage, preview, showcase, storage: params.has('preview') ? undefined : localStorage });
+  installMusicGel(L, { stage });
   installFinale(game,{cradle:sample.cradle});
   game.subscribe((v,old,events)=>{
     if (v.phase==='prelude') L.Hud.stopSpeech?.();

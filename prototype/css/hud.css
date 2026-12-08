@@ -605,29 +605,55 @@
   stroke: none;
 }
 
+/* Vector-slimmed MingCute glass-core glyphs (Apache-2.0): luminous inner core + soft optical sheath. */
+.bubble__icon.is-glyph {
+  color: #f6feff;
+  fill: none;
+  stroke: none;
+  filter: drop-shadow(0 0 4.5px rgba(var(--cyan-rgb), 0.72));
+}
+.mc-core {
+  fill: currentColor;
+  stroke: none;
+}
+.mc-sheath {
+  fill: currentColor;
+  opacity: 0.24;
+  stroke: none;
+}
+
 .bubble__label {
   position: absolute;
-  right: calc(100% - var(--cx) + 70px);
+  right: calc(100% - var(--cx) + var(--r, 52px) + 14px);
   top: var(--cy);
-  display: flex;
+  z-index: 1;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  transform: translate(8px, -50%);
-  font-size: 9.5px;
+  transform: translate(6px, -50%);
+  font-family: var(--font-label);
+  font-size: 17px;
   font-weight: 500;
-  letter-spacing: var(--track-wide);
-  color: var(--ice-2);
+  line-height: 1.2;
+  letter-spacing: 0.16em;
+  color: #f4fdff;
+  text-shadow:
+    0 0 3px rgba(2, 11, 19, 0.98),
+    0 1px 6px rgba(2, 11, 19, 0.94),
+    0 2px 16px rgba(2, 11, 19, 0.84),
+    0 0 14px rgba(var(--cyan-rgb), 0.36);
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.4s var(--ease), transform 0.4s var(--ease);
+  transition: opacity 0.28s var(--ease), transform 0.32s var(--ease);
 }
 
-.bubble__label::after {
+.bubble__label::before {
   content: "";
-  width: 22px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--ice-3));
+  position: absolute;
+  inset: -12px -24px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(2, 14, 24, 0.54) 0%, rgba(2, 14, 24, 0.22) 54%, transparent 100%);
+  pointer-events: none;
 }
 
 .bubble:hover .bubble__label,

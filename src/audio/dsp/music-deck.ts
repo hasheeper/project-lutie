@@ -7,15 +7,48 @@ export interface MusicContext {
   cycle: number;
 }
 
+export interface BgmTrackMeta {
+  readonly slug: string;
+  readonly title: string;
+  readonly artist: string;
+}
+
+export interface BgmState {
+  readonly slug: string;
+  readonly title: string;
+  readonly artist: string;
+  readonly slotKey: string;
+  readonly index: number;
+  readonly total: number;
+  readonly canSwitch: boolean;
+  readonly playing: boolean;
+}
+
+export const BGM_META: Readonly<Record<string, BgmTrackMeta>> = {
+  'title-raindrop': { slug: 'title-raindrop', title: 'RainDrop', artist: 'PeriTune' },
+  'opening-childhood': { slug: 'opening-childhood', title: 'Childhood', artist: 'Scott Buckley' },
+  'terminal-quiet-ocean': { slug: 'terminal-quiet-ocean', title: 'Quiet Ocean', artist: 'PeriTune' },
+  'window-sleep': { slug: 'window-sleep', title: 'Sleep', artist: 'Scott Buckley' },
+  'window-reverie': { slug: 'window-reverie', title: 'Reverie', artist: 'Scott Buckley' },
+  'window-growing-up': { slug: 'window-growing-up', title: 'Growing Up', artist: 'Scott Buckley' },
+  'living-elementary': { slug: 'living-elementary', title: 'Elementary', artist: 'Scott Buckley' },
+  'waning-hiraeth': { slug: 'waning-hiraeth', title: 'Hiraeth', artist: 'Scott Buckley' },
+};
+
 interface SlotPlan {
   slotKey: string;
   tracks: readonly string[];
   breathSec: number;
 }
 
+export const OPENING_BGM_TRACKS: readonly string[] = ['opening-childhood'];
+
 export function resolveMusicSlot({ base, overlay, cycle }: MusicContext): SlotPlan {
   if (base === 'title') {
     return { slotKey: 'title', tracks: ['title-raindrop'], breathSec: 4 };
+  }
+  if (base === 'opening') {
+    return { slotKey: 'opening', tracks: OPENING_BGM_TRACKS, breathSec: 4 };
   }
   if (overlay === 'terminal') {
     return { slotKey: 'terminal', tracks: ['terminal-quiet-ocean'], breathSec: 3 };
@@ -28,7 +61,7 @@ export function resolveMusicSlot({ base, overlay, cycle }: MusicContext): SlotPl
   }
   return {
     slotKey: 'window',
-    tracks: ['window-sleep', 'window-reverie'],
+    tracks: ['window-sleep', 'window-reverie', 'window-growing-up'],
     breathSec: 12,
   };
 }
@@ -45,12 +78,15 @@ export class MusicDeck {
   private readonly baseUrl: URL;
   private readonly cache = new Map<string, Promise<AudioBuffer | undefined>>();
   private readonly cursors = new Map<string, number>();
+  private readonly listeners = new Set<(state: BgmState) => void>();
   private readonly abort = new AbortController();
   private active?: ActiveTrack;
   private fading = new Set<ActiveTrack>();
   private pendingTimer?: () => void;
+  private currentPlan?: SlotPlan;
   private currentSlotKey = '';
   private currentTrackSlug = '';
+  private pendingTrackSlug = '';
   private epoch = 0;
   private disposed = false;
 
@@ -67,27 +103,75 @@ export class MusicDeck {
     return this.currentSlotKey;
   }
 
+  get state(): BgmState {
+    const slug = this.currentTrackSlug;
+    const meta = BGM_META[slug];
+    const tracks = this.currentPlan?.tracks ?? [];
+    const idx = slug ? tracks.indexOf(slug) : -1;
+    return {
+      slug,
+      title: meta?.title ?? slug,
+      artist: meta?.artist ?? '',
+      slotKey: this.currentSlotKey,
+      index: idx >= 0 ? idx : 0,
+      total: tracks.length,
+      canSwitch: tracks.length > 1,
+      playing: Boolean(this.active && !this.active.stopped),
+    };
+  }
+
+  onTrackChange(fn: (state: BgmState) => void) {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  }
+
+  private emit() {
+    const snapshot = this.state;
+    for (const fn of this.listeners) fn(snapshot);
+  }
+
   sync(context: MusicContext, crossfadeSec = 2.0) {
     if (this.disposed || !this.engine.ready) return;
     const plan = resolveMusicSlot(context);
-    if (plan.slotKey === this.currentSlotKey && (this.active || this.pendingTimer)) return;
+    if (plan.slotKey === this.currentSlotKey && (this.active || this.pendingTimer || this.pendingTrackSlug)) return;
+    this.currentPlan = plan;
     this.currentSlotKey = plan.slotKey;
     const idx = this.cursors.get(plan.slotKey) ?? 0;
     const slug = plan.tracks[idx % plan.tracks.length];
     this.cursors.set(plan.slotKey, (idx + 1) % plan.tracks.length);
-    if (this.active && !this.active.stopped && this.active.slug === slug) return;
+    if (this.active && !this.active.stopped && this.active.slug === slug) {
+      this.emit();
+      return;
+    }
     void this.playSlug(slug, plan, crossfadeSec);
+  }
+
+  next(crossfadeSec = 1.4): boolean {
+    if (this.disposed || !this.engine.ready || !this.currentPlan || this.currentPlan.tracks.length <= 1) return false;
+    const plan = this.currentPlan;
+    const refSlug = this.pendingTrackSlug || this.currentTrackSlug;
+    const currentPos = plan.tracks.indexOf(refSlug);
+    const nextIdx = ((currentPos >= 0 ? currentPos : 0) + 1) % plan.tracks.length;
+    const nextSlug = plan.tracks[nextIdx];
+    this.cursors.set(plan.slotKey, (nextIdx + 1) % plan.tracks.length);
+    void this.playSlug(nextSlug, plan, crossfadeSec);
+    return true;
   }
 
   stop(fadeSec = 1.2) {
     this.epoch++;
     this.clearPending();
+    this.currentPlan = undefined;
     this.currentSlotKey = '';
     this.currentTrackSlug = '';
+    this.pendingTrackSlug = '';
     if (this.active) {
       this.fadeOut(this.active, fadeSec);
       this.active = undefined;
     }
+    this.emit();
   }
 
   dispose() {
@@ -103,6 +187,7 @@ export class MusicDeck {
     for (const track of this.fading) this.killNow(track);
     this.fading.clear();
     this.cache.clear();
+    this.listeners.clear();
   }
 
   private clearPending() {
@@ -137,8 +222,13 @@ export class MusicDeck {
   private async playSlug(slug: string, plan: SlotPlan, crossfadeSec: number) {
     const token = ++this.epoch;
     this.clearPending();
+    this.pendingTrackSlug = slug;
     const buffer = await this.loadTrack(slug);
-    if (this.disposed || token !== this.epoch || this.currentSlotKey !== plan.slotKey || !buffer || !this.engine.ready) return;
+    if (this.disposed || token !== this.epoch || this.currentSlotKey !== plan.slotKey || !buffer || !this.engine.ready) {
+      if (token === this.epoch) this.pendingTrackSlug = '';
+      return;
+    }
+    this.pendingTrackSlug = '';
 
     const ctx = this.engine.ctx;
     const now = ctx.currentTime + 0.04;
@@ -162,6 +252,7 @@ export class MusicDeck {
 
     const track: ActiveTrack = { slug, source, gain, stopped: false };
     this.active = track;
+    this.currentPlan = plan;
     this.currentTrackSlug = slug;
 
     source.onended = () => {
@@ -185,6 +276,7 @@ export class MusicDeck {
     };
 
     source.start(now);
+    this.emit();
   }
 
   private fadeOut(track: ActiveTrack, fadeSec: number) {

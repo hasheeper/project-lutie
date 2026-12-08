@@ -160,11 +160,12 @@ import { hydBand } from './runtime/game/readings.js';
     dialogEl = L.$('#dialog');
     lineEl = L.$('#line');
     dialogEl.addEventListener('click', () => {
+      if (stage.hasAttribute('data-opening')) return;
       if (!L.Theatre || L.Theatre.phase() === 'idle') say('idle');
     });
     const scheduleOpening = () => {
       setTimeout(() => {
-        if (typing === 0 && stage.dataset.title !== 'open' && stage.dataset.title !== 'leaving'
+        if (typing === 0 && !stage.hasAttribute('data-opening') && stage.dataset.title !== 'open' && stage.dataset.title !== 'leaving'
             && (!L.Theatre || L.Theatre.phase() === 'idle')) {
           say('idle', { quietMood: true });
         }

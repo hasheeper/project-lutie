@@ -12,7 +12,7 @@ export interface SystemHost {
     get(): { cycle: number; slice: number };
     readonly savedAt: number | null;
     readonly autoRecord: boolean;
-    setAutoRecord(on: boolean): void;
+    setAutoRecord(on: boolean): boolean;
     reset(): void;
     subscribe(fn: () => void): () => void;
   };
@@ -25,8 +25,10 @@ export interface SystemHost {
   inTitleMenu(): boolean;
   refreshTitle(): void;
   resolveScene(key: string): { src: string; place: string };
-  openSaveFolio(mode?: 'save' | 'load', options?: { fromTitle?: boolean }): void;
-  bakeFolio(fromTitle: boolean): HTMLCanvasElement;
+  folioNav: [x: number, y: number, radius: number][];
+  mountFolioGlass(): void;
+  warmFolioFace(page: number): void;
+  showFolioFace(page: number): void;
   validateBackup(text: string): void;
   download(text: string, filename: string): void;
   applySettings(): void;

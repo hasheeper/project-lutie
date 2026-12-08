@@ -5,7 +5,7 @@
    concept web (web.css). None is a panel laid over the port. The observation
    steps back, what the hand reaches for leaves, and for a while the glass
    itself carries something else. `data-mode` on the stage says which:
-   observe | system | map | web.
+   observe | system | folio | map | web.
 
    This file is what the two have in common: how far the room recedes, what
    leaves, the bubbles in the upper-right corner that open and close them,
@@ -25,7 +25,7 @@
   --fx-motes: 1;
 }
 
-.stage[data-mode="system"] {
+.stage:is([data-mode="system"],[data-mode="folio"]) {
   --recede: 0.58;
   --dust: 0.62;
 }
@@ -44,7 +44,7 @@
   transition: filter 1.2s var(--ease);
 }
 
-.stage[data-mode="system"] .scene {
+.stage:is([data-mode="system"],[data-mode="folio"]) .scene {
   filter: blur(3px) brightness(0.56) saturate(0.9);
 }
 
@@ -99,12 +99,17 @@
   transition: opacity 1.2s var(--ease);
 }
 
+.stage[data-mode="folio"] .lutie {
+  translate: var(--folio-shift, 560px) 0;
+  scale: var(--folio-back, .88);
+}
+
 .stage[data-mode="system"] .lutie {
   translate: var(--sys-shift, 440px) 0;
   scale: var(--sys-back, 0.93);
 }
 
-.stage[data-mode="system"] .lutie__rig {
+.stage:is([data-mode="system"],[data-mode="folio"]) .lutie__rig {
   filter: brightness(0.86);
 }
 
@@ -185,18 +190,18 @@
   transition: opacity 0.8s var(--ease);
 }
 
-.stage[data-mode="system"] .w-env [data-human],
-.stage[data-mode="system"] .w-cycle [data-human] {
+.stage:is([data-mode="system"],[data-mode="folio"]) .w-env [data-human],
+.stage:is([data-mode="system"],[data-mode="folio"]) .w-cycle [data-human] {
   opacity: 0.4;
 }
 
-.stage[data-mode="system"] .vein,
-.stage[data-mode="system"] .dial {
+.stage:is([data-mode="system"],[data-mode="folio"]) .vein,
+.stage:is([data-mode="system"],[data-mode="folio"]) .dial {
   opacity: 0.45;
   pointer-events: none;
 }
 
-.stage[data-mode="system"] .ruler,
+.stage:is([data-mode="system"],[data-mode="folio"]) .ruler,
 .stage[data-mode="map"] .ruler,
 .stage[data-mode="archive"] .ruler,
 .stage:not([data-mode="observe"]) .plate {
@@ -213,10 +218,44 @@
 }
 
 .entry--system {
-  right: 78px;
-  top: 40px;
+  right: 56px;
+  top: 32px;
   --cx: 34px;
   --cy: 34px;
+  --r: 30px;
+}
+
+.entry--folio {
+  right: 138px; top: 16px; width: 60px; height: 60px;
+  --cx: 30px; --cy: 30px; --r: 26px; --bob: -4.2s;
+}
+
+.entry--music {
+  right: 214px; top: 11px; width: 54px; height: 54px;
+  --cx: 27px; --cy: 27px; --r: 23px; --bob: -6.4s;
+}
+
+.entry--music[data-can-skip="false"] {
+  cursor: default;
+}
+
+.entry--music[data-can-skip="false"]:hover,
+.entry--music[data-can-skip="false"]:active {
+  transform: none;
+}
+
+/* The baked rim also works on engines without SVG backdrop displacement. */
+:is(.entry--music,.entry--folio,.entry--system) > .glass__body {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Hide music gel cleanly while System / Folio modal sheets are open in-game. */
+.stage:is([data-mode="system"],[data-mode="folio"]) .entry--music {
+  pointer-events: none;
+}
+.stage:is([data-mode="system"],[data-mode="folio"]) .entry--music :is(.glass__body, .glass__light, [data-human]) {
+  opacity: 0 !important;
 }
 
 .entry--map {
@@ -228,9 +267,9 @@
 }
 
 .entry .bubble__icon {
-  width: 44px;
-  height: 44px;
-  margin: -22px;
+  width: 32px;
+  height: 32px;
+  margin: -16px;
   stroke-width: 1.8;
 }
 
@@ -242,23 +281,54 @@
   --bob: -3s;
 }
 
+.entry--folio .bubble__icon,
 .entry--map .bubble__icon,
 .entry--web .bubble__icon {
-  width: 40px;
-  height: 40px;
-  margin: -20px;
+  width: 28px;
+  height: 28px;
+  margin: -14px;
+}
+
+.entry--music .bubble__icon--music {
+  width: 24px;
+  height: 24px;
+  margin: -12px;
+  stroke: #f6feff;
+  stroke-width: 1.65;
+  filter: drop-shadow(0 0 4.5px rgba(var(--cyan-rgb), 0.76));
+  transition: opacity 0.45s var(--ease), filter 0.45s var(--ease);
+}
+
+.entry--music .bubble__icon--music .music-beam {
+  opacity: 0.65;
+}
+
+.entry--music[data-playing="true"]:not([data-muted="true"]) .bubble__icon--music {
+  animation: music-note-breathe 3.8s ease-in-out infinite;
+}
+
+.entry--music[data-muted="true"] .bubble__icon--music {
+  opacity: 0.56;
+}
+
+@keyframes music-note-breathe {
+  0%, 100% { filter: drop-shadow(0 0 4.5px rgba(var(--cyan-rgb), 0.72)); }
+  50%      { filter: drop-shadow(0 0 8.5px rgba(var(--mint-rgb), 0.96)); }
 }
 
 /* Their names are said below them: beside them there is only hull. */
 .entry .bubble__label {
   right: auto;
   left: var(--cx);
-  top: calc(var(--cy) * 2 + 12px);
-  transform: translate(-50%, -6px);
+  top: calc(var(--cy) + var(--r, 30px) + 8px);
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  text-indent: 0.14em;
+  transform: translate(-50%, -4px);
 }
 
-.entry .bubble__label::after {
-  content: none;
+.entry .bubble__label::before {
+  inset: -8px -18px;
 }
 
 .entry:hover .bubble__label,
@@ -266,9 +336,70 @@
   transform: translate(-50%, 0);
 }
 
+/* Music gel pops its frameless optical print cleanly to the LEFT (never colliding with folio/system). */
+.entry--music .bubble__label.music-toast {
+  left: auto;
+  right: calc(100% - var(--cx) + var(--r, 23px) + 14px);
+  top: var(--cy);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+  text-indent: 0;
+  letter-spacing: normal;
+  transform: translate(8px, -50%);
+  opacity: 0;
+  transition: opacity 0.36s var(--ease-soft), transform 0.4s var(--ease-soft);
+}
+
+.entry--music .bubble__label.music-toast::before {
+  inset: -12px -26px;
+  background: radial-gradient(closest-side, rgba(2, 14, 24, 0.58) 0%, rgba(2, 14, 24, 0.24) 56%, transparent 100%);
+}
+
+.entry--music:not([data-has-track="true"]) .bubble__label.music-toast {
+  opacity: 0 !important;
+}
+
+.entry--music[data-has-track="true"]:is(.is-peeking, :hover, :focus-visible) .bubble__label.music-toast {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+.music-toast__title {
+  font-family: var(--font-label);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0.08em;
+  color: #f6feff;
+}
+
+.music-toast__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-label);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+  color: rgba(208, 238, 248, 0.84);
+}
+
+.music-toast__next {
+  display: none;
+  color: rgba(168, 246, 232, 0.95);
+}
+
+.entry--music[data-can-skip="true"]:is(:hover, :focus-visible) .music-toast__next {
+  display: inline;
+}
+
 .entry__mark,
 .entry__cross {
-  transform-origin: 20px 20px;
+  transform-origin: 12px 12px;
   transition: opacity 0.5s var(--ease), transform 0.6s var(--ease);
 }
 

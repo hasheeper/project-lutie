@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createGame, keys } from '../src/browser/store-v3.ts';
 import { SampleLibrary, Sampler } from '../src/audio/dsp/sampler.ts';
 import { SnapshotStack } from '../src/audio/core/snapshots.ts';
-import { resolveMusicSlot } from '../src/audio/dsp/music-deck.ts';
+import { BGM_META, resolveMusicSlot } from '../src/audio/dsp/music-deck.ts';
 import { installAudio, soundSpace, soundVitals } from '../src/audio/lutie-bridge.ts';
 
 const audio = {
@@ -47,27 +47,38 @@ test('the bridge composes title, window and shore with independently selected fo
   for (const tab of ['map', 'web', 'archive']) assert.equal(soundSpace(undefined, '', tab, 'human').overlay, 'terminal');
   assert.equal(soundSpace(undefined, 'living', 'observe', 'human').base, 'shore_living');
   assert.equal(soundSpace(undefined, 'dining', 'observe', 'human').base, 'shore_other');
+  assert.deepEqual(soundSpace('dismissed', 'support', 'observe', 'human', 'scene'),
+    { base: 'opening', overlay: 'none', sense: false });
+  assert.deepEqual(soundSpace('dismissed', '', 'observe', 'human', 'knock'),
+    { base: 'window', overlay: 'none', sense: false });
+  assert.equal(resolveMusicSlot({ base: 'opening', overlay: 'none', cycle: 2 }).slotKey, 'opening');
 });
 
 test('title owns music, VIEW and cutoff through terminal saves and title settings', () => {
   assert.deepEqual(resolveMusicSlot({base:'title',overlay:'terminal',cycle:4}).tracks,['title-raindrop']);
   for (const view of ['human','sense']) {
     assert.deepEqual(soundSpace('open','','web',view),{base:'title',overlay:'none',sense:false});
+    assert.deepEqual(soundSpace('folio','living','folio',view),{base:'title',overlay:'system_sheet',sense:false});
+    assert.deepEqual(soundSpace('dismissed','living','folio','human'),{base:'shore_living',overlay:'system_sheet',sense:false});
     assert.deepEqual(soundSpace('system','living','system',view),{base:'title',overlay:'system_sheet',sense:false});
   }
   const stack = new SnapshotStack({base:{title:{bgmLpfHz:11000}},overlay:{system_sheet:{bgmLpfScale:.52}},modulator:{}},'title','system_sheet');
   assert.equal(stack.compose().bgmLpfHz,11000);
 });
 
-test('music deck maps the locked official OST across title, window, terminal, settings, living and waning slots', () => {
+test('music deck maps the locked official OST across title, opening, window, terminal, settings, living and waning slots', () => {
   assert.deepEqual(resolveMusicSlot({ base: 'title', overlay: 'none', cycle: 2 }).tracks, ['title-raindrop']);
   assert.deepEqual(resolveMusicSlot({ base: 'title', overlay: 'system_sheet', cycle: 2 }).tracks, ['title-raindrop']);
-  assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'none', cycle: 4 }).tracks, ['window-sleep', 'window-reverie']);
-  assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'system_sheet', cycle: 4 }).tracks, ['window-sleep', 'window-reverie']);
+  assert.deepEqual(resolveMusicSlot({ base: 'opening', overlay: 'none', cycle: 2 }).tracks, ['opening-childhood']);
+  assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'none', cycle: 4 }).tracks, ['window-sleep', 'window-reverie', 'window-growing-up']);
+  assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'system_sheet', cycle: 4 }).tracks, ['window-sleep', 'window-reverie', 'window-growing-up']);
   assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'terminal', cycle: 4 }).tracks, ['terminal-quiet-ocean']);
   assert.deepEqual(resolveMusicSlot({ base: 'shore_living', overlay: 'none', cycle: 4 }).tracks, ['living-elementary']);
   assert.deepEqual(resolveMusicSlot({ base: 'shore_other', overlay: 'none', cycle: 4 }).tracks, ['living-elementary']);
   assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'none', cycle: 7 }).tracks, ['waning-hiraeth']);
+  for (const slug of ['title-raindrop', 'opening-childhood', 'terminal-quiet-ocean', 'window-sleep', 'window-reverie', 'window-growing-up', 'living-elementary', 'waning-hiraeth']) {
+    assert.ok(BGM_META[slug]?.title && BGM_META[slug]?.artist, `missing BGM_META for ${slug}`);
+  }
 });
 
 test('only overload bands cross the heartbeat threshold and extinguished stars are excluded', () => {

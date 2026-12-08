@@ -210,7 +210,7 @@
      fill the middle. It is heaviest at the upper left, where the title is,
      and draws in toward the lower right, where a couple of beads have just
      let go of it. The film itself lies between x = 220 and 966; the room to
-     its left is for the five bubbles that choose a page (NAV: centre and
+     its left is for the four bubbles that choose a page (NAV: centre and
      radius of each, in the sheet's box) and for the tongue the film puts out
      to the one that is chosen.                                                */
 
@@ -241,23 +241,50 @@
     optics: FILM,
   };
 
-  const NAV = [[85, 95, 43], [70, 197, 39], [68, 300, 42], [77, 403, 40], [98, 504, 39]];
+  const NAV = [[81, 124, 42], [69, 241, 40], [72, 359, 41], [91, 476, 40]];
+  const FOLIO_NAV = [[80, 212, 42], [68, 356, 40], [82, 500, 41]];
+  const folioSheet = {
+    w: 1120, h: 740, cell: 3, ratio: 1.5,
+    parts: [
+      tube([[292, 96, 74], [660, 88, 58], [1048, 92, 56]], { step: 44 }),
+      tube([[292, 96, 74], [276, 370, 60], [282, 650, 64]], { step: 44 }),
+      tube([[1048, 92, 56], [1054, 366, 54], [1020, 636, 52]], { step: 44 }),
+      tube([[282, 650, 64], [656, 654, 54], [1020, 636, 52]], { step: 44 }),
+      tube([[362, 236, 152], [978, 232, 138]], { step: 84 }),
+      tube([[358, 496, 152], [964, 488, 132]], { step: 84 }),
+      bead(1076, 686, 6.5, { k: 0 }), bead(1094, 662, 3.6, { k: 0 }),
+    ],
+    optics: { ...FILM, near: [236, 24, 1080, 0.22] },
+  };
+  const entryFolio = {
+    w: 60, h: 60, centre: [30, 30],
+    parts: [bead(30, 30, 26, { wobble: [[2, 0.032, 1.3], [3, 0.015, 3.8]] }), bead(54, 54, 3.2, { k: 0 })],
+    optics: { ...AIR, edge: 26, bend: -16, blur: 0, shadow: [0.3, 8, 10], contact: [0.34, 3, 4] },
+  };
+  const entryMusic = {
+    w: 54, h: 54, centre: [27, 27],
+    parts: [bead(27, 27, 23, { wobble: [[2, 0.03, 2.4], [3, 0.015, 0.7]] }), bead(6, 48, 2.8, { k: 0 })],
+    optics: { ...AIR, edge: 23, bend: -14, blur: 0, shadow: [0.3, 7, 9], contact: [0.34, 3, 4] },
+  };
 
   // The film reaching out to the chosen bubble: a cup under it, a neck that
   // carries its name, and a root well inside the film so the two run together.
-  const tongue = (i) => {
-    const [x, y, r] = NAV[i];
-    return tube([[x, y, r + 7], [x + r + 22, y + 1, 32], [196, y, 30], [280, y, 44]], { k: 34 });
+  const makeTongue = ([x, y, r], root) => {
+    return tube([[x, y, r + 7], [x + r + 22, y + 1, 32], [196, y, 30], [root, y, 44]], { k: 34 });
   };
 
   // The page bubbles are air, like the care bubbles, and no two are alike.
-  const nav = NAV.map(([, , r], i) => ({
+  const tongue = i => makeTongue(NAV[i], 280);
+  const folioTongue = i => makeTongue(FOLIO_NAV[i], 278);
+  const bubbles = positions => positions.map(([, , r], i) => ({
     w: r * 2 + 4,
     h: r * 2 + 4,
     centre: [r + 2, r + 2],
     parts: [bead(r + 2, r + 2, r, { wobble: [[2, 0.028, 0.7 + i * 1.3], [3, 0.014, 2.2 - i * 0.9]] })],
     optics: { ...AIR, edge: r, bend: 0 },
   }));
+
+  const nav = bubbles(NAV), folioNav = bubbles(FOLIO_NAV);
 
   // The way in, and the way back out: a small bubble in the upper-right
   // corner of the port, half over the hull. (The map's is beside it.)
@@ -269,7 +296,7 @@
       bead(34, 34, 30, { wobble: [[2, 0.03, 3.4], [3, 0.016, 1.1]] }),
       bead(5, 61, 3.6, { k: 0 }),
     ],
-    optics: { ...AIR, edge: 30, bend: -18, shadow: [0.3, 8, 10], contact: [0.34, 3, 4] },
+    optics: { ...AIR, edge: 30, bend: -18, blur: 0, shadow: [0.3, 8, 10], contact: [0.34, 3, 4] },
   };
 
   /* What is set on the sheet. A level is a channel of water, like the
@@ -409,7 +436,8 @@
       optics: { ...AIR, bend: 0, edge: 9, spec: 1, contact: [.50, 3, 2.2], shadow: [.34, 8, 11] },
     },
     env, envTherm, vein, cycle, bubbleWater, bubbleLight, bubbleFeed, bubbleNext, view, dialog, nameTag,
-    sheet, tongue, NAV, nav0: nav[0], nav1: nav[1], nav2: nav[2], nav3: nav[3], nav4: nav[4], entry,
+    sheet, tongue, NAV, nav0: nav[0], nav1: nav[1], nav2: nav[2], nav3: nav[3], entry,
+    folioSheet, folioTongue, FOLIO_NAV, folioNav0: folioNav[0], folioNav1: folioNav[1], folioNav2: folioNav[2], entryFolio, entryMusic,
     tracks, thumb, lobes2,
     entryMap, lobes3, pip,
     lobesAir, choice, roomGo,

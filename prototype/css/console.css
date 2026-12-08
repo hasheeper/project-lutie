@@ -2998,16 +2998,12 @@
 }
 
 
-/* Single upper-right #sysEntry:
-   - In `observe`: pure refractive liquid optical bubble matching the main window
-   - In `console`: transforms seamlessly into a crisp 56×56 clear-glass circle matching < 返回观察窗! */
-.entry--system {
-  right: 56px;
-  top: 32px;
+/* Top-right hull bubbles become clear optical keys along the terminal toolbar. */
+:is(.entry--system,.entry--folio,.entry--music) {
   transition: right 0.6s var(--ease), top 0.6s var(--ease), transform 0.5s var(--ease);
 }
 
-.entry--system::before {
+:is(.entry--system,.entry--folio,.entry--music)::before {
   content: "";
   position: absolute;
   left: 6px;
@@ -3030,27 +3026,27 @@
   transition: opacity 0.45s var(--ease), border-color 0.35s var(--ease), box-shadow 0.35s var(--ease);
 }
 
-.stage[data-console="open"] .entry--system {
+.stage[data-console="open"] :is(.entry--system,.entry--folio,.entry--music) {
   right: 294px;
   top: 22px;
   animation: none;
   transform: none;
 }
 
-.stage[data-console="open"] .entry--system > .glass__body,
-.stage[data-console="open"] .entry--system > .glass__light {
+.stage[data-console="open"] :is(.entry--system,.entry--folio,.entry--music) > .glass__body,
+.stage[data-console="open"] :is(.entry--system,.entry--folio,.entry--music) > .glass__light {
   opacity: 0 !important;
   visibility: hidden !important;
   -webkit-backdrop-filter: none !important;
           backdrop-filter: none !important;
 }
 
-.stage[data-console="open"] .entry--system::before {
+.stage[data-console="open"] :is(.entry--system,.entry--folio,.entry--music)::before {
   opacity: 1;
 }
 
-.stage[data-console="open"] .entry--system:hover::before,
-.stage[data-console="open"] .entry--system:focus-visible::before {
+.stage[data-console="open"] :is(.entry--system,.entry--folio,.entry--music):hover::before,
+.stage[data-console="open"] :is(.entry--system,.entry--folio,.entry--music):focus-visible::before {
   border-color: rgba(212, 248, 255, 0.74);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.76),
@@ -3058,52 +3054,44 @@
     0 8px 24px rgba(0, 10, 20, 0.46);
 }
 
+.entry--folio::before { left: 2px; top: 2px; }
+.stage[data-console="open"] .entry--folio {
+  right: 364px;
+  /* Align the centre of the smaller bubble with the gear and the return key. */
+  margin-top: 4px;
+}
+
+.entry--music::before { left: -1px; top: -1px; }
+.stage[data-console="open"] .entry--music {
+  right: 433px;
+  margin-top: 7px;
+}
+.stage[data-console="open"] .entry--music .bubble__label.music-toast {
+  right: calc(100% + 16px);
+  top: 27px;
+}
+
 /* Right-flank 3 iconic refractive liquid-glass shortcut bubbles + overlapping Next-Season satellite bubble on VIEW's lower-left rim. */
-.bubble--facility  { right: 24px; top: 206px; --cx: 58px; --cy: 62px; --bob: 0s; }
-.bubble--cognition { right: 28px; top: 332px; --cx: 56px; --cy: 56px; --bob: -3s; }
-.bubble--archive   { right: 36px; top: 448px; --cx: 64px; --cy: 58px; --bob: -6s; }
-.bubble--next      { right: 204px; top: 810px; z-index: 2; --cx: 56px; --cy: 56px; --bob: -4.2s; }
+.bubble--facility  { right: 24px; top: 206px; --cx: 58px; --cy: 62px; --r: 52px; --bob: 0s; }
+.bubble--cognition { right: 28px; top: 332px; --cx: 56px; --cy: 56px; --r: 48px; --bob: -3s; }
+.bubble--archive   { right: 36px; top: 448px; --cx: 64px; --cy: 58px; --r: 51px; --bob: -6s; }
+.bubble--next      { right: 204px; top: 810px; z-index: 2; --cx: 56px; --cy: 56px; --r: 46px; --bob: -4.2s; }
 
 .bubble--next[hidden] {
   display: none;
 }
 
-.bubble--next .bubble__label {
-  right: calc(100% - var(--cx) + 64px);
-  top: var(--cy);
-  transform: translate(8px, -50%);
-}
-
-.bubble--next:hover .bubble__label,
-.bubble--next:focus-visible .bubble__label {
-  transform: translate(0, -50%);
-}
-
 .bubble--shortcut .bubble__icon {
-  width: 44px;
-  height: 44px;
-  margin: -22px;
+  width: 54px;
+  height: 54px;
+  margin: -27px;
   stroke-width: 1.35;
 }
 
-.bubble--shortcut .bubble__label {
-  flex-direction: row;
-  gap: 8px;
-  font-family: var(--console-sans);
-  font-weight: 300;
-  font-size: 11.5px;
-  letter-spacing: 0.18em;
-  color: var(--ice);
-  text-shadow: var(--ink-shadow);
-}
-
-.bubble--shortcut .bubble__label em {
-  font-style: normal;
-  font-family: var(--console-latin);
-  font-weight: 300;
-  font-size: 8.5px;
-  letter-spacing: 0.24em;
-  color: var(--ice-3);
+.bubble--next .bubble__icon {
+  width: 48px;
+  height: 48px;
+  margin: -24px;
 }
 
 .bubble--shortcut::after {

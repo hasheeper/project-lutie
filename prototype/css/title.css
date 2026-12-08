@@ -15,20 +15,21 @@
 .stage[data-route="title"] > :is(.world, .pane, .shade, .bevel, .taps, .imprint, .hull, .lamps) {
   display: none;
 }
-.stage[data-route="title"]:not([data-title="system"]) > .hud {
+.stage[data-route="title"]:not([data-title="system"],[data-title="folio"]) > .hud {
   visibility: hidden;
   pointer-events: none;
 }
-.stage[data-route="title"][data-title="system"] > .hud > .hud__layer:not(:has(#sheet, #sysEntry)) {
+.stage[data-route="title"]:is([data-title="system"],[data-title="folio"]) > .hud > .hud__layer:not(:has(#sheet, #sysEntry, #saveFolio, #folioEntry)) {
   display: none;
 }
 .stage[data-route="title"] .hud * {
   animation-play-state: paused;
 }
-.stage[data-route="title"][data-title="system"] :is(#sheet, #sysEntry) * {
+.stage[data-route="title"][data-title="system"] :is(#sheet, #sysEntry) *,
+.stage[data-route="title"][data-title="folio"] :is(#saveFolio, #folioEntry) * {
   animation-play-state: running;
 }
-.stage[data-route="title"] #sysEntry > .glass__body {
+.stage[data-route="title"] :is(#sysEntry,#folioEntry) > .glass__body {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -76,20 +77,23 @@
   pointer-events: none;
 }
 
-/* ── Living backdrop media ───────────────────────────── */
+/* ── Living backdrop media & optical camera rig ──────── */
 
 .title__media {
   position: absolute;
-  inset: -16px;
-  width: calc(100% + 32px);
-  height: calc(100% + 32px);
-  transform: translate3d(var(--tx, 0px), var(--ty, 0px), 0) scale(1.015);
-  transition: transform 0.72s var(--ease-soft);
+  inset: -38px;
+  width: calc(100% + 76px);
+  height: calc(100% + 76px);
+  transform: translate3d(var(--cam-x, 0px), var(--cam-y, 0px), 0)
+    scale(var(--cam-scale, 1.024))
+    rotate(var(--cam-rot, 0deg));
+  transform-origin: 54% 48%;
   will-change: transform;
 }
 
 .title-screen.is-leaving .title__media {
-  transform: translate3d(0, 0, 0) scale(1.045);
+  transition: transform 0.72s var(--ease-soft);
+  transform: translate3d(0, 0, 0) scale(1.075);
 }
 
 .title__video {
@@ -102,23 +106,59 @@
   pointer-events: none;
 }
 
-/* Gentle left abyssal gradient for typographic APCA contrast without boxing the ocean */
+/* Deep far-plane underwater caustic bokeh (moves gently with the abyss) */
+.title__depth-far {
+  position: absolute;
+  inset: -24px 44% -24px -24px;
+  pointer-events: none;
+  overflow: hidden;
+  transform: translate3d(calc(var(--cam-x, 0px) * 0.72), calc(var(--cam-y, 0px) * 0.72), 0);
+  will-change: transform;
+}
+
+.title__depth-far i {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(116, 224, 240, 0.24) 0%, rgba(44, 152, 182, 0.08) 46%, transparent 72%);
+  opacity: var(--a, 0.2);
+  animation: title-far-swell var(--d) ease-in-out var(--o) infinite;
+}
+
+@keyframes title-far-swell {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.92); opacity: calc(var(--a, 0.2) * 0.75); }
+  50%      { transform: translate3d(18px, -16px, 0) scale(1.12); opacity: var(--a, 0.2); }
+}
+
+/* Gentle left abyssal gradient & peripheral optical vignette (rack-focus depth without boxing the ocean) */
 .title__veil {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(62% 72% at 24% 48%, rgba(2, 16, 28, 0.34), transparent 72%),
-    linear-gradient(90deg, rgba(2, 14, 24, 0.50) 0%, rgba(3, 18, 30, 0.24) 36%, transparent 56%),
+    radial-gradient(62% 72% at 24% 48%, rgba(2, 16, 28, 0.36), transparent 72%),
+    radial-gradient(125% 115% at 62% 48%, transparent 56%, rgba(1, 10, 19, 0.38) 100%),
+    linear-gradient(90deg, rgba(2, 14, 24, 0.52) 0%, rgba(3, 18, 30, 0.24) 36%, transparent 56%),
     linear-gradient(180deg, rgba(2, 12, 22, 0.26) 0%, transparent 18%, transparent 82%, rgba(2, 12, 22, 0.44) 100%);
+  opacity: 0.94;
+  transition: opacity 0.55s var(--ease-soft);
+}
+
+.title-screen.is-menu-focus .title__veil {
+  opacity: 1;
 }
 
 /* Subtle CSS-only deep-sea micro-bubbles & drifting dust inside the left ocean window */
 .title__motes {
   position: absolute;
-  inset: 0 54% 0 0;
+  inset: -16px 52% -16px -16px;
   pointer-events: none;
   overflow: hidden;
+  transform: translate3d(calc(var(--fg-x, 0px) * -0.32), calc(var(--fg-y, 0px) * -0.32), 0);
+  will-change: transform;
 }
 
 .title__motes i {
@@ -154,6 +194,56 @@
   100% { opacity: 0; transform: translate3d(var(--dx, -22px), -520px, 0); }
 }
 
+/* Foreground out-of-focus optical bokeh layer (pure soft radial discs, 0 runtime filter cost) */
+.title__bokeh-near {
+  position: absolute;
+  inset: -48px;
+  pointer-events: none;
+  overflow: hidden;
+  transform: translate3d(calc(var(--fg-x, 0px) * -1.45), calc(var(--fg-y, 0px) * -1.45), 0);
+  will-change: transform;
+  transition: opacity 0.55s var(--ease-soft);
+}
+
+.title-screen.is-leaving .title__bokeh-near {
+  opacity: 0;
+}
+
+.title__bokeh-near i {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 38% 34%,
+    rgba(214, 250, 255, 0.34) 0%,
+    rgba(132, 230, 248, 0.16) 36%,
+    rgba(168, 242, 255, 0.08) 58%,
+    transparent 74%
+  );
+  opacity: 0;
+  animation: title-bokeh-float var(--d) ease-in-out var(--o) infinite;
+}
+
+.title__bokeh-near i.is-warm {
+  background: radial-gradient(
+    circle at 42% 36%,
+    rgba(255, 240, 206, 0.30) 0%,
+    rgba(244, 198, 134, 0.14) 38%,
+    rgba(150, 226, 236, 0.06) 60%,
+    transparent 74%
+  );
+}
+
+@keyframes title-bokeh-float {
+  0%   { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.92); }
+  22%  { opacity: var(--a, 0.22); }
+  74%  { opacity: calc(var(--a, 0.22) * 0.84); }
+  100% { opacity: 0; transform: translate3d(var(--dx, 20px), var(--dy, -52px), 0) scale(1.14); }
+}
+
 /* ── Left editorial lockup (Logo + Menu) ─────────────── */
 
 .title__content {
@@ -164,12 +254,14 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  transform: translate3d(calc(var(--tx, 0px) * -0.45), calc(var(--ty, 0px) * -0.45), 0);
-  transition: opacity 0.48s var(--ease), transform 0.62s var(--ease-soft);
+  transform: translate3d(calc(var(--tx, 0px) * -0.48), calc(var(--ty, 0px) * -0.48), 0);
+  transition: opacity 0.48s var(--ease);
+  will-change: transform;
 }
 
 .title-screen.is-leaving .title__content {
-  transform: translate3d(0, -6px, 0);
+  transition: opacity 0.48s var(--ease), transform 0.62s var(--ease-soft);
+  transform: translate3d(0, -8px, 0) scale(0.985);
 }
 
 .title-screen.is-leaving .title__nav {
@@ -654,25 +746,35 @@
 .stage[data-reduced-motion] .brand-logo *,
 .stage[data-reduced-motion] .title-btn,
 .stage[data-reduced-motion] .title__brand,
+.stage[data-reduced-motion] .title__depth-far i,
+.stage[data-reduced-motion] .title__bokeh-near i,
 .title-screen[hidden] .brand-logo * {
   animation: none !important;
 }
 
 .stage[data-reduced-motion] .brand-logo .bl-depth--far,
-.stage[data-reduced-motion] .brand-logo .bl-depth--near {
+.stage[data-reduced-motion] .brand-logo .bl-depth--near,
+.stage[data-reduced-motion] .title__media,
+.stage[data-reduced-motion] .title__content,
+.stage[data-reduced-motion] .title__motes {
   transform: none;
+}
+
+.stage[data-reduced-motion] .title__depth-far,
+.stage[data-reduced-motion] .title__bokeh-near {
+  display: none;
 }
 
 /* ── Frameless optical hairline menu ─────────────────── */
 
 .title__nav {
-  margin-top: 44px;
+  margin-top: 48px;
   margin-left: 16px;
-  width: 356px;
+  width: 372px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
+  gap: 10px;
   transition: opacity 0.38s var(--ease), transform 0.46s var(--ease-soft);
 }
 
@@ -682,15 +784,18 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
   padding: 15px 28px 16px;
   border: 0;
   border-radius: 14px;
   background: transparent;
-  color: rgba(218, 240, 248, 0.84);
+  color: rgba(220, 242, 250, 0.86);
   cursor: pointer;
   outline: none;
   transition: color 0.32s var(--ease), transform 0.32s var(--ease), background 0.36s var(--ease);
+}
+
+.title-btn.has-meta {
+  padding: 16px 28px 20px;
 }
 
 /* Soft centered horizontal optical halo on hover/focus (zero hard rectangular border) */
@@ -727,7 +832,7 @@
   justify-content: center;
   padding-left: 0.28em;
   font-family: var(--font-display, "Noto Serif SC", serif);
-  font-size: 21px;
+  font-size: 22.5px;
   font-weight: 400;
   letter-spacing: 0.28em;
   line-height: 1.3;
@@ -737,7 +842,7 @@
 /* Tiny 4-point optical star pip hovering cleanly to the left without pushing label off-axis */
 .title-btn__pip {
   position: absolute;
-  right: calc(100% + 12px);
+  right: calc(100% + 13px);
   top: 50%;
   width: 10px;
   height: 10px;
@@ -751,28 +856,26 @@
   fill: currentColor;
 }
 
-.title-btn__en {
+.title-btn__meta {
   position: relative;
-  padding-left: 0.32em;
-  font-family: var(--font-label, "Montserrat", sans-serif);
-  font-size: 9.5px;
-  font-weight: 500;
-  letter-spacing: 0.32em;
-  color: rgba(172, 218, 232, 0.56);
-  text-shadow: 0 1px 6px rgba(2, 14, 24, 0.85);
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-label, "Noto Sans SC", sans-serif);
+  font-size: 13.5px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  line-height: 1.35;
+  color: rgba(192, 236, 246, 0.78);
+  text-shadow: 0 1px 8px rgba(2, 14, 24, 0.92);
   transition: color 0.32s var(--ease);
 }
 
-.title-btn__meta {
-  position: relative;
-  margin-top: 2px;
-  padding-left: 0.14em;
-  font-family: var(--font-label, "Noto Sans SC", sans-serif);
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0.14em;
-  color: rgba(182, 232, 242, 0.72);
-  text-shadow: 0 1px 8px rgba(2, 14, 24, 0.9);
+.title-btn__sep {
+  font-style: normal;
+  margin: 0 0.55em;
+  color: rgba(164, 224, 238, 0.48);
 }
 
 /* Primary action (Continue / Begin) subtly lit at rest */
@@ -820,9 +923,9 @@
   filter: drop-shadow(0 0 8px rgba(144, 246, 242, 0.95));
 }
 
-.title-btn:hover .title-btn__en,
-.title-btn:focus-visible .title-btn__en {
-  color: rgba(206, 242, 252, 0.86);
+.title-btn:hover .title-btn__meta,
+.title-btn:focus-visible .title-btn__meta {
+  color: rgba(218, 248, 255, 0.92);
 }
 
 .title-btn:active {
@@ -840,10 +943,10 @@
   gap: 14px;
   margin: 0;
   font-family: var(--font-label, "Montserrat", sans-serif);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.24em;
-  color: rgba(176, 218, 232, 0.48);
+  letter-spacing: 0.20em;
+  color: rgba(184, 224, 238, 0.54);
   text-shadow: 0 1px 8px rgba(2, 14, 24, 0.9);
   pointer-events: none;
   user-select: none;
@@ -863,14 +966,21 @@
   .brand-logo *,
   .title-btn,
   .title__brand,
-  .title__motes i {
+  .title__motes i,
+  .title__depth-far i,
+  .title__bokeh-near i {
     animation: none !important;
   }
   .brand-logo .bl-depth--far,
-  .brand-logo .bl-depth--near {
+  .brand-logo .bl-depth--near,
+  .title__media,
+  .title__content,
+  .title__motes {
     transform: none;
   }
-  .title__motes {
+  .title__motes,
+  .title__depth-far,
+  .title__bokeh-near {
     display: none;
   }
   .title-screen,
@@ -892,8 +1002,7 @@
   filter: blur(8px) brightness(.63) saturate(.92);
 }
 .title-screen[inert] .title__frame * { animation-play-state: paused !important; }
-.stage[data-title="system"] .hud { z-index: 12; }
-.stage[data-title="system"]:has(> .save-folio:not([hidden])) .hud { display: none; }
+.stage:is([data-title="system"],[data-title="folio"]) .hud { z-index: 12; }
 .stage[data-reduced-motion] .title__frame { transition-duration: .14s; }
 @media (prefers-reduced-motion: reduce) {
   .title__frame { transition-duration: .14s; }

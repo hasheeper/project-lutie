@@ -119,7 +119,7 @@ export function startStage(L, consoleSignals, { deferLoop = false } = {}) {
   // A knock on the glass. Not while the pane is the map: she is not behind it then, and it is the model being touched.
   // Nor while it is the concept web, where a touch draws threads. The first knock she hears is noted there: a beat.
   stage.addEventListener('pointerdown', (e) => {
-    if (stage.dataset.route === 'title' || stage.dataset.routing || stage.hasAttribute('data-memory-replay') || stage.dataset.room === 'office'
+    if (stage.dataset.route === 'title' || stage.dataset.routing || stage.hasAttribute('data-opening') || stage.hasAttribute('data-memory-replay') || stage.dataset.room === 'office'
         || stage.dataset.title === 'open' || stage.dataset.title === 'leaving') return;
     const reaction = knock(L.store.get('mode'), !!e.target.closest('.w'));
     if (!reaction) return;
@@ -142,7 +142,7 @@ export function startStage(L, consoleSignals, { deferLoop = false } = {}) {
 
   window.addEventListener('keydown', (e) => {
     // While the pane is the system sheet or the map, Escape closes that (system.js, map.js) and the view stays human.
-    if (stage.dataset.route === 'title' || stage.dataset.routing || L.store.get('mode') !== 'observe' || stage.hasAttribute('data-memory-replay')) return;
+    if (stage.dataset.route === 'title' || stage.dataset.routing || stage.hasAttribute('data-opening') || L.store.get('mode') !== 'observe' || stage.hasAttribute('data-memory-replay')) return;
     if (!stage.hasAttribute('data-modal') && stage.dataset.place !== 'shore' && (e.key === 'v' || e.key === 'V')) L.Sense.toggle();
     if (e.key === 'Escape') L.store.set('view', 'human');
   });

@@ -1,70 +1,70 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { slotIds, slotNoteLimit, type Slot } from '../../browser/store-v3';
 import type { SystemHost } from './host';
 import { dateLabel, hydration, pad, summary, useSaveTools } from './save-tools';
 
-type Mode = 'save' | 'load';
+import SheetNav from './SheetNav.vue';
+import SystemChoice from './SystemChoice.vue';
+import { MARK, type ChoiceRow } from './pages';
+import { useSheet } from './sheet';
+
+const tabs = [{zh:'存入',key:'save'}, {zh:'读取',key:'load'}, {zh:'维护',key:'archive'}] as const;
+type Mode = (typeof tabs)[number]['key'];
+// Vector-slimmed MingCute Line (Apache-2.0): archive-line / unarchive-line / database-backup-line.
+const marks = [
+  '<defs><path id="mcf0p" d="M11 14.186V11c.05-.755.802-1.269 1.5-.866c.152.088.278.214.366.366c.101.175.121.302.134.5v3.186c.253-.253.497-.575.862-.673c.731-.196 1.421.494 1.225 1.225c-.052.194-.128.299-.259.448l-2.121 2.121c-.204.179-.429.293-.707.293s-.503-.114-.707-.293l-2.121-2.121c-.131-.149-.207-.254-.259-.448c-.196-.731.494-1.421 1.224-1.225c.366.098.61.42.863.673m-6.114 6.807C3.798 20.894 3.04 20.092 3 19V7.414c.01-.296.067-.584.194-.853c.099-.209.235-.393.392-.561L6 3.586A2.12 2.12 0 0 1 7.414 3h9.172c.43.015.84.137 1.189.395l.225.191L20.414 6c.37.396.568.872.586 1.414V19c-.042 1.135-.865 1.958-2 2H5ZM5 9l.006 9.994h13.988L19 9Zm2.416-3.995L5.414 7h13.172l-2.002-1.995Z"/><mask id="mcf0m" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mcf0p" fill="#fff" stroke="#000" stroke-width="0.68" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-sheath" href="#mcf0p"/><use class="mc-core" href="#mcf0p" mask="url(#mcf0m)"/>',
+  '<defs><path id="mcf1p" d="M11 13.814c-.253.253-.497.575-.862.673c-.731.196-1.421-.494-1.225-1.225c.052-.194.128-.299.259-.448l2.121-2.121c.204-.179.429-.293.707-.293s.503.114.707.293l2.121 2.121c.131.149.207.254.259.448c.196.731-.494 1.421-1.225 1.225c-.365-.098-.609-.42-.862-.673V17c-.013.198-.033.325-.134.5a1 1 0 0 1-.607.466c-.656.176-1.217-.327-1.259-.966Zm-6.114 7.179C3.798 20.894 3.04 20.092 3 19V7.414c.01-.296.067-.584.194-.853c.099-.209.235-.393.392-.561L6 3.586A2.12 2.12 0 0 1 7.414 3h9.172c.43.015.84.137 1.189.395l.225.191L20.414 6c.37.396.568.872.586 1.414V19c-.042 1.135-.865 1.958-2 2H5ZM5 9l.006 9.994h13.988L19 9Zm2.416-3.995L5.414 7h13.172l-2.002-1.995Z"/><mask id="mcf1m" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mcf1p" fill="#fff" stroke="#000" stroke-width="0.68" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-sheath" href="#mcf1p"/><use class="mc-core" href="#mcf1p" mask="url(#mcf1m)"/>',
+  '<defs><path id="mcf2p" d="M5 10.405v2.044a.8.8 0 0 0 .057.298c.117.296.389.533.636.719c1.04.779 2.417 1.122 3.677 1.328q.964.156 1.941.192c.124.005.722-.017.967.053c.43.125.731.533.722.981a1 1 0 0 1-.307.701c-.396.381-.985.284-1.48.263c-2.154-.09-4.323-.509-6.213-1.579v2.044a.8.8 0 0 0 .057.298c.117.296.389.533.636.719c1.312.983 3.354 1.354 4.948 1.481l.67.039c.124.005.722-.017.967.053c.838.243.969 1.415.205 1.837c-.557.307-2.758.004-3.456-.112C6.792 21.393 3.097 20.291 3 17.5v-10c.038-1.087.673-1.969 1.531-2.594c3.075-2.24 8.847-2.3 12.354-1.228c1.474.45 3.379 1.333 3.941 2.897c.109.302.163.605.174.925v4l-.034.259c-.226.842-1.396.996-1.832.241c-.101-.175-.121-.302-.134-.5v-1.095c-3.791 2.146-10.209 2.146-14 0m6.311-5.391a14.8 14.8 0 0 0-3.1.433c-.96.246-2.017.6-2.761 1.288c-1.014.938-.021 1.656.893 2.132c.427.223.88.395 1.339.537c2.617.811 6.019.811 8.636 0c.769-.238 2.296-.823 2.625-1.657c.284-.721-.786-1.354-1.286-1.614c-1.85-.963-4.294-1.2-6.346-1.119m6.818 10.993c.204.204.407.386.484.676a1.01 1.01 0 0 1-.98 1.256c-.203-.003-.323-.051-.501-.142l-1.768-1.061c-.305-.212-.503-.522-.484-.906c.022-.455.35-.735.682-.999c1.206-.96 2.906-1.063 4.266-.388c.702.349 1.27.929 1.66 1.602c1.001 1.723.47 4.078-1.167 5.211a4.1 4.1 0 0 1-2.53.737c-1.303-.052-2.549-.81-3.215-1.926c-.243-.407-.408-.848-.139-1.292a1.01 1.01 0 0 1 1.374-.336c.314.19.405.528.621.801a2.02 2.02 0 0 0 2.512.521c1.396-.751 1.396-2.771 0-3.522c-.262-.141-.524-.194-.815-.232"/><mask id="mcf2m" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mcf2p" fill="#fff" stroke="#000" stroke-width="0.68" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-sheath" href="#mcf2p"/><use class="mc-core" href="#mcf2p" mask="url(#mcf2m)"/>',
+];
 const { root, host } = defineProps<{ root: HTMLElement; host: SystemHost }>();
 const { db, revision, message, file, report, ask, backup, importFile } = useSaveTools(host,'返回留影簿');
 const mode = ref<Mode>('load'), titleOnly = ref(false), visible = ref(false);
-const editing = ref(''), draft = ref(''), surface = ref<HTMLElement | null>(null);
-let origin: HTMLElement | null = null, locked: HTMLElement[] = [];
+const editing = ref(''), draft = ref('');
+const current = computed(() => tabs.findIndex(tab => tab.key === mode.value));
 const records = computed(() => {
   void revision.value;
   const current = db.currentMeta, auto = db.autoMeta;
-  return { current, auto, feature:auto ?? current, savedAt:db.savedAt, recording:db.autoRecord, corrupt:db.corrupt,
+  return { current, auto, reset:db.canReset, feature:auto ?? current, savedAt:db.savedAt, recording:db.autoRecord, corrupt:db.corrupt,
     cards:slotIds.map((id,i) => ({ id, number:pad(i+1), slot:db.slots.find(s => s.id === id) })) };
 });
 const featureScene = computed(() => host.resolveScene(records.value.feature.locationKey));
 const focus = (selector: string) => root.querySelector<HTMLElement>(selector)?.focus({preventScroll:true});
 
-function open(initialMode: Mode, options?: {fromTitle?: boolean}) {
-  if (visible.value || host.stage.dataset.modal) return;
-  titleOnly.value = !!options?.fromTitle || host.inTitleMenu();
-  mode.value = titleOnly.value ? 'load' : initialMode;
-  origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  if (!origin || origin === document.body) origin = titleOnly.value
-    ? host.stage.querySelector('[data-title-action="load"]') : host.stage.querySelector('[data-dialog-save]');
-  locked = Array.from(host.stage.children).filter((el): el is HTMLElement =>
-    el instanceof HTMLElement && el !== root && el.id !== 'actionConfirm' && !el.inert);
-  locked.forEach(el => { el.inert = true; });
-  root.hidden = false;
-  root.dataset.mode = mode.value;
-  host.stage.dataset.modal = 'folio';
-  visible.value = true;
-  message.value = '';
-  nextTick(() => {
-    surface.value?.replaceChildren(host.bakeFolio(titleOnly.value));
-    focus('[data-folio-mode][aria-pressed="true"]');
-  });
-}
-function close(returnFocus = true) {
-  if (!visible.value || host.stage.dataset.modal !== 'folio') return;
-  visible.value = false;
-  root.hidden = true;
-  delete host.stage.dataset.modal;
-  locked.forEach(el => { el.inert = false; });
-  locked = [];
-  editing.value = '';
-  if (returnFocus) {
-    const action = origin?.dataset.titleAction;
-    host.refreshTitle();
-    if (origin?.isConnected) origin.focus({preventScroll:true});
-    else (host.stage.querySelector<HTMLElement>('[data-title-action="' + (action ?? 'load') + '"]')
-      ?? host.stage.querySelector<HTMLElement>('[data-title-action="enter"]'))?.focus({preventScroll:true});
-  }
-  origin = null;
-}
-defineExpose({open,close});
-
-function switchMode(next: Mode) {
+const recordChoice = computed<ChoiceRow>(() => ({
+  kind:'choice', zh:'自动记录', mark:'drop', options:['开启','关闭'], value:records.value.recording ? 0 : 1,
+  apply: i => titleOnly.value ? db.setSetting('autoRecord', i === 0) : host.run.setAutoRecord(i === 0),
+}));
+function select(next: Mode) {
   if (next === 'save' && titleOnly.value) return;
   mode.value = next;
   root.dataset.mode = next;
   editing.value = '';
   message.value = '';
+  if (visible.value) host.showFolioFace(current.value);
+  if (next === 'archive') nextTick(host.mountFolioGlass);
 }
+function open(initialMode: Mode = 'save', options?: {fromTitle?: boolean}) {
+  if (host.stage.dataset.modal) return;
+  titleOnly.value = Boolean(options?.fromTitle || host.inTitleMenu());
+  select(titleOnly.value && initialMode === 'save' ? 'load' : initialMode);
+  host.store.set('view','human');
+  host.store.set('mode','folio');
+}
+const isOpen = () => host.store.get('mode') === 'folio';
+const toggle = () => { if (isOpen()) close(); else open(); };
+const close = useSheet(host, root, {
+  mode:'folio', entry:'#folioEntry', label:'留影', faces:tabs.length, toggle, warm:host.warmFolioFace,
+  escape: () => { if (editing.value) finishNote(false); else close(); },
+  active(on) {
+    visible.value = on;
+    if (on) host.showFolioFace(current.value);
+    else editing.value = '';
+  },
+});
+onMounted(host.mountFolioGlass);
+defineExpose({open,close,toggle,isOpen});
+
 async function act(id: string, slot?: Slot) {
   if (!visible.value || editing.value) return;
   const auto = id === 'auto';
@@ -115,73 +115,49 @@ async function recover() {
   report(ok,'已保留损坏原件');
   if (ok) host.enterLoaded();
 }
-function onKey(event: KeyboardEvent) {
-  event.stopPropagation();
-  if (event.isComposing || event.keyCode === 229) return;
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    if (!event.repeat) editing.value ? finishNote(false) : root.querySelector<HTMLButtonElement>('[data-folio-close]')?.click();
-  } else if (event.key === 'Tab') {
-    const buttons = [...root.querySelectorAll<HTMLElement>('button:enabled,input:not([type=file])')].filter(el => el.getClientRects().length && !el.closest('[inert]'));
-    const first = buttons[0], last = buttons.at(-1);
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-  }
+async function reset() {
+  if (!await ask('重置本轮观测？','回到本轮起点，已封存的档案会保留。','重置本轮',true)) return;
+  const ok = host.restore(() => db.reset());
+  report(ok,'本轮已重置');
+  if (ok) host.enterLoaded();
 }
-const stop = (event: Event) => event.stopPropagation();
-onMounted(() => {
-  root.addEventListener('keydown',onKey);
-  for (const type of ['pointerdown','pointerup','click','wheel','contextmenu']) root.addEventListener(type,stop);
-});
-onBeforeUnmount(() => {
-  close(false);
-  root.removeEventListener('keydown',onKey);
-  for (const type of ['pointerdown','pointerup','click','wheel','contextmenu']) root.removeEventListener(type,stop);
-});
+async function clearAll() {
+  if (await ask('清空全部记录？','自动档、手动留影、静置柜晶核、历代档案和研究事实都将清空。','确认清空全部记录',true))
+    report(host.restore(() => db.clearAll()),'全部观测记录已清空');
+}
 </script>
 
 <template>
-  <div v-show="visible" class="folio-plate">
-    <div ref="surface" class="folio-glass" aria-hidden="true"></div>
-    <header class="folio-head">
-      <h2>观测留影簿</h2>
-      <div class="folio-modes" role="group" aria-label="存读模式">
-        <button data-folio-mode="save" :disabled="titleOnly" :aria-pressed="mode === 'save'" @click="switchMode('save')">存入留影</button>
-        <button data-folio-mode="load" :aria-pressed="mode === 'load'" @click="switchMode('load')">读取留影</button>
+  <div class="sheet__hit"></div>
+  <header class="heading sheet__head folio-sheet__head"><h2>观测留影</h2></header>
+  <SheetNav label="留影分页" prefix="folioNav" :pages="tabs" :marks="marks" :positions="host.folioNav"
+    :current="current" :disabled="titleOnly ? 0 : undefined" @select="select(tabs[$event].key)" />
+  <div v-if="visible" class="folio-sheet__pages" role="tabpanel" :aria-label="tabs[current].zh">
+    <template v-if="mode !== 'archive'">
+      <h3 class="sect"><b>自动留影</b><i class="folio-dot" :data-recording="records.recording" role="img"
+        :aria-label="records.recording ? '自动记录开启' : '自动记录暂停'" :title="records.recording ? '自动记录开启' : '自动记录暂停'"></i></h3>
+      <div v-if="records.corrupt !== null" class="folio-auto is-corrupt">
+        <span>自动记录无法读取</span>
+        <button class="folio-action" @click="host.download(records.corrupt,'lutie-corrupt.json')">导出原始损坏数据</button>
+        <button class="folio-action" @click="recover">忽略并开启新观测</button>
       </div>
-      <button data-folio-close class="folio-close" aria-label="关闭留影簿" title="关闭（Esc）" @click="close()">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12 M16 4 4 16"/></svg>
-      </button>
-    </header>
-
-    <template v-if="visible">
-      <section v-if="records.corrupt !== null" class="folio-auto is-corrupt" aria-label="自动记录损坏">
-        <div><h3>自动记录无法读取</h3><p>原始记录已保留，可先导出一份副本。</p></div>
-        <button @click="host.download(records.corrupt,'lutie-corrupt.json')">导出原始损坏数据</button>
-        <button @click="recover">忽略并开启新观测</button>
-      </section>
-      <section v-else class="folio-auto" aria-label="此刻自动留影">
-        <div class="folio-photo save-photo"><img :src="featureScene.src" alt="" draggable="false"></div>
-        <div class="folio-auto__text">
-          <h3><small>自动留影
-            <i class="folio-dot" :data-recording="records.recording" role="img"
-              :aria-label="records.recording ? '自动记录开启' : '自动记录暂停'" :title="records.recording ? '自动记录开启' : '自动记录暂停'"></i>
-          </small><span class="folio-place">{{ featureScene.place }}</span><em class="folio-season__sub"> · {{ records.feature.seasonTitle }}</em>
-            <small v-if="records.feature.runIndex > 1">第 {{ records.feature.runIndex }} 轮</small>
-          </h3>
+      <div v-else class="folio-auto">
+        <div class="folio-photo"><img :src="featureScene.src" alt="" draggable="false"></div>
+        <div class="folio-auto__text"><div class="folio-season"><span class="folio-place">{{ featureScene.place }}</span>
+          <em class="folio-season__sub"> · {{ records.feature.seasonTitle }}</em></div>
           <p class="folio-quote" :title="records.feature.excerpt">「{{ records.feature.excerpt }}」</p>
         </div>
         <time>{{ dateLabel(records.savedAt) }}</time>
-        <button :disabled="!!editing || (mode === 'load' && !records.auto)" @click="act('auto')">{{ mode === 'save' ? '更新自动档' : '读取自动档' }}</button>
-      </section>
-
+        <button class="folio-action" :disabled="!!editing || (mode === 'load' && !records.auto)" @click="act('auto')">{{ mode === 'save' ? '更新自动档' : '读取自动档' }}</button>
+      </div>
+      <h3 class="sect"><b>手动留影</b></h3>
       <div class="folio-grid" aria-label="手动留影">
         <article v-for="{id,number,slot} in records.cards" :key="id" :data-slot="id" class="folio-card" :class="{'is-blank':!slot}">
           <button class="folio-main" :disabled="(!slot && mode === 'load') || !!editing"
             :aria-describedby="slot && editing !== id ? id+'-description' : undefined"
             :aria-label="(mode === 'save' ? (slot ? '覆盖留影 ' : '封存留影 ') : '读取留影 ') + number" @click="act(id,slot)">
-            <span class="folio-photo" :class="slot ? 'save-photo' : 'is-unexposed'">
-              <span v-if="slot" class="folio-print"><img :src="host.resolveScene(slot.meta.locationKey).src" alt="" draggable="false"></span>
+            <span class="folio-photo" :class="{'is-unexposed': !slot}">
+              <img v-if="slot" :src="host.resolveScene(slot.meta.locationKey).src" alt="" draggable="false">
               <svg v-else class="folio-watermark" viewBox="0 0 52 62" fill="none" aria-hidden="true">
                 <path d="M23 5C20 17 9 24 9 35a14 14 0 0 0 28 0c0-10-10-18-14-30Z M13 35q0 10 9 11"/>
                 <path d="M39 13q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8Z"/>
@@ -190,12 +166,10 @@ onBeforeUnmount(() => {
             </span>
             <span v-if="slot && editing !== id" class="folio-copy" :id="id+'-description'">
               <span class="folio-season"><span class="folio-place">{{ host.resolveScene(slot.meta.locationKey).place }}</span><em class="folio-season__sub"> · {{ slot.meta.seasonTitle }}</em>
-                <small v-if="slot.meta.runIndex > 1">第 {{ slot.meta.runIndex }} 轮</small>
               </span>
-              <span :class="slot.note ? 'folio-hand' : 'folio-quote'" :title="slot.meta.excerpt">{{ slot.note || '「' + slot.meta.excerpt + '」' }}</span>
+              <span :class="slot.note ? 'folio-hand' : 'folio-quote'" :title="slot.note || slot.meta.excerpt">{{ slot.note || '「' + slot.meta.excerpt + '」' }}</span>
               <span class="folio-imprints"><span>第 {{ pad(slot.meta.cycle) }} 年
                 <i class="folio-dot" :data-hyd="slot.meta.hydKind" :title="'凝润 · ' + hydration[slot.meta.hydKind]" role="img" :aria-label="'凝润' + hydration[slot.meta.hydKind]"></i>
-                <i v-if="slot.meta.hasMind" class="folio-mind" role="img" aria-label="心智已启" title="心智已启">✦</i>
               </span><time>{{ dateLabel(slot.savedAt) }}</time>
               </span>
             </span>
@@ -206,13 +180,13 @@ onBeforeUnmount(() => {
           </button>
           <div v-if="slot && !editing" class="folio-tools">
             <button data-edit-note :aria-label="'编辑便签 ' + number" title="编辑便签" @click="edit(slot)">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 13-1 4 4-1 9-9-3-3Z M11 6l3 3"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><defs><path :id="'mced-'+id" d="M3.738 20.967c-.454-.122-.712-.516-.742-.966v-5.243c.015-.43.137-.84.395-1.189l.191-.225L13.896 3.03c.69-.638 1.714-.781 2.515-.25l.313.25l4.243 4.243c.771.834.771 1.994 0 2.828l-2.433 2.433l-7.881 7.881c-.396.37-.872.567-1.414.586H3.996Zm1.263-6.207l-.005 4.241l4.241-.005l7.176-7.169l-4.243-4.242Zm8.583-8.59l4.243 4.243l1.714-1.726l-4.231-4.231Z"/><mask :id="'mcedm-'+id" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use :href="'#mced-'+id" fill="#fff" stroke="#000" stroke-width="0.38" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-core" :href="'#mced-'+id" :mask="'url(#mcedm-'+id+')'"/></svg>
             </button>
             <button :aria-label="'删除留影 ' + number" title="删除留影" @click="remove(slot)">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10 M15 5 5 15"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><defs><path :id="'mcdl-'+id" d="M10.586 12.001L4.929 6.344c-.359-.41-.404-1.01 0-1.414c.404-.405 1.005-.359 1.414 0L12 10.586l5.657-5.656c.409-.359 1.01-.404 1.414 0s.359 1.005 0 1.414l-5.657 5.657l5.657 5.656c.359.41.404 1.011 0 1.415s-1.005.359-1.414 0L12 13.415l-5.657 5.657c-.409.359-1.01.404-1.414 0s-.359-1.005 0-1.414Z"/><mask :id="'mcdlm-'+id" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use :href="'#mcdl-'+id" fill="#fff" stroke="#000" stroke-width="0.38" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-core" :href="'#mcdl-'+id" :mask="'url(#mcdlm-'+id+')'"/></svg>
             </button>
           </div>
-          <form v-if="editing === id" class="folio-note-editor" @submit.prevent="finishNote(true)">
+          <form v-if="editing === id" class="folio-note-editor" @keydown.enter="($event.isComposing || $event.keyCode === 229) && $event.preventDefault()" @submit.prevent="finishNote(true)">
             <label :for="'note-'+id">留影 {{ number }} · 手写便签</label>
             <input :id="'note-'+id" :value="draft" autocomplete="off" placeholder="写给这一刻（最多 28 字）"
               @input="updateDraft" @compositionend="updateDraft">
@@ -220,11 +194,22 @@ onBeforeUnmount(() => {
           </form>
         </article>
       </div>
-      <footer class="folio-foot">
-        <span role="status">{{ message }}</span>
-        <button @click="backup">导出备份</button><button @click="file?.click()">导入备份</button>
-        <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile">
-      </footer>
     </template>
+    <div v-else class="folio-archive">
+      <h3 class="sect"><b>记录</b></h3>
+      <div class="row"><svg class="row__mark" viewBox="0 0 24 24" aria-hidden="true"><path :d="MARK.drop"/></svg>
+        <span class="row__name">自动记录</span><SystemChoice :row="recordChoice" :shape="host.lobes"/></div>
+      <h3 class="sect"><b>备份</b></h3>
+      <div class="row"><svg class="row__mark" viewBox="0 0 24 24" aria-hidden="true"><path :d="MARK.depth"/></svg>
+        <span class="row__name">本机存档</span>
+        <div class="folio-actions"><button class="folio-action" @click="backup">导出备份</button><button class="folio-action" @click="file?.click()">导入备份</button>
+          <input ref="file" type="file" accept=".json,application/json" hidden @change="importFile"></div></div>
+      <h3 class="sect"><b>重置</b></h3>
+      <div class="row"><svg class="row__mark" viewBox="0 0 24 24" aria-hidden="true"><path :d="MARK.clock"/></svg>
+        <span class="row__name">观测进度</span><div class="folio-actions is-danger">
+          <button class="folio-action" :disabled="!records.reset" @click="reset">重置本轮</button>
+          <button class="folio-action" @click="clearAll">清空全部记录</button></div></div>
+    </div>
   </div>
+  <p class="folio-receipt" role="status" aria-live="polite">{{ message }}</p>
 </template>

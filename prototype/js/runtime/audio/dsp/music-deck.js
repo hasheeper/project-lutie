@@ -1,7 +1,21 @@
 import { linearFrom, rampLinear } from "../core/params.js";
+export const BGM_META = {
+    'title-raindrop': { slug: 'title-raindrop', title: 'RainDrop', artist: 'PeriTune' },
+    'opening-childhood': { slug: 'opening-childhood', title: 'Childhood', artist: 'Scott Buckley' },
+    'terminal-quiet-ocean': { slug: 'terminal-quiet-ocean', title: 'Quiet Ocean', artist: 'PeriTune' },
+    'window-sleep': { slug: 'window-sleep', title: 'Sleep', artist: 'Scott Buckley' },
+    'window-reverie': { slug: 'window-reverie', title: 'Reverie', artist: 'Scott Buckley' },
+    'window-growing-up': { slug: 'window-growing-up', title: 'Growing Up', artist: 'Scott Buckley' },
+    'living-elementary': { slug: 'living-elementary', title: 'Elementary', artist: 'Scott Buckley' },
+    'waning-hiraeth': { slug: 'waning-hiraeth', title: 'Hiraeth', artist: 'Scott Buckley' },
+};
+export const OPENING_BGM_TRACKS = ['opening-childhood'];
 export function resolveMusicSlot({ base, overlay, cycle }) {
     if (base === 'title') {
         return { slotKey: 'title', tracks: ['title-raindrop'], breathSec: 4 };
+    }
+    if (base === 'opening') {
+        return { slotKey: 'opening', tracks: OPENING_BGM_TRACKS, breathSec: 4 };
     }
     if (overlay === 'terminal') {
         return { slotKey: 'terminal', tracks: ['terminal-quiet-ocean'], breathSec: 3 };
@@ -14,7 +28,7 @@ export function resolveMusicSlot({ base, overlay, cycle }) {
     }
     return {
         slotKey: 'window',
-        tracks: ['window-sleep', 'window-reverie'],
+        tracks: ['window-sleep', 'window-reverie', 'window-growing-up'],
         breathSec: 12,
     };
 }
@@ -23,12 +37,15 @@ export class MusicDeck {
     baseUrl;
     cache = new Map();
     cursors = new Map();
+    listeners = new Set();
     abort = new AbortController();
     active;
     fading = new Set();
     pendingTimer;
+    currentPlan;
     currentSlotKey = '';
     currentTrackSlug = '';
+    pendingTrackSlug = '';
     epoch = 0;
     disposed = false;
     constructor(engine, sampleBase) {
@@ -41,29 +58,74 @@ export class MusicDeck {
     get currentSlot() {
         return this.currentSlotKey;
     }
+    get state() {
+        const slug = this.currentTrackSlug;
+        const meta = BGM_META[slug];
+        const tracks = this.currentPlan?.tracks ?? [];
+        const idx = slug ? tracks.indexOf(slug) : -1;
+        return {
+            slug,
+            title: meta?.title ?? slug,
+            artist: meta?.artist ?? '',
+            slotKey: this.currentSlotKey,
+            index: idx >= 0 ? idx : 0,
+            total: tracks.length,
+            canSwitch: tracks.length > 1,
+            playing: Boolean(this.active && !this.active.stopped),
+        };
+    }
+    onTrackChange(fn) {
+        this.listeners.add(fn);
+        return () => {
+            this.listeners.delete(fn);
+        };
+    }
+    emit() {
+        const snapshot = this.state;
+        for (const fn of this.listeners)
+            fn(snapshot);
+    }
     sync(context, crossfadeSec = 2.0) {
         if (this.disposed || !this.engine.ready)
             return;
         const plan = resolveMusicSlot(context);
-        if (plan.slotKey === this.currentSlotKey && (this.active || this.pendingTimer))
+        if (plan.slotKey === this.currentSlotKey && (this.active || this.pendingTimer || this.pendingTrackSlug))
             return;
+        this.currentPlan = plan;
         this.currentSlotKey = plan.slotKey;
         const idx = this.cursors.get(plan.slotKey) ?? 0;
         const slug = plan.tracks[idx % plan.tracks.length];
         this.cursors.set(plan.slotKey, (idx + 1) % plan.tracks.length);
-        if (this.active && !this.active.stopped && this.active.slug === slug)
+        if (this.active && !this.active.stopped && this.active.slug === slug) {
+            this.emit();
             return;
+        }
         void this.playSlug(slug, plan, crossfadeSec);
+    }
+    next(crossfadeSec = 1.4) {
+        if (this.disposed || !this.engine.ready || !this.currentPlan || this.currentPlan.tracks.length <= 1)
+            return false;
+        const plan = this.currentPlan;
+        const refSlug = this.pendingTrackSlug || this.currentTrackSlug;
+        const currentPos = plan.tracks.indexOf(refSlug);
+        const nextIdx = ((currentPos >= 0 ? currentPos : 0) + 1) % plan.tracks.length;
+        const nextSlug = plan.tracks[nextIdx];
+        this.cursors.set(plan.slotKey, (nextIdx + 1) % plan.tracks.length);
+        void this.playSlug(nextSlug, plan, crossfadeSec);
+        return true;
     }
     stop(fadeSec = 1.2) {
         this.epoch++;
         this.clearPending();
+        this.currentPlan = undefined;
         this.currentSlotKey = '';
         this.currentTrackSlug = '';
+        this.pendingTrackSlug = '';
         if (this.active) {
             this.fadeOut(this.active, fadeSec);
             this.active = undefined;
         }
+        this.emit();
     }
     dispose() {
         if (this.disposed)
@@ -80,6 +142,7 @@ export class MusicDeck {
             this.killNow(track);
         this.fading.clear();
         this.cache.clear();
+        this.listeners.clear();
     }
     clearPending() {
         this.pendingTimer?.();
@@ -115,9 +178,14 @@ export class MusicDeck {
     async playSlug(slug, plan, crossfadeSec) {
         const token = ++this.epoch;
         this.clearPending();
+        this.pendingTrackSlug = slug;
         const buffer = await this.loadTrack(slug);
-        if (this.disposed || token !== this.epoch || this.currentSlotKey !== plan.slotKey || !buffer || !this.engine.ready)
+        if (this.disposed || token !== this.epoch || this.currentSlotKey !== plan.slotKey || !buffer || !this.engine.ready) {
+            if (token === this.epoch)
+                this.pendingTrackSlug = '';
             return;
+        }
+        this.pendingTrackSlug = '';
         const ctx = this.engine.ctx;
         const now = ctx.currentTime + 0.04;
         const prev = this.active;
@@ -136,6 +204,7 @@ export class MusicDeck {
         source.connect(gain).connect(this.engine.buses.bgm);
         const track = { slug, source, gain, stopped: false };
         this.active = track;
+        this.currentPlan = plan;
         this.currentTrackSlug = slug;
         source.onended = () => {
             source.onended = null;
@@ -160,6 +229,7 @@ export class MusicDeck {
             });
         };
         source.start(now);
+        this.emit();
     }
     fadeOut(track, fadeSec) {
         if (track.stopped)

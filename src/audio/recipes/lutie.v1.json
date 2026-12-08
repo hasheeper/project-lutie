@@ -44,6 +44,14 @@
         "voiceGlassLpfHz": 1150,
         "ambPumpGain": 0.1
       },
+      "opening": {
+        "bgmLpfHz": 12800,
+        "chamberSend": 0.46,
+        "roomSend": 0.06,
+        "guitarGain": 0,
+        "voiceGlassLpfHz": 1150,
+        "ambPumpGain": 0.12
+      },
       "window": {
         "bgmLpfHz": 14000,
         "chamberSend": 0.44,

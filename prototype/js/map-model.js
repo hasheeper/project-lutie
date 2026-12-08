@@ -8,4 +8,4 @@
 import { createOverview } from '../../design-studio/overview.js';
 import { addFields } from './map-fields.js';
 
-window.Lutie.Map.attach((canvas, options) => addFields(createOverview(canvas, options)));
+window.Lutie.Map.attach((canvas, options) => addFields(createOverview(canvas, { ...options, style: 'map' })));

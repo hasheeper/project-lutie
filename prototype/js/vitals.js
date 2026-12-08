@@ -215,7 +215,7 @@ export function installVitals(L, game, { changeVitals, forecast: predict, previe
   function paintCycle() {
     const cycle = state.cycle, run = game.get();
     const trigger = L.$('#briefTrigger');
-    const readable = L.store.get('view') === 'human' && L.store.get('mode') !== 'system';
+    const readable = L.store.get('view') === 'human' && !['system','folio'].includes(L.store.get('mode'));
     read.face.disabled = !readable;
     if (!readable) read.face.setAttribute('aria-pressed', 'false');
     trigger.disabled = !readable || !['brief', 'choose', 'web_step'].includes(run.phase);

@@ -8,7 +8,7 @@ import { fluidic } from './dsp/fluidic-ui.ts';
 import { sonar, DragFilamentVoice, heartbeat } from './dsp/sonar-bio.ts';
 import { ambience } from './dsp/ambience.ts';
 import { chamberMusic } from './dsp/generative-bgm.ts';
-import { MusicDeck } from './dsp/music-deck.ts';
+import { MusicDeck, type BgmState } from './dsp/music-deck.ts';
 import { SampleLibrary, playSample, type SampleManifest } from './dsp/sampler.ts';
 
 export { wav } from './core/audit.ts';
@@ -233,6 +233,9 @@ export async function createKomaSound(options: {
     music,
     bgm,
     get currentBgm() { return deck?.currentTrack ?? ''; },
+    get bgmState(): BgmState | null { return deck?.state ?? null; },
+    nextBgm(crossfadeSec = 1.4) { return bgmEnabled && deck ? deck.next(crossfadeSec) : false; },
+    onBgmChange(fn: (state: BgmState) => void) { return deck ? deck.onTrackChange(fn) : () => {}; },
     loadSamples(manifest: SampleManifest) { return samples?.load(manifest); },
     dispose() {
       score?.stop();

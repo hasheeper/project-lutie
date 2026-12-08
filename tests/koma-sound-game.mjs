@@ -55,6 +55,19 @@ try {
       return sound?.snapshots.base === base && sound.snapshots.overlay === overlay &&
         sound.snapshots.modulators.has('sense_lutie') === sense;
     }, { base, overlay, sense });
+    const startTestSignal = () => page.evaluate(() => {
+      // A near-silent signal keeps Chromium processing otherwise-idle gain nodes.
+      const { ctx, buses } = Lutie.Audio.sound.engine;
+      const signal = ctx.createConstantSource();
+      signal.offset.value = 0.00001;
+      Object.values(buses).forEach((bus) => signal.connect(bus));
+      signal.start();
+      window.testSignal = signal;
+    });
+    const stopTestSignal = () => page.evaluate(() => {
+      window.testSignal.stop();
+      window.testSignal.disconnect();
+    });
     const cue = id => page.waitForFunction(id => window.heard?.some(entry => entry.id === id), id);
     try {
       await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -72,7 +85,12 @@ try {
         return sound?.engine.ready && sound.engine.reverb.mode === 'Dattorro Worklet';
       });
       assert.equal(await page.evaluate(() => window.createdAudioContexts), 1);
+      await space('opening', 'none');
+      await page.waitForFunction(() => Lutie.Audio.sound.currentBgm === 'opening-childhood');
+      await page.locator('#openingSkip').waitFor({ state: 'visible' });
+      await page.locator('#openingSkip').click();
       await space('window', 'none');
+      await page.waitForFunction(() => !Lutie.Passage.busy());
       await page.waitForSelector('.lutie--live', { state: 'attached' });
       await page.evaluate(() => {
         const sound = Lutie.Audio.sound;
@@ -138,9 +156,9 @@ try {
       await shot('living');
 
       await page.locator('#sysEntry').click({ force: true });
-      await space('window', 'system_sheet');
+      await space('shore_living', 'system_sheet');
       const tabs = page.locator('#sheet [role="tab"]');
-      assert.equal(await tabs.count(), 5);
+      assert.equal(await tabs.count(), 4);
       assert.equal(await tabs.first().getAttribute('aria-selected'), 'true');
       const slider = page.getByRole('slider', { name: '总音量', exact: true });
       const track = await slider.boundingBox();
@@ -153,15 +171,7 @@ try {
       assert.ok(master > 0.25 && master < 0.55);
       await page.waitForFunction(gain => Math.abs(Lutie.Audio.sound.engine.master.gain.value - gain) < 0.01, master);
       assert.equal(await page.getByRole('slider', { name: '音乐', exact: true }).count(), 1);
-      await page.evaluate(() => {
-        // A near-silent signal keeps Chromium processing otherwise-idle gain nodes.
-        const { ctx, buses } = Lutie.Audio.sound.engine;
-        const signal = ctx.createConstantSource();
-        signal.offset.value = 0.00001;
-        Object.values(buses).forEach((bus) => signal.connect(bus));
-        signal.start();
-        window.testSignal = signal;
-      });
+      await startTestSignal();
       for (const [label, key, buses] of [
         ['音乐', 'audioBgm', ['bgm']],
         ['环境', 'audioAmbience', ['ambience']],
@@ -172,17 +182,15 @@ try {
         await page.waitForFunction(buses => buses.every(bus => Lutie.Audio.sound.engine.buses[bus].gain.value < 0.001), buses);
         await page.getByRole('slider', { name: label, exact: true }).press('End');
       }
-      const cutoff = await page.evaluate(() => Lutie.Audio.sound.engine.voiceFilter.frequency.value);
+      await page.waitForFunction(() => Math.abs(Lutie.Audio.sound.engine.voiceFilter.frequency.value - 18000) < 180);
       assert.equal(await page.getByRole('radiogroup', { name: '配乐风格' }).count(), 0);
       await page.getByRole('radiogroup', { name: '心跳回响' }).getByRole('radio', { name: '关闭' }).click();
       await page.getByRole('radiogroup', { name: '隔窗听感' }).getByRole('radio', { name: '拟真' }).click();
       assert.equal((await stored()).heartbeatEcho, false);
       assert.equal((await stored()).paneFilterVivid, true);
-      await page.waitForFunction(hz => Lutie.Audio.sound.engine.voiceFilter.frequency.value < hz * .8, cutoff);
-      await page.evaluate(() => {
-        window.testSignal.stop();
-        window.testSignal.disconnect();
-      });
+      // Ashore she is in the same room. The pane preference applies on return to a glass-separated space.
+      await page.waitForFunction(() => Math.abs(Lutie.Audio.sound.engine.voiceFilter.frequency.value - 18000) < 180);
+      await stopTestSignal();
       await page.locator('#sheet .page.is-on').evaluate(el => { el.scrollTop = 0; });
       await page.waitForFunction(() => !document.querySelector('.lutie').getAnimations()
         .some(animation => animation.transitionProperty === 'translate' && animation.playState === 'running'));
@@ -199,7 +207,7 @@ try {
       assert.equal(portrait.filter, 'none');
       await shot('settings');
       await tabs.last().click({ force: true });
-      await page.waitForFunction(() => document.querySelector('#sheet [data-glass="nav4"]').getAttribute('aria-selected') === 'true');
+      await page.waitForFunction(() => document.querySelector('#sheet [data-glass="nav3"]').getAttribute('aria-selected') === 'true');
       await page.locator('#sysEntry').click({ force: true });
       await space('shore_living', 'none');
       assert.ok(await page.evaluate(() => window.musicConnections > 0));
@@ -207,13 +215,14 @@ try {
       await page.goto(url + '#/title');
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('[data-title-action="load"]').click();
-      const folio = page.getByRole('dialog', { name: '观测留影簿' });
+      const folio = page.getByRole('region', { name: '观测留影' });
       await folio.waitFor();
       assert.equal(await folio.getAttribute('data-mode'), 'load');
       assert.equal(await folio.locator('[data-slot]:visible').count(), 6);
       assert.equal(await folio.evaluate(el => getComputedStyle(el).backdropFilter), 'none');
       assert.ok(await folio.locator('[data-folio-mode="save"]').isDisabled());
-      await folio.getByRole('button', { name: '关闭留影簿' }).click();
+      await space('title','system_sheet');
+      await page.locator('#folioEntry').click();
       const menuSettings = page.locator('[data-title-action="system"]');
       await page.waitForFunction(()=>getComputedStyle(document.querySelector('.title__frame')).filter.startsWith('blur(0px)'));
       // Sample from the click itself to catch a one-frame zoom or a cold sheet
@@ -240,6 +249,14 @@ try {
       assert.equal(await page.getByRole('radiogroup', { name: '隔窗听感' }).getByRole('radio', { name: '拟真' }).getAttribute('aria-checked'), 'true');
 
       await space('title','system_sheet');
+      await startTestSignal();
+      const paneChoice = page.getByRole('radiogroup', { name:'隔窗听感' });
+      await paneChoice.getByRole('radio',{name:'柔和'}).click();
+      await page.waitForFunction(() => Lutie.Audio.sound.engine.voiceFilter.frequency.value > 1000);
+      const soft = await page.evaluate(() => Lutie.Audio.sound.engine.voiceFilter.frequency.value);
+      await paneChoice.getByRole('radio',{name:'拟真'}).click();
+      await page.waitForFunction(hz => Lutie.Audio.sound.engine.voiceFilter.frequency.value < hz * .8, soft);
+      await stopTestSignal();
       await page.waitForFunction(()=>Lutie.Audio.sound.currentBgm === 'title-raindrop');
       const transition = await page.evaluate(()=>window.menuTransition);
       assert.ok(transition.every(s=>s.still && Math.abs(s.width-transition[0].width)<.1));

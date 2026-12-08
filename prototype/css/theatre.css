@@ -642,7 +642,7 @@
 /* Archived dialogue sits in the live AVG glass. Keep current-run instruments off the scene. */
 .memory-replay-head { display: none; }
 .stage[data-memory-replay] :is(.w-env, .w-cycle, .w-actions, .w-view, .w-air, .bubble--next,
-  .entry--system, .demo, .feedback-rack, .air-note, .imprint),
+  .entry--music, .entry--folio, .entry--system, .demo, .feedback-rack, .air-note, .imprint),
 .stage[data-memory-replay] #damp {
   visibility: hidden; pointer-events: none;
 }
@@ -682,6 +682,173 @@
   color: var(--ink-2); text-shadow: var(--ink-shadow);
   font: 400 14px/1.4 var(--font-label); letter-spacing: .12em;
 }
+
+/* Opening prologue reuses the existing #dialog glass/sill, .shore-frame, and smooth optical dissolves. */
+.opening-plates {
+  position: absolute; inset: -3%;
+  background: #040b11;
+  opacity: 0; transform: scale(1.035);
+  pointer-events: none; visibility: hidden;
+  transition: opacity 1.15s var(--ease-soft), transform 1.25s var(--ease-soft), visibility 0s linear 1.15s;
+  will-change: opacity, transform;
+}
+.opening-plates.is-shown {
+  opacity: 1; transform: scale(1); visibility: visible;
+  transition: opacity 0.65s var(--ease-soft), transform 0.85s var(--ease-soft), visibility 0s;
+}
+.opening-plates.is-instant,
+.opening-plates.is-instant .opening-plate {
+  transition: none !important;
+}
+.opening-plates.is-quick {
+  transition: opacity 0.36s var(--ease), transform 0.36s var(--ease), visibility 0s linear 0.36s;
+}
+.opening-plate {
+  position: absolute; inset: 0;
+  background: center / cover no-repeat;
+  opacity: 0;
+  transform-origin: 50% 42%;
+  transition: opacity 1.05s var(--ease-soft);
+  will-change: opacity, transform;
+}
+.opening-plate.is-on {
+  opacity: 1;
+  animation: opening-breathe 22s ease-in-out infinite alternate;
+}
+.opening-plates__vignette {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(118% 96% at 50% 40%, transparent 42%, rgba(8, 5, 3, 0.56) 100%);
+}
+/* Seal the chamber & Lutie completely while CG plates play (without setting .lutie[hidden], so 2D Rig stays alive). */
+.stage[data-opening="scene"] .world--human,
+.stage[data-opening="scene"] .shore,
+.stage[data-opening="scene"] .shore-near {
+  opacity: 0;
+  transition: none;
+}
+@keyframes opening-breathe {
+  from { transform: scale(1.008); }
+  to   { transform: scale(1.048); }
+}
+.stage[data-reduced-motion] .opening-plates,
+.stage[data-reduced-motion] .opening-plate { animation: none !important; transition-duration: 0.16s; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .opening-plates, .opening-plate { animation: none !important; transition-duration: 0.16s; transform: none; }
+}
+
+/* Smooth glass-native HUD dissolve during opening: relies on native 0.8–1.0s opacity transitions
+   on .glass__body/.glass__light/[data-human] (never opacity on .glass root, never clobbering modes.css). */
+.imprint,
+.vein__etch,
+.vital-fractures,
+.w-view__halo {
+  transition: opacity 0.85s var(--ease);
+}
+.stage[data-opening] .hud :is(.w-env, .w-cycle, .w-actions .bubble, .w-view, .w-air, .bubble--next, .entry--music, .entry--folio, .entry--system) :is(.glass__body, .glass__light, [data-human]),
+.stage[data-opening] .hud :is(.vein, .vein__etch, .vital-fractures, .dial, .w-view__dial, .w-view__halo, .w-view__crystal, .w-view__gem, .w-view__label),
+.stage[data-opening] .imprint {
+  opacity: 0 !important;
+  transition-duration: 0.32s;
+}
+.stage[data-opening] :is(.w-env, .w-cycle, .w-actions, .w-view, .w-air, .bubble--next,
+  .entry--music, .entry--folio, .entry--system, .demo, .feedback-rack, .air-note, #damp) {
+  pointer-events: none;
+}
+.stage[data-opening] :is(.demo, .feedback-rack, .air-note, #damp) { visibility: hidden; }
+.stage[data-opening] .bubble--shortcut.has-news::after { opacity: 0 !important; animation: none !important; }
+
+.stage[data-opening] .w-dialog { visibility: visible; pointer-events: auto; }
+.stage[data-opening] .w-dialog__whisper {
+  visibility: visible;
+  transition: opacity 0.36s var(--ease-soft);
+}
+.stage[data-opening="scene"] .w-dialog[data-speaker="inner"] .w-dialog__whisper { inset: 44px 64px 28px 59px; }
+.stage[data-opening] .w-dialog.is-opening-hushed .w-dialog__whisper,
+.stage[data-opening] .w-dialog.is-opening-hushed .shore-frame,
+.stage[data-opening] .w-dialog.is-opening-hushed > .glass__body,
+.stage[data-opening] .w-dialog.is-opening-hushed > .glass__light,
+.stage[data-opening] .w-dialog.is-opening-hushed .w-dialog__tag > .glass__body,
+.stage[data-opening] .w-dialog.is-opening-hushed .w-dialog__tag > .glass__light,
+.stage[data-opening] .w-dialog.is-opening-hushed .w-dialog__tag .w-dialog__drop,
+.stage[data-opening] .w-dialog.is-opening-hushed .w-dialog__tag .label {
+  opacity: 0 !important;
+  transition: opacity 0.28s var(--ease);
+}
+.stage[data-opening] .w-dialog > :is(.glass__body, .glass__light),
+.stage[data-opening] .w-dialog .shore-frame {
+  transition: opacity 0.55s var(--ease-soft);
+}
+.stage[data-opening] #line,
+.stage[data-opening] .dialog-tools,
+.stage[data-opening] .whisper-key { visibility: hidden; opacity: 0; pointer-events: none; }
+.stage[data-opening] .w-dialog[data-speaker="inner"] .w-dialog__tag > .glass__body,
+.stage[data-opening] .w-dialog[data-speaker="inner"] .w-dialog__tag > .glass__light,
+.stage[data-opening] .w-dialog[data-speaker="inner"] .w-dialog__tag .w-dialog__drop,
+.stage[data-opening] .w-dialog[data-speaker="inner"] .w-dialog__tag .label {
+  opacity: 0; transition: opacity 0.35s var(--ease);
+}
+.stage[data-opening] .w-dialog .w-dialog__next { right: 44px; bottom: 26px; opacity: 0; animation: none; }
+.stage[data-opening] .w-dialog.is-ready .w-dialog__next { opacity: 1; animation: twinkle 2.2s ease-in-out infinite; }
+.stage[data-opening="scene"] .shade__foot { opacity: 0.78; }
+
+.opening-head {
+  position: absolute; inset: 0; z-index: 6;
+  color: var(--ink); text-shadow: var(--ink-shadow);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.42s var(--ease-soft), visibility 0s linear 0.42s;
+}
+.opening-head[hidden] { display: none; }
+.stage[data-opening] .opening-head {
+  opacity: 1; visibility: visible;
+  transition: opacity 0.45s var(--ease-soft), visibility 0s;
+}
+.opening-head__stamp {
+  position: absolute; left: 68px; bottom: 96px;
+  display: grid; gap: 6px; padding-left: 16px;
+  border-left: 1.5px solid rgba(var(--room-light, 190, 228, 235), 0.62);
+  opacity: 0; transform: translateY(7px);
+  transition: opacity 0.55s var(--ease-soft), transform 0.6s var(--ease-soft), border-color 0.6s var(--ease);
+}
+.opening-head__stamp.is-shown {
+  opacity: 1; transform: translateY(0);
+}
+.opening-head__stamp strong {
+  font: 400 23px/1.3 var(--font-journal);
+  letter-spacing: .14em;
+  color: #f6feff;
+}
+.opening-head__stamp span {
+  display: inline-flex; align-items: center; gap: 12px;
+  color: rgba(var(--room-light, 206, 238, 246), 0.84);
+  font: 400 13px/1.35 var(--font-label);
+  letter-spacing: .18em;
+}
+.opening-head__stamp span::after {
+  content: ""; width: 44px; height: 1px;
+  background: linear-gradient(90deg, rgba(var(--room-light, 206, 238, 246), 0.52), transparent);
+}
+.opening-skip {
+  position: absolute; top: 44px; right: 64px;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 6px; border: 0; background: transparent;
+  color: rgba(232, 246, 252, 0.82);
+  font: 400 15px/1.3 var(--font-dialog);
+  letter-spacing: .22em; text-indent: .22em;
+  text-shadow: var(--ink-shadow);
+  pointer-events: none; cursor: pointer;
+  transition: color .24s var(--ease);
+}
+.stage[data-opening] .opening-skip { pointer-events: auto; }
+.opening-skip::after {
+  content: ""; position: absolute; left: 4px; right: 4px; bottom: 2px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(var(--room-light, 178, 232, 248), .92), transparent);
+  transform: scaleX(.24); opacity: 0;
+  transition: transform .28s var(--ease), opacity .24s var(--ease);
+}
+.opening-skip:is(:hover, :focus-visible) { color: #ffffff; outline: none; }
+.opening-skip:is(:hover, :focus-visible)::after { transform: scaleX(1); opacity: 1; }
+.stage[data-opening="knock"] { cursor: pointer; }
+.tap--guide { opacity: 0.86; }
 
 /* While the left-wing settle journal is open, put the main dialogue box away cleanly */
 .stage[data-scene="settle"] .w-dialog {
@@ -908,7 +1075,7 @@
   background: var(--ice-3);
 }
 
-.stage[data-mode="system"] .demo,
+.stage:is([data-mode="system"],[data-mode="folio"]) .demo,
 .stage[data-mode="web"] .demo,
 .stage[data-view="sense"] .demo {
   opacity: 0;
@@ -981,6 +1148,12 @@
   stroke-width: 1.45;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.dialog-tools svg.is-glyph, .dialog-backlog__close svg.is-glyph {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: none;
 }
 .dialog-tools button:is(:hover, :focus-visible) {
   color: var(--reading-ink);
@@ -1158,3 +1331,5 @@
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+.stage:has(#runSummary[open]) :is(.entry--music,.entry--folio,.entry--system) { visibility: hidden; }

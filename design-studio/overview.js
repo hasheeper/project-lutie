@@ -30,9 +30,10 @@ const TOWARD=.5;                                              // and how far it 
  * @param {HTMLCanvasElement} canvas
  * @param {object} [options]
  * @param {object} [options.parameters]  water, office and deck levels (space.mjs)
+ * @param {'workbench'|'map'} [options.style]  Selects the facility layout. Both use the same finishes and lighting.
  * @param {number[]} [options.margin]    px kept clear round the model: top, right, bottom, left
  */
-export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40]}={}) {
+export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40],style='workbench'}={}) {
   const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:true,premultipliedAlpha:true});
   renderer.setClearColor(0x000000,0);
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
@@ -42,7 +43,7 @@ export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40]}
   lighting.reach.set(.025,.08);
   const presentation=createPresentation(renderer),floorReflection=createFloorReflection(renderer),opticalPanels=createOpticalPanels(renderer);
 
-  const facility=createFacility(parameters),m=facility.metrics;scene.add(facility.root);
+  const facility=createFacility(parameters,{style}),m=facility.metrics;scene.add(facility.root);
   opticalPanels.bind(facility.root);
   addFloorReflection(facility.root.getObjectByName('living-floor').material,floorReflection);
 
@@ -119,8 +120,19 @@ export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40]}
   const marks=new Map(),middles=new Map(),volumes=new Map();
   for(const room of ROOMS){
     const [x1,z1,x2,z2]=room.bounds,floor=room.id==='office'?m.office:room.id==='habitat'?m.water:0,y=floor+(floor?.02:.035);
-    const material=createContourMaterial('cyan');material.depthTest=false;
-    const outline=createContour([[x1,z1],[x2,z1],[x2,z2],[x1,z2]].flatMap((p,i,all)=>[p[0],y,p[1],all[(i+1)%4][0],y,all[(i+1)%4][1],1]),material);
+    const corners=[[x1,z1],[x2,z1],[x2,z2],[x1,z2]];
+    const well=style==='map'&&room.id==='support';
+    const stepped=well||(style==='map'&&room.id==='office');
+    const material=createContourMaterial('cyan');material.depthTest=stepped;
+    const segments=corners.flatMap(([x,z],i)=>{
+      const [nextX,nextZ]=corners[(i+1)%4];
+      if(!stepped)return [x,y,z,nextX,y,nextZ,1];
+      // The near corner sits down in the well. Short marks follow each floor level.
+      const h=well&&i===0?m.office+.035:room.id==='office'&&z===z2?.035:y;
+      const dx=x===x1?.43:-.43,dz=z===z1?.43:-.43;
+      return [x+dx,h,z,x,h,z,1,x,h,z,x,h,z+dz,1];
+    });
+    const outline=createContour(segments,material);
     // Every side of it is toward the eye.
     setContourCenter(outline,[-POSITION[0]*20,-POSITION[1]*20,-POSITION[2]*20]);
     outline.renderOrder=9;outline.visible=false;outline.layers.enable(1);scene.add(outline);marks.set(room.id,outline);
@@ -234,6 +246,6 @@ export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40]}
       if(reflectionDue())floorReflection.render(scene,camera);
       presentation.render(scene,camera,{bloom:true,open:true,panels:opticalPanels});
     },
-    dispose(){facility.dispose();lighting.dispose();for(const geometry of batched)geometry.dispose();for(const outline of marks.values()){outline.geometry.dispose();outline.material.dispose();}renderer.dispose();},
+    dispose(){facility.dispose();lighting.dispose();shadowsOnly.dispose();for(const geometry of batched)geometry.dispose();for(const outline of marks.values()){outline.geometry.dispose();outline.material.dispose();}renderer.dispose();},
   };
 }

@@ -192,21 +192,9 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     if (!items.some(item => item.id === selectedItem)) selectedItem = null;
   }
 
-  function build() {
-    const plan = L.$('.map__plan');
-    const print = L.$('.map__print', plan);
-    const { w, h } = L.Map.BOX;
-
-    root = document.createElement('div');
-    root.className = 'rooms';
-    root.innerHTML =
-      ROOMS.map((_, i) => `<div class="rooms__shade" data-zone="${i}"></div><div class="rooms__grey" data-zone="${i}"></div>`).join('') +
-      `<svg class="rooms__lines" viewBox="0 0 ${w} ${h}" aria-hidden="true">` +
-      ROOMS.map((_, i) => `<polygon class="rooms__edge" data-zone="${i}"/>`).join('') +
-      '</svg>' +
-      '<i class="rooms__bead"></i>';
-    plan.appendChild(root);
-
+  // map.js prints fresh callouts each time it remounts the model.
+  function bindCallouts() {
+    const print = L.$('.map__print', stage);
     names = ROOMS.map((_, i) => L.$(`.callout[data-zone="${i}"]`, print));
     for (const name of names) {
       name.setAttribute('role', 'button');
@@ -219,8 +207,6 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     }
     leaders = ROOMS.map((_, i) => L.$(`.leader[data-zone="${i}"]`, print));
     pips = ROOMS.map((_, i) => L.$(`.map__pip[data-zone="${i}"]`, print));
-    veils = ROOMS.map((_, i) => L.$$(`[data-zone="${i}"]`, root));
-    bead = L.$('.rooms__bead', root);
 
     // What the names of things keep clear of, measured once: the zones' names do not move, and neither does what is written in them.
     fixed = names.map((el) => {
@@ -228,6 +214,22 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
       return [el.offsetLeft - (end ? el.offsetWidth : 0) - 12, el.offsetTop - el.offsetHeight - 18, el.offsetWidth + 24, el.offsetHeight + 54];
     });
     inside = L.$$('.map__note', print).map((el) => ({ el, zone: Number(el.dataset.zone), wide: el.offsetWidth }));
+  }
+
+  function build() {
+    const plan = L.$('.map__plan');
+    const { w, h } = L.Map.BOX;
+    root = document.createElement('div');
+    root.className = 'rooms';
+    root.innerHTML =
+      ROOMS.map((_, i) => `<div class="rooms__shade" data-zone="${i}"></div><div class="rooms__grey" data-zone="${i}"></div>`).join('') +
+      `<svg class="rooms__lines" viewBox="0 0 ${w} ${h}" aria-hidden="true">` +
+      ROOMS.map((_, i) => `<polygon class="rooms__edge" data-zone="${i}"/>`).join('') +
+      '</svg>' +
+      '<i class="rooms__bead"></i>';
+    plan.appendChild(root);
+    veils = ROOMS.map((_, i) => L.$$(`[data-zone="${i}"]`, root));
+    bead = L.$('.rooms__bead', root);
 
     // On the rim, either side of the cell the views are chosen in: the way out, and the drop that goes in.
     const rim = document.createElement('div');
@@ -447,10 +449,11 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     shut = reach();
 
     L.Map.onPlace((m) => {
-      if (!root) {
+      if (model !== m) {
         model = m;
         floors = [m.metrics.water, m.metrics.office, 0, 0];
-        build();
+        bindCallouts();
+        if (!root) build();
         paint();
       }
       place(m);

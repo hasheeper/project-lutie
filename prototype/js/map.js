@@ -2,8 +2,8 @@
 
    A model of the place, standing in the pane. The model is not drawn here:
    it is the overview of the design workbench (design-studio/overview.js) —
-   the same rooms, the same finish, the same light — on a canvas with nothing
-   behind it, so the water of the room shows round it and through its glass.
+   the same rooms with the map's cutaway finish, on a transparent canvas
+   so the water of the room shows round it and through its glass.
    It is a module, so it arrives after everything else (map-model.js) and is
    handed to `attach`. Until then, and if it cannot be had (a page opened
    straight from disk cannot load a module), the map has its title and says
@@ -59,7 +59,7 @@
   const ZONES = [
     { from: [1004, 710], run: 1, lead: 16, mark: (m) => [-5.6, m.water, -1.6] },       // 01 水域与亲水台 (clean water inside bayR)
     { from: [378, 692], run: -1, lead: 0, mark: (m) => [0.6, m.office, -3.3] },        // 02 错层观察室   (inside bayL)
-    { from: [384, 212], run: -1, lead: 0, mark: () => [5.6, 0, -1.2] },                // 03 维生与培育区 (inside bayL, clears 设施空间视图)
+    { from: [384, 212], run: -1, lead: 0, mark: () => [6.31, 1.105, -1.85] },          // 03 维生与培育区, on the outer cut edge above the service bench
     { from: [992, 224], run: 1, lead: 16, mark: () => [-2.4, 0, 3.4] },                // 04 人类生活区   (inside bayR)
   ];
   const OUT = 0.78;                         // how far outside the plate its sizes are set out, m

@@ -20,7 +20,8 @@
   opacity: 0;
 }
 
-.stage[data-mode="system"] .sys-etch {
+.stage:is([data-mode="system"], [data-mode="folio"]) .sys-etch {
+  visibility: visible;
   opacity: 1;
 }
 
@@ -42,11 +43,15 @@
   transition: translate 1s var(--ease), visibility 0s linear 0.8s;
 }
 
-.stage[data-mode="system"] .sheet {
+.sheet[aria-hidden="false"] {
   visibility: visible;
   translate: 0 0;
   transition: translate 1s var(--ease), visibility 0s;
 }
+
+/* When switching directly, retire the previous face in the same frame. */
+.stage[data-mode="system"] #saveFolio,
+.stage[data-mode="folio"] #sheet { display: none; }
 
 /* A touch on the film is not a knock on the glass. */
 .sheet__hit {
@@ -66,9 +71,9 @@
   transition: opacity 0.6s var(--ease);
 }
 
-.stage[data-mode="system"] .sheet__head,
-.stage[data-mode="system"] .sheet__pages,
-.stage[data-mode="system"] .nav__label {
+.sheet[aria-hidden="false"] .sheet__head,
+.sheet[aria-hidden="false"] .sheet__pages,
+.sheet[aria-hidden="false"] .nav__label {
   opacity: 1;
   transition: opacity 0.9s var(--ease) 0.25s;
 }
@@ -77,6 +82,9 @@
   left: 300px;
   top: 58px;
 }
+
+.sheet__head .heading__title span { order: -1; font: 400 24px/1.2 var(--font-journal); letter-spacing: .13em; }
+.sheet__head .heading__title b { font-size: 13px; color: var(--ice-2); }
 
 .sheet__pages {
   position: absolute;
@@ -283,7 +291,7 @@
   transition: opacity 0.55s var(--ease), visibility 0s linear 0.55s;
 }
 
-.stage[data-mode="system"] .sheet > .is-on {
+.sheet[aria-hidden="false"] > .is-on {
   opacity: 1;
   visibility: visible;
   transition: opacity 0.55s var(--ease), visibility 0s;
@@ -317,31 +325,31 @@
   transition-delay: 0s;
 }
 
-.stage[data-mode="system"] .nav > .glass__body,
-.stage[data-mode="system"] .nav > .glass__light {
+.sheet[aria-hidden="false"] .nav > .glass__body,
+.sheet[aria-hidden="false"] .nav > .glass__light {
   opacity: 1;
   transition-delay: calc(0.1s + var(--i) * 0.07s);
 }
 
 .nav .bubble__icon {
-  width: 52px;
-  height: 52px;
-  margin: -26px;
+  width: 40px;
+  height: 40px;
+  margin: -20px;
   stroke-width: 1.6;
   opacity: 0;
   filter: drop-shadow(0 0 4px rgba(var(--cyan-rgb), 0.5));
   transition: opacity 0.6s var(--ease), filter 0.6s var(--ease);
 }
 
-.stage[data-mode="system"] .nav .bubble__icon {
+.sheet[aria-hidden="false"] .nav .bubble__icon {
   opacity: 0.56;
 }
 
-.stage[data-mode="system"] .nav:hover .bubble__icon {
+.sheet[aria-hidden="false"] .nav:hover .bubble__icon {
   opacity: 0.84;
 }
 
-.stage[data-mode="system"] .nav.is-active .bubble__icon {
+.sheet[aria-hidden="false"] .nav.is-active .bubble__icon {
   opacity: 1;
   filter: drop-shadow(0 0 7px rgba(var(--cyan-rgb), 0.95));
 }
@@ -501,54 +509,16 @@
 .controls-grid dt {min-width:66px;color:#b5e6e2;font:var(--type-note) var(--font-label);}
 .controls-grid dd {margin:0;font-size:var(--type-note);}
 
-.save-preview {
-  display: grid; grid-template-columns: 132px minmax(0,1fr); align-items: center; gap: 18px;
-  padding: 10px 0 14px; border-bottom: 1px solid rgba(170,224,242,.12);
-}
-.save-photo {
-  box-sizing: border-box; display: block; aspect-ratio: 16/9; padding: 3px; border-radius: 7px;
-  background: linear-gradient(152deg, rgba(214,232,232,.28), rgba(118,154,164,.12) 55%, rgba(186,216,220,.20));
-  box-shadow: 0 8px 18px rgba(1,9,16,.48);
-}
-.save-photo img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
-.save-preview__details {min-width:0}
-.save-preview h4 {margin:0; font:18px/1.4 var(--font-journal); color:#d4e7ec}
-.save-preview p {overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:3px 0; font:13.5px/1.5 var(--font-dialog); color:#ded7c6}
-.sheet .page[aria-label="存档"] .sect:not(:first-child) {margin-top:12px}
-.sheet .save-maintenance {height:42px}
-.save-actions {display:flex; align-items:center; gap:16px}
-.save-maintenance .save-actions {grid-column:3 / -1; justify-content:flex-end}
-.sheet .save-actions button {
-  position:relative; padding:5px 0; font:14px/1.35 var(--font-label); color:#b8d4dc;
-}
-.save-actions button + button::before {
-  content:""; position:absolute; top:50%; left:-8px; translate:0 -50%; width:1px; height:12px; background:rgba(174,218,232,.24);
-}
-.sheet .save-actions .save-preview__open {color:#d4f0ee}
-.sheet .save-actions .danger {color:#e4bca9}
-.save-actions button::after {
-  content:""; position:absolute; bottom:1px; inset-inline:0; height:1px; opacity:0;
-  background:linear-gradient(90deg,transparent,currentColor,transparent);
-}
-.save-actions button:enabled:is(:hover,:focus-visible)::after {opacity:.8}
-.save-message {animation:save-receipt .24s ease-out}
-@keyframes save-receipt {from {opacity:0} to {opacity:1}}
-@media (prefers-reduced-motion:reduce) {.save-message {animation:none}}
-.stage[data-reduced-motion] .save-message {animation:none}
-
 /* Lay the menu sheet out at its reading size before it becomes visible. */
-.stage:is([data-title="open"],[data-title="system"]) .sheet {
+.stage:is([data-title="open"],[data-title="system"]) #sheet {
   left: calc(50% - 486px); top: calc(50% - 316px);
   scale: 1.25; translate: none; transition: visibility 0s;
 }
-.stage[data-title="system"] .hud__layer {transform:none !important}
+.stage:is([data-title="system"],[data-title="folio"]) .hud__layer {transform:none !important}
 .stage[data-title="system"] .sheet__head {top:55px}
 .stage[data-title="system"] .sheet__head .heading__title {gap:16px}
-.stage[data-title="system"] .sheet__head .heading__title span {
-  order:-1; font:24px/1.2 var(--font-journal); letter-spacing:.13em;
-}
-.stage[data-title="system"] .sheet__head .heading__title b {font-size:13px; color:var(--ice-2)}
 .stage[data-title="system"] .sheet__pages {top:136px}
 .stage[data-title="system"] .sheet .page--audio .row {height:49px}
-.stage[data-title="system"] > :is(.world,.pane,.hull,.lamps,.bevel,.imprint,.shade,.taps),
+.stage:is([data-title="system"],[data-title="folio"]) > :is(.world,.pane,.hull,.lamps,.bevel,.imprint,.shade,.taps),
+.stage[data-title="folio"] .hud__layer > :not(#saveFolio,#folioEntry),
 .stage[data-title="system"] .hud__layer > :not(#sheet,#sysEntry) {display:none}
