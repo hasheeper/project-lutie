@@ -117,5 +117,5 @@ export function settingsPages(host: SystemHost) {
       toggle('季度过场','clock','shortSeason',['完整','精简'])] }] },
     { zh:'AI 接入', en:'AI', sections:[] },
   ];
-  return { pages, syncFullscreen, resumeFullscreen };
+  return { pages:host.capabilities?.aiSettings === false ? pages.filter(page=>page.en !== 'AI') : pages, syncFullscreen, resumeFullscreen };
 }

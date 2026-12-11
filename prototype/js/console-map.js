@@ -8,7 +8,7 @@ import { DESTINATIONS, OUTING_MODES } from './runtime/game/outings.js';
    Left Wing: Editorial Season Briefing (atmospheric thumb + lead copy + 3 telemetry rows) + 3 stacked horizontal Climate Capsules.
    Right Wing: Unobstructed 16:9 Room Artwork + Editorial Title & Poetic Quote + Iconic 2-Row Forecast Box + Sculpted Pill CTAs / Inline Outing Drawer. */
 export function installConsoleMap(L, game, {
-  canVisit, forecast, selectAir, previewAir = selectAir, checkOuting, outingForecast, sceneArt = defaultArt, instruments, claimInstrument,
+  canVisit, forecast, changeAir, selectAir, previewAir = selectAir, checkOuting, outingForecast, sceneArt = defaultArt, instruments, claimInstrument,
   lookbackAvailable = run => run.slice === 42 && !run.caseRecalled,
 }) {
 
@@ -224,7 +224,7 @@ export function installConsoleMap(L, game, {
           '</div>' +
           '<div class="cslot-climate-list" role="radiogroup" aria-label="生态舱环境工况">' +
             AIRS.map((m) =>
-              `<button type="button" class="cslot-climate-pill${m.key === run.air ? ' is-on' : ''}" role="radio" aria-checked="${m.key === run.air}" data-air="${m.key}"${selecting ? '' : ' disabled'}>` +
+              `<button type="button" class="cslot-climate-pill${m.key === run.air ? ' is-on' : ''}" role="radio" aria-checked="${m.key === run.air}" data-air="${m.key}"${selecting && (changeAir || game.update) ? '' : ' disabled'}>` +
                 `<span class="cslot-climate-pill__ico">${L.Icons.ui(m.key)}</span>` +
                 `<span class="cslot-climate-pill__txt"><b>${m.name}</b><i>${m.note}</i></span>` +
                 '<span class="cslot-climate-pill__dot" aria-hidden="true"></span>' +
@@ -453,7 +453,8 @@ export function installConsoleMap(L, game, {
       const airBtn = e.target.closest('button[data-air]');
       if (airBtn && !airBtn.disabled) {
         const key = airBtn.dataset.air;
-        if (key in AIR) game.update((s) => selectAir(s, key));
+        if (key in AIR && changeAir) void changeAir(key);
+        else if (key in AIR && game.update) game.update((s) => selectAir(s, key));
         return;
       }
       const act = e.target.closest('[data-map-action]');

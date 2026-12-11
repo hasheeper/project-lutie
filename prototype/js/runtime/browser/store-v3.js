@@ -1,5 +1,5 @@
 import { DEMO_START_SLICE, diffAnimations, playScene, readGame, startNewRun, startNextRun } from "../game/engine-v3.js";
-import { sceneBeats, sceneLocation } from "../game/scenes-v3.js";
+import { sceneBeats, sceneLocation, sceneSelection } from "../game/scenes-v3.js";
 import { starMetrics } from "../game/concept-graph.js";
 import { hydBand } from "../game/readings.js";
 import { parseGame } from "../game/save-v3.js";
@@ -16,7 +16,7 @@ function metadata(state, mode) {
     const shot = turn && sceneLocation(turn);
     const locationKey = shot?.kind === 'room' ? shot.room : shot?.kind === 'outing' ? shot.dest : 'pool';
     const script = turn?.script;
-    const choice = turn?.choice != null ? script?.beats.at(-1)?.choices?.[turn.choice] : undefined;
+    const choice = sceneSelection(script, turn?.choice);
     const line = run.phase === 'theatre' && script && turn ? sceneBeats(script, choice)[turn.beat]?.text.trim() : '';
     const quote = line || run.snapshots.at(-1)?.quote?.trim() || run.seasonBrief.summary.split(/[，。]/u, 1)[0] + '。';
     const excerpt = Array.from(quote.replaceAll('{cycle}', String(run.cycle).padStart(2, '0'))

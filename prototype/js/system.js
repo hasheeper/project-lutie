@@ -73,7 +73,7 @@ export function installSystem(L, game, stage, applySettings, enterLoaded, llmDeb
   const film = createFilm(sheet, L.Shapes.sheet, L.Shapes.tongue, 'sheet');
   const folioFilm = createFilm(root, L.Shapes.folioSheet, L.Shapes.folioTongue, 'folio');
   const host = {
-    stage, store: L.store, run: game, records, legacy: !game.records, llmDebug,
+    stage, store: L.store, run: game, records, capabilities: records?.capabilities, legacy: !game.records, llmDebug,
     confirm: options => L.Confirm.ask(options),
     notify: message => L.Feedback?.banner('archive','archive',message),
     restore: fn => L.Feedback ? L.Feedback.restore(fn) : fn(), download: downloadSave, applySettings,
@@ -135,6 +135,7 @@ export function installSystem(L, game, stage, applySettings, enterLoaded, llmDeb
     close: () => panel?.close(),
     hasFolio: () => Boolean(folio),
     openFolio(mode = 'save', options) {
+      if (records?.capabilities?.manualSaves === false) return;
       if (!folio) {
         L.Glass.mount(folioEntry);
         folio = mountSaveFolio(root, host);

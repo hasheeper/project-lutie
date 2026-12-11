@@ -104,7 +104,7 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
   }
 
   function sync(view, events=[]) {
-    if (view.runIndex!==runIndex) { sockets.clear(); rising=[]; performanceCue=null; runIndex=view.runIndex; }
+    if (view.runIndex!==runIndex || events.some(e=>e.type==='replace')) { sockets.clear(); rising=[]; performanceCue=null; runIndex=view.runIndex; }
     cradle=view.cradle ?? [];
     syncReunions();
     dreams=new Set(view.satellites.filter(s=>s.source==='old_dream' && s.status==='attached').map(s=>s.id));

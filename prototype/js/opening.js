@@ -79,7 +79,7 @@ const FIRST_RUN_BEATS = [
   },
 ];
 
-export function installOpening(L, { stage, preview, showcase, storage }) {
+export function installOpening(L, { stage, preview, showcase, storage, hosted }) {
   const headEl = L.$('#openingHead', stage);
   const stampEl = L.$('#openingStamp', stage);
   const eyebrowEl = L.$('#openingEyebrow', stage);
@@ -140,11 +140,18 @@ export function installOpening(L, { stage, preview, showcase, storage }) {
   }
 
   function hasSeen() {
+    if (hosted) return hosted.prologueSeen;
     if (!storage) return true;
     try { return storage.getItem(PROLOGUE_KEY) === '1'; } catch { return false; }
   }
 
   function markSeen() {
+    if (hosted) {
+      void hosted.command('prologueSeen').catch(error => {
+        if (error.name !== 'AbortError') L.Feedback?.banner('archive','archive','序章记录未能保存');
+      });
+      return;
+    }
     if (!storage) return;
     try { storage.setItem(PROLOGUE_KEY, '1'); } catch { /* storage unavailable */ }
   }

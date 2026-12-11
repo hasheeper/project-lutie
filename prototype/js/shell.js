@@ -16,7 +16,7 @@ const nextFrame = () => new Promise(requestAnimationFrame);
 
 function createRunPort(game) {
   const listeners = new Set();
-  const get = () => game.select(state => state.run);
+  const get = () => game.hosted ? game.chamber : game.select(state => state.run);
   let previous = get();
   game.subscribe((_, __, events) => {
     const current = get(), old = previous;
@@ -33,14 +33,15 @@ function createRunPort(game) {
   };
 }
 
-export async function installShell(stage, params, direct) {
+export async function installShell(stage, params, direct, hosted) {
   const L = window.Lutie;
+  if (hosted) stage.dataset.hosted = 'true';
   const preview = params.get('preview') === 'v3-play';
   const showcase = params.get('preview') === 'v3-showcase';
   const presenceDemo = stage.dataset.preview ? await import('./agent-presence-preview.js') : null;
   const sample = presenceDemo ? presenceDemo.sample(stage.dataset.preview, params)
     : preview || showcase ? (await import('./v3-play-samples.js')).playSample(showcase ? 'archive' : params.get('scenario')) : {};
-  const game = createGame({
+  const game = hosted ?? createGame({
     initial: sample.initial,
     storage: params.has('preview') ? undefined : localStorage,
     onError: message => queueMicrotask(() => {
@@ -53,7 +54,7 @@ export async function installShell(stage, params, direct) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let chamber, chamberMount, system, systemMount, port, transition;
   let title;
-  const errorGate = createErrorGate({
+  const errorGate = hosted ? null : createErrorGate({
     epoch: () => game.sessionEpoch,
     choose: (signal, {lane, word}) => L.Confirm.choose({
       caption:lane ?? '观察窗', title:word ? '这句题词还没落下' : lane ? '这一页暂时停住了' : '声音没有传回来',
@@ -69,8 +70,8 @@ export async function installShell(stage, params, direct) {
     },
     closeSettings: () => L.System.close(),
   });
-  game.onSessionReset(errorGate.reset);
-  L.store.on('mode', (mode, previous) => { if (previous === 'system' && mode !== 'system') errorGate.settingsClosed(); });
+  if (errorGate) game.onSessionReset(errorGate.reset);
+  L.store.on('mode', (mode, previous) => { if (previous === 'system' && mode !== 'system') errorGate?.settingsClosed(); });
   stage.dataset.engine = 'v3';
   if (preview || showcase) stage.dataset.preview = params.get('preview');
   stage.querySelector('#demo')?.setAttribute('hidden', '');
@@ -94,7 +95,7 @@ export async function installShell(stage, params, direct) {
 
   function ensureSystem() {
     return systemMount ??= import('./system.js').then(({ installSystem }) => {
-      system = installSystem(L, runPort, stage, applySettings, enterLoaded, errorGate.debugBridge);
+      system = installSystem(L, runPort, stage, applySettings, enterLoaded, errorGate?.debugBridge);
       if (port) system.attach(port);
       return system;
     }).catch(error => {
@@ -119,6 +120,7 @@ export async function installShell(stage, params, direct) {
   };
   L.SaveFolio = {
     open(mode, options) {
+      if (game.capabilities?.manualSaves === false) return;
       if (title?.isOpen()) return title.openOverlay('folio', mode);
       if (system) return system.openFolio(mode, options);
       void ensureSystem().then(ui => ui.openFolio(mode, options)).catch(reportError);
@@ -131,7 +133,9 @@ export async function installShell(stage, params, direct) {
     if (!system?.hasPanel()) L.System.open();
   });
 
-  stage.querySelector('#folioEntry').addEventListener('click', () => {
+  const folioEntry = stage.querySelector('#folioEntry');
+  if (game.capabilities?.manualSaves === false) { folioEntry.hidden = true; folioEntry.inert = true; }
+  else folioEntry.addEventListener('click', () => {
     if (!system?.hasFolio()) L.SaveFolio.open('save');
   });
 
@@ -217,7 +221,7 @@ export async function installShell(stage, params, direct) {
         (stage.hasAttribute('data-presence') && !canLeaveRecovery()) || L.Passage?.busy()) return;
     L.Opening?.abort();
     if (stage.dataset.route === 'play') {
-      const closeDebug = errorGate.debugBridge.read()?.canRetry;
+      const closeDebug = errorGate?.debugBridge.read()?.canRetry;
       game.invalidateSession();
       if (closeDebug) L.System.close();
     }
@@ -228,7 +232,7 @@ export async function installShell(stage, params, direct) {
   }
 
   function canLeaveRecovery() {
-    if (!errorGate.pending) return false;
+    if (!errorGate?.pending) return false;
     if (stage.dataset.modal) return !!stage.querySelector('#actionConfirm[data-multiple]:not([hidden])');
     return errorGate.debugBridge.read()?.canRetry === true;
   }

@@ -1,5 +1,5 @@
 import { DEMO_START_SLICE, diffAnimations, playScene, readGame, startNewRun, startNextRun } from '../game/engine-v3.ts';
-import { sceneBeats, sceneLocation } from '../game/scenes-v3.ts';
+import { sceneBeats, sceneLocation, sceneSelection } from '../game/scenes-v3.ts';
 import { starMetrics } from '../game/concept-graph.ts';
 import { hydBand } from '../game/readings.ts';
 import type { AnimationEvent, CanonStage, GameV3, Profile, RunV3, RunView } from '../game/core-types.ts';
@@ -22,7 +22,7 @@ function metadata(state: GameV3, mode: Config['mode']) {
   const shot = turn && sceneLocation(turn);
   const locationKey = shot?.kind === 'room' ? shot.room : shot?.kind === 'outing' ? shot.dest : 'pool';
   const script = turn?.script;
-  const choice = turn?.choice != null ? script?.beats.at(-1)?.choices?.[turn.choice] : undefined;
+  const choice = sceneSelection(script, turn?.choice);
   const line = run.phase === 'theatre' && script && turn ? sceneBeats(script,choice)[turn.beat]?.text.trim() : '';
   const quote = line || run.snapshots.at(-1)?.quote?.trim() || run.seasonBrief.summary.split(/[，。]/u,1)[0] + '。';
   const excerpt = Array.from(quote.replaceAll('{cycle}',String(run.cycle).padStart(2,'0'))

@@ -1,5 +1,5 @@
 import { NODES } from "./catalog.js";
-import { addSatellite, findConcept, validName, liveStar, playerLink, promoteSatellite, reinforce, starMetrics } from "./concept-graph.js";
+import { addSatellite, findConcept, validName, liveStar, narrativeLink, validRatio, nodeWord, promoteSatellite, reinforce, starMetrics } from "./concept-graph.js";
 import { clampPoints, dominantAxis, validPoints, ZERO } from "./spectrum.js";
 const catalog = new Map(NODES.map(entry => [entry.id, entry]));
 export const placeOf = (target) => target === 'dining' || target === 'living' ? 'living' :
@@ -65,7 +65,7 @@ export function validLinkProposal(value) {
     if (!value || typeof value !== 'object')
         return false;
     const { from, to, bridgeZh } = value;
-    return validName(from) && validName(to) && validName(bridgeZh);
+    return validName(from) && validName(to) && validName(bridgeZh) && (value.points === undefined || validRatio(value.points));
 }
 export function auditSettlement(field, reason) {
     console.warn('Lutie settlement', { field, reason });
@@ -93,12 +93,17 @@ export function applyGrowth(state, web, place, proposals, quota, source = 'exter
             next = reinforce(web, nodeId);
         }
         else if (proposal.kind === 'add_satellite' && nodeId && validSatelliteProposal(proposal)) {
-            const existing = findConcept(web, proposal.concept.name);
+            const label = source === 'external' ? nodeWord(proposal.concept.name) : proposal.concept.name;
+            if (!label) {
+                audit('add_satellite', 'invalid name');
+                continue;
+            }
+            const existing = findConcept(web, label);
             if (source === 'external' && existing?.alive) {
                 next = reinforce(web, existing.id);
             }
             else if (source === 'external' || quota.added < 2) {
-                next = addSatellite(web, nodeId, proposal.concept, 'event');
+                next = addSatellite(web, nodeId, { ...proposal.concept, name: label }, 'event');
                 if (next !== web)
                     quota.added++;
             }
@@ -106,11 +111,20 @@ export function applyGrowth(state, web, place, proposals, quota, source = 'exter
         else if (proposal.kind === 'add_link' && validLinkProposal(proposal)) {
             const from = resolveLive(web, proposal.from), to = resolveLive(web, proposal.to);
             if (from && to) {
-                next = playerLink(web, from, to, { zh: proposal.bridgeZh }, state.run.slice);
+                next = narrativeLink(web, from, to, proposal.bridgeZh, state.run.slice, proposal.points);
             }
         }
         else if (proposal.kind === 'promote' && !quota.promoted && proposal.concept) {
-            next = promoteSatellite(web, proposal.satelliteId, proposal.concept, place, state.run.slice, state.run.runIndex, undefined, proposal.bridgeZh, Array.isArray(proposal.companions) ? proposal.companions : undefined);
+            const name = source === 'external' ? nodeWord(proposal.concept.name) : proposal.concept.name;
+            if (!name) {
+                audit('promote', 'invalid name');
+                continue;
+            }
+            const companions = Array.isArray(proposal.companions) ? proposal.companions.flatMap(child => {
+                const label = source === 'external' ? nodeWord(child?.name) : child?.name;
+                return label ? [{ ...child, name: label }] : [];
+            }) : undefined;
+            next = promoteSatellite(web, proposal.satelliteId, { ...proposal.concept, name }, place, state.run.slice, state.run.runIndex, undefined, source === 'external' ? nodeWord(proposal.bridgeZh) : proposal.bridgeZh, companions);
             if (next.satellites[proposal.satelliteId]?.status === 'promoted' && web.satellites[proposal.satelliteId]?.status === 'attached')
                 quota.promoted = true;
         }

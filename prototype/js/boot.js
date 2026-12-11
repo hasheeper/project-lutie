@@ -3,7 +3,20 @@ const preview = params.get('preview');
 const presence = document.documentElement.dataset.presencePreview;
 const stage = document.getElementById('stage');
 if (presence) stage.dataset.preview = preview;
-if (preview === 'v3-spectrum') {
+if (params.get('hosted') === '1') {
+  stage.dataset.route = 'title';
+  import('./runtime/hosted/bridge-client.js').then(async ({connectHosted}) => {
+    const game = await connectHosted();
+    const {installShell} = await import('./shell.js');
+    await installShell(stage, new URLSearchParams(), params.get('entry') === 'resume' && game.prologueSeen, game);
+  }).catch(error => {
+    const note = document.createElement('p');
+    note.setAttribute('role','alert');
+    note.textContent = '观察舱暂未连接。请从工作台重新打开。';
+    document.body.replaceChildren(note);
+    console.error(error);
+  });
+} else if (preview === 'v3-spectrum') {
   stage.dataset.route = 'play';
   import('./spectrum-preview.js');
 } else {

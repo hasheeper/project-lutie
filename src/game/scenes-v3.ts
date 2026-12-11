@@ -31,10 +31,10 @@ export function sceneContext(run: RunV3): SliceContext {
   });
   return {
     slice: run.slice, cycle: run.cycle, actionTarget: target, air: run.air, outing: turn.outing ?? null,
-    catalyst: target === 'outing' ? null : catalyst ?? null,
+    catalyst: target === 'outing' || turn.rules === 'narrative' ? null : catalyst ?? null,
     vitals: { ...run.vitals }, caseRecalled: run.caseRecalled,
     activeMinds: live.filter(node => starMetrics(run.web, node.id).isMind).map(node => node.id),
-    knownWhitelist: live.map(node => node.id), activeSeeds: seeds.filter(seed => nodes.includes(seed.hostId)), ambientSats: [], singularity: null,
+    knownWhitelist: live.map(node => node.id), activeSeeds: turn.rules === 'narrative' ? [] : seeds.filter(seed => nodes.includes(seed.hostId)), ambientSats: [], singularity: null,
     focus1HopSubgraph: {
       focus, nodes, links: edges.filter(edge => edge.ends.every(id => nodes.includes(id))).map(edge => ({
         from: edge.ends[0], to: edge.ends[1], slice: 0, bridgeZh: edge.bridgeZh, bridgeEn: edge.bridgeEn,
@@ -57,6 +57,12 @@ export function sceneLocation(turn: SceneTurn, cycle = 0): SceneLocation {
   }
   if (target === 'pool' || target === 'bud_insight' || target === 'core_reunion') return { kind: 'window' };
   return { kind: 'room', room: target };
+}
+
+export function sceneSelection(script: Frozen<SliceScript> | null | undefined, index: number | null | undefined) {
+  if (index == null || !script) return undefined;
+  const choices = script.beats.at(-1)?.choices;
+  return index === choices?.length ? script.exitChoice : choices?.[index];
 }
 
 export function sceneBeats(script: Frozen<SliceScript>, choice?: Frozen<OpeningChoice>): EndingBeat[] {
@@ -174,3 +180,7 @@ export function prepareScene(state: GameV3): AuthoredScript | null {
   if (trip && item) script = withOutingFrame(script, trip, item);
   return ctx.cycle >= 7 ? latePresentation(script, ctx) : script;
 }
+export const defaultSceneClosing = {
+  kind:'close', beats:[{speaker:'inner',expression:'calm',text:'我又陪她待了一会儿，才把这一页轻轻翻过去。'}],
+  snapshotQuote:'我们一起待了一会儿。', journal:{entry:'我收起记录时，她还停在我身边。'}, settlement:{},
+} as const;

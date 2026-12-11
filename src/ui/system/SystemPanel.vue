@@ -14,7 +14,7 @@ const current = ref(0);
 const livePage = ref<number | null>(null);
 const controls = [
   ['V','切换感官视角'], ['T','观察窗自由低语'], ['Space / →','推进对白'], ['1–3','剧场选择'],
-  ['L','回看对话'], ['A','自动推进'], ['H','隐藏界面'], ['S','打开留影簿'],
+  ['L','回看对话'], ['A','自动推进'], ['H','隐藏界面'], ...(host.capabilities?.manualSaves === false ? [] : [['S','打开留影簿']]),
   ['I','查看星辰详情'], ['Enter','牵引星线'], ['Esc','关闭 / 返回'],
 ];
 function edges() {
@@ -80,7 +80,7 @@ defineExpose({ open, close, toggle });
     <h2 class="heading__title"><b>SYSTEM</b><span>观察舱设置</span></h2>
   </header>
   <SheetNav label="设置分页" prefix="nav" :pages="pages" :current="current" :marks="PAGE_MARK"
-    :positions="host.nav" @select="select" />
+    :positions="host.nav.slice(0, pages.length)" @select="select" />
   <div class="sheet__pages">
     <div v-for="(page, i) in pages" :key="page.en" class="page"
       :class="{ 'is-on': current === i, 'page--audio': page.en === 'AUDIO' }"

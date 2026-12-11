@@ -1,4 +1,4 @@
-import { semanticKey, validName, addSatellite, compareId, liveEdges, liveStar, liveStars, starMetrics, INSTINCT_POINTS } from "./concept-graph.js";
+import { semanticKey, nodeWord, addSatellite, compareId, liveEdges, liveStar, liveStars, starMetrics, INSTINCT_POINTS } from "./concept-graph.js";
 import { eventPoints } from "./growth.js";
 import { EPS, totalPoints } from "./spectrum.js";
 const budgets = [5, 7, 9, 11, 13, 16, 20, 25, 30, 36];
@@ -64,6 +64,11 @@ export function simulateDecay(initial, slice, review) {
             return;
         }
         extinguishedNodeIds.push(id);
+        for (const edge of Object.values(web.edges)) {
+            if (edge.status === 'pending' && edge.ends.includes(id)) {
+                web = { ...web, edges: { ...web.edges, [edge.id]: { ...edge, status: 'expired' } } };
+            }
+        }
         for (const edge of liveEdges(web).filter(edge => edge.ends.includes(id)).sort((a, b) => compareId(a.id, b.id))) {
             if (edge.satelliteId)
                 loseSatellite(edge.satelliteId);
@@ -136,7 +141,7 @@ export function lingerReview(state, id, customLabel) {
         const count = 2 - existing;
         if (count <= 0)
             return state;
-        const name = validName(customLabel) ? customLabel.trim() : node.name.slice(0, 110) + '的重温';
+        const name = nodeWord(customLabel) ?? node.name.slice(0, 110) + '的重温';
         for (let i = 0; i < count; i++) {
             web = addSatellite(web, id, { name, points: eventPoints(web, id) }, 'review');
         }
@@ -147,7 +152,8 @@ export function lingerReview(state, id, customLabel) {
 }
 export function updateReviewLabel(state, satelliteIds, label) {
     const { run } = state, { review, web } = run;
-    if (run.phase === 'summary' || !validName(label) || review?.kind !== 'grow_shield' || review.slice !== run.slice ||
+    const word = nodeWord(label);
+    if (run.phase === 'summary' || !word || review?.kind !== 'grow_shield' || review.slice !== run.slice ||
         run.turn?.seasonEndRequested || !liveStar(web, review.nodeId))
         return state;
     const satellites = { ...web.satellites };
@@ -155,9 +161,9 @@ export function updateReviewLabel(state, satelliteIds, label) {
     for (const id of satelliteIds) {
         const sat = satellites[id];
         if (!review.satelliteIds?.includes(id) || sat?.source !== 'review' || sat.status !== 'attached' ||
-            sat.attachment.kind !== 'star' || sat.attachment.starId !== review.nodeId || sat.name === label.trim())
+            sat.attachment.kind !== 'star' || sat.attachment.starId !== review.nodeId || sat.name === word)
             continue;
-        satellites[id] = { ...sat, name: label.trim(), semanticKey: semanticKey(label) };
+        satellites[id] = { ...sat, name: word, semanticKey: semanticKey(word) };
         changed = true;
     }
     return changed ? { ...state, run: { ...run, web: { ...web, satellites } } } : state;

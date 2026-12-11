@@ -6,7 +6,7 @@ import { placeOf } from "./growth.js";
 import { isEmergenceCatalyzed, loopSleeping, scanLoops } from "./loops.js";
 import { canClaimInstrument, instrumentNames, prepareResonance } from "./profile-v3.js";
 import { hydBand, hydLabels, pressBand, pressLabels, readFullness, readMembrane, readStability, readTexture, readSeasonNote } from "./readings.js";
-import { sceneBeats, sceneContext, sceneLocation } from "./scenes-v3.js";
+import { sceneBeats, sceneContext, sceneLocation, sceneSelection } from "./scenes-v3.js";
 import { cycleOfV3 } from "./season-v3.js";
 export function readStar(web, node) {
     const { id, name, role, alive, isInstinctBase, parentIds } = node;
@@ -25,7 +25,7 @@ export function contextForGrowth(state, seasonFallback = false) {
     if ((run.phase !== 'theatre' && !(seasonFallback && run.phase === 'web_step')) || !turn?.script || turn.choice === null || turn.special)
         return null;
     const ctx = sceneContext(run);
-    const branchFocus = turn.script.beats.at(-1)?.choices?.[turn.choice]?.nodeId;
+    const branchFocus = sceneSelection(turn.script, turn.choice)?.nodeId;
     const selected = seasonFallback ? run.snapshots.at(-1)?.nodeId ?? branchFocus : branchFocus;
     const ids = [...new Set([selected, ...ctx.focus1HopSubgraph.nodes])].filter(id => id && run.web.nodes[id]?.alive).slice(0, 6);
     const focus = ids.map(id => readStar(run.web, run.web.nodes[id]));
@@ -40,7 +40,7 @@ function readScene(state) {
     if (!turn?.script)
         return null;
     const options = turn.script.beats.at(-1)?.choices ?? [];
-    const selected = turn.choice === null ? undefined : options[turn.choice];
+    const selected = sceneSelection(turn.script, turn.choice);
     return {
         id: turn.script.id, where: turn.script.where, beat: turn.beat, choice: turn.choice,
         decisions: turn.decisions ?? (selected && turn.choice !== null
@@ -125,7 +125,7 @@ export function diffAnimations(previous, next) {
         const bornSatelliteIds = Object.values(b.satellites).filter(sat => sat.status === 'attached' && !Object.hasOwn(a.satellites, sat.id)).map(sat => sat.id);
         const lostSatelliteIds = Object.values(b.satellites).filter(sat => sat.status === 'lost' && a.satellites[sat.id]?.status === 'attached' &&
             !decay?.extinguishedSatelliteIds.includes(sat.id)).map(sat => sat.id);
-        const addedEdgeIds = liveEdges(b).filter(edge => !Object.hasOwn(a.edges, edge.id)).map(edge => edge.id);
+        const addedEdgeIds = liveEdges(b).filter(edge => a.edges[edge.id]?.status !== 'live').map(edge => edge.id);
         const removedEdgeIds = liveEdges(a).filter(edge => b.edges[edge.id]?.status !== 'live' &&
             !decay?.brokenEdgeIds.includes(edge.id)).map(edge => edge.id);
         const promotions = Object.values(b.satellites).flatMap(sat => sat.promotedTo && a.satellites[sat.id]?.status === 'attached'

@@ -80,6 +80,34 @@ const STOCK = {
         ],
     },
 };
+const sensory = {
+    'caramel-cup': '浅杯里琥珀色的一层，轻碰就晃，有微甜的焦香',
+    'silver-spoon': '细柄末端凹下去，凉凉的表面盛着一小片光',
+    'lamp-prism': '透明硬片转动时，亮斑散成几种颜色',
+    'picture-leaf': '薄片一层叠一层，展开时露出一块块颜色',
+    'market-bell': '垂着的小金属壳一动便发出清脆的短音',
+    'sand-glass': '半透明的淡色碎片，边缘摸起来很圆滑',
+    'shell-chime': '一串浅色薄片轻碰，声音细细地散开',
+    'tide-mirror': '浅浅的亮面随视线一晃，映出反向的影子',
+    'ether-sand': '松散微粒间有点点冷光，靠近时明暗交替',
+    'ocean-shell': '弯曲的硬壳有一个开口，凑近能听见很远的低响',
+    'mimic-sample': '薄膜的轮廓随周围的颜色轻轻变化',
+    'clock-key': '金黄色的小件边缘有齿，转动时轻响一声',
+    'sample-slide': '窄而透明的片上，细线一格一格排列',
+    'twin-sample': '两团微亮的东西隔着薄壁相互闪动',
+    'field-scope': '圆片边缘冰凉，透过去看，远处的亮点大了些',
+};
+const itemAliases = {
+    'caramel-cup': ['焦糖布丁'], 'silver-spoon': ['银勺', '小勺'], 'lamp-prism': ['七色小棱镜'],
+    'picture-leaf': ['折页绘本'], 'market-bell': ['铜铃'], 'sand-glass': ['碎玻璃'], 'shell-chime': ['贝壳风铃'],
+    'tide-mirror': ['水镜'], 'ether-sand': ['以太砂'], 'ocean-shell': ['深湾螺'], 'mimic-sample': ['拟态样片'],
+    'clock-key': ['黄铜钥匙'], 'sample-slide': ['样本玻片'], 'twin-sample': ['双生样本'], 'field-scope': ['观天镜片'],
+};
+const templates = new Map(Object.values(STOCK).flatMap(modes => [...modes.solo, ...modes.carry]).map(t => [t.templateId, t]));
+export function itemTemplate(id) {
+    const template = id && templates.get(id);
+    return template ? { ...template, sensory: sensory[template.templateId], aliases: itemAliases[template.templateId] ?? [] } : undefined;
+}
 const TABLES = {
     pool: [
         [-2.4, 0.9, 0.3],

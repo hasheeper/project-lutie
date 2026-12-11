@@ -1,4 +1,4 @@
-import { semanticKey, validName, addSatellite, compareId, liveEdges, liveStar, liveStars, starMetrics, INSTINCT_POINTS } from './concept-graph.ts';
+import { semanticKey, nodeWord, addSatellite, compareId, liveEdges, liveStar, liveStars, starMetrics, INSTINCT_POINTS } from './concept-graph.ts';
 import type { DecayReport, GameV3, Id, Review, WebV3 } from './core-types.ts';
 import { eventPoints } from './growth.ts';
 import { EPS, totalPoints } from './spectrum.ts';
@@ -67,6 +67,11 @@ export function simulateDecay(initial: WebV3, slice: number, review?: Review | n
     }
 
     extinguishedNodeIds.push(id);
+    for (const edge of Object.values(web.edges)) {
+      if (edge.status === 'pending' && edge.ends.includes(id)) {
+        web = {...web, edges:{...web.edges,[edge.id]:{...edge,status:'expired'}}};
+      }
+    }
     for (const edge of liveEdges(web).filter(edge => edge.ends.includes(id)).sort((a, b) => compareId(a.id, b.id))) {
       if (edge.satelliteId) loseSatellite(edge.satelliteId);
       web = { ...web, edges: { ...web.edges, [edge.id]: { ...edge, status: 'broken' } } };
@@ -136,7 +141,7 @@ export function lingerReview(state: GameV3, id: Id, customLabel?: string): GameV
     const existing = metrics.satellites.filter(sat => sat.source === 'review').length;
     const count = 2 - existing;
     if (count <= 0) return state;
-    const name = validName(customLabel) ? customLabel.trim() : node.name.slice(0, 110) + '的重温';
+    const name = nodeWord(customLabel) ?? node.name.slice(0, 110) + '的重温';
     for (let i = 0; i < count; i++) {
       web = addSatellite(web, id, { name, points: eventPoints(web, id) }, 'review');
     }
@@ -148,15 +153,16 @@ export function lingerReview(state: GameV3, id: Id, customLabel?: string): GameV
 
 export function updateReviewLabel(state: GameV3, satelliteIds: readonly Id[], label: string): GameV3 {
   const { run } = state, { review, web } = run;
-  if (run.phase === 'summary' || !validName(label) || review?.kind !== 'grow_shield' || review.slice !== run.slice ||
+  const word = nodeWord(label);
+  if (run.phase === 'summary' || !word || review?.kind !== 'grow_shield' || review.slice !== run.slice ||
       run.turn?.seasonEndRequested || !liveStar(web, review.nodeId)) return state;
   const satellites = { ...web.satellites };
   let changed = false;
   for (const id of satelliteIds) {
     const sat = satellites[id];
     if (!review.satelliteIds?.includes(id) || sat?.source !== 'review' || sat.status !== 'attached' ||
-        sat.attachment.kind !== 'star' || sat.attachment.starId !== review.nodeId || sat.name === label.trim()) continue;
-    satellites[id] = { ...sat, name: label.trim(), semanticKey: semanticKey(label) };
+        sat.attachment.kind !== 'star' || sat.attachment.starId !== review.nodeId || sat.name === word) continue;
+    satellites[id] = { ...sat, name: word, semanticKey: semanticKey(word) };
     changed = true;
   }
   return changed ? { ...state, run: { ...run, web: { ...web, satellites } } } : state;

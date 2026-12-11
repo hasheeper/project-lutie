@@ -160,7 +160,7 @@ export function installTitle(L, game, { enterPlay, showTitle, ensureSystem, repo
           run.seasonBrief?.title ?? '',
         ].filter(Boolean)
       : [];
-    root.querySelector('.title__foot span:last-child').textContent = game.records.config.mode === 'online' ? 'ONLINE AI' : 'OFFLINE MODE';
+    root.querySelector('.title__foot span:last-child').textContent = game.records.hosted ? 'KOMA STAGE' : game.records.config.mode === 'online' ? 'ONLINE AI' : 'OFFLINE MODE';
     const rows = [
       {
         action: 'enter',
@@ -168,8 +168,8 @@ export function installTitle(L, game, { enterPlay, showTitle, ensureSystem, repo
         zh: saved ? '继续观测' : '开始观测',
         metaParts,
       },
-      { action: 'load', zh: '读取存档' },
-      ...(saved ? [{ action: 'new', zh: '新的观测' }] : []),
+      ...(game.records.capabilities?.manualSaves === false ? [] : [{ action: 'load', zh: '读取存档' }]),
+      ...(saved ? [{ action: 'new', zh: game.records.hosted ? '新开一局' : '新的观测' }] : []),
       { action: 'system', zh: '观察舱设置' },
     ];
     nav.innerHTML = rows.map((row, i) => `
@@ -331,7 +331,7 @@ export function installTitle(L, game, { enterPlay, showTitle, ensureSystem, repo
   }
 
   async function openOverlay(kind, tab) {
-    if (!openState || leaving) return;
+    if (!openState || leaving || (kind === 'folio' && game.records.capabilities?.manualSaves === false)) return;
     returnToTitleOverlay = kind;
     openState = false;
     root.inert = true;
@@ -351,7 +351,8 @@ export function installTitle(L, game, { enterPlay, showTitle, ensureSystem, repo
 
   async function askOpeningChoice() {
     let seen = false;
-    try { seen = localStorage.getItem('lutie.prologue.v1') === '1'; } catch { seen = false; }
+    if (game.records.hosted) seen = game.records.prologueSeen;
+    else try { seen = localStorage.getItem('lutie.prologue.v1') === '1'; } catch { seen = false; }
     if (!seen) return false;
     const skip = await L.Confirm.ask({
       title: '是否跳过开场序章？',
@@ -370,7 +371,8 @@ export function installTitle(L, game, { enterPlay, showTitle, ensureSystem, repo
     busyAction = true;
     try {
       if (action === 'enter') {
-        if (!game.records.hasAuto && game.records.slots.length) {
+        if (game.records.hosted) await game.records.command('continue');
+        else if (!game.records.hasAuto && game.records.slots.length) {
           const latest = game.records.slots.toSorted((a,b)=>b.savedAt-a.savedAt)[0];
           if (!game.records.load(latest.id)) return;
         }
@@ -378,8 +380,11 @@ export function installTitle(L, game, { enterPlay, showTitle, ensureSystem, repo
         const replayOpening = fresh ? await askOpeningChoice() : false;
         await enterPlay({ replayOpening });
       } else if (action === 'new') {
-        const ok = await L.Confirm.restart('返回标题', game.demoStart);
-        if (ok && openState && game.records.newObservation()) {
+        const ok = game.records.hosted
+          ? await L.Confirm.ask({title:'新开一局？',en:'NEW OBSERVATION',icon:'archive',
+            note:'当前开局会保留，之后可从工作台切回。',accept:'新开一局',cancel:'返回标题'})
+          : await L.Confirm.restart('返回标题', game.demoStart);
+        if (ok && openState && await game.records.newObservation()) {
           const replayOpening = await askOpeningChoice();
           await enterPlay({ replayOpening });
         }

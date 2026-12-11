@@ -1,4 +1,4 @@
-import { updateEdgeBridge, updateReviewLabel } from './runtime/game/engine-v3.js';
+import { updateReviewLabel } from './runtime/game/engine-v3.js';
 
 export function createStarWords(game, gate) {
   const jobs = new Map();
@@ -10,10 +10,6 @@ export function createStarWords(game, gate) {
     if (job.controller.signal.aborted || game.sessionEpoch !== job.epoch || state.slice !== job.run.slice ||
         state.runIndex !== job.run.runIndex || state.turn?.seasonEndRequested || state.phase === 'summary' ||
         game.config.mode !== 'online') return false;
-    if (job.edge) {
-      const edge = state.web.edges[job.edge.id];
-      return edge?.status === 'live' && edge.ends.every(id => state.web.nodes[id]?.alive);
-    }
     const review = state.review;
     return review?.nodeId === job.nodeId && review.kind === 'grow_shield' && review.slice === state.slice &&
       state.web.nodes[job.nodeId]?.alive && job.ids.some(id => {
@@ -47,14 +43,11 @@ export function createStarWords(game, gate) {
       if (!job.result) {
         const writer = await import('./runtime/llm/writer-fast.js');
         if (!live(job)) return;
-        const args = [game.config, job.run];
-        job.result = job.edge ? await writer.requestEdgeBridge(...args,...job.edge.ends,job.controller.signal)
-          : await writer.requestReviewWord(...args,job.nodeId,job.controller.signal);
+        job.result = await writer.requestReviewWord(game.config,job.run,job.nodeId,job.controller.signal);
       }
       if (!live(job)) return;
       const before = game.select(s => s);
-      const after = job.edge ? updateEdgeBridge(before,job.edge.id,job.result.value) :
-        updateReviewLabel(before,job.ids,job.result.value);
+      const after = updateReviewLabel(before,job.ids,job.result.value);
       if (before !== after) {
         game.update(s => s === before ? after : s, true);
         if (game.select(s => s) !== after) throw Error('本地记录未能保存');
@@ -85,7 +78,6 @@ export function createStarWords(game, gate) {
   }
   return {
     get recovering() { return [...jobs.values()].some(job => job.recovering); },
-    edge(edge) { start({edge,label:'星线题词'}); },
     review(nodeId,ids) { if (ids?.length) start({nodeId,ids,label:'温习短词'}); },
     attach(button) { notice = button; notice.addEventListener('click',recover); paint(); },
   };

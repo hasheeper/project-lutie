@@ -417,3 +417,6 @@ body {
     animation: none;
   }
 }
+
+/* Keep the glass shortcut's authored display rule from exposing unavailable Hosted saves. */
+.stage[data-hosted] #folioEntry[hidden] { display: none; }

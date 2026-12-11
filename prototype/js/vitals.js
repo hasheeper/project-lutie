@@ -2,7 +2,7 @@ import { fragility, hydBand, hydLabels, magnitude, pressBand, pressLabels } from
 
 import { AIRS, briefReading, pad, stageOf } from './season-brief.js';
 
-export function installVitals(L, game, { changeVitals, forecast: predict, previewSlice, selectAir }) {
+export function installVitals(L, game, { changeVitals, forecast: predict, previewSlice, changeAir, selectAir }) {
 
   const FLOOR = 25;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -432,7 +432,8 @@ export function installVitals(L, game, { changeVitals, forecast: predict, previe
 
   function setAir(i, touched) {
     const air = typeof i === 'string' ? AIRS.find(a => a.key === i) : AIRS[i];
-    if (!air) return;
+    if (air && changeAir) { if (air.key !== game.get().air) void changeAir(air.key); return; }
+    if (!air || !game.update) return;
     game.update(s => selectAir(s, air.key));
     if (touched && game.get().air === air.key) announce(air.note);
     sync();

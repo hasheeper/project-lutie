@@ -198,13 +198,13 @@ function wordChart(storage) {
   const notice = {addEventListener(_,click) { this.click = click; }};
   const words = createStarWords(game,gate);
   words.attach(notice);
-  function link() {
-    game.update(s => E.addLink(s,'water','touch'),true);
-    const edge = Object.values(run().web.edges).find(e => e.ends.includes('water') && e.ends.includes('touch'));
-    words.edge(edge);
-    return edge;
+  function review() {
+    game.update(s => E.lingerReview(s,'water'),true);
+    const ids=run().review.satelliteIds;
+    words.review('water',ids);
+    return ids;
   }
-  return {game, gate, run, words, notice, link};
+  return {game,gate,run,words,notice,review};
 }
 
 test('word failures queue on the chart, yield to the main dialog and retry only the missing write', async t => {
@@ -214,25 +214,17 @@ test('word failures queue on the chart, yield to the main dialog and retry only 
     if (!writable) throw Error('disk full');
     data.set(k,v);
   }};
-  const {game,gate,run,words,notice,link} = wordChart(storage);
+  const {game,gate,run,notice,review} = wordChart(storage);
   t.mock.method(globalThis,'fetch',async () => {
     requests++;
-    return requests <= 2 ? new Response('',{status:503}) : reply('<review_word>微凉</review_word>');
+    return requests === 1 ? new Response('',{status:503}) : reply('<review_word>微凉</review_word>');
   });
-  const edge = link();
+  const ids=review();
   await until(()=>!notice.hidden);
-  game.update(s => E.lingerReview(s,'water'),true);
-  const ids = run().review.satelliteIds;
-  words.review('water',ids);
-  await until(()=>requests === 2);
   gate.pending = true;
   await notice.click();
   assert.deepEqual(gate.calls,[]);
   gate.pending = false;
-  gate.action = 'default';
-  await notice.click();
-  assert.equal(run().web.edges[edge.id].bridgeZh,edge.bridgeZh);
-  await until(()=>notice.textContent.includes('温习'));
   writable = false;
   gate.action = 'retry';
   await notice.click();
@@ -240,11 +232,11 @@ test('word failures queue on the chart, yield to the main dialog and retry only 
   assert.equal(notice.hidden,false);
   writable = true;
   await notice.click();
-  assert.equal(requests,3);
+  assert.equal(requests,2);
   assert.equal(notice.hidden,true);
   assert.deepEqual(ids.map(id => run().web.satellites[id].name),['微凉','微凉']);
-  assert.equal(run().inspirationSpent,1);
-  assert.deepEqual(gate.calls,['星线题词','温习短词','温习短词']);
+  assert.equal(run().inspirationSpent,0);
+  assert.deepEqual(gate.calls,['温习短词','温习短词']);
 });
 
 test('same-slice load, target loss and confirmed season end discard late star words and failed notices', async t => {
@@ -254,14 +246,14 @@ test('same-slice load, target loss and confirmed season end discard late star wo
     return new Promise(done => { resolve=done; });
   });
   for (const change of ['load','target','season']) {
-    const {game,run,gate,notice,link}=wordChart();
-    const edge=link();
+    const {game,run,gate,notice,review}=wordChart();
+    const ids=review();
+    const label=run().web.satellites[ids[0]].name;
     await until(()=>Boolean(resolve));
     if (change === 'load') {
       assert.ok(game.saveSlot('slot-1') && game.load('slot-1'));
     } else if (change === 'target') {
-      game.update(s=>({...s,run:{...s.run,web:{...s.run.web,edges:{...s.run.web.edges,
-        [edge.id]:{...edge,status:'broken'}}}}}));
+      game.update(s=>({...s,run:{...s.run,review:null}}));
     } else {
       game.update(s=>E.enterWebStep(E.settleSlice(E.applyChoice(E.playScene(E.commitAction(s,{kind:'room',room:'pool'})),0))));
       assert.equal(run().phase,'web_step');
@@ -269,10 +261,10 @@ test('same-slice load, target loss and confirmed season end discard late star wo
       game.update(E.requestSeasonEnd);
     }
     assert.equal(fetchSignal.aborted,true,change);
-    resolve(change === 'season' ? new Response('',{status:503}) : reply('<edge_text>迟来的词</edge_text>'));
+    resolve(change === 'season' ? new Response('',{status:503}) : reply('<review_word>迟来的词</review_word>'));
     resolve=null;
     await tick();
-    assert.equal(run().web.edges[edge.id].bridgeZh,edge.bridgeZh);
+    assert.equal(run().web.satellites[ids[0]].name,label);
     assert.equal(notice.hidden,true);
     assert.deepEqual(gate.calls,[]);
   }

@@ -473,7 +473,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     L.store.on('mode', (mode) => {
       if (mode === 'map') {
         if (chosen < 0) chosen = suggest();
-        if (game.get().phase === 'brief') game.update(chooseAction);
+        if (game.update && game.get().phase === 'brief') game.update(chooseAction);
       } else outingPanel?.close();
       L.Vitals.refresh();         // which comes back here (update), and repaints
     }, true);

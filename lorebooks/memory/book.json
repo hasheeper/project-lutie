@@ -1,0 +1,7 @@
+{
+  "bookId": "memory",
+  "name": "实时记忆与认知边界",
+  "scope": "auxiliary",
+  "enabled": true,
+  "order": 3
+}

@@ -1,15 +1,12 @@
 import { sceneBeats } from "../game/scenes-v3.js";
-import { compileEndingContext, sceneSetting, compileEventChronicle, compilePhysiologyCue, compileSeasonIncrement, compileStarDirectory, lostWords, roomSenses } from "./context.js";
+import { compileEndingContext, sceneSetting, compileEventChronicle, compilePhysiologyCue, compileSeasonIncrement, compileStarDirectory, lostWords, gmItemContext } from "./context.js";
 import { guardSceneSettlement, guardSeasonSettlement } from "./cognition-guard.js";
 import { runTool } from "./gm-tools.js";
 import { isObject, parseEndingArchiveNote, parseSceneBrief, parseSceneSettle, parseSeasonSettlement, parseToolCalls, runWithFormatRepair } from "./parser.js";
 import { archiveDirection, endingDirection, openingDirection, sceneDirection, seasonDirection, waningDirection, reunionDirection, budDirection } from "./prompts.js";
 import { LlmError, requestModel } from "./providers.js";
-const toolFormat = '可按需查阅，单次可交多个 <tool>{"name":"inspect_stars","args":{"names":["水"]}}</tool>。另有 trace_links(names[],depth?)、recall_snapshots(query?,slices?)。查完直接只交最终区块。';
-const briefFormat = '<scene_brief>{"focus":"活星名","relatedStars":["水"],"direction":"相处的方向","tone":"基调"}</scene_brief>';
-const common = 'reinforce 为星名列表，satellites 为 {host,name,p,k,m} 列表，links 为 {from,to,bridgeZh} 列表，inspirationDelta 为非负整数。用中文名指代星。所有变化按需省略。';
-const settleFormat = '<scene_settle>内放一个对象，可含 focusStar、pressureDelta、gmNote。' + common + '</scene_settle>';
-const seasonFormat = '<season_settlement>内放一个对象。' + common + ' promote 为 {satellite,p,k,m,companions?:[{name,p,k,m}]} 列表，伴星可用 id 或 {host,name}；rename 为 {satellite,name} 列表，notes 为 {star,text} 列表；brewingPool 为完整的 {id,nodeIds:[星名],note} 列表；bud 为 {parents:[星名],name,p,k,m,theme}；reunion 为 {core:晶核名或ID,ready:布尔} 或 null，nextSeasonMemo 为文字。</season_settlement>';
+const toolFormat = '如需查阅星图或留影，输出一个或多个 <tool>{"name":"inspect_stars","args":{"names":["水"]}}</tool>（可用工具：inspect_stars(names[])、trace_links(names[],depth?)、recall_snapshots(query?,slices?)）。信息足够时不要调用工具，直接且仅输出下方要求的最终 XML 区块。';
+import { briefFormat, settleFormat, seasonFormat } from "./gm-formats.js";
 function stable(value) {
     if (Array.isArray(value))
         return value.map(stable);
@@ -21,6 +18,7 @@ export async function runGmLoop(config, state, direction, format, context, parse
     try {
         for (;;) {
             const initial = await requestModel(config, 'gm', { system: [direction, toolFormat, format].join('\n'), messages }, signal);
+            const repairFormat = submit || !/<tool\b/i.test(initial.raw) ? format : toolFormat + '\n' + format;
             const { value, diagnostic } = await runWithFormatRepair(config, initial, text => {
                 const calls = parseToolCalls(text);
                 if (calls.length && submit)
@@ -28,7 +26,7 @@ export async function runGmLoop(config, state, direction, format, context, parse
                 if (calls.length)
                     return { kind: 'tools', calls };
                 return { kind: 'final', output: parse(text) };
-            }, submit ? format : toolFormat + '\n' + format, signal);
+            }, repairFormat, signal);
             if (value.kind === 'final')
                 return { value: value.output, diagnostic: { ...diagnostic, toolTrace } };
             const batch = JSON.stringify(stable(value.calls)), results = [];
@@ -59,7 +57,8 @@ function sceneInput({ run, profile }) {
     const core = special?.kind === 'reunion' ? profile.cabinet.find(c => c.id === special.coreId) : null;
     return { 年: run.cycle, 切面: run.slice, ...sceneSetting(run), 工况: run.air, 身体: compilePhysiologyCue(run),
         ...(core && { 晶核: core, 当下活锚点: Object.values(run.web.nodes).filter(n => n.alive && core.parentAnchors.includes(n.semanticKey)).map(n => n.name) }),
-        信物: roomSenses(run), 活星: compileStarDirectory(run), 事件: compileEventChronicle(run), 失词: lostWords(run), 备忘: run.nextSeasonMemo };
+        信物: gmItemContext(run), 待印证: Object.values(run.web.edges).filter(e => e.status === 'pending').map(e => ({ id: e.id, 星: e.ends.map(id => run.web.nodes[id].name), 创建切面: e.createdSlice })),
+        近期焦点: run.snapshots.slice(-3).map(m => m.nodeId), 活星: compileStarDirectory(run), 事件: compileEventChronicle(run, [], 'gm'), 失词: lostWords(run), 备忘: run.nextSeasonMemo };
 }
 export function runSceneOpeningBrief(config, state, signal, progress) {
     const run = state.run;
@@ -80,7 +79,7 @@ export function runEndingOpeningBrief(config, state, stage, signal, progress) {
 export async function runEndingArchiveNote(config, state, stage, signal, progress) {
     const turn = state.run.turn, script = turn.script;
     const branch = script.beats.at(-1)?.choices?.[turn.choice];
-    const format = '<scene_settle>{"gmNote":"本次尾声的一条归档批注"}</scene_settle>';
+    const format = '最终结果必须且只能输出一个 <scene_settle>...</scene_settle> XML 区块，内部为严格合法的 JSON 对象，保留英文键名 gmNote，严禁输出 Markdown 或解释文字。示例：<scene_settle>{"gmNote":"本次尾声的一条归档批注"}</scene_settle>';
     progress?.('正在重读最后一页');
     const initial = await requestModel(config, 'gm', { system: [archiveDirection, stage.toneGuardrail, format].join('\n'),
         user: JSON.stringify({ 对白: sceneBeats(script, branch), 选择: turn.decisions }) }, signal);

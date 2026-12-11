@@ -4,19 +4,22 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc && tsc -p tsconfig.runtime.json && vite build --mode static-panel && vite build",
+    "build": "vue-tsc && npm run build:koma && vite build --mode static-panel && vite build",
     "preview": "vite preview",
     "smoke": "node --test --test-concurrency=1 tests/passage-smoke.mjs tests/agent-presence-smoke.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "build:koma": "tsc -p tsconfig.runtime.json && node scripts/build-koma.ts"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.11",
     "playwright": "1.62.1",
+    "tsup": "8.5.1",
     "typescript": "5.9.3",
     "vite": "7.3.6",
     "vue-tsc": "^3.3.14"
   },
   "dependencies": {
+    "@koma/protocol": "file:vendor/koma-protocol-0.5.7.tgz",
     "vue": "^3.5.45"
   }
 }

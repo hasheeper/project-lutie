@@ -52,7 +52,7 @@ export function installFinale(game, { cradle = false, endingOpening, seasonFlow 
         '<h2>最后的意向</h2><div class="folio-intents">'+view.finale.intents.map(id=>
           '<button type="button" class="folio-intent" data-intent="'+esc(id)+'" aria-pressed="'+(id===intent)+'"><i class="folio-intent__dot" aria-hidden="true"></i><span>'+esc(intentions[id])+'</span></button>').join('')+'</div>';
       printCores(pages,candidates,game);
-      key(chosen.length ? '封存晶核' : '空封此轮',game.select(s=>!!previewEnding(s,choice())));
+      key(chosen.length ? '封存晶核' : '空封此轮',!game.hosted && game.select(s=>!!previewEnding(s,choice())));
     } else if (chapter === 'record') {
       heading.textContent = ending.stage.title;
       back.textContent = '重温尾声';
@@ -121,7 +121,7 @@ export function installFinale(game, { cradle = false, endingOpening, seasonFlow 
     e.preventDefault(); const id=e.dataTransfer.getData('text/plain');
     if(id) place(Number(slot.dataset.slot),id);
   });
-  primary.addEventListener('click',()=>{
+  primary.addEventListener('click',async ()=>{
     if (primary.disabled || L.Passage.busy()) return;
     if (chapter==='seal') {
       const selection = choice(), createdAt = Date.now();
@@ -139,7 +139,13 @@ export function installFinale(game, { cradle = false, endingOpening, seasonFlow 
       else if (game.saveFailed) pages.querySelector('.folio-note').textContent='本机存储暂时无法写入。请检查存储空间后再次封存。';
     } else if (chapter==='record') show('cradle');
     else if (chapter==='cradle') {
-      const next=game.update(s=>startNextRun(s,slots.filter(Boolean)));
+      let next;
+      if (game.hosted) {
+        primary.disabled=true;
+        try { await game.command('nextRun',{coreIds:slots.filter(Boolean)}); next=game.get(); }
+        catch { const note=pages.querySelector('.folio-note'); if(note) note.textContent='暂未开启新一轮观测，请重试。'; return; }
+        finally { primary.disabled=false; }
+      } else next=game.update(s=>startNextRun(s,slots.filter(Boolean)));
       if (next.phase==='summary' && game.saveFailed) pages.querySelector('.folio-note').textContent='新一轮尚未写入。请检查本机存储空间后重试。';
       if (next.phase!=='summary') {L.Console.close(); document.getElementById('mapEntry').focus({preventScroll:true});}
     }
@@ -152,7 +158,7 @@ export function installFinale(game, { cradle = false, endingOpening, seasonFlow 
       if (dialog.open) closeSummaryDialog();
       chapter=''; return;
     }
-    if (game.select(s => !!s.run.pendingEnding)) {
+    if (!game.hosted && game.select(s => !!s.run.pendingEnding)) {
       closeSummaryDialog(); chapter='pending'; return;
     }
     if (chapter === 'pending' && v.finale?.ending) { screenEnding(v.finale.ending); return; }

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cleanModelText, normalizeBeat, parseLooseJson, parseWhisper, runWithFormatRepair } from '../src/llm/parser.ts';
+import { cleanModelText, normalizeBeat, parseLooseJson, parseWhisper, parseWriterTurn, runWithFormatRepair } from '../src/llm/parser.ts';
+import { buildOpeningAnchor, buildTurnAnchor, compileWriterPreset, extractCleanStPresetPrompts } from '../src/llm/preset.ts';
+import { performanceMatrix } from '../src/llm/prompts.ts';
+import { serializeBeatsXml } from '../src/llm/writer-fast.ts';
 import { BODY_CUES, EXPRESSIONS, validBeat } from '../src/game/providers.ts';
 import { emptyConfig } from '../src/browser/preferences.ts';
 import { compileEventChronicle, compileWhisperContext } from '../src/llm/context.ts';
@@ -30,18 +33,21 @@ test('repair uses fast or the initiating slot, traces both attempts and stops on
   const c=emptyConfig();c.mode='online';
   c.providers=[{id:'p',name:'P',protocol:'openai',baseUrl:'https://example.test',apiKey:'mock',model:'writer'}];
   c.slots.writer.providerId='p';
-  const models=[], replies=[];
+  const models=[], replies=[], payloads=[];
   t.mock.method(globalThis,'fetch', async(_,init)=>{
-    models.push(JSON.parse(init.body).model);
+    const body=JSON.parse(init.body);
+    models.push(body.model); payloads.push(body);
     return replies.length ? Response.json({choices:[{message:{content:replies.shift()}}]}) : new Response('故障',{status:500});
   });
   const attempt=()=>runWithFormatRepair(c,{role:'writer',raw:'丢失标签',elapsedMs:4},parseWhisper,'<lutie>正文</lutie>');
   replies.push('<lutie>仍记得</lutie>');const ok=await attempt();
   assert.equal(ok.value.text,'仍记得');assert.equal(ok.diagnostic.repairTrace.length,1);assert.deepEqual(models,['writer']);
+  assert.match(payloads[0].messages[1].content,/解析失败原因：低语正文缺失或损坏/);
   c.slots.fast={providerId:'p',model:'fast'};
   replies.push('仍然坏','依旧坏');
   await assert.rejects(attempt(),e=>e.kind==='parse'&&e.diagnostic.repairTrace.length===2);
   assert.deepEqual(models,['writer','fast','fast']);
+  assert.match(payloads[2].messages[1].content,/你上一次修复的输出：\n仍然坏/);
   await assert.rejects(attempt(),e=>e.kind==='http'&&e.diagnostic.repairTrace[0].status===500);
 });
 
@@ -58,11 +64,109 @@ test('perceived memories join by slice, include season promotions, and distingui
   run.snapshots=[{slice:5,quote:'街头灯海'},{slice:6,quote:'银铃晃了一下'}];
   run.whispersThisSlice=[{input:'碰过银铃吗',reply:'银铃很凉'}];
   const ctx=compileWhisperContext(run,'','回声');
-  assert.equal(ctx.共同经历.length,2);assert.match(ctx.共同经历[0],/观察窗.*铜哨/);
+  assert.equal(ctx.共同经历.length,2);assert.match(ctx.共同经历[0],/观察窗.*振动/);
   assert.doesNotMatch(ctx.共同经历[0],/街头灯海/);assert.match(ctx.共同经历[1],/提箱.*浅滩.*回声/);
   assert.doesNotMatch(JSON.stringify([ctx.共同经历,ctx.这一季说过的话]),/银铃/);
   assert.ok(ctx.已经想不起的词.includes('银铃'));assert.deepEqual(ctx.想起的词,['回声']);
   assert.match(ctx.身边的东西[0],/振动/);assert.deepEqual(compileEventChronicle(run),ctx.共同经历);
   assert.equal(parseWhisper('<lutie>银铃</lutie>').text,'银铃');
+});
+
+test('text-first beats strip exp-think/planning, parse pulse and cues, reject unclosed thoughts, and serialize XML history',()=>{
+  const raw = `<planning>先检查语气</planning>
+<beat speaker="inner">
+<text>灯暗下来时，她从池底慢慢浮近玻璃。</text>
+<exp-think>安静靠近，带一点好奇注视。</exp-think>
+<cue expr="curious" body="peek" glow="pulse" pulse="true" glass="false"/>
+</beat>
+<beat speaker="lutie">
+<text>……手，过不去。</text>
+<exp-think>困惑与轻顿。</exp-think>
+<cue>{"expr":"puzzled","body":"pause","glow":"steady","pulse":false,"glass":true}</cue>
+</beat>
+<choices>[{"label":"把掌心贴上去","hint":"试一试温度","tendency":"gentle"}]</choices>`;
+  const turn = parseWriterTurn(raw, true);
+  assert.equal(turn.kind, 'continue');
+  assert.equal(turn.beats.length, 2);
+  assert.deepEqual(turn.beats[0], {
+    speaker: 'inner', text: '灯暗下来时，她从池底慢慢浮近玻璃。',
+    expression: 'curious', body: 'peek', glow: 'pulse', pulse: true, glassTouch: false,
+  });
+  assert.equal(turn.beats[1].expression, 'puzzled');
+  assert.equal(turn.beats[1].body, 'pause');
+  assert.equal(turn.beats[1].pulse, false);
+  assert.equal(turn.beats[1].glassTouch, true);
+  assert.ok(validBeat(turn.beats[0]) && validBeat(turn.beats[1]));
+
+  const whisper = parseWhisper('<lutie>水贴着玻璃动了一下。</lutie><exp-think>带着惊喜贴窗</exp-think><cue expr="sparkle" body="bounce" glow="pulse" water="ripple" glass="true"/>');
+  assert.deepEqual(whisper, { text: '水贴着玻璃动了一下。', expression: 'sparkle', body: 'bounce', glow: 'pulse', water: 'ripple', glassTouch: true });
+
+  assert.throws(() => parseWriterTurn('<beat speaker="lutie"><text>水</text><exp-think>忘了闭合</beat><snapshot>水</snapshot><journal>水</journal>'), SyntaxError);
+
+  const xml = serializeBeatsXml(turn.beats);
+  assert.match(xml, /<beat speaker="inner">/);
+  assert.match(xml, /pulse="true"/);
+  assert.match(xml, /<choices>/);
+  const roundTrip = parseWriterTurn(xml, true);
+  assert.deepEqual(roundTrip.beats, turn.beats);
+
+  for (const key of [...EXPRESSIONS, ...BODY_CUES]) {
+    assert.ok(performanceMatrix.includes(key + ':'), 'performanceMatrix missing key: ' + key);
+  }
+});
+
+test('layered writer preset, Depth-0 cadence anchors, scene_plan parsing, and clean ST preset extractor',()=>{
+  const compiled = compileWriterPreset();
+  for (const marker of ['Identity Confirmation:', '<core_features>', '<fiction_style>', '<Writing_style>', '<anti_cliche>', '<event_cadence>', '<think_format>', 'Quelle est la situation actuelle ?', '<planning>', '[LOOP: 露缇]', '[拟态废案]', '[本音矫正]', '【协议锁】']) {
+    assert.ok(compiled.includes(marker), 'compiled preset missing: ' + marker);
+  }
+  assert.doesNotMatch(compiled, /RESET ROLE|违禁事项|nsfw|色情/i);
+
+  const unclosedThink = cleanModelText('<think>Quelle est la situation ?\n<planning>【角色演出】</planning><beat speaker="lutie"><text>……在。</text><exp-think>回应</exp-think><cue expr="happy" body="nod"/></beat><snapshot>……在。</snapshot><journal>在。</journal>', []).text;
+  const recovered = parseWriterTurn(unclosedThink);
+  assert.equal(recovered.kind, 'close');
+  assert.equal(recovered.beats[0].text, '……在。');
+  assert.equal(recovered.beats[0].expression, 'happy');
+
+  const openAnchor = buildOpeningAnchor('隔着玻璃试探温度', 2);
+  assert.match(openAnchor, /<depth_anchor>/);
+  assert.match(openAnchor, /隔着玻璃试探温度/);
+  const turn1 = buildTurnAnchor({ turnIndex: 1, direction: '试探温度', cycle: 2, isCustomInput: false, isEnding: false });
+  const turn3Custom = buildTurnAnchor({ turnIndex: 3, direction: '试探温度', cycle: 2, isCustomInput: true, isEnding: false });
+  assert.match(turn1, /第 1 轮互动/);
+  assert.match(turn1, /不设固定轮数限制/);
+  assert.match(turn1, /把主动权交给玩家/);
+  assert.match(turn3Custom, /充分尊重玩家的自由度与主动权/);
+  assert.doesNotMatch(turn1 + turn3Custom, /严禁再输出 <choices> 拖延|本轮必须判 closing/);
+
+  const closing = parseWriterTurn(`<scene_plan>
+连贯：错层观察室，她贴上玻璃回应了掌心温度
+阶段：closing（核心小事已落地，自然落幕）
+避雷：不用对比排比与抒情总结
+</scene_plan>
+<beat speaker="lutie"><text>……还暖着。</text><exp-think>安稳轻喜</exp-think><cue expr="happy" body="open" glow="warm" pulse="true" glass="true"/></beat>
+<snapshot>……还暖着。</snapshot>
+<journal>指尖停了一会儿。</journal>`);
+  assert.equal(closing.kind, 'close');
+  assert.equal(closing.beats.length, 1);
+  assert.equal(closing.beats[0].text, '……还暖着。');
+  assert.equal(closing.beats[0].expression, 'happy');
+  assert.throws(() => parseWriterTurn('<scene_plan>未闭合<beat speaker="lutie">水</beat><snapshot>水</snapshot><journal>水</journal>'), SyntaxError);
+
+  const extracted = extractCleanStPresetPrompts({
+    prompts: [
+      { identifier: 'a', name: '视觉小说文风', role: 'system', content: '<Writing_style>短句口述感</Writing_style>' },
+      { identifier: 'nsfw', name: 'clewd正则', role: 'system', content: 'nsfw bypass' },
+      { identifier: 'b', name: '卡思维链', role: 'assistant', content: 'prefill' },
+      { identifier: 'c', name: '关闭项', role: 'system', content: 'disabled' },
+    ],
+    prompt_order: [{ order: [
+      { identifier: 'a', enabled: true },
+      { identifier: 'nsfw', enabled: true },
+      { identifier: 'b', enabled: true },
+      { identifier: 'c', enabled: false },
+    ] }],
+  });
+  assert.deepEqual(extracted, [{ name: '视觉小说文风', content: '<Writing_style>短句口述感</Writing_style>' }]);
 });
 

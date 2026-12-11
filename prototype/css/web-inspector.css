@@ -351,3 +351,14 @@
 .insight__connection-dots { display:inline-flex; gap:4px; align-items:center; }
 .insight__connection-dots i { width:5px; height:5px; border-radius:50%; border:1px solid #789496; }
 .insight__connection-dots .is-linked { background:#afcec2; border-color:#bfdfd1; }
+
+.insight__edge {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  padding: 3px 0;
+  font: inherit;
+  cursor: pointer;
+}
+.insight__edge[aria-pressed="true"] { border-bottom-style: solid; }

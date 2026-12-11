@@ -21,7 +21,7 @@ export function spectrumProjection(game) {
       known.add(n.id);
     }
   }
-  let online = game.config?.mode === 'online';
+  let online = game.hosted || game.config?.mode === 'online';
   function project(view) {
     if (online) {
       const seen = new Set();
@@ -72,7 +72,7 @@ export function spectrumProjection(game) {
         themes.push({loopNodeIds:bud.parentIds,membrane:'ready',bud});
       }
     }
-    return {readings,bridges,themes,phase:view.phase, topology:view, reviewed:game.select(s=>s.run.review?.nodeId),
+    return {readings,bridges,themes,phase:view.phase, topology:view, reviewed:game.hosted ? game.chamber.review?.nodeId : game.select(s=>s.run.review?.nodeId),
       snapshots:view.memories.map(m => {
         const place = m.location;
         const key = place ? cameraKey(place) : m.room;
@@ -82,12 +82,21 @@ export function spectrumProjection(game) {
         extinguishedNodes:view.nodes.filter(n => !n.alive).map(n => n.id),
         ambientSats:[...attached.values()].filter(s => s.attachment.kind === 'star')
           .map(s => ({id:s.id,hostId:s.attachment.starId,en:'',zh:s.name})),
-        seedSats:[],pendingReveal:[],starBuds,links},
+        seedSats:[],pendingReveal:[],starBuds,links,
+        pendingLinks:view.edges.filter(e=>e.status==='pending').map(e=>({id:e.id,from:e.ends[0],to:e.ends[1]}))},
     };
   }
   let screen = project(first);
   const listeners = new Set();
+  let epoch=game.sessionEpoch;
   game.subscribe((next, previous, events) => {
+    if (!game.hosted && epoch!==game.sessionEpoch) events=[...events,{type:'replace'}];
+    epoch=game.sessionEpoch;
+    if (events.some(e=>e.type==='replace')) {
+      definitions.splice(catalogue.NODES.length);
+      known.clear();
+      for (const n of definitions) known.add(n.id);
+    }
     const old = screen; screen = project(next);
     for (const fn of listeners) fn(screen,old,events);
   });

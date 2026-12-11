@@ -160,7 +160,8 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
   nodes.forEach((n) => { n.x = n.ax; n.y = n.ay; });
   const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
   const restOf = (a, b) => Math.hypot(a.ax - b.ax, a.ay - b.ay) * 0.8;
-  const links = [];
+  const links = []; // Only live edges enter the spring solver.
+  let pendingThreads = [], fulfilledCount = 0;
   let weave = [];
 
   const linked = (a, b) => links.find((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a));
@@ -2661,6 +2662,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       nodes.push(n); byId[n.id] = n; mountNode(n);
     }
     const visible = L.store.get('mode') === 'web';
+    pendingThreads = web.pendingLinks ?? [];
     arrange(web, visible && !!previous);
     syncDecay(web);
     syncBuds(web);
@@ -2701,6 +2703,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       }
       const association = edge.bridgeBeads ? {} : associationFor(a.id, b.id);
       const info = edge.bridgeZh ? { ...association, bridge: [[edge.bridgeEn || '', edge.bridgeZh]] } : association;
+      if (previous?.pendingLinks?.some(p=>p.id===edge.id)) fulfilledCount++;
       const thread = attachConnection(a, b, info, !previous || !visible, visible && paid);
       if (edge.bridgeBeads) thread.bridges = projectBridges(edge.bridgeBeads, thread.bridges);
     }
@@ -2780,7 +2783,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     const existing = linked(from, to);
     if (existing) { existing.pulse = t; L.Audio?.stopDrag(true); return; }
     if (actions) {
-      const connected = actions.connect(from.id,to.id);
+      const connected = await actions.connect(from.id,to.id);
       L.Audio?.stopDrag(connected === true);
       return;
     }
@@ -2950,6 +2953,19 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     frameDt = dt;
     frameNo++;
     ports(dt);
+    ctx.save();
+    ctx.strokeStyle='rgba(166,205,212,.64)';
+    ctx.lineWidth=1.35 / z;
+    for (const edge of pendingThreads) {
+      const a=byId[edge.from], b=byId[edge.to];
+      if (!a || !b) continue;
+      const x=(a.x+b.x)/2, y=(a.y+b.y)/2;
+      const angle=Math.atan2(b.y-a.y,b.x-a.x), dx=Math.cos(angle)*5/z, dy=Math.sin(angle)*5/z;
+      ctx.setLineDash([4/z,6/z]); ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(x-dx,y-dy);
+      ctx.moveTo(x+dx,y+dy); ctx.lineTo(b.x,b.y); ctx.stroke();
+      ctx.setLineDash([]); ctx.beginPath(); ctx.arc(x,y,4/z,0,Math.PI*2); ctx.stroke();
+    }
+    ctx.restore();
     links.forEach((l) => {
       const upto = ease((t - l.born) / (l.paidAt >= 0 ? .36 : .8));
       const hi = !!anchor && (l.a === anchor || l.b === anchor);
@@ -3125,6 +3141,17 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       drag = { from: n, px: p.x, py: p.y, qx: n.x, qy: n.y, sx: e.clientX, sy: e.clientY,
         pointer: e.pointerId, held: true, moved: false, target: null };
       retract = null;
+      return;
+    }
+    const point=pointerWorld(e);
+    const bead=pendingThreads.find(edge=>{
+      const a=byId[edge.from], b=byId[edge.to];
+      return a && b && Math.hypot(point.x-(a.x+b.x)/2,point.y-(a.y+b.y)/2)*cam.z <= 12;
+    });
+    if (bead) {
+      e.preventDefault();
+      focusOn(bead.from===focused?.id ? focused : byId[bead.to]);
+      L.WebInspector?.selectEdge(bead.id);
       return;
     }
     // Anywhere else in the water: the camera is taken hold of.
@@ -3321,6 +3348,18 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       topology = makeTopology?.({ctx, printEl, byId, links, satellites:() => sats, toScreen, radiusOf, drop, budGlass, halo, rim, actions, dock});
       let previousSeason;
       function syncProjection(next, prev, events = []) {
+        if (events.some(e=>e.type==='replace')) {
+          prev = null; chartKey=''; links.length=0; pendingThreads=[]; fulfilledCount=0;
+          drag=null; focused=null; hovered=null;
+          L.WebInspector?.focus(null);
+          const entries=new Map(NODES.map(n=>[n.id,n]));
+          for (let i=nodes.length-1;i>=0;i--) {
+            const n=nodes[i], def=entries.get(n.id);
+            if (!def) { n.el.remove(); nodes.splice(i,1); delete byId[n.id]; continue; }
+            Object.assign(n,def); n.clusterKey=null; n.sats=[];
+          }
+          nodes.forEach((n,i)=>{ n.i=i; n.el.dataset.i=i; });
+        }
         topology?.capture(events);
         syncChart(next.web,prev?.web);
         topology?.sync(next.topology, events);
@@ -3503,7 +3542,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     focus: id => focusOn(byId[id] || null),
     showReview: id => topology?.repair(id),
     stats: () => ({ nodes: nodes.filter(n => n.lit).length, satellites: sats.filter(s => s.kind === 'seed' || s.kind === 'ambient').length,
-      links: links.length, buds: activeBuds.size, zoom: cam.z / cam.fit,
+      links: links.length, pending:pendingThreads.length, fulfilled:fulfilledCount, layout:chartKey, buds: activeBuds.size, zoom: cam.z / cam.fit,
       decay: decay && { slice: decay.slice, nodes: decay.stars.length, leaves: decay.leaves.length,
         links: decay.threads.length, playing: decay.started !== null && !decay.seen } }),
     get autoRecord() { return game.autoRecord; },

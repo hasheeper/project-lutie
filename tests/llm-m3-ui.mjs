@@ -36,9 +36,8 @@ test('official star chart, last season, interactive sealing and offline replay',
       localStorage.setItem('lutie.llm.config.v1',JSON.stringify(cfg));
     }
   },{cfg,seed:lastSeason(),key:storageKey});
-  let edges=0, reviews=0, replies=0, endingBriefs=0, requests=0, releaseReview, releaseLastEdge;
+  let edges=0, reviews=0, replies=0, endingBriefs=0, requests=0, releaseReview;
   const reviewWaiting = new Promise(resolve=>{releaseReview=resolve;});
-  const lastEdgeWaiting = new Promise(resolve=>{releaseLastEdge=resolve;});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/mock/**',async route=>{
@@ -46,9 +45,7 @@ test('official star chart, last season, interactive sealing and offline replay',
     const messages=route.request().postDataJSON().messages, sys=messages[0].content;
     let content;
     if (sys.includes('<edge_text>')) {
-      if (++edges===1) return route.fulfill({status:503,body:'busy'});
-      if (edges===3) await lastEdgeWaiting;
-      content=edges===3 ? '<edge_text>一起等潮落</edge_text>' : '<edge_text>隔水的两只手</edge_text>';
+      edges++; return route.fulfill({status:500,body:'unexpected edge request'});
     } else if (sys.includes('<review_word>')) {
       if (++reviews===1) return route.fulfill({status:503,body:'busy'});
       await reviewWaiting; content='<review_word>凉丝</review_word>';
@@ -72,25 +69,21 @@ test('official star chart, last season, interactive sealing and offline replay',
   await page.locator('#webEntry').press('Enter');
   await star('water').press('Enter'); await star('touch').press('Enter');
   const notice=page.locator('.web__word-notice');
-  await notice.waitFor();
   const engineering=/\b(?:GM|Turn|JSON|XML|Token|Prompt)\b/i;
-  assert.doesNotMatch(await notice.innerText(),engineering);
-  assert.equal((await read()).run.inspiration,2);
-  assert.equal(await modal.isVisible(),false);
-  await notice.click();
-  assert.doesNotMatch(await modal.innerText(),engineering);
-  await modal.getByRole('button',{name:'重新尝试',exact:true}).click();
-  await notice.waitFor({state:'hidden'});
   await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('lutie.game.core.v3')).run.web.edges)
-    .some(e=>e.bridgeZh==='隔水的两只手'));
+    .some(e=>e.status==='pending'));
+  assert.equal((await read()).run.inspiration,2);
+  assert.equal(await notice.isVisible(),false);
+  assert.equal(await modal.isVisible(),false);
   await page.evaluate(()=>Lutie.Web.focus('water'));
   await page.getByRole('button',{name:'驻留温习',exact:true}).click();
   const reviewed=(await read()).run, ids=reviewed.review.satelliteIds;
-  assert.equal(reviewed.inspiration,2); assert.equal(edges,2); assert.equal(ids.length,2);
+  assert.equal(reviewed.inspiration,2); assert.equal(edges,0); assert.equal(ids.length,2);
   await page.locator('[data-page="companions"]').first().click();
   const selected=ids[1];
   const row=page.locator('[data-sat="'+selected+'"]').first();
   await row.click();
+  assert.doesNotMatch(await notice.innerText(),engineering);
   await notice.click();
   await modal.getByRole('button',{name:'前往设置与调试'}).click();
   const debug=page.getByRole('region',{name:'相处调试'});
@@ -101,7 +94,7 @@ test('official star chart, last season, interactive sealing and offline replay',
   await page.waitForFunction(()=>document.querySelector('#stage').dataset.mode==='web');
   releaseReview();
   await page.waitForFunction(id=>document.querySelector('[data-sat="'+id+'"][aria-pressed="true"]')?.textContent.includes('凉丝'),selected);
-  assert.ok(await page.getByText('隔水的两只手',{exact:true}).count());
+  assert.equal(edges,0);
   assert.equal(reviews,2);
   await page.locator('#consoleBack').click();
   await page.locator('#mapEntry').press('Enter'); await page.locator('.callout[data-zone="0"]').click();
@@ -123,9 +116,7 @@ test('official star chart, last season, interactive sealing and offline replay',
   for (const id of pair) await star(id).press('Enter');
   await page.locator('.web__finish').click();
   await modal.waitFor();
-  releaseLastEdge();
-  await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('lutie.game.core.v3')).run.web.edges)
-    .some(e=>e.bridgeZh==='一起等潮落'));
+  assert.equal(edges,0);
   await acceptConfirmation(page);
   await page.locator('#restartRun').waitFor();
   const summary=await read();

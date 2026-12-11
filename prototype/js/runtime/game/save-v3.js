@@ -22,7 +22,7 @@ const includesOnly = (value, allowed) => strings(value) && unique(value) && valu
 const gene = (value) => record(value) &&
     SOIL_AXES.every(axis => typeof value[axis] === 'number' && value[axis] >= 0 && value[axis] <= 1) &&
     Math.abs(SOIL_AXES.reduce((sum, axis) => sum + Number(value[axis]), 0) - 1) <= EPS;
-function validWeb(input) {
+function validWeb(input, slice) {
     if (!record(input) || !record(input.nodes) || !record(input.edges) || !record(input.satellites) ||
         !record(input.loopCooldowns) || !record(input.loopCooldownDimensions) || !record(input.fruitMaturedAt) ||
         !Array.isArray(input.buds) || !strings(input.completedLoops) || !strings(input.pendingReveal) ||
@@ -49,10 +49,20 @@ function validWeb(input) {
     const livePairs = new Set();
     for (const [id, edge] of Object.entries(edges)) {
         if (!safeId(id) || !record(edge) || edge.id !== id || !strings(edge.ends) || edge.ends.length !== 2 ||
-            (edge.bornSlice !== undefined && !integer(edge.bornSlice)) ||
-            edge.ends[0] >= edge.ends[1] || !edge.ends.every(known) || !['live', 'split', 'broken'].includes(String(edge.status)))
+            (edge.bornSlice !== undefined && (!integer(edge.bornSlice) || edge.bornSlice > slice)) ||
+            (edge.createdSlice !== undefined && (!integer(edge.createdSlice, 1) || edge.createdSlice > slice ||
+                (typeof edge.bornSlice === 'number' && edge.createdSlice > edge.bornSlice))) ||
+            edge.ends[0] >= edge.ends[1] || !edge.ends.every(known) || !['pending', 'expired', 'live', 'split', 'broken'].includes(String(edge.status)))
             return false;
-        if (edge.status === 'live') {
+        if (edge.status === 'pending' || edge.status === 'expired') {
+            if (edge.createdSlice === undefined || ['bornSlice', 'satelliteId', 'bridgeZh', 'bridgeEn'].some(k => edge[k] !== undefined))
+                return false;
+            if (edge.status === 'expired' && edge.ends.every(alive))
+                return false;
+        }
+        else if (edge.createdSlice !== undefined && edge.bornSlice === undefined)
+            return false;
+        if (edge.status === 'live' || edge.status === 'pending') {
             if (!edge.ends.every(alive) || livePairs.has(JSON.stringify(edge.ends)))
                 return false;
             livePairs.add(JSON.stringify(edge.ends));
@@ -142,19 +152,22 @@ function validEffect(value) {
 }
 export function validScript(script) {
     if (!record(script) || !safeId(script.id) || typeof script.where !== 'string' ||
+        (script.suggestClose !== undefined && typeof script.suggestClose !== 'boolean') ||
         !Array.isArray(script.beats) || !script.beats.length || !script.beats.every(validBeat) ||
         script.beats.slice(0, -1).some(b => b.choices !== undefined) ||
         (script.close !== undefined && (!Array.isArray(script.close) || !script.close.every(b => validBeat(b) && b.choices === undefined))) ||
         (script.journal !== undefined && !validJournal(script.journal)))
         return false;
     const choices = script.beats.at(-1)?.choices;
-    return Array.isArray(choices) && choices.length > 0 && choices.every(c => record(c) &&
+    const validChoice = (c) => record(c) &&
         typeof c.label === 'string' && !!c.label.trim() && typeof c.hint === 'string' && (c.nodeId === undefined || safeId(c.nodeId)) &&
-        (c.tendency === undefined || ['gentle', 'guide', 'bold'].includes(String(c.tendency))) &&
+        (c.intent === undefined || c.intent === 'close') && (c.tendency === undefined || ['gentle', 'guide', 'bold'].includes(String(c.tendency))) &&
         (c.then === undefined || (Array.isArray(c.then) && c.then.every(b => validBeat(b) && b.choices === undefined))) &&
         (c.snapshotQuote === undefined || (typeof c.snapshotQuote === 'string' && !!c.snapshotQuote.trim())) &&
         (c.hyd === undefined || Number.isFinite(c.hyd)) && (c.press === undefined || Number.isFinite(c.press)) &&
-        (c.effects === undefined || (Array.isArray(c.effects) && c.effects.every(validEffect))));
+        (c.effects === undefined || (Array.isArray(c.effects) && c.effects.every(validEffect)));
+    return Array.isArray(choices) && choices.length > 0 && choices.every(validChoice) &&
+        (script.exitChoice === undefined || validChoice(script.exitChoice));
 }
 export function validBrewingEntry(entry, known) {
     return record(entry) && safeId(entry.id) && strings(entry.nodeIds) &&
@@ -168,12 +181,12 @@ function validDecisions(value, count) {
 const growthLists = { reinforce: validName, satellites: validSatelliteProposal, links: validLinkProposal };
 function validSettlementEnvelope(value) {
     return record(value) &&
-        Object.keys(value).every(key => ['nodeId', 'pressureDelta', 'inspirationDelta', 'gmNote', 'satellite'].includes(key) ||
+        Object.keys(value).every(key => ['nodeId', 'pressureDelta', 'inspirationDelta', 'gmNote', 'recognizedItemId', 'satellite'].includes(key) ||
             Object.hasOwn(growthLists, key)) &&
         (value.nodeId === undefined || validName(value.nodeId)) &&
         (value.pressureDelta === undefined || Number.isFinite(value.pressureDelta)) &&
         (value.inspirationDelta === undefined || validInspirationDelta(value.inspirationDelta)) &&
-        (value.gmNote === undefined || text(value.gmNote));
+        (value.recognizedItemId === undefined || safeId(value.recognizedItemId)) && (value.gmNote === undefined || text(value.gmNote));
 }
 export function validSceneSettlement(value) {
     return validSettlementEnvelope(value) &&
@@ -226,7 +239,9 @@ export function validSceneBrief(value) {
 function validTurn(turn, phase) {
     if (phase === 'brief' || phase === 'choose' || phase === 'summary')
         return turn === null;
-    if (!record(turn) || !safeId(turn.target) || !integer(turn.beat) || !record(turn.before) ||
+    if (!record(turn) || (turn.rules !== undefined && turn.rules !== 'narrative') ||
+        (turn.closingDecisionId !== undefined && (!safeId(turn.closingDecisionId) || turn.choice === null || turn.settlement === undefined)) ||
+        (turn.presentedItemId != null && (!safeId(turn.presentedItemId) || turn.presentedItemId !== turn.itemId)) || !safeId(turn.target) || !integer(turn.beat) || !record(turn.before) ||
         ![...Object.keys(ROOMS), 'outing', 'bud_insight', 'core_reunion'].includes(turn.target))
         return false;
     if (turn.target === 'outing' && !validOuting(turn.outing))
@@ -260,11 +275,13 @@ function validTurn(turn, phase) {
         Number(turn.finale.createdAt) < 0))
         return false;
     if (turn.choice === null)
-        return phase === 'theatre' && turn.settlement === undefined && turn.journalRequested === undefined && turn.beat < count &&
+        return script.exitChoice === undefined && phase === 'theatre' && turn.settlement === undefined && turn.journalRequested === undefined && turn.beat < count &&
             (!last || (last.afterBeat < count - 1 && turn.beat > last.afterBeat));
-    if (!integer(turn.choice) || turn.choice >= choices.length)
+    if (!integer(turn.choice))
         return false;
-    const picked = choices[turn.choice];
+    const picked = script.exitChoice === undefined ? choices[turn.choice] : turn.choice === choices.length ? script.exitChoice : undefined;
+    if (!record(picked))
+        return false;
     if (turn.finale !== undefined && turn.settlement === undefined)
         return false;
     if (last && (last.afterBeat !== count - 1 || last.index !== turn.choice || last.label !== picked.label))
@@ -304,7 +321,7 @@ function validSave(input) {
         !record(run.seasonBrief.modifiers) ||
         !integer(run.inspirationCarried) || run.inspirationCarried > 2 || !integer(run.inspirationBonus) ||
         !integer(run.inspiration) || !integer(run.inspirationSpent) || !integer(run.peakNodes) || typeof run.caseRecalled !== 'boolean' ||
-        !validTurn(run.turn, run.phase) || !validWeb(run.web) || !record(run.vitals) || !record(run.institute) ||
+        !validTurn(run.turn, run.phase) || !validWeb(run.web, run.slice) || !record(run.vitals) || !record(run.institute) ||
         !record(run.institute.reports) || !integer(run.institute.supportLevel) || !integer(run.institute.scrutiny) ||
         !record(run.research) || !includesOnly(run.research.eligible, instruments) || !includesOnly(run.research.claimed, instruments))
         return false;
@@ -332,6 +349,18 @@ function validSave(input) {
     if (run.lastDecay !== null && (!record(run.lastDecay) || !integer(run.lastDecay.slice, 33) ||
         run.lastDecay.slice > run.slice || !['hitNodeIds', 'extinguishedNodeIds', 'hitSatelliteIds', 'extinguishedSatelliteIds',
         'brokenEdgeIds', 'resetInstinctIds'].every(key => strings(run.lastDecay[key]))))
+        return false;
+    const items = run.items, memories = run.snapshots, history = run.history;
+    const itemById = (id) => items.find(i => i.id === id);
+    if (!history.every(h => h.presentedItemId == null || (safeId(h.presentedItemId) && itemById(h.presentedItemId)?.room === h.room)))
+        return false;
+    if (record(run.turn) && run.turn.presentedItemId != null && itemById(run.turn.presentedItemId)?.room !== run.turn.target)
+        return false;
+    if (run.recognitions !== undefined && (!Array.isArray(run.recognitions) ||
+        !run.recognitions.every(r => record(r) && safeId(r.templateId) && safeId(r.itemId) && safeId(r.memoryId) &&
+            (r.floorId === undefined || safeId(r.floorId)) && itemById(r.itemId)?.templateId === r.templateId &&
+            memories.some(m => m.id === r.memoryId && history.some(h => h.slice === m.slice && h.presentedItemId === r.itemId))) ||
+        !unique(run.recognitions.map(r => r.templateId))))
         return false;
     if (run.review !== null && (!record(run.review) || run.review.slice !== run.slice ||
         (run.review.added !== undefined && (!integer(run.review.added) || run.review.added > 2)) || !safeId(run.review.nodeId) ||
@@ -427,7 +456,7 @@ export function parseGame(json) {
             // An old save paused inside a retired visit resumes its already-paid room or outing.
             if (state.run.phase === 'theatre' && turn?.script && /^institute-[357]$/.test(turn.script.id)) {
                 return { ...state, run: { ...state.run, phase: 'prelude', turn: {
-                            target: turn.target, outing: turn.outing, itemId: turn.itemId, before: turn.before, beat: 0, choice: null, script: null,
+                            target: turn.target, ...(turn.outing && { outing: turn.outing }), ...(turn.itemId && { itemId: turn.itemId }), before: turn.before, beat: 0, choice: null, script: null,
                         } } };
             }
             return state;

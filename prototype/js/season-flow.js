@@ -1,14 +1,11 @@
 import * as E from './runtime/game/engine-v3.js';
 import { endingSheet } from './runtime/game/endings.js';
+import { defaultSceneClosing } from './runtime/game/scenes-v3.js';
 
 const rooms = new Set(['pool','office','support','living','dining']);
 const supported = run => !!run.turn && !run.turn.finale && (rooms.has(run.turn.target) ||
   run.turn.target === 'bud_insight' || run.turn.target === 'core_reunion');
 const generated = run => (supported(run) || !!run.turn?.finale) && run.turn.externalScript && !!run.turn.sceneBrief;
-const closingText = {
-  kind:'close', beats:[{speaker:'inner',expression:'calm',text:'我又陪她待了一会儿，才把这一页轻轻翻过去。'}],
-  snapshotQuote:'我们一起待了一会儿。', journal:{entry:'我收起记录时，她还停在我身边。'}, settlement:{},
-};
 
 // The game store owns all completed steps. A job retains only its in-flight result and presentation.
 export function createSeasonFlow(L, game, gate, stage) {
@@ -118,7 +115,7 @@ export function createSeasonFlow(L, game, gate, stage) {
     const afterBeat=run.turn.beat, options=run.turn.script.beats[afterBeat].choices;
     const apply=value=>commit(s=>lookback ? E.applyLookbackChoice(s,value) : E.applyChoice(s,choice,value));
     function fallback() {
-      if (!sheet) return apply({...closingText,afterBeat});
+      if (!sheet) return apply({...defaultSceneClosing,afterBeat});
       const beats = sheet.fallbackBeats;
       const quote = beats.findLast(b=>b.speaker === 'lutie')?.text ?? beats.at(-1).text;
       apply({kind:'close',afterBeat,beats,snapshotQuote:quote,journal:{entry:beats.at(-1).text},settlement:{}});

@@ -3,14 +3,33 @@ import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import { sharedFiles, sharedImport, runtime } from './scripts/shared-runtime.ts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
 // Direct HTTP hosts have no module resolver or .vue compiler. Ship one self-contained
 // settings module alongside the TS output. The main app build imports the source.
 const panelEntry = resolve(root, 'src/ui/system/mount.ts');
+function sharedRuntime(panel = false) {
+  let building = false;
+  return {
+    name: 'lutie-shared-runtime', enforce: 'pre',
+    configResolved(config) { building = config.command === 'build'; },
+    resolveId(source, importer) {
+      if (!importer || (!source.startsWith('.') && !source.startsWith('/'))) return;
+      const file = sharedImport(source, importer);
+      if (!file) return;
+      if (!building) return resolve(root, runtime, file);
+      return { id: (panel ? './' : '../' + runtime) + file, external: true };
+    },
+    writeBundle({ dir }) {
+      if (panel) return;
+      for (const file of sharedFiles()) cpSync(resolve(root, runtime, file), resolve(dir, runtime, file));
+    },
+  };
+}
 const staticPanel = {
-  plugins: [vue()],
+  plugins: [sharedRuntime(true), vue()],
   publicDir: false,
   build: {
     outDir: 'prototype/js/runtime', emptyOutDir: false,
@@ -37,7 +56,7 @@ export default defineConfig(({ mode }) => mode === 'static-panel' ? staticPanel 
     license: true,
     rollupOptions: { input: ['index.html', 'prototype/index.html', 'design-studio/index.html', 'design-studio/sound/index.html'] },
   },
-  plugins: [vue(), {
+  plugins: [sharedRuntime(), vue(), {
     name: 'lutie-static-assets',
     writeBundle({ dir }) {
       // The player resolves its chunks, performance and textures relative to their own URLs.

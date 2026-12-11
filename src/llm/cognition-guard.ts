@@ -1,16 +1,17 @@
 import type { Concept, GameV3, GrowthProposal, RunV3, Satellite, SceneSettlement, SeasonSettlement, WebV3 } from '../game/core-types.ts';
-import { findConcept, liveStar, semanticKey, validName } from '../game/concept-graph.ts';
+import { findConcept, liveStar, nodeWord, linkPoints, validRatio, semanticKey, validName } from '../game/concept-graph.ts';
+import { itemTemplate } from '../game/outings.ts';
 import { applyGrowth, placeOf, resolveLive } from '../game/growth.ts';
 import { addBud } from '../game/loops.ts';
 import { clampPoints, totalPoints, validPoints } from '../game/spectrum.ts';
 import { validBrewingEntry } from '../game/save-v3.ts';
 import { validInspirationDelta } from '../game/season-v3.ts';
-import { isObject } from './parser.ts';
+import { isObject } from './codec.ts';
 
 type Raw = Record<string, unknown>;
 const name = (v: unknown) => validName(v) ? v.trim() : undefined;
 function concept(entry: Raw, low: number, high: number, fallback?: string): Concept | undefined {
-  const label = name(entry.name ?? fallback);
+  const label = nodeWord(entry.name ?? fallback);
   if (!label || !validPoints(entry) || totalPoints(entry) === 0) return;
   return {name:label, points:clampPoints(entry, low, high)};
 }
@@ -32,9 +33,9 @@ function satellite(web: WebV3, ref: unknown, host?: unknown): Satellite | undefi
 function guard(run: RunV3, raw: Raw, game?: GameV3) {
   const auditLog: string[] = [];
   const audit = (field: string, why: string) => auditLog.push(field + ' · ' + why);
-  const allowed = ['reinforce','satellites','links','inspirationDelta',...(game
+  const allowed = ['reinforce','satellites','links','newLinks','inspirationDelta',...(game
     ? ['promote','rename','notes','brewingPool','bud','reunion','nextSeasonMemo']
-    : ['focusStar','pressureDelta','gmNote'])];
+    : ['focusStar','pressureDelta','gmNote','recognizedItemId','title','overview','episodes'])];
   for (const field of Object.keys(raw)) if (!allowed.includes(field)) audit(field,'此阶段不接收此字段');
   function list(key: string, accept: (value: unknown) => boolean) {
     const values = raw[key];
@@ -83,15 +84,18 @@ function guard(run: RunV3, raw: Raw, game?: GameV3) {
       if (child) companions.push(child); else audit('promote.companions','无效伴星');
     }
     const proposal = {kind:'promote' as const, satelliteId:sat.id, concept:c,
-      ...(Array.isArray(v.companions) && {companions}), ...(name(v.bridgeZh) && {bridgeZh:name(v.bridgeZh)})};
+      ...(Array.isArray(v.companions) && {companions}), ...(nodeWord(v.bridgeZh) && {bridgeZh:nodeWord(v.bridgeZh)})};
     if (!apply(proposal)) return false;
     growth.push(proposal); return true;
   });
-  list('links', v=>{
+  for (const field of ['links','newLinks']) list(field, v=>{
     if (!isObject(v)) return false;
-    const from = resolve(v.from), to = resolve(v.to), bridgeZh = name(v.bridgeZh);
-    if (!from || !to || !bridgeZh || !apply({kind:'add_link',from,to,bridgeZh})) return false;
-    links.push({from,to,bridgeZh}); return true;
+    const from = resolve(v.from), to = resolve(v.to), bridgeZh = nodeWord(v.bridgeZh);
+    const ratio = 'points' in v ? v.points : ['p','k','m'].some(axis => axis in v) ? v : undefined;
+    if (!from || !to || !bridgeZh || (ratio !== undefined && !validRatio(ratio))) return false;
+    const link = {from,to,bridgeZh,...(ratio !== undefined && {points:linkPoints(web,from,to,ratio)})};
+    if (!apply({kind:'add_link',...link})) return false;
+    links.push(link); return true;
   });
   const common = { ...(reinforce.length && {reinforce}), ...(satellites.length && {satellites}), ...(links.length && {links}),
     ...(validInspirationDelta(raw.inspirationDelta) && {inspirationDelta:raw.inspirationDelta}) };
@@ -104,7 +108,11 @@ export function guardSceneSettlement(run: RunV3, raw: Raw) {
   if (raw.focusStar !== undefined && !nodeId) audit('focusStar','焦点未点亮');
   if (raw.pressureDelta !== undefined && !Number.isFinite(raw.pressureDelta)) audit('pressureDelta','需要有限数');
   if (raw.gmNote !== undefined && (typeof raw.gmNote!=='string' || !raw.gmNote.trim())) audit('gmNote','需要非空文字');
-  const settlement: SceneSettlement = {...common, ...(nodeId && {nodeId}), ...(Number.isFinite(raw.pressureDelta) && {pressureDelta:Number(raw.pressureDelta)}),
+  const selected = run.turn?.rules === 'narrative' && run.turn.presentedItemId
+    ? run.items.find(i => i.id === run.turn!.presentedItemId) : undefined;
+  const recognized = selected && itemTemplate(selected.templateId) && selected.id === raw.recognizedItemId;
+  if (raw.recognizedItemId !== undefined && !recognized) audit('recognizedItemId','本场未展示此信物');
+  const settlement: SceneSettlement = {...common, ...(recognized && {recognizedItemId:selected.id}), ...(nodeId && {nodeId}), ...(Number.isFinite(raw.pressureDelta) && {pressureDelta:Number(raw.pressureDelta)}),
     ...(typeof raw.gmNote === 'string' && raw.gmNote.trim() && {gmNote:raw.gmNote.trim()})};
   return {settlement,auditLog};
 }
@@ -114,7 +122,7 @@ export function guardSeasonSettlement(game: GameV3, raw: Raw) {
   const rename: {satelliteId:string; name:string}[] = [], notes: {nodeId:string; text:string}[] = [];
   list('rename', v=>{
     if (!isObject(v)) return false;
-    const sat = satellite(web,v.satellite ?? v.satelliteId,v.host), label = name(v.name);
+    const sat = satellite(web,v.satellite ?? v.satelliteId,v.host), label = nodeWord(v.name);
     if (!label || !sat || sat.catalyst || sat.attachment.kind!=='star' || !['event','review','old_dream'].includes(sat.source)) return false;
     rename.push({satelliteId:sat.id,name:label}); return true;
   });

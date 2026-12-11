@@ -198,9 +198,6 @@ test('dual-protocol real-HTTP E2E: recovery, unbounded GM tools, reload rebuild,
         counters.whisperRepair++;
         return { text: '<think>整理一下词句</think><cue>{"expr":"happy","body":"nod","glass":true}</cue><lutie>光贴在玻璃上。</lutie>' };
       }
-      if (system.includes('<edge_text>')) {
-        return { text: '<edge_text>掌心贴着水声</edge_text>' };
-      }
     }
 
     // 2. Observation window whispers
@@ -218,12 +215,9 @@ test('dual-protocol real-HTTP E2E: recovery, unbounded GM tools, reload rebuild,
       return { text: '只有半句碎语，故意不带标签' };
     }
 
-    // 3. Star Web non-blocking edge inscription
     if (system.includes('<edge_text>')) {
       counters.edgeText++;
-      if (counters.edgeText === 1) return { status: 500, body: 'edge busy' };
-      // Second attempt returns malformed text so format repair kicks in
-      return { text: '忘了写标签的题词' };
+      throw Error('Pending links must not call a model');
     }
 
     // 4. GM Scene Opening Brief (Gemini) — 4 tool rounds (>3) in office phase!
@@ -294,7 +288,7 @@ test('dual-protocol real-HTTP E2E: recovery, unbounded GM tools, reload rebuild,
       assert.equal(req.protocol, 'openai', 'Writer should run on OpenAI');
       if (system.includes('开场必须')) {
         return {
-          text: '<think>组织开场节奏</think><beat speaker="inner">玻璃后面有轻微的水光。</beat><beat speaker="lutie" expr="curious" body="lean" glass="true">你靠近了一点吗？</beat><choices>[{"label":"把手贴近","hint":"静静等她","tendency":"gentle"},{"label":"轻叩两下","hint":"给她节拍","tendency":"guide"}]</choices>',
+          text: '<think>组织开场节奏</think><beat speaker="inner"><text>玻璃后面有轻微的水光。</text><exp-think>安静上浮注视玻璃外侧，适合舒展张臂与微弱脉动。</exp-think><cue expr="calm" body="open" glow="steady" pulse="true" glass="false"/></beat><beat speaker="lutie"><text>你靠近了一点吗？</text><exp-think>表层是轻声确认，带着好奇试探，切歪头探询并贴近玻璃。</exp-think><cue expr="curious" body="peek" glow="pulse" pulse="true" glass="true"/></beat><choices>[{"label":"把手贴近","hint":"静静等她","tendency":"gentle"},{"label":"轻叩两下","hint":"给她节拍","tendency":"guide"}]</choices>',
         };
       }
       if (phase === 'office') {
@@ -487,22 +481,15 @@ test('dual-protocol real-HTTP E2E: recovery, unbounded GM tools, reload rebuild,
   assert.ok(satNames.includes('余温') && satNames.includes('薄雾'), 'Both GM satellites must be attached');
   assert.ok(Object.values(webBeforeLink.web.edges).some(e => e.bridgeZh === '映出波纹' && e.bornSlice === webBeforeLink.slice), 'GM link must record bornSlice');
 
-  // Non-blocking Star Web link inscription failure (HTTP 500) → retry → format repair → live update
+  // A player reserves the thread immediately. Only a later narrative settlement can name it.
   const star = id => page.locator(`.web__node[data-concept="${id}"]`);
   await star('water').press('Enter');
   await star('touch').press('Enter');
-  const notice = page.locator('.web__word-notice');
-  await notice.waitFor();
-  assert.doesNotMatch(await notice.innerText(), ENGINEERING_JARGON, 'Star Web notice bar leaked jargon');
-  assert.equal(await modal.isVisible(), false, 'Star Web failure must stay non-blocking');
-  await notice.click();
-  assert.doesNotMatch(await modal.innerText(), ENGINEERING_JARGON, 'Star Web recovery modal leaked jargon');
-  await modalBtn('重新尝试').click();
-  await notice.waitFor({ state: 'hidden' });
-  await page.waitForFunction(k =>
-    Object.values(JSON.parse(localStorage.getItem(k)).run.web.edges).some(e => e.bridgeZh === '掌心贴着水声'),
-    STORAGE_KEY,
-  );
+  await page.waitForFunction(k=>Object.values(JSON.parse(localStorage.getItem(k)).run.web.edges)
+    .some(e=>e.status==='pending' && e.ends.includes('water') && e.ends.includes('touch')),STORAGE_KEY);
+  assert.equal(counters.edgeText,0);
+  assert.equal(await page.locator('.web__word-notice').isVisible(),false);
+  assert.equal(await modal.isVisible(),false);
 
   // Check zero runtime backdrop-filter: blur() across active UI
   const blurCount = await page.evaluate(() =>

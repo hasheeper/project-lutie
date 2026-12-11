@@ -10,7 +10,7 @@ const definitions = new Map();
 const roomNames = { pool: '亲水台', office: '观察室', living: '客厅', dining: '餐厨', support: '培育区' };
 const nameOf = id => definitions.get(id)?.zh ?? id;
 const pad = n => String(n).padStart(2, '0');
-let currentId = null;
+let currentId = null, selectedEdge = null;
 let mounted = false;
 let card, record, notice, dismiss, lastWeb, lastMemories;
 const openPanels = new Set();
@@ -379,6 +379,19 @@ function overview(node, state, shield, total, previousWeb) {
       element('p', related.join(' · ') || '尚未连线', 'insight__clue'));
     evidence.append(linksSection);
   }
+  const awaiting = (web.pendingLinks ?? []).filter(e=>e.from===node.id || e.to===node.id);
+  const confirmed = selectedEdge && web.links.find(e=>e.id===selectedEdge && (e.from===node.id || e.to===node.id));
+  for (const edge of [...awaiting,...(confirmed ? [confirmed] : [])]) {
+    const live = edge===confirmed;
+    const section=element('section','','insight__links');
+    section.append(sectionTitle(live ? '已印证' : '待印证'));
+    const other=nameOf(edge.from===node.id ? edge.to : edge.from);
+    const marker=element('button',live ? other+' · '+edge.bridgeZh : other,'insight__edge');
+    marker.type='button'; marker.dataset.edgeDetail=edge.id;
+    if (!live) marker.dataset.pendingEdge=edge.id;
+    marker.setAttribute('aria-pressed',String(edge.id===selectedEdge));
+    section.append(marker); evidence.append(section);
+  }
   if (listenBud) for (const bud of state.topology.buds) {
     if (bud.status!=='pending' || !bud.parentIds.includes(node.id)) continue;
     const section=element('section','','insight__links');
@@ -481,7 +494,9 @@ function drawCard(state, switching = false) {
   if (switching || (previousId && !sameNode)) (switching ? scroll : head).classList.add('insight__enter');
   scroll.scrollTop = scrollTop;
   if (sameNode && !switching) {
-    if (focusSat) {
+    if (active?.dataset.edgeDetail) {
+      record.querySelector('[data-edge-detail="'+CSS.escape(active.dataset.edgeDetail)+'"]')?.focus({preventScroll:true});
+    } else if (focusSat) {
       const row = record.querySelector('[data-sat="' + CSS.escape(focusSat) + '"]');
       (row || record.querySelector('[aria-pressed="true"]') || record.querySelector('[data-page="overview"]'))?.focus({ preventScroll: true });
     } else if (focusKey) {
@@ -515,7 +530,8 @@ function togglePanel(button) {
 function render() {
   if (!mounted) return;
   const state = game.get();
-  for (const node of nodeCatalogue) if (!definitions.has(node.id)) definitions.set(node.id,node);
+  definitions.clear();
+  for (const node of nodeCatalogue) definitions.set(node.id,node);
   if (state.readings && lastWeb !== state.web) loopPrints.clear();
   const bud = readyBud(state.web);
   notice.hidden = !bud || !['brief', 'choose'].includes(state.phase);
@@ -524,6 +540,7 @@ function render() {
 }
 
 function focus(id) {
+  if (currentId !== id) selectedEdge = null;
   currentId = id;
   if (!mounted) return;
   drawCard(game.get());
@@ -533,6 +550,11 @@ function focus(id) {
   }
 }
 
+function selectEdge(id) {
+  selectedEdge=id;
+  lastWeb=null;
+  drawCard(game.get());
+}
 function notify(message) {
   if (message) L.Feedback?.banner('web', 'cognition', message);
 }
@@ -579,7 +601,8 @@ function init(webEl) {
   });
   record.addEventListener('click', e => {
     const button = e.target.closest('button');
-    if (button?.dataset.page) turnPage(button.dataset.page);
+    if (button?.dataset.edgeDetail) selectEdge(button.dataset.edgeDetail);
+    else if (button?.dataset.page) turnPage(button.dataset.page);
     else if (button?.dataset.toggle) togglePanel(button);
   });
   card.append(dismiss, record);
@@ -615,5 +638,5 @@ export function installInspector(source, nodes, review, listen) {
   nodeCatalogue = nodes;
   game = source;
   for (const node of nodes) definitions.set(node.id,node);
-  L.WebInspector = { init, attach, focus, notify, render };
+  L.WebInspector = { init, attach, focus, selectEdge, notify, render };
 }

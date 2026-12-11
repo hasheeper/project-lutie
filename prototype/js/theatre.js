@@ -3,6 +3,8 @@ import { yearStamp, seasonStamp } from './season-brief.js';
 import { renderLedger, flyLedger, skipLedgerFlight } from './settle-ledger.js';
 import { formatBeatText } from './memory-record.js';
 import { placeNames } from './scene-backgrounds.js';
+import { sceneChoiceIndices } from './runtime/game/providers.js';
+import { sceneSelection } from './runtime/game/scenes-v3.js';
 
 
 /* The short first-person AVG slice, followed by a retrospective observation journal.
@@ -23,15 +25,26 @@ export function installTheatre(L, game, {
   applyChoice, attachScript, cacheScript, commitAction, commitOuting, contextFor, enterWebStep,
   finishWebStep, previewSlice, recallCase, setBeat, settleSlice, settleWithLedger, provider,
   startScene, prepareScene, prepareReply, seasonFlow, closeSeason, sceneRoom = run => run.turn.target, sceneText = formatBeatText, gains,
-  choiceImpact, previewChoice = (run, k) => applyChoice(run, k),
+  hosted, hostedFlow, choiceImpact, previewChoice = (run, k) => applyChoice(run, k),
 }) {
 
+  async function hostedAction(action,payload={}) {
+    if (hostedFlow.busy) return false;
+    const epoch=hosted.sessionEpoch, head=hosted.checkpointId;
+    const receipt=await hostedFlow.run(action,payload);
+    if (epoch!==hosted.sessionEpoch) return false;
+    if (!receipt && action==='respondDining' && head===hosted.checkpointId && phase==='choice') {
+      frame=null;
+      render(true);
+    }
+    return !!receipt;
+  }
   const PAUSE = { '…': 75, '，': 130, '、': 110, '。': 170, '？': 170, '！': 170, '—': 70 };
 
   /* ── State ────────────────────────────────────────────── */
 
   let auto = false, autoTimer = 0;
-  let backlog, lines, restoreScreen, logKey, autoKey, hideKey;
+  let backlog, lines, restoreScreen, logKey, autoKey, hideKey, leaveKey;
   let hideOrigin, saveOrigin;
   let wakeKey = '';
   const streamedLines = new Map();
@@ -145,8 +158,9 @@ export function installTheatre(L, game, {
   let dialogSpeakerEl = null;
   let whisperEl = null;
   let dotsEl = null;
-  let choicesEl = null, freeForm, freeField, composing = false;
+  let choicesEl = null, freeForm, freeField, freeSend, suggestion, composing = false;
   let drops = [], choiceTemplate;
+  let visibleChoices = [];
   let notesEl = null;
   let whereEl = null;
   let replayHead = null;
@@ -169,6 +183,45 @@ export function installTheatre(L, game, {
   let request = null;          // Pending content for this visit to the prelude.
   let reply = null;
   let waitingForJournal = false;
+  let journalFailure, journalDialog;
+  function syncJournal(turn) {
+    const waiting=!!turn?.journalRequested;
+    if (!waiting) {
+      if (waitingForJournal) L.AgentPresence?.clearDialogLoading();
+      waitingForJournal=false;
+      journalDialog?.abort();
+      return;
+    }
+    waitingForJournal=true;
+    const failure=journalFailure?.id===turn.closingDecisionId && journalFailure;
+    if (!failure) {
+      L.AgentPresence?.showDialogLoading('正在整理这一页手记…');
+      return;
+    }
+    L.AgentPresence?.clearDialogLoading();
+    if (!hosted || failure.offered || journalDialog) return;
+    failure.offered=true;
+    const controller=new AbortController();
+    journalDialog=controller;
+    void hostedFlow.recover(failure.error,controller.signal,'这一页手记还没有写好',{
+      label:'使用本地手记继续',run:signal=>hosted.command('finishDiningNotesLocally',{decisionId:turn.closingDecisionId},signal),
+    }).then(retry=>{
+      if (journalDialog===controller) journalDialog=undefined;
+      if (retry===true && journalFailure===failure && game.get().turn?.journalRequested) void retryJournal(turn);
+    });
+  }
+
+  async function retryJournal(turn) {
+    if (hostedFlow.busy) return;
+    const failed=journalFailure;
+    journalFailure=undefined;
+    syncJournal(turn);
+    if (!await hostedAction('retryDiningNotes',{decisionId:turn.closingDecisionId}) &&
+        game.get().turn?.closingDecisionId===turn.closingDecisionId && game.get().turn?.journalRequested && !journalFailure) {
+      journalFailure=failed ?? {id:turn.closingDecisionId,offered:true};
+      syncJournal(game.get().turn);
+    }
+  }
   let skipMotion = false;
   let replay = null;
   const timers = new Set();
@@ -210,6 +263,7 @@ export function installTheatre(L, game, {
     if (next !== 'act' && next !== 'choice') closeReadingOverlays();
     autoKey.disabled = next === 'choice';
     stage.dataset.scene = next;
+    leaveKey.hidden = !canLeaveScene();
     notesEl.inert = next !== 'settle';
     stage.toggleAttribute('data-slice', next !== 'idle');
     stage.toggleAttribute('data-play', next === 'act' || next === 'choice' || next === 'settle');
@@ -366,6 +420,7 @@ export function installTheatre(L, game, {
 
   function prelude() {
     clear();
+    clearInterval(tick);
     heard = 0;
     lastHeard = 0;
     closeChoices();
@@ -373,6 +428,11 @@ export function installTheatre(L, game, {
     L.$$('i', dotsEl).forEach(dot => dot.classList.remove('is-heard'));
     setPhase('prelude');
     setReady(false);
+    if (hosted) {
+      whisperEl.replaceChildren();
+      void begin();
+      return;
+    }
     const outing = game.get().turn?.outing;
     let intro = L.Shore.place() ? '我把东西放好，在房间里坐下。轻点画面，开始这一季的相处。'
       : '先敲一敲观察窗，或者拨亮一点光吧——她听见动静就会游过来。';
@@ -380,12 +440,11 @@ export function installTheatre(L, game, {
       : '便携水箱稳稳落在脚边。我检查了一遍箱扣，等她在水里安顿好。';
     say(intro,false);
     if (!startScene) loadScript();
-    clearInterval(tick);
     tick = setInterval(hear, 1500);
   }
 
   function hear() {
-    if (phase !== 'prelude' || L.store.get('mode') !== 'observe') return;
+    if (hosted || phase !== 'prelude' || L.store.get('mode') !== 'observe') return;
     const now = performance.now();
     if (now - lastHeard < 400) return;
     lastHeard = now;
@@ -400,6 +459,7 @@ export function installTheatre(L, game, {
   async function begin(instant = false) {
     if (game.get().phase !== 'prelude' || (!instant && L.store.get('mode') !== 'observe')) return false;
     clearInterval(tick);
+    if (hosted) return theatreBlocked() ? false : hostedAction('openDining');
     if (seasonFlow?.shouldOpen(game.get())) {
       if (L.Title?.inMenu()) return false;
       await seasonFlow.open();
@@ -470,15 +530,17 @@ export function installTheatre(L, game, {
   /* ── The choice ───────────────────────────────────────── */
 
   function openChoices(list) {
-    while (drops.length < list.length) {
+    visibleChoices = hosted ? sceneChoiceIndices(list) : list.map((_, index) => index);
+    while (drops.length < visibleChoices.length) {
       const button = choiceTemplate.cloneNode(true);
       choicesEl.append(button);
       drops.push(button);
     }
-    choicesEl.classList.toggle('choices--many', list.length > 3);
+    choicesEl.classList.toggle('choices--many', visibleChoices.length > 3);
     choicesEl.scrollTop = 0;
     L.Glass.mountAll(choicesEl);
-    drops.forEach((drop, k) => {
+    drops.forEach((drop, i) => {
+      const k = visibleChoices[i];
       const c = list[k];
       drop.hidden = !c;
       drop.classList.remove('is-picked', 'is-passed');
@@ -492,17 +554,25 @@ export function installTheatre(L, game, {
     choicesEl.classList.remove('is-nudge');
     choicesEl.classList.add('is-open');
     syncSceneInput();
+    showSuggestion(hosted && !replay && play.suggestClose === true);
   }
 
   function syncSceneInput() {
     const run = game.get();
-    freeForm.hidden = replay || !seasonFlow?.showInput(run);
-    freeForm.querySelector('#sceneLookback').hidden = freeForm.hidden || !seasonFlow?.canLookback(run);
+    freeForm.hidden = replay || !(hosted ? run.phase==='theatre' && run.turn?.choice===null : seasonFlow?.showInput(run));
+    freeForm.querySelector('#sceneLookback').hidden = freeForm.hidden || !!hosted || !seasonFlow?.canLookback(run);
+    freeSend.disabled = !freeField.value.trim();
+  }
+
+  function showSuggestion(show) {
+    suggestion.inert = !show;
+    suggestion.classList.toggle('is-visible', !!show);
   }
 
   function closeChoices() {
     choicesEl.classList.remove('is-open', 'is-nudge');
     if (freeForm) freeForm.hidden = true;
+    showSuggestion(false);
   }
 
   function nudge() {
@@ -511,17 +581,26 @@ export function installTheatre(L, game, {
     choicesEl.classList.add('is-nudge');
   }
 
+  function canLeaveScene() {
+    if (!hosted || replay || (phase !== 'act' && phase !== 'choice')) return false;
+    const run = game.get();
+    return run.phase === 'theatre' && run.turn?.choice === null;
+  }
+
   async function chooseOnline(choice, lookback = false) {
-    if (replay || L.Passage.busy() || phase !== 'choice' || !choicesEl.classList.contains('is-open')) return;
+    if (replay || hostedFlow?.busy || L.Passage.busy()) return;
+    if (choice?.kind === 'close' ? !canLeaveScene() || !readingControlsAvailable()
+      : phase !== 'choice' || !choicesEl.classList.contains('is-open')) return;
     closeChoices();
     freeField.blur();
-    await seasonFlow.pick(choice, lookback);
+    if (hosted) return hostedAction('respondDining',{pick:choice});
+    else await seasonFlow.pick(choice, lookback);
   }
 
   async function pick(k) {
     if (reply || L.Passage.busy() || phase !== 'choice' || picked >= 0 || !beats[fork]?.choices?.[k]) return;
     const run = game.get();
-    if (seasonFlow?.generated(run)) return chooseOnline(k);
+    if (hosted || seasonFlow?.generated(run)) return chooseOnline(k);
     const effects = beats[fork].choices[k].effects || [];
     const lookback = !run.caseRecalled && effects.some(e => e.kind === 'lookback');
     if (lookback) {
@@ -606,7 +685,9 @@ export function installTheatre(L, game, {
       departing = true;
       try {
         if (!instant) await flyLedger();
-        if (game.get().turn === run.turn && game.get().phase === 'settle') game.update(enterWebStep);
+        if (game.get().turn === run.turn && game.get().phase === 'settle') {
+          if (hosted) await hostedAction('openDiningWeb'); else game.update(enterWebStep);
+        }
       } finally { departing = false; }
     }
     else if (run.phase === 'web_step') {
@@ -622,7 +703,8 @@ export function installTheatre(L, game, {
         const now = game.get();
         if (!ok || game.records?.sessionEpoch !== epoch || now.runIndex !== run.runIndex || now.slice !== run.slice || now.phase !== 'web_step') return;
       }
-      if (seasonFlow?.shouldFinish(run)) await seasonFlow.finish();
+      if (hosted) { if (await hostedAction('finishDiningSeason')) L.Web.close(); }
+      else if (seasonFlow?.shouldFinish(run)) await seasonFlow.finish();
       else if (closeSeason) await closeSeason();
       else {
         game.update(finishWebStep);
@@ -726,11 +808,7 @@ export function installTheatre(L, game, {
       streamedLines.clear();
       transcriptVisit = turn?.before;
     }
-    if (waitingForJournal !== !!turn?.journalRequested) {
-      waitingForJournal = !!turn?.journalRequested;
-      if (waitingForJournal) L.AgentPresence?.showDialogLoading('正在整理这一页手记…');
-      else L.AgentPresence?.clearDialogLoading();
-    }
+    syncJournal(turn);
     if (!replay) {
       if (turn?.finale) stage.dataset.endingTheme = turn.finale.visualTheme;
       else delete stage.dataset.endingTheme;
@@ -739,6 +817,7 @@ export function installTheatre(L, game, {
     const cursor = [run.slice, run.phase, turn?.target, visibleScript, turn?.beat, turn?.choice, turn?.script];
     if (frame && cursor.every((v, i) => v === frame[i])) return;
     if (run.phase === 'theatre' && frame?.[1] !== 'theatre') setAuto(L.store.get('autoAdvance'));
+    const previousPhase=frame?.[1];
     frame = cursor;
     if (run.phase === 'web_step') {
       openWeb(instant);
@@ -763,15 +842,18 @@ export function installTheatre(L, game, {
     play = turn.script;
     fork = play.beats.findIndex(b => b.choices);
     picked = turn.choice ?? -1;
+    const selected = sceneSelection(play, turn.choice);
     decisions = new Map((turn.decisions ?? (picked >= 0
-      ? [{ afterBeat: fork, label: play.beats[fork].choices[picked].label }] : [])).map(d => [d.afterBeat, d.label]));
-    const follow = picked >= 0 ? play.beats[fork].choices[picked].then : [];
+      ? [{ afterBeat: fork, label: selected.label }] : [])).map(d => [d.afterBeat, d.label]));
+    const follow = selected?.then;
     beats = picked < 0 ? play.beats : [...play.beats, ...(follow ?? []), ...(play.close ?? [])];
     paintHead();
     if (run.phase === 'settle') settle(instant);
     else {
       setPhase('act');
-      show(turn.beat, instant);
+      const start = hosted && previousPhase==='prelude' ? 0 : hosted && previousPhase==='theatre'
+        ? (turn.decisions?.at(-1)?.afterBeat ?? -1)+1 : turn.beat;
+      show(start, instant);
     }
   }
 
@@ -780,7 +862,7 @@ export function installTheatre(L, game, {
   function next(automatic = false) {
     if (backlog.open || restoreScreen.open || L.SaveFolio?.isOpen()) return;
     if (automatic !== true) setAuto(false);
-    if (L.Passage.busy()) return;
+    if (L.Passage.busy() || hostedFlow?.busy) return;
     if (replay) { turnReplayPage(); return; }
     switch (phase) {
       case 'prelude':
@@ -788,8 +870,13 @@ export function installTheatre(L, game, {
         break;
       case 'act':
         if (!ready) revealAll();
-        else if (index < beats.length - 1) game.update(s => setBeat(s, index + 1));
-        else game.update(settleWithLedger);
+        else if (index < beats.length - 1) {
+          if (hosted) show(index+1,false); else game.update(s => setBeat(s, index + 1));
+        } else if (hosted) {
+          const turn=game.get().turn;
+          if (turn.journalRequested) void retryJournal(turn);
+          else void hostedAction(turn.closingDecisionId?.startsWith('local/')?'finishDiningNotesLocally':'completeScene',{decisionId:turn.closingDecisionId});
+        } else game.update(settleWithLedger);
         break;
       case 'choice':
         nudge();
@@ -811,7 +898,7 @@ export function installTheatre(L, game, {
     }
     const on = e.target instanceof Element ? e.target : null;
     if (on?.closest('input, textarea, select, [role="slider"], [contenteditable]:not([contenteditable="false"])')) return;
-    if (e.key.toLowerCase() === 's' && readingControlsAvailable()) {
+    if (game.records?.capabilities?.manualSaves !== false && e.key.toLowerCase() === 's' && readingControlsAvailable()) {
       e.preventDefault();
       if (!e.repeat) openSave();
       return;
@@ -827,7 +914,7 @@ export function installTheatre(L, game, {
       e.preventDefault();
       next();
     } else if (phase === 'choice' && /^[1-9]$/.test(e.key)) {
-      pick(Number(e.key) - 1);
+      pick(visibleChoices[Number(e.key) - 1]);
     }
   }
 
@@ -869,9 +956,11 @@ export function installTheatre(L, game, {
     logKey = L.$('[data-dialog-log]', dialogEl);
     autoKey = L.$('[data-dialog-auto]', dialogEl);
     hideKey = L.$('[data-dialog-hide]', dialogEl);
+    leaveKey = L.$('[data-dialog-leave]', dialogEl);
     logKey.addEventListener('click', e => { e.stopPropagation(); openBacklog(); });
     autoKey.addEventListener('click', () => { if (readingControlsAvailable()) setAuto(!auto); });
     hideKey.addEventListener('click', () => setHudHidden(true));
+    leaveKey.addEventListener('click', () => void chooseOnline({kind:'close'}));
 
     closeKey.addEventListener('click', closeBacklog);
     backlog.addEventListener('cancel', e => { e.preventDefault(); closeKey.click(); });
@@ -963,8 +1052,12 @@ export function installTheatre(L, game, {
     whisperEl = L.$('#whisper');
     dotsEl = L.$('#preludeDots');
     choicesEl = L.$('#choices');
+    suggestion = L.$('#sceneSuggestion');
+    suggestion.querySelector('button').addEventListener('click', () => void chooseOnline({kind:'close'}));
     freeForm = L.$('#sceneInputForm');
     freeField = freeForm.querySelector('input');
+    freeSend = freeForm.querySelector('button[type="submit"]');
+    freeField.addEventListener('input',()=>{freeSend.disabled = !freeField.value.trim();});
     freeField.addEventListener('compositionstart',()=>{composing=true;});
     freeField.addEventListener('compositionend',()=>{composing=false;});
     freeField.addEventListener('keydown',e=>{
@@ -980,14 +1073,45 @@ export function installTheatre(L, game, {
     freeForm.addEventListener('submit',e=>{
       e.preventDefault();
       const text=freeField.value;
-      if (composing || freeForm.hidden || !text.trim() || !seasonFlow?.showInput(game.get())) return;
-      freeField.value='';
-      void chooseOnline({kind:'custom',text});
+      if (composing || freeForm.hidden || !text.trim() || (!hosted && !seasonFlow?.showInput(game.get()))) return;
+      if (hosted) {
+        void chooseOnline({kind:'custom',text}).then(adopted=>{
+          if (adopted && freeField.value===text) { freeField.value=''; freeSend.disabled=true; }
+        });
+      } else {
+        freeField.value='';
+        void chooseOnline({kind:'custom',text});
+      }
     });
     game.records?.onRecordsChanged(()=>{
       if (phase==='choice' && choicesEl.classList.contains('is-open')) syncSceneInput();
     });
-    game.records?.onSessionReset(()=>{freeField.value='';composing=false;});
+    game.records?.onSessionReset(()=>{
+      freeField.value='';composing=false;frame=null;waitingForJournal=false;
+      journalDialog?.abort();journalDialog=undefined;journalFailure=undefined;
+      L.AgentPresence?.clearDialogLoading();
+    });
+    hosted?.onBackgroundError((id,error)=>{
+      const turn=game.get().turn;
+      if (turn?.closingDecisionId!==id) return;
+      journalFailure={id,error,offered:false};
+      syncJournal(turn);
+    });
+    hosted?.onRetry(({action,result})=>{
+      const turn=game.get().turn;
+      if (action!=='commit_scene_settlement' || !turn?.journalRequested) return;
+      const id=turn.closingDecisionId;
+      journalDialog?.abort();
+      journalDialog=undefined;
+      journalFailure=undefined;
+      syncJournal(turn);
+      void result.then(({error})=>{
+        const current=game.get().turn;
+        if (!error || error.code==='MOUNT_STALE' || current?.closingDecisionId!==id || !current.journalRequested) return;
+        journalFailure={id,error,offered:false};
+        syncJournal(current);
+      });
+    });
     drops = L.$$('.choice', choicesEl);
     choiceTemplate = drops[0].cloneNode(true);
     choiceTemplate.querySelectorAll('.glass__body, .glass__light').forEach(el => el.remove());
@@ -1018,13 +1142,13 @@ export function installTheatre(L, game, {
     }, true);
     bindForecastIntent(choicesEl, '.choice', drop => {
       if (phase !== 'choice' || picked >= 0 || replay) return null;
-      const run = game.get(), k = drops.indexOf(drop);
+      const run = game.get(), k = visibleChoices[drops.indexOf(drop)];
       const tendency = tendencyPreview(run.vitals,beats[fork]?.choices?.[k]?.tendency);
       if (tendency) return tendency;
       const next = previewChoice(run, k);
       return {hydAt:next.vitals.hyd, pressAt:next.vitals.press, source:'choice'};
     });
-    choicesEl.addEventListener('click', e => pick(drops.indexOf(e.target.closest('.choice'))));
+    choicesEl.addEventListener('click', e => pick(visibleChoices[drops.indexOf(e.target.closest('.choice'))]));
 
     // Clicking the main dialogue box turns the page during a live slice.
     dialogEl.parentElement.addEventListener(
@@ -1046,7 +1170,13 @@ export function installTheatre(L, game, {
 
     setSpeaker('lutie');
     setPhase('idle');
-    game.subscribe((current, previous) => {
+    game.subscribe((current, previous, events) => {
+      if (hosted && events?.some(e=>e.type==='commit') && (current.turn?.decisions?.length ?? 0)>(previous.turn?.decisions?.length ?? 0)) freeField.value='';
+      if (hosted && events?.some(e=>e.type==='commit') && current.phase===previous.phase &&
+        current.runIndex===previous.runIndex && current.turn?.decisions?.length===previous.turn?.decisions?.length) {
+        if (current.turn?.journalRequested !== previous.turn?.journalRequested) syncJournal(current.turn);
+        return;
+      }
       if (current !== previous) reply?.abort();
       if (replay) {
         if (current === previous) return;
@@ -1075,6 +1205,7 @@ export function installTheatre(L, game, {
 
   L.Theatre = {
     init,
+    begin,
     scene,
     appendStream, finishStream, replayMemory,
     restorePlace,

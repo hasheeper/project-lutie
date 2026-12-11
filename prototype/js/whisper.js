@@ -111,6 +111,17 @@ function settle() {
   change('settling');
   timer = setTimeout(() => restore(), motion.matches ? 0 : 400);
 }
+function playReply(result, live) {
+  change('responding');
+  stage.dataset.whisperGlow = motion.matches ? 'steady' : result.glow || 'steady';
+  touchingGlass = !place && !!result.glassTouch;
+  L.setExpression?.(result.expression, {body:result.body, glassTouch:touchingGlass,
+    pulse:!motion.matches && result.glow==='pulse', quietBody:motion.matches, holdMs:2500});
+  if (!place && !motion.matches && result.water && result.water!=='none') L.Water.whisper(result.water);
+  L.Hud.say('whisper',{text:result.text,quietMood:true,onComplete() {
+    if (live()) timer = setTimeout(settle,3600);
+  }});
+}
 function send() {
   if (state !== 'input' || composing || !available()) return;
   const connected = online?.enabled(), epoch = online?.epoch();
@@ -133,10 +144,11 @@ function send() {
   }
   ticket = new AbortController();
   const signal = ticket.signal;
-  function attempt() {
+  const request = connected && (online.prepareRequest?.(input) ?? (signal => online.request(input,place,signal)));
+  function attempt(fresh=false) {
     // Observe immediate rejections while the listening prelude is still playing.
     return Promise.resolve().then(async () => connected
-      ? online.request(input,place,signal) : {reply:await localReply()}).then(value=>({value}),error=>({error}));
+      ? request(signal,fresh) : {reply:await localReply()}).then(value=>({value}),error=>({error}));
   }
   const live = expected => token === session && state === expected && !signal.aborted && epoch === online?.epoch() && available();
   const outcome = attempt();
@@ -175,29 +187,25 @@ function send() {
         if (error?.name === 'AbortError') { restore(); return; }
         change('error_frozen');
         const diagnostic = error?.diagnostic ?? {initial:{role:'fast',raw:'',elapsedMs:0,failure:String(error)},repairTrace:[]};
-        const action = await online.gate.recover(diagnostic,token,input,epoch,signal);
+        const retry = online.recover ? await online.recover(error,signal)
+          : await online.gate.recover(diagnostic,token,input,epoch,signal) === 'retry';
         if (token !== session || signal.aborted) return;
-        if (action !== 'retry' || !available() || epoch !== online.epoch() || slice !== game.get().slice || place !== L.Shore.place()) {
-          restore(true); return;
+        const samePlace = available() && epoch===online.epoch() && slice===game.get().slice && place===L.Shore.place();
+        if (!retry || !samePlace) {
+          restore(true);
+          if (online.prepareRequest && samePlace) {open();field.value=input;typed();}
+          return;
         }
         change('listening');
-        response = await attempt();
+        response = await attempt(!!error.executionId);
       }
       if (!live('listening')) return;
       const {reply: result, diagnostic} = response.value;
-      if (connected) online.gate.record(diagnostic,token,input);
+      if (connected && online.gate) online.gate.record(diagnostic,token,input);
       game.recordWhisper?.(input,result.text);
       if (!live('listening')) return;
-      change('responding');
       if (!connected) recent = [...recent.slice(-5), result.text];
-      stage.dataset.whisperGlow = motion.matches ? 'steady' : result.glow || 'steady';
-      touchingGlass = !place && !!result.glassTouch;
-      L.setExpression?.(result.expression, {body:result.body, glassTouch:touchingGlass,
-        pulse:!motion.matches && result.glow === 'pulse', quietBody:motion.matches, holdMs:2500});
-      if (!place && !motion.matches && result.water && result.water !== 'none') L.Water.whisper(result.water);
-      L.Hud.say('whisper',{text:result.text,quietMood:true,onComplete() {
-        if (live('responding')) timer = setTimeout(settle,3600);
-      }});
+      playReply(result,()=>live('responding'));
     }, 720);
   }, motion.matches ? 0 : 600);
 }
@@ -236,6 +244,15 @@ L.store.on('mode',sync,true);
 L.store.on('view',sync,true);
 game.subscribe(sync);
 online?.onReset(() => { restore(); recent = []; sent = []; lastSend = -Infinity; });
+online?.onExternalReply?.(result=>{
+  if (!available() || !['idle','error_frozen','responding'].includes(state)) return;
+  restore();
+  const token=++session;
+  slice=game.get().slice;
+  place=L.Shore.place();
+  previousLine=line.textContent || '……';
+  playReply(result,()=>token===session && state==='responding');
+});
 new MutationObserver(sync).observe(stage,{attributes:true,attributeFilter:['data-route','data-modal','data-ceremony','data-memory-replay','class']});
 document.addEventListener('visibilitychange',sync);
 window.addEventListener('pagehide',() => restore());

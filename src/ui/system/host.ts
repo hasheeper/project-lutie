@@ -2,6 +2,7 @@ import type { GameStore } from '../../browser/store-v3';
 import type { LlmDebugBridge } from '../../llm/error-gate';
 /** Native observation-chamber services used by the settings panel. */
 export interface SystemHost {
+  capabilities?: { aiSettings:boolean; manualSaves:boolean };
   stage: HTMLElement;
   store: {
     get(key: 'mode'): string;

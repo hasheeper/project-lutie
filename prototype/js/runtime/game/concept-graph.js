@@ -1,6 +1,6 @@
 import { ASSOCIATIONS, LINKS, NODES } from "./catalog.js";
 import { inheritSoil, seedSoil, SOIL_AXES } from "./soil.js";
-import { clampPoints, dominantAxis, EPS, isMind, reinforcementOf, scalePoints, spectrumOf, sumPoints, totalPoints, validPoints, ZERO } from "./spectrum.js";
+import { AXES, clampPoints, dominantAxis, EPS, isMind, reinforcementOf, scalePoints, spectrumOf, sumPoints, totalPoints, validPoints, ZERO } from "./spectrum.js";
 export const isInstinct = (id) => id === 'water' || id === 'light' || id === 'touch';
 export const INSTINCT_POINTS = Object.freeze({ p: 30, k: 0, m: 0 });
 export const compareId = (a, b) => a < b ? -1 : a > b ? 1 : 0;
@@ -119,17 +119,65 @@ export function addSatellite(web, starId, concept, source, catalyst) {
     };
     return { ...web, nextId: web.nextId + 1, satellites: { ...web.satellites, [id]: sat } };
 }
-export function connect(web, a, b, bridge, companion, bornSlice) {
-    const ends = [a, b].sort(compareId);
-    if (a === b || !liveStar(web, a) || !liveStar(web, b) ||
-        Object.values(web.edges).some(edge => edge.status === 'live' && edgeKey(...edge.ends) === edgeKey(a, b)))
+export function nodeWord(value) {
+    if (!validName(value))
+        return;
+    const word = value.trim().replace(/[。.!！]+$/u, '').trim();
+    if (!validName(word) || [...word].length > 16 || /[。！？!?；;<>\n]/u.test(word) || /[,，、].*[,，、]/u.test(word) || (word.length > 9 && /[，,]/u.test(word)))
+        return;
+    return word;
+}
+function occupied(web, a, b) {
+    return Object.values(web.edges).find(edge => (edge.status === 'live' || edge.status === 'pending') &&
+        edgeKey(...edge.ends) === edgeKey(a, b));
+}
+export function reserveLink(web, a, b, slice) {
+    if (a === b || !liveStar(web, a) || !liveStar(web, b) || occupied(web, a, b))
         return web;
     const id = 'edge-' + web.nextId;
-    const edge = { id, ends, status: 'live', ...(bornSlice !== undefined && { bornSlice }) };
+    const edge = { id, ends: [a, b].sort(compareId), status: 'pending', createdSlice: slice };
+    return { ...web, nextId: web.nextId + 1, edges: { ...web.edges, [id]: edge } };
+}
+export function validRatio(input) {
+    return !!input && typeof input === 'object' && AXES.every(axis => {
+        const value = input[axis];
+        return Number.isFinite(value) && value >= 0;
+    });
+}
+// Largest remainders, with ties resolved in P/K/M order. Scaling first also supports subnormal ratios.
+export function linkPoints(web, a, b, ratio) {
+    const sources = ratio && AXES.some(k => ratio[k] > 0) ? [ratio] : [starMetrics(web, a).points, starMetrics(web, b).points];
+    const max = Math.max(...sources.flatMap(points => AXES.map(k => points[k])));
+    if (!max)
+        return { p: 22, k: 0, m: 0 };
+    const scaled = AXES.map(k => sources.reduce((n, points) => n + points[k] / max, 0));
+    const sum = scaled.reduce((n, v) => n + v, 0);
+    const shares = scaled.map(v => v / sum * 22);
+    const counts = shares.map(Math.floor);
+    const order = [0, 1, 2].sort((i, j) => (shares[j] - counts[j]) - (shares[i] - counts[i]));
+    const left = 22 - counts.reduce((n, v) => n + v, 0);
+    for (const i of order.slice(0, left))
+        counts[i]++;
+    return { p: counts[0], k: counts[1], m: counts[2] };
+}
+export function narrativeLink(web, a, b, label, slice, ratio) {
+    const zh = nodeWord(label);
+    if (!zh || !liveStar(web, a) || !liveStar(web, b) || (ratio !== undefined && !validRatio(ratio)))
+        return web;
+    return connect(web, a, b, { zh }, { source: 'link', points: linkPoints(web, a, b, ratio) }, slice, true);
+}
+export function connect(web, a, b, bridge, companion, bornSlice, narrative = false) {
+    const ends = [a, b].sort(compareId);
+    const existing = occupied(web, a, b);
+    if (a === b || !liveStar(web, a) || !liveStar(web, b) || (existing && !(narrative && existing.status === 'pending')))
+        return web;
+    const id = existing?.id ?? 'edge-' + web.nextId;
+    const nextId = web.nextId + (existing ? 0 : 1);
+    const edge = { id, ends, status: 'live', ...(narrative && { createdSlice: existing?.createdSlice ?? bornSlice }), ...(bornSlice !== undefined && { bornSlice }) };
     const text = bridge ? { bridgeZh: bridge.zh, ...(bridge.en ? { bridgeEn: bridge.en } : {}) } : {};
     if (!companion)
         return { ...web, nextId: web.nextId + 1, edges: { ...web.edges, [id]: { ...edge, ...text } } };
-    const satelliteId = 'sat-' + (web.nextId + 1);
+    const satelliteId = 'sat-' + nextId;
     const name = bridge?.zh ?? '同一束光';
     const sat = {
         id: satelliteId, name, semanticKey: semanticKey(name), attachment: { kind: 'edge', edgeId: id },
@@ -137,7 +185,7 @@ export function connect(web, a, b, bridge, companion, bornSlice) {
         shield: totalPoints(companion.points) >= 23 - EPS ? 3 : 2,
     };
     return {
-        ...web, nextId: web.nextId + 2,
+        ...web, nextId: nextId + 1,
         edges: { ...web.edges, [id]: { ...edge, ...text, satelliteId } },
         satellites: { ...web.satellites, [satelliteId]: sat },
     };

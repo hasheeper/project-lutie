@@ -32,7 +32,8 @@ export type Satellite = Readonly<{
   catalyst?: Readonly<{ targetId: Id; rooms: readonly RoomId[]; itemTags: readonly string[] }>;
 }>;
 export type Edge = Readonly<{
-  id: Id; ends: readonly [Id, Id]; status: 'live' | 'split' | 'broken';
+  id: Id; ends: readonly [Id, Id]; status: 'pending' | 'live' | 'split' | 'broken' | 'expired';
+  createdSlice?: number;
   bornSlice?: number;
   satelliteId?: Id; bridgeZh?: string; bridgeEn?: string;
 }>;
@@ -127,6 +128,9 @@ type JsonValue = null | boolean | number | string | readonly JsonValue[] | Scene
 export type SceneBrief = Readonly<{ [key: string]: JsonValue }>;
 export type SceneTurn = Frozen<Omit<CurrentTurn, 'target' | 'script'> & {
   target: SceneTarget; script: SliceScript | null;
+  rules?: 'narrative';
+  closingDecisionId?: Id;
+  presentedItemId?: Id | null;
   externalScript?: boolean;
   decisions?: readonly SceneDecision[];
   // Absent on legacy immediate branches. Null while a staged close awaits its settlement.
@@ -149,7 +153,7 @@ export type ChoiceResolution = Frozen<{
   fixedChoice?: number;
 }>;
 export type SatelliteProposal = Readonly<{ nodeId: Id; concept: Concept }>;
-export type LinkProposal = Readonly<{ from: Id; to: Id; bridgeZh: string }>;
+export type LinkProposal = Readonly<{ from: Id; to: Id; bridgeZh: string; points?: Points }>;
 type SettlementGrowth = Readonly<{
   reinforce?: readonly Id[];
   satellites?: readonly SatelliteProposal[];
@@ -157,9 +161,9 @@ type SettlementGrowth = Readonly<{
   inspirationDelta?: number;
 }>;
 export type SceneSettlement = SettlementGrowth & Pick<ChoiceResolution, 'nodeId' | 'pressureDelta' | 'satellite'> &
-  Readonly<{ gmNote?: string }>;
+  Readonly<{ gmNote?: string; recognizedItemId?: Id }>;
 export type SceneResponse = Frozen<
-  | { kind: 'continue'; afterBeat: number; beats: SliceScript['beats'] }
+  | { kind: 'continue'; afterBeat: number; beats: SliceScript['beats']; suggestClose?: boolean }
   | { kind: 'close'; afterBeat: number; beats: EndingBeat[]; snapshotQuote: string;
       journal: NonNullable<SliceScript['journal']>; settlement?: SceneSettlement | null }
 >;
@@ -177,7 +181,8 @@ export type RunV3 = Frozen<Omit<RunState,
   inspirationCarried: number; inspirationBonus: number;
   runIndex: number; web: WebV3;
   snapshots: readonly Memory[];
-  history: readonly (Omit<SliceLogEntry, 'room'> & { room: SceneTarget })[];
+  history: readonly (Omit<SliceLogEntry, 'room'> & { room: SceneTarget; presentedItemId?: Id | null })[];
+  recognitions?: readonly { templateId: Id; itemId: Id; memoryId: Id; floorId?: Id }[];
   cradle: readonly CradleSlot[];
   research: { eligible: readonly InstrumentId[]; claimed: readonly InstrumentId[] };
   review: Review | null; lastDecay: DecayReport | null; lastLoopReviewSlice?: number;
