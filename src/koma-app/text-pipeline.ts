@@ -40,8 +40,8 @@ function sceneText(fields:Fields) {
 }
 
 export type Mode = 'whisper' | 'opening' | 'continue' | 'close'
-const beatFormat = '<beat speaker="inner|lutie|yuma"><text>正文</text><cue expr="calm"/></beat> 可重复。'
-const interactionFormat = '阶段：ongoing。'+beatFormat+'末尾附 <choices>[{"label":"回应","hint":"提示"}]</choices>（最多 3 项）。可另附 <suggest_close>true</suggest_close>。'
+const beatFormat = '<beat speaker="inner|lutie|yuma"><text>正文</text><exp-think>简析</exp-think><cue expr="calm"/></beat> 可多幕交错。'
+const interactionFormat = '阶段：ongoing。'+beatFormat+'末尾附 <choices>[{"label":"4～10字简要意图","hint":"4～10字侧重","tendency":"gentle|guide|bold"}]</choices>（2～3 项，均紧扣当前正在聊的这一个话题，给出不同的行动方式、回应态度或切入角度；若画面已进入安静余韵，则转为轻声回味或柔和收整）。当眼前这件小事已经抵达值得记住的温暖落点时，放慢收气并在末尾附 <suggest_close>true</suggest_close>。'
 export const formats = {
   whisper:'<lutie>只放露缇说的话</lutie>。可另附 <cue expr="calm" body="peek"/>。',
   opening:interactionFormat,
@@ -53,16 +53,25 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   const layer = (id:string, title:string, text:string):SequenceNode => ({id,title,text,role:'system',kind:'text',placement:relative})
   const marker = (id:Extract<SequenceNode,{kind:'marker'}>['marker'], title:string, role:AssemblyItem['role']='user',
     placement:SequenceNode['placement']=relative):SequenceNode => ({id,title,role,kind:'marker',marker:id,placement})
+  const cotLayer = DEFAULT_WRITER_PRESET.find(p => p.enabled && p.id === 'twoStepCot')
   const voice = mode === 'whisper'
     ? [layer('whisper','观察窗声线',whisperPrompt(run.cycle,'',false))]
     : [
-        ...DEFAULT_WRITER_PRESET.filter(p=>p.enabled && p.id!=='eventCadence')
+        ...DEFAULT_WRITER_PRESET.filter(p=>p.enabled && p.id!=='eventCadence' && p.id!=='twoStepCot')
           .map(p=>layer(p.id,p.name,p.content)),
         layer('voice','角色与玩家的声线',roomVoice.split('\n').slice(0,3).join('\n')),
         layer('prose','叙事文风',galgameStyle), layer('beat','分幕与表情差分',expRule),
         layer('vitals','身体与语气',statusGuidance), layer('performance','表演准则',performanceMatrix),
         layer('example','原版演出示例',lutieExamples),
       ]
+  const completedTurns = history.filter(h => h.role === 'assistant').length
+  const tailText = mode === 'opening'
+    ? '<depth_anchor>本轮指定 opening。先用短旁白铺出当下房间画面与起手小动静，顺着氛围演到自然出现值得玩家接手的位置停笔；末尾选项紧扣眼前话题，提供不同的行动或回应角度。</depth_anchor>'
+    : mode === 'continue'
+      ? completedTurns >= 3
+        ? '<depth_anchor>本轮指定 continue。你们已经聊了一阵，在玩家方向内按实际停笔点弹性决定幕数（可三五幕短切，方向清晰时也可十来幕舒展演透，单幕保持短句轻快，不必对齐上轮幕数）；如果眼前这件事刚好落在一个舒服、值得记住的瞬间，就顺势放慢收气并在末尾附 <suggest_close>true</suggest_close>，还没聊透就继续自然往下走。末尾选项紧扣当前话题，给出不同的行动或回应角度。</depth_anchor>'
+        : '<depth_anchor>本轮指定 continue。在玩家给出的方向内按实际停笔点弹性决定幕数（可三五幕利落短切，方向清晰时也可十来幕舒展演透，单幕保持短句轻快，不必对齐上轮幕数）；末尾选项紧扣当前话题，给出不同的行动或回应角度。</depth_anchor>'
+      : '<depth_anchor>本轮指定 '+mode+'。遵循本轮格式。</depth_anchor>'
   const slots:WriterAssembly['slots'] = {character_and_scene:sceneText(context),gm_notes:(zone?.injections ?? []).map((note,i)=>({
     id:'note-'+i,title:'第 '+note.turn+' 轮场记',role:'system',turn:note.turn,text:writerText(run,note.text),
   }))}
@@ -71,8 +80,10 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     marker('world_lore_after','世界书 · 角色设定后'),
     marker('gm_notes','本场场记','system',{kind:'in_chat',depth:history.length,order:0}),
     marker('chat_history','对话历史'),
-    {kind:'text',id:'direction',title:'本轮尾锚',text:'<depth_anchor>本轮指定 '+mode+'。遵循本轮格式。</depth_anchor>',
-      role:'user',placement:{kind:'user_suffix'}}]
+    {kind:'text',id:'direction',title:'本轮尾锚',text:tailText,
+      role:'user',placement:{kind:'user_suffix'}},
+    ...(mode !== 'whisper' && cotLayer ? [layer(cotLayer.id, cotLayer.name, cotLayer.content)] : []),
+  ]
   return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,loreBooks:projectBooks(catalog,run,context,mode==='whisper',zone),history,input,format:formats[mode]}
 }
 
@@ -95,10 +106,10 @@ export function serializeHistoryTurn(run:RunV3):WriterAssembly['history'] {
   if (!t?.script) return []
   const turns:WriterAssembly['history']=[]
   let start=0, round=1
+  const speakerLine=(speaker:string, text:string)=>speaker==='inner' ? text : (speaker==='yuma' ? 'Yuma：' : '露缇：') + text
   const append=(end:number)=>{
-    const frames=t.script!.beats.slice(start,end).map(b=>({speaker:b.speaker,text:writerText(run,b.text),expression:b.expression,body:b.body,
-      glow:b.glow,pulse:b.pulse,glassTouch:b.glassTouch,choices:b.choices?.map(c=>({label:writerText(run,c.label),hint:writerText(run,c.hint),intent:c.intent}))}))
-    if (frames.length) turns.push({role:'assistant',turn:round,content:JSON.stringify(frames)})
+    const lines=t.script!.beats.slice(start,end).map(b=>speakerLine(b.speaker, writerText(run,b.text)))
+    if (lines.length) turns.push({role:'assistant',turn:round,content:lines.join('\n')})
     start=end
   }
   for (const d of t.decisions ?? []) {

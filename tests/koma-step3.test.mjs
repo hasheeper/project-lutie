@@ -101,7 +101,8 @@ test('Explicit typed farewells commission a closing on the GM lane and keep the 
     const call=f.calls.at(-1);
     assert.equal(call.lane,'agent');
     assert.equal(call.presetId,'close');
-    assert.ok(call.messages.at(-1).content.startsWith(text));
+    assert.ok(call.messages.findLast(m=>m.role==='user').content.startsWith(text));
+    assert.ok(call.messages.at(-1).content.includes('<think_format>'));
     assert.equal(closed.turn.closingDecisionId,'typed-close');
     assert.equal(closed.turn.decisions.at(-1).label,text);
     assert.deepEqual(closed.turn.script.beats.at(-1).choices,opening.turn.script.beats.at(-1).choices);
@@ -132,7 +133,8 @@ for(const notesFirst of [false,true]) test('餐厨同一决定跨反序列化汇
   const messages=calls.at(-1).messages;
   assert.ok(messages.some(m=>m.role==='user' && m.content==='“回去”是什么意思？'));
   assert.ok(messages.some(m=>m.role==='assistant' && m.content.includes('这里也亮了')));
-  assert.match(messages.at(-1).content,/本轮指定 close/);
+  assert.match(messages.findLast(m=>m.role==='user').content,/本轮指定 close/);
+  assert.ok(messages.at(-1).content.includes('<think_format>'));
   const payload={decisionId:'bye'};
   const [first,second]=notesFirst?['commit_scene_settlement','completeScene']:['completeScene','commit_scene_settlement'];
   await assert.rejects(f.issue('completeScene',{decisionId:'另一轮'}));

@@ -196,15 +196,15 @@ export const director: AgentExtension<WorkState> = {
       case 'openDining':
         z.strictObject({}).parse(event.payload)
         room(s.game, 'prelude')
-        return sceneTask(s,'委派餐厨开场，填写当前活星对应的公开简报。')
+        return sceneTask(s,'玩家带露缇进入餐厨。结合场地日常物件、工况、在场信物或待印证连线，给出一个平实具体的开场简报并调用 run_writer。')
       case 'respondDining': {
         const { mode, freeText } = response(s, event)
         if (!freeText) return fast(mode)
         if (mode === 'close') return {
-          ...task('run_writer({presetId: "close", mode: "close", decision: "close", brief: null})','run_writer'),
+          ...task('玩家已明确要求结束本场，直接调用 run_writer({presetId: "close", mode: "close", decision: "close", brief: null}) 交付温和收束。','run_writer'),
           tools: ['run_writer'],
         }
-        return sceneTask(s,'run_writer：presetId、mode、decision 为 continue。')
+        return sceneTask(s,'玩家提交了自由回应。判断本场当前节奏，按需使用 add_zone_note 或 activate_lore_entry，随后调用 run_writer（presetId、mode、decision 均为 continue）；仅当话题自然落定时附 gmSuggestClose: true。')
       }
       case 'whisper':
         inputSchema.parse(event.payload)

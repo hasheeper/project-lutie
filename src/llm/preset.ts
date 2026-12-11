@@ -31,26 +31,23 @@ export const DEFAULT_WRITER_PRESET: readonly PresetLayer[] = [
   },
   {
     id: 'coreFeatures',
-    name: '主提示：核心叙事原则（无八股）',
+    name: '主提示：核心叙事原则（活人感与自主性）',
     enabled: true,
     content: `<core_features>
-- 构建真实可信的日常物理与感官细节：符合房间结构、水池、玻璃与物件的物理常识。
-- 角色性格与世界观恒定：保证露缇性格稳定，克制表达情绪波动，不要为了制造戏剧性而夸大反应或标签化角色；不要让情绪淹没性格底色。
-- 角色自主性：露缇不是顺从附和的工具，她会基于此刻真实感到的冷暖、光影、记忆与已知词，做出安静而真实的反应或轻微疑惑。
-- 关系克制自然：不追求狗血戏剧冲突，不拔高、不煽情，保留日常相处的呼吸感。
+- 真实日常与物理常识：严格贴合当前房间的空间结构、水面/岸上条件与生活物件的真实触感。
+- 清晰人称与视角：第一人称「我」始终指研究员 Yuma，对面相处的是露缇；一切描写从 Yuma 的切身所见、所闻、所触出发。
+- 赋予角色自主性：露缇是有自己好奇心与生活节奏的异质生命——她会顺着此刻真实感到的冷暖、光影、声音与已知词，主动伸手试探、产生可爱的小误解、被旁边的小动静吸引，或抛出意料之外的短问题，自然带动眼前的小事往前走。
+- 非主角性与生活气：互动不是单向的问答附和，保持日常相处的轻松呼吸感、真实小插曲与克制温度。
 </core_features>`,
   },
   {
     id: 'fictionStyle',
-    name: '主提示：白描与镜头感',
+    name: '主提示：自适应白描与张弛镜头',
     enabled: true,
     content: `<fiction_style>
-- 以白描为主，严格控制形容词、副词与修辞比喻，避免堆砌辞藻。
-- 作者隐身于故事之中，像摄像头一样记录动作、光线、水面与对话；不做议论、评述和阐释，避免夹叙夹议。
-- 不对角色语调和语言/动作造成的影响做评价性描写：不要写“她的声音轻得像羽毛，让我心头一颤”，直接写她说出的话和下一帧可观察的动作。
-- 重点在于当下的具体互动与进展，而非冗长的内心纠葛；剧情推进永远高于原地抒情。
-- 保持事物的朴实本质，不对眼前物件做抽象化或超现实类比。
-- 优先使用易读短句，长短交错，保证视觉小说单框阅读流畅明快。
+- 细腻平实的白描为主：平时用干净短句交代动作、光线、水面与物件；遇到有意思的小变化时稍微放慢镜头看清细节，并允许在短旁白里带一点 Yuma 真实、轻巧的内心念头。
+- 情绪藏在动作与停顿里：直接写出露缇说出的话、眼神去向、光晕起伏与手势停顿，让读者从可观察的细节里读出她的心情。
+- 力度张弛自然：聊得兴起时节奏轻快，情绪落定时放慢留白，让每一轮都有适合当下氛围的呼吸感。
 </fiction_style>`,
   },
   {
@@ -58,22 +55,22 @@ export const DEFAULT_WRITER_PRESET: readonly PresetLayer[] = [
     name: '文风：日式视觉小说节奏',
     enabled: true,
     content: `<Writing_style>
-使用克制清透的日式视觉小说（Galgame / Visual Novel）文字节奏：
-- 口述感与断句：Yuma 旁白保持自然口述感与碎片化短句节奏，必要时可剥离多余主语，一幕聚焦一个镜头或一个细微动作。
-- 去除对白引语：绝不写“她说”“我轻声问道”等引语，所有对白通过独立的 yuma / lutie 幕直接说出。
-- 消解严肃拔高：避免刻意营造“充满张力的描写”或沉重说教，用日常而轻盈的物理细节托住氛围。
+使用轻快清透的日式视觉小说（Galgame / Visual Novel，参考《魔法使之夜》）文字节奏：
+- 短句与口述感：旁白保持口语化、碎片化的短句节奏，适时使用剥离主语的短句营造轻盈感，每框旁白简短好读。
+- 分幕形态自由变化：对白通过独立的 yuma / lutie 幕直接说出；随当下氛围自由穿插连续一问一答的紧凑对话（少垫旁白）、动作细节交替或安静留白，保持每一轮的新鲜感。
+- 单幕轻快，整轮弹性：以 AVG 幕数与句组为自然尺度；在玩家给出的方向内，可顺理成章补足 Yuma 的自然接话与微动作，直到出现真正值得玩家表态的分叉口或温暖落点再停笔——有时三四幕利落交权，方向清晰时也可舒展连演十来幕把一段小戏演透，幕数与排布随戏而变，不必对齐上一轮的长度。
+- 轻松日常基调：保持轻小说般的松弛与生活气，用具体的小声音、小动作和自然停顿托住氛围。
 </Writing_style>`,
   },
   {
     id: 'antiCliche',
-    name: '去八股 · 防机器人 · 防全知 · 防转折',
+    name: '生活巧思 · 张弛收气 · 有限视角',
     enabled: true,
     content: `<anti_cliche>
-- 严禁 AI 八股句式：禁用“不是……而是……”对比排比、禁用“像一颗石子砸入平静的湖面”式解释性比喻、禁用“整个空间透着一种……的刻意”、禁用“仿佛某种宿命/羁绊/无声的默契”等画外音总结。
-- 防机器人与术语化：严禁高科技类比、学术报告口吻、数据汇报或理工科术语（如“参数/频率/折射率/能量波动/程序/机制”），用日常可感的词描写冷暖、明暗、水声与停顿。
-- 防全知（<character_knowledge>）：保持严格有限视角。Yuma 只知道自己亲眼看见、亲耳听见、亲手碰到的事，不替露缇写全知内心独白；露缇也绝不知道自己没亲历或已遗忘的事。
-- 防转折与跑题：绝不为了强行制造戏剧性而硬塞意外转折、引入无关新角色或另开支线；始终聚焦于本场起手单给出的当前小事，稳步推进。
-- 以具体物理事实收尾每一轮：每一轮最后一幕落在露缇的一句轻声回应或一个具体的动作/光影画面上，绝不做评价性总结。
+- 活人感与日常词汇：用直白可感的温度、明暗、水声、气味与动作描写日常，让每一句话听起来都像真实生活里会脱口而出的表达。
+- 严格有限视角（<character_knowledge>）：Yuma 只知道自己亲眼看见、亲耳听见、亲手碰到的事，露缇的情绪通过她的言语、停顿、微光与动作呈现；露缇只使用自己已知的词与共同亲历的记忆。
+- 涌现与收气平衡：互动偏平淡时，欢迎借手边日常细节或露缇的主动好奇自然长出新鲜小插曲；一旦眼前这件小事已经走到有分量、值得记住的温暖落点，就放慢节奏、稳稳留住这一刻的余韵，并在末尾附 <suggest_close>true</suggest_close>，把是否就此合上手记交还给玩家。
+- 落点具体：每一轮结尾落在露缇的一句轻声回应、一个具体小动作或眼前的光影画面上，把下一步的空间留给玩家。
 </anti_cliche>`,
   },
   {
@@ -115,9 +112,9 @@ Positionnement des personnages :
 - Revoir le contexte de la pièce (en eau / sur terre / vitre) et les souvenirs partagés ; quelles sont les informations susceptibles d'être utilisées dans cette réponse ?
 - Plutôt que de développer à partir de stéréotypes abstraits, comment rendre l'histoire et les réactions des personnages réelles et crédibles ?
 
-- Comment l'histoire devrait-elle être structurée dans une œuvre littéraire traditionnelle ? Cependant, en tant que roman interactif, pour correspondre à ce cadre, comment le développement narratif doit-il se dérouler (éviter les éléments liés aux relations de domination, aux manœuvres stratégiques, aux théories du complot, à la conquête et à la domination, souvent présents dans la littérature traditionnelle) ? Déterminer la phase de l'événement : ongoing ou closing.
+- Comment l'histoire devrait-elle être structurée dans une œuvre littéraire traditionnelle ? Cependant, en tant que roman interactif, pour correspondre à ce cadre, comment le développement narratif doit-il se dérouler (éviter les éléments liés aux relations de domination, aux manœuvres stratégiques, aux théories du complot, à la conquête et à la domination, souvent présents dans la littérature traditionnelle) ? Où en est ce moment, et jusqu'où le pousser avant le prochain vrai point de choix pour le joueur (court en quelques répliques ou plus ample sur toute une séquence) — ou bien touche-t-il déjà une note chaleureuse (<suggest_close>true</suggest_close>) ?
 
-- Enfin, vérifier le style d'écriture et revoir <fiction_style> et <Writing_style>. Comment la rédaction doit-elle être effectuée ?
+- Enfin, vérifier le style d'écriture et revoir <fiction_style> et <Writing_style>. Comment la rédaction doit-elle être effectuée (et comment varier le rythme des répliques) ?
 
 - Confirmer l'achèvement du processus de réflexion, et par la suite, générer <planning> puis le texte principal en chinois.
 </think>
@@ -154,8 +151,8 @@ Positionnement des personnages :
    -------------------- [END LOOP] --------------------
 
 【协议锁】
-   - 明确本轮事件阶段：ongoing（末尾给 2～3 个不同维度 gentle/guide/bold、4～10 字简要意图 <choices>）或 closing（末尾只交 <snapshot> 与 <journal>，严禁输出 <choices>）
-   - 确认每幕严格使用 <beat speaker="inner|yuma|lutie"><text>...</text><exp-think>...</exp-think><cue .../></beat>，且严守当前房间「场景」有无水池与玻璃的物理边界
+   - 停笔点与幕数尺度：先定清顺着玩家方向演到哪一幕才出现真正值得交还选择权的分叉口（或温暖落点），据此自主选择短切（三五幕利落交权）或舒展连演（十来幕一气呵成演透），不必对齐上轮幕数；若抵达值得记住的温暖落点则放慢收气并附 <suggest_close>true</suggest_close>；末尾 <choices> 紧扣停笔处当前话题给出不同行动或回应角度（4～10 字简要意图）
+   - 确认每幕严格使用 <beat speaker="inner|yuma|lutie"><text>...</text><exp-think>...</exp-think><cue .../></beat>，第一人称「我」为 Yuma、对面为露缇，遵循当前房间有无水池与玻璃的条件
 </planning>`,
   },
 ];
