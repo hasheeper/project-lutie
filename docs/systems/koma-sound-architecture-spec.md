@@ -2,7 +2,7 @@
 
 > **定位**：定义 **Koma Sound** 作为独立、轻量、可复用的浏览器原生 Web Audio 音频基底（与 `Koma-Live` 平行，同样遵循「一切可代码化 · 无框架核心运行时 + 声明式 JSON 配方 + `/design-studio/sound/` 独立调音台」三层基因），并承载《光与水的孩子 · Lutie》「毛毡与玻璃的呼吸」完整声学体验。
 >
-游戏主线与设置页已接入 Koma Sound。下文保留 M0–M3 的架构和实施记录，当前曲目与开场接线见项目基线。[项目基线](pre-llm-baseline.md#当前实现) · [设置与存档阶段规格](archive/pre-llm-closure-and-system-spec.md)
+游戏主线与设置页已接入 Koma Sound。下文保留 M0–M3 的架构和实施记录，当前曲目与开场接线见项目基线。[项目基线](../archive/pre-llm-baseline.md#当前实现) · [设置与存档阶段规格](../archive/pre-llm-closure-and-system-spec.md)
 >
 > **已锁定核心拍板**：
 > 1. **零重库依赖，坚决不用 Tone.js**：100% 原生 Web Audio API + 自研极简 TypeScript 内核（核心运行时目标 `< 20 KB gzip`），全链路透明可代码化。
@@ -273,7 +273,7 @@ tests/
 **工程集成钩子（M0–M2 几乎零侵入主仓库）**：
 - `tsconfig.runtime.json`：追加 `"src/audio/**/*.ts"`，同步编译到 `prototype/js/runtime/audio/`；
 - `vite.config.js`：`rollupOptions.input` 追加 `'design-studio/sound/index.html'`；
-- M3 通过 `lutie.settings.v1` 的音频偏好向液膜设置页接入音频控制。[批次 B/C 原规格](archive/pre-llm-closure-and-system-spec.md) · [当前设置页](../src/ui/system/pages.ts)
+- M3 通过 `lutie.settings.v1` 的音频偏好向液膜设置页接入音频控制。[批次 B/C 原规格](../archive/pre-llm-closure-and-system-spec.md) · [当前设置页](../../src/ui/system/pages.ts)
 
 ---
 

@@ -1,14 +1,40 @@
 # Lutie 项目文档
 
-| 要查什么 | 从这里读 |
-| --- | --- |
-| 当前可运行的版本、MAP 定案与交接 | [Pre-LLM 项目基线](pre-llm-baseline.md) |
-| 世界观、季度循环、认知概念网与多周目 | [游戏全案设计总纲 v3.0](游戏全案设计总纲（v3.0）.md) |
-| 本版 LLM 接入范围、M0–M4 顺序与验收 | [LLM 基线实施计划 v0.5](llm-baseline-plan.md) |
-| 在线 AI 的三模型分工、上下文与协议 | [LLM 引擎架构与实施规格 v2.0](<LLM 引擎架构与实施规格（v2.0 定稿）.md>) |
-| Agent 等待态与动效参考 | [交互与视觉规格](agent-presence-ui-spec.md) · [程序动效与预览](agent-presence-art-direction.md) |
-| 终端视觉与音频 | [LUTIE OS 设计语言](console-ui-design-system.md) · [Koma Sound 架构](koma-sound-architecture-spec.md) |
-| 角色素材与运行时接入 | [2D Rig 与美术验收](lutie-2d-rig-plan.md) · [表情与接线](lutie-expression-rig-plan.md) |
-| 历史版本、分批计划与原始评审 | [归档索引](archive/README.md) |
+按职责分为三个现行专题目录与一个历史归档目录。**Koma Stage 通用引擎与工作台文档已独立迁至隔壁仓库 `../koma-stage/docs/`。**
 
-全案总纲记录设计目标，基线记录当前实现。M0–M4 在线 AI 引擎接入与全量回归已收口完成（保留纯离线 0 网络基线），后续可直接在 [prompts.ts](../src/llm/prompts.ts) 上进行真机语感精调。
+## 游戏设计与叙事（`docs/design/`）
+
+| 要查什么 | 文档 |
+| --- | --- |
+| 世界观、八年季度循环、认知概念网与多周目 | [游戏全案设计总纲 v3.0](design/游戏全案设计总纲（v3.0）.md) |
+| 在线叙事驱动概念生态、双轨灵感连线与节点词规范 | [叙事驱动概念生态与双轨链接设计](design/llm-narrative-concept-ecology.md) |
+| 同行对标、叙事谱系、水基母题与避坑清单 | [同行参考、叙事谱系与设计借鉴](design/llm-narrative-benchmark.md) |
+
+## Lutie 子系统规格（`docs/systems/`）
+
+| 要查什么 | 文档 |
+| --- | --- |
+| 生态舱统一操作终端（LUTIE OS）设计语言 | [终端 UI 设计语言与组件规范](systems/console-ui-design-system.md) |
+| 声学合成、信号路由与配乐架构 | [Koma Sound 架构与实施规格](systems/koma-sound-architecture-spec.md) |
+| 在线等待态（液态意识球 / 对白轻加载 / 动效与文案） | [Agent 响应与等待界面规格](systems/agent-presence-spec.md) |
+| 角色 2D Rig 接入、14 态语义表情白名单与美术验收 | [露缇 2D Rig 与语义表情规格](systems/lutie-rig-spec.md) |
+
+## Koma Stage Hosted 适配与进度（`docs/hosted/`）
+
+| 要查什么 | 文档 |
+| --- | --- |
+| **双仓现行进度、已接通链路与剩余工程唯一看板** | [Koma Stage × Lutie 集成路线图](hosted/integration-roadmap.md) |
+| 《光与水的孩子》面向 Koma Stage 0.5.0 的适配定案与三本世界书规范 | [Lutie Hosted 适配总案（v2.1）](hosted/lutie-adapter.md) |
+| 本作 Markdown 世界书编辑与宿主外挂指南 | [lorebooks/README.md](../lorebooks/README.md) |
+
+## 外部配套：Koma Stage 通用引擎（`../koma-stage/docs/`）
+
+| 要查什么 | 文档 |
+| --- | --- |
+| 最高设计哲学与交互宪章（双串行、小酒馆子区、休止建议权、事后分幕） | [设计哲学与交互宪章（v1.0 定稿）](../../koma-stage/docs/design-philosophy.md) |
+| 引擎微内核、八表账本、原生预设、多世界书与启动器契约 | [立项与核心架构总纲（v2.1 · 0.5.7 基线）](../../koma-stage/docs/architecture.md) |
+| 蓝宝石背透工作台、ASK 抽屉与 RP 启动器前端规范 | [工作台与 Agent 界面规范（v0.9）](../../koma-stage/docs/workbench-ui-spec.md) |
+
+## 历史归档（`docs/archive/`）
+
+早期全案、Pre-LLM 基线、Standalone M0–M4 施工计划与分批评审见 [归档索引](archive/README.md)。

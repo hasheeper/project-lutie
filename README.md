@@ -2,7 +2,7 @@
 
 一款以露缇（Lutie）为中心的「近未来深海／以太科研箱庭养成与跨物种观察」游戏企划。玩家作为研究员，在温暖、幽静的半水下生态观察舱中照料她，通过日常互动逐渐理解一种与人类感知方式不同的生命。
 
-当前版本为 **V3 Pre-LLM 可玩基线**。仓库包含网页游戏、空间与声音工作台，以及角色、世界观和美术资料。下一阶段是在线 LLM 接入，实施待启动。[项目基线](docs/pre-llm-baseline.md) · [文档索引](docs/README.md)
+当前仓库同时维护 **Standalone 独立版**（纯离线 0 网络基线 + 在线 LLM M0–M4 基线）与 **Koma Stage Hosted 0.5.0 作品包**（`@koma/protocol` 0.5.7，已接通餐厨单激活子区、三本 Markdown 世界书、休止建议权与事后分幕结算）。[文档索引](docs/README.md) · [双仓集成路线图](docs/hosted/integration-roadmap.md)
 
 ## 玩家在这里做什么
 
@@ -38,7 +38,7 @@
 
 ## 运行网页游戏
 
-在仓库根目录执行 `npm ci` 和 `npm run dev`，打开开发服务器显示的地址即可进入游戏。空间工作台位于同一地址的 `/design-studio/`，调音台位于 `/design-studio/sound/`。执行 `npm run build` 可生成供静态托管的 `dist/`。[运行与核验记录](docs/pre-llm-baseline.md#运行与核验)
+在仓库根目录执行 `npm ci` 和 `npm run dev`，打开开发服务器显示的地址即可进入游戏。空间工作台位于同一地址的 `/design-studio/`，调音台位于 `/design-studio/sound/`。执行 `npm run build` 可生成供静态托管的 `dist/` 与 Koma Stage 作品包 `dist-koma/`。[历史运行与核验记录](docs/archive/pre-llm-baseline.md#运行与核验)
 
 [多周目试玩](prototype/?preview=v3-showcase)从第八周目第四年「暖流经过」的地图开始，沿用档案样本里的信物、星图和留影。确认进场或完成本季观测时会显示 Agent，随后进入对白或切季演出。试玩进度保存在当前页面，刷新可回到同一个起点。
 

@@ -1,12 +1,17 @@
 # 历史计划与评审归档
 
-归档保留当时的方案、评审、参数和交付记录。旧文中的文件路径、截图、验收数字和待办属于当时的工作区。当前实现与下一阶段入口见 [Pre-LLM 项目基线](../pre-llm-baseline.md)。
+归档保留当时的方案、评审、参数和交付记录。旧文中的文件路径、截图、验收数字和待办属于当时的工作区。当前现行文档与进度见 [项目文档索引](../README.md) 与 [双仓集成路线图](../hosted/integration-roadmap.md)。
 
 ## 全案与玩法
 
 - 早期全案版本。[v1.0](初版游戏设计大纲（v1.0）.md) · [v2.0](游戏全案设计总纲（v2.0）.md)
 - 网页初次拆分、核心循环施工和交付。[网页重构](web-game-refactor-plan.md) · [实码勘探](new-plan-audit.md) · [核心循环与概念网计划](core-loop-and-web-plan.md) · [阶段交付](core-loop-delivery.md)
 - V3 规则实施和总纲改版时的差异。[核心引擎](core-engine-v3-plan.md) · [非 LLM 差异表](v3.0-non-llm-delta-plan.md)
+
+## Pre-LLM 基线与 Standalone LLM 施工
+
+- 2026-12-08 Pre-LLM 冻结基线与 Standalone 在线 LLM（M0–M4）规划及旧规格。[Pre-LLM 基线](pre-llm-baseline.md) · [LLM 基线实施计划 v0.5](llm-baseline-plan.md) · [LLM 引擎架构与实施规格 v2.0](<LLM 引擎架构与实施规格（v2.0 定稿）.md>)
+- 早期岸上与立绘交接简报、表情差分 PSD 逐层施工交接稿。[肥波交接简报](feibo-brief-shore-and-lutie.md) · [表情差分与活立绘施工规划](lutie-expression-rig-plan.md)
 
 ## Pre-LLM 前端与空间
 
