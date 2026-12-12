@@ -2,7 +2,7 @@ import { isInstinct, semanticKey, validName } from './concept-graph.ts';
 import type { BrewingEntry, GameV3, SceneBrief, SceneSettlement } from './core-types.ts';
 import { previewEnding, validEndingBeats } from './endings.ts';
 import { auditSettlement, validLinkProposal, validSatelliteProposal } from './growth.ts';
-import { DESTINATIONS, OUTING_MODES } from './outings.ts';
+import { DESTINATIONS, OUTING_MODES, canCarryItem } from './outings.ts';
 import { validBeat } from './providers.ts';
 import { SOIL_AXES } from './soil.ts';
 import { EPS, validPoints } from './spectrum.ts';
@@ -319,8 +319,8 @@ function validSave(input: unknown): input is GameV3 {
         'brokenEdgeIds', 'resetInstinctIds'].every(key => strings((run.lastDecay as Record<string, unknown>)[key])))) return false;
   const items = run.items, memories = run.snapshots, history = run.history;
   const itemById = (id: unknown) => items.find(i => i.id === id);
-  if (!history.every(h => h.presentedItemId == null || (safeId(h.presentedItemId) && itemById(h.presentedItemId)?.room === h.room))) return false;
-  if (record(run.turn) && run.turn.presentedItemId != null && itemById(run.turn.presentedItemId)?.room !== run.turn.target) return false;
+  if (!history.every(h => h.presentedItemId == null || (safeId(h.presentedItemId) && canCarryItem(itemById(h.presentedItemId), h.room)))) return false;
+  if (record(run.turn) && run.turn.presentedItemId != null && !canCarryItem(itemById(run.turn.presentedItemId), run.turn.target)) return false;
   if (run.recognitions !== undefined && (!Array.isArray(run.recognitions) ||
       !run.recognitions.every(r => record(r) && safeId(r.templateId) && safeId(r.itemId) && safeId(r.memoryId) &&
         (r.floorId === undefined || safeId(r.floorId)) && itemById(r.itemId)?.templateId === r.templateId &&

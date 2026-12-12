@@ -12,15 +12,16 @@ import {
   compileRoomSceneContext,
   compileSeasonIncrement,
   compileStarDirectory,
+  sceneSetting,
   compileWhisperContext,
   gmItemContext,
   writerText,
 } from '../llm/context.ts'
 import { runTool } from '../llm/gm-tools.ts'
 import { guardSceneSettlement, guardSeasonSettlement } from '../llm/cognition-guard.ts'
-import { sceneBeats, sceneSelection } from '../game/scenes-v3.ts'
+import { scenePlace, sceneBeats, sceneSelection } from '../game/scenes-v3.ts'
 import { requestsSceneClose, sceneChoiceIndices } from '../game/providers.ts'
-import { closeSceneLabel, room, decision, invalid, pickSchema, inputSchema, type WorkState } from './game-actions.ts'
+import { sceneAction, closeSceneLabel, room, decision, invalid, pickSchema, inputSchema, type WorkState } from './game-actions.ts'
 import { sceneRecap, sceneRecapProposal } from './inspector.ts'
 import {
   decodeWhisper,
@@ -139,7 +140,7 @@ function settlement(kind: 'scene' | 'season'): GameTool<WorkState> {
       kind === 'scene' ? '提交本场总标题、分幕复盘和整场状态提议。每幕用独立 ID、起止轮次、摘要、可选留影和推演键值。' : '提交季末裁定，含酝酿、星蕾与备忘',
     schema: proposalFields[kind],
     execute: ({ game }, input, event) => {
-      const action = kind === 'scene' ? 'commit_scene_settlement' : 'finishDiningSeason'
+      const action = kind === 'scene' ? 'commit_scene_settlement' : 'finishSceneSeason'
       if (event.action !== action) return invalid()
       const checked = kind === 'scene' ? guardSceneSettlement(game.run, input) : guardSeasonSettlement(game, input)
       const recap = kind === 'scene' ? sceneRecap(input, (game.run.turn?.decisions?.length ?? 0) + 1) : undefined
@@ -161,7 +162,7 @@ export const director: AgentExtension<WorkState> = {
       schema:loreRef.strict(),
       execute(s,input,event,catalog=[]) {
         const ref=loreRef.parse(input)
-        if (!s.zone || !['openDining','respondDining'].includes(event.action) ||
+        if (!s.zone || !['openScene','respondScene'].includes(sceneAction(event.action)) ||
             !gmLoreCandidates(catalog).some(item=>item.bookId===ref.bookId && item.entryId===ref.entryId)) return invalid()
         const existing=s.zone.activeLore?.find(item=>item.bookId===ref.bookId && item.entryId===ref.entryId)
         if(existing) return {value:{...existing}}
@@ -172,7 +173,7 @@ export const director: AgentExtension<WorkState> = {
       description:'按需为本场后续演出追加一条演员可感知的场记。不改变物品认识或游戏数值。',
       schema:z.strictObject({text:nonempty}),
       execute(s,input,event) {
-        if (!s.zone || !['openDining','respondDining'].includes(event.action)) return invalid()
+        if (!s.zone || !['openScene','respondScene'].includes(sceneAction(event.action))) return invalid()
         const text = writerText(s.game.run, nonempty.parse(input.text))
         return {value:{turn:s.zone.zoneTurn+1,text},mutation:{action:'appendZoneNote',payload:null,prepared:text}}
       },
@@ -192,12 +193,12 @@ export const director: AgentExtension<WorkState> = {
     advance_season: settlement('season'),
   },
   dispatch(s, event) {
-    switch (event.action) {
-      case 'openDining':
+    switch (sceneAction(event.action)) {
+      case 'openScene':
         z.strictObject({}).parse(event.payload)
         room(s.game, 'prelude')
-        return sceneTask(s,'玩家带露缇进入餐厨。结合场地日常物件、工况、在场信物或待印证连线，给出一个平实具体的开场简报并调用 run_writer。')
-      case 'respondDining': {
+        return sceneTask(s,'玩家带露缇进入'+sceneSetting(s.game.run).地点+'。结合场地日常物件、工况、在场信物或待印证连线，给出一个平实具体的开场简报并调用 run_writer。')
+      case 'respondScene': {
         const { mode, freeText } = response(s, event)
         if (!freeText) return fast(mode)
         if (mode === 'close') return {
@@ -219,7 +220,7 @@ export const director: AgentExtension<WorkState> = {
           return invalid()
         return task('依照这次已经演过的对话提交场结算。', 'commit_scene_settlement')
       }
-      case 'finishDiningSeason':
+      case 'finishSceneSeason':
         z.strictObject({}).parse(event.payload)
         if (s.game.run.phase !== 'web_step') return invalid()
         return task('查阅本季增量，提交下一季的成长与备忘。', 'advance_season')
@@ -253,7 +254,7 @@ export const director: AgentExtension<WorkState> = {
       场景: compileRoomSceneContext(run),
       近期焦点: run.snapshots.slice(-3).map((s) => s.nodeId),
       本季:
-        event.action === 'finishDiningSeason'
+        event.action === 'finishSceneSeason'
           ? {
               增量: compileSeasonIncrement(run),
               酝酿池: run.brewingPool,
@@ -287,10 +288,10 @@ export const director: AgentExtension<WorkState> = {
     }
     let text: string
     let viaGM = mode === 'opening'
-    if (event.action === 'openDining' && mode === 'opening' && sceneBrief) {
+    if (event.action === 'openScene' && mode === 'opening' && sceneBrief) {
       room(s.game, 'prelude')
-      text = '在餐桌旁开始这次相处。'
-    } else if (event.action === 'respondDining' && (mode === 'continue' || mode === 'close')) {
+      text = '在'+sceneSetting(run).地点+'开始这次相处。'
+    } else if (sceneAction(event.action) === 'respondScene' && (mode === 'continue' || mode === 'close')) {
       const choice = response(s, event)
       if (choice.mode !== mode) return invalid(choice.mode === 'close'
         ? '玩家已要求收束，导演需要委派 close 落幕'
@@ -310,7 +311,7 @@ export const director: AgentExtension<WorkState> = {
       ),
 
       decode(raw) {
-        const reply = parsePresentation(raw, mode)
+        const reply = parsePresentation(raw, mode, scenePlace(run) === 'window')
         const suggestClose = reply.kind === 'continue' && reply.suggestClose === true && (!viaGM || gmSuggestClose === true)
         const data =
           mode === 'opening'

@@ -46,7 +46,7 @@ function drawRelief(ctx, outer, warm) {
 }
 
 function bake() {
-  const warm = ['living', 'dining'].includes(stage.dataset.room);
+  const warm = ['living', 'dining', 'bedroom'].includes(stage.dataset.room);
   if (plates.has(warm)) {
     const cached = plates.get(warm);
     if (cached.parentNode !== sheet) {

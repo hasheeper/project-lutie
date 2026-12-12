@@ -2,7 +2,7 @@ import { TIERS } from './runtime/game/catalog.js';
 import { chargeReading, hydBand } from './runtime/game/readings.js';
 import { nodeName } from './runtime/game/state.js';
 
-const rooms = { pool: '亲水台', office: '观察室', support: '培育区', living: '客厅', dining: '餐厨' };
+const rooms = { pool: '主水池', wetdeck: '浅水平台', bedroom: '卧室', office: '错层观察室', support: '培育区', living: '客厅', dining: '餐厨' };
 const climates = { still: '静水恒温', mist: '漫雾同居', tide: '以太潮汐' };
 const inspirationWord = change => change > 0 ? '灵感凝聚' : '灵感消散';
 

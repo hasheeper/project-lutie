@@ -56,6 +56,7 @@ for (const file of sharedFiles()) {
 }
 const data = manifest.parse({
   appId: 'lutie',
+  catalog: {title:'光与水的孩子',cover:'presentation/cover.webp'},
   release,
   protocolVersion: 1,
   viewSchemaVersion: 1,

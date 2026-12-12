@@ -3,19 +3,19 @@ const scripts = {
         id: 'office', where: '02 错层观察室',
         beats: [
             {
-                speaker: 'inner', text: '我刚把观察室的灯调暗一点，露缇就从池底慢悠悠浮了上来，停在离玻璃只有一掌远的地方。',
+                speaker: 'inner', text: '露缇从池边上岸，跟我一起走进错层观察室。我调暗桌灯，弧窗上映出我们并肩的影子。',
                 expression: 'calm', body: 'open', pulse: true, glassTouch: false, glow: 'steady',
             },
             {
-                speaker: 'lutie', text: '……凉的。Yuma，你在那边吗？',
-                expression: 'curious', body: 'pause', glassTouch: { active: true, press: 0.92 }, glow: 'pulse',
+                speaker: 'lutie', text: '……Yuma。这里也有一个你。',
+                expression: 'curious', body: 'pause', glassTouch: false, glow: 'pulse',
             },
             {
-                speaker: 'lutie', text: '……手，过不去。为什么？',
-                expression: 'puzzled', body: 'pause', glassTouch: { active: true, press: 1.05 }, glow: 'pulse',
+                speaker: 'lutie', text: '……那边的手，也会碰到吗？',
+                expression: 'puzzled', body: 'pause', glassTouch: false, glow: 'pulse',
                 choices: [
                     {
-                        label: '把掌心隔着玻璃贴上去', hint: '玻璃 · 萌芽倒影 · 压力 +8',
+                        label: '握住她的手，看看倒影', hint: '玻璃 · 萌芽倒影 · 压力 +8',
                         nodeId: 'glass', snapshotQuote: '……碰到了。好像，又没有碰到。',
                         press: 8,
                         effects: [
@@ -25,12 +25,12 @@ const scripts = {
                         ],
                         then: [
                             {
-                                speaker: 'inner', text: '我把手掌正对着她的手贴上去。中间隔着十二毫米的厚玻璃，不过能感觉到她的荧光顺着手腕亮了一截。',
-                                expression: 'curious', body: 'open', pulse: true, glassTouch: { active: true, press: 1.18 }, glow: 'flicker',
+                                speaker: 'inner', text: '我摊开掌心，接住她凉凉的指尖。窗上的两只手也合在一起。她看看我，又看看倒影。',
+                                expression: 'curious', body: 'open', pulse: true, glassTouch: false, glow: 'flicker',
                             },
                             {
                                 speaker: 'lutie', text: '……碰到了。好像，又没有碰到。',
-                                expression: 'sparkle', body: 'bounce', pulse: true, glassTouch: { active: true, press: 1.12 }, glow: 'pulse',
+                                expression: 'sparkle', body: 'bounce', pulse: true, glassTouch: false, glow: 'pulse',
                             },
                         ],
                     },
@@ -45,12 +45,12 @@ const scripts = {
                         ],
                         then: [
                             {
-                                speaker: 'inner', text: '我哈出一片白雾顺手画了个圈，她立刻把脸凑过来，学着我的样子在池里吐了一串小气泡。',
-                                expression: 'sparkle', body: 'peek', pulse: true, glassTouch: { active: true, press: 0.78 }, glow: 'pulse',
+                                speaker: 'inner', text: '我哈出一片白雾顺手画了个圈。她挨着我的肩，也朝旁边的玻璃试了试，那里依旧透亮。',
+                                expression: 'sparkle', body: 'peek', pulse: true, glassTouch: false, glow: 'pulse',
                             },
                             {
                                 speaker: 'lutie', text: '……我这边，画不出来。',
-                                expression: 'puzzled', body: 'shake', glassTouch: { active: true, press: 0.82 }, glow: 'pulse',
+                                expression: 'puzzled', body: 'shake', glassTouch: false, glow: 'pulse',
                             },
                         ],
                     },
@@ -64,12 +64,12 @@ const scripts = {
                         ],
                         then: [
                             {
-                                speaker: 'inner', text: '我照着平常的节奏轻敲两下。她没有着急游走，只是把五指慢慢张开，像水母一样稳稳浮在窗前。',
-                                expression: 'calm', body: 'open', pulse: true, glassTouch: { active: true, press: 0.86 }, glow: 'steady',
+                                speaker: 'inner', text: '我照着平常的节奏轻敲两下桌面。她坐在我身旁，五指慢慢张开，按住了还在轻颤的桌板。',
+                                expression: 'calm', body: 'open', pulse: true, glassTouch: false, glow: 'steady',
                             },
                             {
                                 speaker: 'lutie', text: '……嗯，还在。那就好。',
-                                expression: 'happy', body: 'nod', glassTouch: { active: true, press: 0.9 }, glow: 'steady',
+                                expression: 'happy', body: 'nod', glassTouch: false, glow: 'steady',
                             },
                         ],
                     },
@@ -78,11 +78,69 @@ const scripts = {
         ],
         close: [
             {
-                speaker: 'inner', text: '过了一会儿她心满意足地挥了挥手，慢慢沉回水池深处，伞缘那圈微光一路亮到洞口。',
+                speaker: 'inner', text: '我关掉桌灯，陪她走出观察室。沿着回池的短阶，伞缘那圈微光一路照在我的袖口。',
                 expression: 'happy', body: 'open', pulse: true, glassTouch: false, glow: 'steady',
             },
         ],
-        journal: { entry: '傍晚隔着玻璃和她待了很久。她反复试探着玻璃的厚度，回去时伞缘的荧光比平时亮了不少。' },
+        journal: { entry: '傍晚和她并肩坐在观察室里。她第一次从这边看见了我们两个人的倒影。' },
+    },
+    wetdeck: {
+        id: 'wetdeck', where: '01 浅水平台',
+        beats: [
+            { speaker: 'inner', text: '浅水平台的矮桌边，我把手探进水里。露缇循着水流，把指尖搭上我的手背。', expression: 'calm', body: 'open' },
+            {
+                speaker: 'lutie', text: '……不看，也知道是你。', expression: 'curious', body: 'peek',
+                choices: [
+                    {
+                        label: '让她闭眼找我的指尖', hint: '触碰 · 指尖', nodeId: 'touch',
+                        snapshotQuote: '……这里，暖的。', effects: [{ kind: 'light', nodeId: 'touch' }],
+                        then: [
+                            { speaker: 'inner', text: '我悄悄换了只手，她一下就捉住了我的食指。', expression: 'sparkle' },
+                            { speaker: 'lutie', text: '……这里，暖的。', expression: 'happy', body: 'nod' },
+                        ],
+                    },
+                    {
+                        label: '顺着台阶拨一道水流', hint: '水 · 回流', nodeId: 'water',
+                        snapshotQuote: '……碰到边，又回来了。', effects: [{ kind: 'light', nodeId: 'water' }],
+                        then: [
+                            { speaker: 'inner', text: '水从我们掌间穿过去，绕过桌腿又拍到她的腕上。', expression: 'curious' },
+                            { speaker: 'lutie', text: '……碰到边，又回来了。', expression: 'sparkle', body: 'double' },
+                        ],
+                    },
+                ],
+            },
+        ],
+        close: [{ speaker: 'inner', text: '我在浅台上收回手。她沿短坡滑进深水，回头朝我张了张手指。', expression: 'calm' }],
+        journal: { entry: '在浅水平台试着只凭触觉找到彼此。' },
+    },
+    bedroom: {
+        id: 'bedroom', where: '04 人类生活区 · 卧室',
+        beats: [
+            { speaker: 'inner', text: '卧室的床头灯还亮着。我掀起被角，露缇在床沿坐下，摸了摸枕套上的刺绣。', expression: 'calm', body: 'rest' },
+            {
+                speaker: 'lutie', text: '……Yuma。睡着了，还听得见名字吗？', expression: 'curious',
+                choices: [
+                    {
+                        label: '请她轻声叫我', hint: '名字 · 回应', nodeId: 'name',
+                        snapshotQuote: '……小小的声音，也能找到你。', effects: [{ kind: 'light', nodeId: 'name' }],
+                        then: [
+                            { speaker: 'inner', text: '我合上眼。她只念了一个音，我便应了一声。', expression: 'curious' },
+                            { speaker: 'lutie', text: '……小小的声音，也能找到你。', expression: 'happy', body: 'nod' },
+                        ],
+                    },
+                    {
+                        label: '把床头灯调暗一点', hint: '光 · 夜灯', nodeId: 'light',
+                        snapshotQuote: '……暗下去，就轮到我亮了。', effects: [{ kind: 'light', nodeId: 'light' }],
+                        then: [
+                            { speaker: 'inner', text: '灯丝暗下去，枕边还映着一点她的颜色。', expression: 'calm' },
+                            { speaker: 'lutie', text: '……暗下去，就轮到我亮了。', expression: 'sparkle', glow: 'soft' },
+                        ],
+                    },
+                ],
+            },
+        ],
+        close: [{ speaker: 'inner', text: '我抚平床单，和她一起轻轻带上卧室的门。', expression: 'drowsy', body: 'rest' }],
+        journal: { entry: '临睡前，她在床边试着把名字念得很轻。' },
     },
     living: {
         id: 'living', where: '04 人类生活区 · 客厅',
@@ -321,10 +379,10 @@ const scripts = {
         journal: { entry: '带她去维生区维护设备时，她第一次近距离看见野生水凝体样本。压力涨得很快，这间屋子暂时不宜久留。' },
     },
     pool: {
-        id: 'pool', where: '01 水域与亲水台',
+        id: 'pool', where: '01 主水池',
         beats: [
             {
-                speaker: 'inner', text: '我脱掉鞋，把脚伸进浅台边的水里。露缇从我脚边浮上来，悄悄把裙边也舒展开。',
+                speaker: 'inner', text: '我脱掉鞋，把脚伸进主水池边的水里。露缇从我脚边浮上来，悄悄把裙边也舒展开。',
                 expression: 'calm', body: 'open',
             },
             {
@@ -379,7 +437,7 @@ const scripts = {
         ],
         close: [
             {
-                speaker: 'inner', text: '等她的伞缘重新变得透亮，我们才依依不舍地离开浅台。',
+                speaker: 'inner', text: '等她的伞缘重新变得透亮，我们才依依不舍地离开池边。',
                 expression: 'calm', body: 'rest',
             },
         ],

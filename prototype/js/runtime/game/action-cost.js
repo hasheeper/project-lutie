@@ -1,4 +1,4 @@
-import { DESTINATIONS, checkOuting, outingCost } from "./outings.js";
+import { DESTINATIONS, canCarryItem, checkOuting, outingCost } from "./outings.js";
 import { changeReading, hydBand, pressBand } from "./readings.js";
 import { AIR, ROOMS, clamp } from "./state.js";
 export const actionPhase = (phase) => phase === 'brief' || phase === 'choose';
@@ -15,7 +15,7 @@ export function actionProblem(run, action) {
     const room = ROOMS[action.room];
     if (run.vitals.hydCap < room.need || (room.shore && run.vitals.hyd <= 20))
         return '凝润不足';
-    if (action.itemId && !run.items.some(item => item.id === action.itemId && item.room === action.room))
+    if (action.itemId && !run.items.some(item => item.id === action.itemId && canCarryItem(item, action.room)))
         return '信物不在此处';
 }
 export function entryDelta(run, action) {
@@ -25,6 +25,8 @@ export function entryDelta(run, action) {
             ? { ...cost, press: cost.press - 8 } : cost;
     }
     const room = ROOMS[action.room];
+    if (action.room === 'wetdeck')
+        return { hyd: room.hyd, press: room.press };
     const air = AIR[run.air];
     const mist = room.shore && run.research.claimed.includes('local_mist_seat') ? 0.8 : 1;
     return {

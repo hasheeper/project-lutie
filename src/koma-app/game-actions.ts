@@ -14,6 +14,8 @@ import {
   type GameV3,
 } from '../game/engine-v3.ts'
 import type { SceneBrief, SceneResponse } from '../game/core-types.ts'
+import { isRoom } from '../game/state.ts'
+import { sceneSetting } from '../llm/context.ts'
 import { requestsSceneClose, type SliceScript } from '../game/providers.ts'
 import { defaultSceneClosing, sceneBeats, sceneSelection } from '../game/scenes-v3.ts'
 import { guardSceneSettlement, guardSeasonSettlement } from '../llm/cognition-guard.ts'
@@ -33,9 +35,12 @@ export const closeSceneLabel = '合上手记'
 const empty = z.strictObject({})
 export const decision = z.strictObject({ decisionId: z.string().min(1) })
 export const inputSchema = z.strictObject({ input: z.string().refine((x) => !!x.trim()) })
+export const entrySchema = z.strictObject({room: z.custom<import('../game/state.ts').RoomId>(isRoom), itemId: z.string().min(1).optional()})
+// A replay of an already published dining response still carries the original action.
+export const sceneAction = (action: string) => action === 'respondDining' ? 'respondScene' : action
 export function room(game: GameV3, phase: string) {
   const turn = game.run.turn
-  if (game.run.phase !== phase || turn?.target !== 'dining' || turn.rules !== 'narrative')
+  if (game.run.phase !== phase || !turn || !isRoom(turn.target) || turn.finale || turn.rules !== 'narrative')
     return invalid()
   return turn
 }
@@ -49,25 +54,24 @@ export function materialize(
 ) {
   const { run } = game
   switch (action) {
-    case 'enterDining': {
-      const { itemId } = z.strictObject({ itemId: z.string().min(1).optional() }).parse(input)
-      if (run.cycle >= 7) return invalid()
-      return commitAction(game, { kind: 'room', room: 'dining', itemId }, 'narrative')
+    case 'enterScene': {
+      const { room, itemId } = entrySchema.parse(input)
+      return commitAction(game, { kind: 'room', room, itemId }, 'narrative')
     }
-    case 'openDining': {
-      room(game, 'prelude')
+    case 'openScene': {
+      const turn = room(game, 'prelude')
       if (!prepared) return invalid()
       const { brief, beats, suggestClose } = prepared as unknown as {
         brief: SceneBrief; beats: SliceScript['beats']; suggestClose?: boolean
       }
-      const opened = playScene(game, { id: 'dining-' + run.slice, where: '餐厨', beats, suggestClose }, brief)
+      const opened = playScene(game, { id: turn.target + '-' + run.slice, where: sceneSetting(run).地点, beats, suggestClose }, brief)
       if (opened === game) return invalid()
       return setBeat(opened, beats.length - 1)
     }
-    case 'respondDiningLocally':
-    case 'respondDining': {
+    case 'respondSceneLocally':
+    case 'respondScene': {
       const { pick } = pickSchema.parse(input)
-      const local=action==='respondDiningLocally'
+      const local=action==='respondSceneLocally'
       const turn=local ? room(game,'theatre') : undefined
       const manualClose = typeof pick !== 'number' && pick.kind === 'close'
       const typedClose = typeof pick !== 'number' && pick.kind === 'custom' && requestsSceneClose(pick.text)
@@ -90,13 +94,13 @@ export function materialize(
         : end
     }
     case 'completeScene':
-    case 'finishDiningNotesLocally':
+    case 'finishSceneNotesLocally':
     case 'commit_scene_settlement': {
       const t = room(game, 'theatre'),
         { decisionId } = decision.parse(input)
       if (!t.closingDecisionId || t.closingDecisionId !== decisionId || (action === 'commit_scene_settlement' && !floor)) return invalid()
       if (action === 'completeScene') return settleSlice(game, undefined, floor)
-      if (action === 'finishDiningNotesLocally') {
+      if (action === 'finishSceneNotesLocally') {
         if (!floor || t.settlement!==null || (!t.journalRequested && !decisionId.startsWith('local/'))) return invalid()
         const confirmed=t.journalRequested ? game : settleSlice(game,undefined,floor)
         return supplySceneSettlement(confirmed,decisionId,{},floor)
@@ -109,15 +113,15 @@ export function materialize(
         floor,
       )
     }
-    case 'openDiningWeb':
+    case 'openSceneWeb':
       empty.parse(input)
       return enterWebStep(game)
-    case 'finishDiningSeason': {
+    case 'finishSceneSeason': {
       empty.parse(input)
       if (!prepared || typeof prepared !== 'object' || Array.isArray(prepared)) return invalid()
       return advanceSlice(requestSeasonEnd(game), guardSeasonSettlement(game, prepared).settlement)
     }
-    case 'finishDiningSeasonLocally':
+    case 'finishSceneSeasonLocally':
       empty.parse(input)
       return advanceSlice(game)
     case 'whisper': {

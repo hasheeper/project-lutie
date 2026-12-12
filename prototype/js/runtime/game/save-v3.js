@@ -1,7 +1,7 @@
 import { isInstinct, semanticKey, validName } from "./concept-graph.js";
 import { previewEnding, validEndingBeats } from "./endings.js";
 import { auditSettlement, validLinkProposal, validSatelliteProposal } from "./growth.js";
-import { DESTINATIONS, OUTING_MODES } from "./outings.js";
+import { DESTINATIONS, OUTING_MODES, canCarryItem } from "./outings.js";
 import { validBeat } from "./providers.js";
 import { SOIL_AXES } from "./soil.js";
 import { EPS, validPoints } from "./spectrum.js";
@@ -352,9 +352,9 @@ function validSave(input) {
         return false;
     const items = run.items, memories = run.snapshots, history = run.history;
     const itemById = (id) => items.find(i => i.id === id);
-    if (!history.every(h => h.presentedItemId == null || (safeId(h.presentedItemId) && itemById(h.presentedItemId)?.room === h.room)))
+    if (!history.every(h => h.presentedItemId == null || (safeId(h.presentedItemId) && canCarryItem(itemById(h.presentedItemId), h.room))))
         return false;
-    if (record(run.turn) && run.turn.presentedItemId != null && itemById(run.turn.presentedItemId)?.room !== run.turn.target)
+    if (record(run.turn) && run.turn.presentedItemId != null && !canCarryItem(itemById(run.turn.presentedItemId), run.turn.target))
         return false;
     if (run.recognitions !== undefined && (!Array.isArray(run.recognitions) ||
         !run.recognitions.every(r => record(r) && safeId(r.templateId) && safeId(r.itemId) && safeId(r.memoryId) &&

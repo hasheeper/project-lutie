@@ -442,7 +442,7 @@
 .stage[data-view="sense"] .notes {
   translate: -212px 0;
 }
-.stage:is([data-room="living"],[data-room="dining"]) .notes {
+.stage:is([data-room="living"],[data-room="dining"],[data-room="bedroom"]) .notes {
   --ledger-light: 243, 229, 206;
   --ledger-shade: 26, 19, 14;
   --ledger-paper: #e9dfce;

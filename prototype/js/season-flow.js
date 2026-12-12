@@ -2,8 +2,8 @@ import * as E from './runtime/game/engine-v3.js';
 import { endingSheet } from './runtime/game/endings.js';
 import { defaultSceneClosing } from './runtime/game/scenes-v3.js';
 
-const rooms = new Set(['pool','office','support','living','dining']);
-const supported = run => !!run.turn && !run.turn.finale && (rooms.has(run.turn.target) ||
+import { isRoom } from './runtime/game/state.js';
+const supported = run => !!run.turn && !run.turn.finale && (isRoom(run.turn.target) ||
   run.turn.target === 'bud_insight' || run.turn.target === 'core_reunion');
 const generated = run => (supported(run) || !!run.turn?.finale) && run.turn.externalScript && !!run.turn.sceneBrief;
 

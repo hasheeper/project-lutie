@@ -4,7 +4,9 @@ import type { PlacedItem, SeedSat } from './state.ts';
 import { NODES } from './catalog.ts';
 
 const rooms: Record<string, string> = {
-  pool: '亲水台',
+  pool: '主水池',
+  wetdeck: '浅水平台',
+  bedroom: '卧室',
   office: '观察室',
   support: '培育区',
   living: '客厅',
@@ -109,7 +111,7 @@ export function outingScene(outing: Outing, item: PlacedItem): SliceScript {
   };
 }
 
-export function itemScene(item: PlacedItem, seed: SeedSat): SliceScript {
+export function itemScene(item: PlacedItem, seed: SeedSat, room = item.room): SliceScript {
   const node = NODES.find((n) => n.id === seed.targetKnowledgeId)!;
   const reveals: Record<PlacedItem['kind'], string> = {
     touch: '她先沿外缘摸了一圈，忽然握住我的手，让我也从同一个地方摸起。',
@@ -122,11 +124,11 @@ export function itemScene(item: PlacedItem, seed: SeedSat): SliceScript {
   const answers = ['……和那次一样。我知道了，是' + node.zh + '。', '……' + node.zh + '。这次，我自己认出来了。'];
   return {
     id: 'item-' + item.id + '-' + node.id,
-    where: rooms[item.room] + ' · 信物观察',
+    where: rooms[room] + ' · 信物观察',
     beats: [
       {
         speaker: 'inner',
-        text: '我们来到' + rooms[item.room] + '。我循着桌面的全息引线，取下先前带回的' + cue + '。',
+        text: '我们来到' + rooms[room] + '。我循着桌面的全息引线，取下先前带回的' + cue + '。',
         expression: 'curious',
         body: 'open',
       },

@@ -1,7 +1,14 @@
 import { NODES, LINKS } from "./catalog.js";
 import { decayWeb } from "./decay.js";
 import { applyWebEffect, chargeBuds, connectNodes, readyBud, shedAmbient, THEMES } from "./web-engine.js";
-import { checkOuting, outingCost, catalystFor, itemSeed, DISTANT_WORD, DESTINATIONS, } from "./outings.js";
+import { checkOuting, canCarryItem, outingCost, catalystFor, itemSeed, DISTANT_WORD, DESTINATIONS, } from "./outings.js";
+export const ROOM_NAMES = {
+    pool: '主水池', wetdeck: '浅水平台', office: '错层观察室', support: '维生与培育区',
+    living: '客厅', dining: '餐厨', bedroom: '卧室',
+};
+export function isRoom(value) {
+    return typeof value === 'string' && Object.hasOwn(ROOM_NAMES, value);
+}
 export const BRIEFS = [
     {
         id: 'warm-current',
@@ -54,9 +61,11 @@ export const BRIEFS = [
 ];
 export const ROOMS = {
     pool: { need: 0, hyd: 100, press: -45, shore: false, focus: 'water' },
+    wetdeck: { need: 0, hyd: 20, press: -8, shore: false, focus: 'touch' },
     office: { need: 55, hyd: -10, press: 8, shore: false, focus: 'glass' },
     support: { need: 70, hyd: -14, press: 22, shore: true, focus: 'kin' },
     living: { need: 85, hyd: -26, press: 10, shore: true, focus: 'light' },
+    bedroom: { need: 85, hyd: -20, press: 4, shore: true, focus: 'name' },
     dining: { need: 85, hyd: -26, press: 10, shore: true, focus: 'pudding' },
 };
 export const AIR = {
@@ -198,6 +207,8 @@ export function canVisit(s, target) {
 }
 function roomDelta(s, target) {
     const room = ROOMS[target], air = AIR[s.air], m = s.seasonBrief.modifiers;
+    if (target === 'wetdeck')
+        return { hyd: room.hyd, press: room.press };
     const hyd = target === 'pool'
         ? air.pool + (m.poolRefillBonus ?? 0)
         : Math.round(room.hyd * air.shore * (m.shoreHydMul ?? 1));
@@ -217,7 +228,7 @@ export function forecast(s, target) {
 export function commitAction(s, target, itemId) {
     if (!['brief', 'choose'].includes(s.phase) || !canVisit(s, target))
         return s;
-    if (itemId && !s.items.some((i) => i.id === itemId && i.room === target))
+    if (itemId && !s.items.some((i) => i.id === itemId && canCarryItem(i, target)))
         return s;
     const { hyd, press } = s.vitals;
     return {

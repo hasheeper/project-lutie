@@ -59,6 +59,16 @@ export function sceneLocation(turn: SceneTurn, cycle = 0): SceneLocation {
   return { kind: 'room', room: target };
 }
 
+// The pool and the observation window share a camera, but only the latter has a pane.
+export function scenePlace({ turn, cycle }: RunV3) {
+  if (!turn) return 'window';
+  const shot = sceneLocation(turn, cycle);
+  if (shot.kind === 'room') return shot.room;
+  if (shot.kind === 'outing') return shot.dest;
+  if (turn.target === 'pool' && !turn.finale && cycle < 7 && !turn.script?.id.startsWith('wane-')) return 'pool';
+  return 'window';
+}
+
 export function sceneSelection(script: Frozen<SliceScript> | null | undefined, index: number | null | undefined) {
   if (index == null || !script) return undefined;
   const choices = script.beats.at(-1)?.choices;
@@ -174,7 +184,7 @@ export function prepareScene(state: GameV3): AuthoredScript | null {
   const item = trip ? drawOutingItem(trip.dest, trip.mode, ctx) : null;
   const firstVisit = ctx.actionTarget !== 'outing' && !state.run.history.some(entry => entry.room === ctx.actionTarget);
   let script = ctx.cycle >= 7 ? waningScript(ctx)
-    : ctx.catalyst ? itemScene(ctx.catalyst.item, ctx.catalyst.seed)
+    : ctx.catalyst ? itemScene(ctx.catalyst.item, ctx.catalyst.seed, ctx.actionTarget === 'outing' ? undefined : ctx.actionTarget)
     : trip && item ? outingScene(trip, item)
     : seasonalStudy(ctx, roomScript(ctx), firstVisit);
   if (trip && item) script = withOutingFrame(script, trip, item);

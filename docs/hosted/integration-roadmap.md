@@ -1,48 +1,45 @@
 # Koma Stage × Lutie 双仓集成现状与剩余路线图
 
-> **唯一进度单一事实源** · 更新于 **2026-12-11 22:50**  
-> **双仓代码基线**：`project-lutie` `6ac4270`（Lutie **0.5.0** Hosted 基线 + 提示词原稿恢复） · `koma-stage` `1da6d1b`（0.5 工作台基线） · `@koma/protocol` **0.5.7**  
-> **配套规范**：[Lutie 适配总案](lutie-adapter.md) · [Koma Stage 宪章](../../../koma-stage/docs/design-philosophy.md) · [Koma Stage 架构总纲](../../../koma-stage/docs/architecture.md) · [工作台前端规范](../../../koma-stage/docs/workbench-ui-spec.md)
+更新于 2026-12-12。核对基线为 Lutie `5c9d8e2+`（作品包 **0.5.0**）、Koma Stage `f0ef772+`（`@koma/protocol` **0.5.8**），已完成正式启动器大厅、六槽共享留影簿与「多场地到第二周目」切片 1（四区七房）。
 
----
+**当前可从正式大厅进入多会话存档，在 4312 观察舱连续游玩全部四个分区、七个房间（Cycle 02–06）、星图换季与六槽共享存档。下一项交付是独立作品包与多场地计划切片 2（外出与信物回流）。** [4312 手测入口](http://127.0.0.1:4312/?inspector=open) · [Lutie 适配总案](lutie-adapter.md) · [多场地接入计划](rooms-to-next-run-plan.md) · [宿主架构](../../../koma-stage/docs/architecture.md) · [工作台规范](../../../koma-stage/docs/workbench-ui-spec.md)
 
-## 一、 当前已经接通的链路
+## 一、当前能玩到哪里
 
-**已经接通的是开发宿主里的单会话餐厨纵切与 0.5.x 核心架构能力**：Lutie 的真实标题、观察舱和剧场运行在 Koma Stage 的全视口 `iframe` 内，状态和存档由 SQLite WAL 独占管理，餐厨多轮、装配台、分幕复盘与分支回放均读真实楼层与执行证据。
+| 入口 | 已接通 | 还缺什么 |
+| --- | --- | --- |
+| 独立版 | 本地存档、离线规则和在线演出共用 V3 引擎。引擎已包含房间、外出、信物、概念网、退潮、终局与下周目规则。[引擎](../../src/game/engine-v3.ts) · [外出](../../src/game/outings.ts) | 这些规则需要逐项接入 Hosted 的命令、只读投影与游戏界面。 |
+| 4312 观察舱 | 标题、序章、观察窗低语、工况、空间调度、四区七个房间（主水池、浅水平台、错层观察室同室、维生与培育区、客厅、餐厨、卧室）与跨房携物。新局从 Cycle 02、第 5 切面开始。[时间表](../../src/game/season-v3.ts) · [游戏入口](../../prototype/js/v3-play.js) | 三地外出、Cycle 07–08 晚年十潮/驻留温习/星蕾重逢与第 42 切面终局封存尚未在 Hosted 开放（见切片 2～5）。 |
+| 房间剧场 | 进场转场、等待演算、多轮选项与自由输入、独立休止建议、手动合书和明确离场输入。选项最多 3 个。开场与自由输入经 GM，固定选项和低语直达 Writer。经 GM 的轮次需要 GM 与 Writer 同时建议才显示休止气泡。[导演](../../src/koma-app/director.ts) · [剧场](../../prototype/js/theatre.js) | 目前采用弹性串行。观察窗发送后仍等待回复，全量串行开关和连续低语队列待接。 |
+| 散场与换季 | 末页确认与 GM 场结算允许任意先后。分幕归档、回放定位、星图牵线、季末演化与下一季低语已贯通。[结算](../../src/koma-app/game-actions.ts) · [归档](../../../koma-stage/packages/workbench/src/StageZoneCard.vue) | 分幕可阅读、定位，留影与 GM 检索仍以整场为单位。 |
+| 存档与恢复 | SQLite 保存不可变检查点。正式大厅支持多会话目录、选档直达、安全回大厅、分支谱系、重演与游戏内/大厅共享 6 槽留影簿。快速重挂时，旧执行退出后由最新挂载接手同一笔待结算。[账本](../../../koma-stage/packages/server/src/ledger.ts) · [游戏内恢复](../../prototype/js/hosted-flow.js) | 待凝晶、尾声中与已归档状态的存档摘要待切片 4～5 补齐。 |
 
-| 模块 | 0.5.7 实码现状 |
+## 二、已有的宿主与创作能力
+
+- **宿主与模型。** Manifest、服务端入口和 36 个共享 ESM 经过校验，游戏页通过专用 MessagePort 接收只读视图。模型中心支持 OpenAI、OpenAI-Compatible、Anthropic、Google，提供 GM / Writer / Fast 绑定、推理档位、工具探测和热切换。在途执行使用受理时的配置。[加载器](../../../koma-stage/packages/server/src/app-package.ts) · [模型设置](../../../koma-stage/packages/server/src/model-settings.ts)
+- **预设与审计。** 原生 `sequence[]` 支持历史前后排序、深度注入、当轮尾锚、四种合并策略、预填重组和双轨正则。当前餐厨将两步规划段放在当轮输入之后，第 4 轮起尾锚包含休止提醒。低语使用独立短序列。抽屉可对照阅读稿、完整原文、送模消息和工具结果。[作品组装器](../../src/koma-app/text-pipeline.ts) · [装配台](../../../koma-stage/packages/workbench/src/StageDeck.vue)
+- **世界书。** 主书《观察舱与异种生态设定》17 条（含浅水平台、卧室），辅书《诺伦斯风物与信物志》6 条、《实时记忆与认知边界》5 条，共 28 条。Markdown 目录映射为树，支持条件、常驻、GM 点亮与外挂启停。未触发的静态正文按需回读。[书目与编辑](../../lorebooks/README.md) · [宿主挂载](../../../koma-stage/packages/server/src/lore-library.ts)
+
+## 三、餐厨版四阶段收官
+
+| 阶段 | 状态与目标 | 验收条件 |
+| --- | --- | --- |
+| 一 · 4312 与进场回归 | **主链通过。** 实配手测已有换季记录。Mock 已走完进场、分支、两种结算时序和异常恢复。 | 复验见第四节。真实供应商的长聊、分支和首段延迟可继续手测记录。 |
+| 二 · 作品库与存档目录 | **已落地。** 正式启动器大厅、多会话目录、分支谱系与游戏内/大厅共享 6 槽留影簿已接通。[大厅](../../../koma-stage/packages/workbench/src/Launcher.vue) · [作品库](../../../koma-stage/packages/workbench/src/LibraryHome.vue) | 已接入 `/api/folio` 与多会话账本，旧 `local` 可读，会话与六槽共享回归通过。 |
+| 三 · 选档直达与安全退出 | **已落地。** `entryIntent`（`title \| resume`）、`ui.launcher` 与安全切出重挂已接入宿主与桥接。[挂载接口](../../../koma-stage/packages/server/src/http.ts) · [桥接](../../src/hosted/bridge-client.ts) | 新档进标题、进度档直达原现场，读取历史点自动分叉，返回大厅回收挂载。 |
+| 四 · 独立作品包 | **待收官。** 包内已有服务端、共享模块、世界书与展示规则，缺少入口页及完整前端资源。4312 仍依赖 `--surface ../project-lutie`。[构建脚本](../../scripts/build-koma.ts) | 在干净目录仅传 `--app` 启动，断外网用 Mock 验证页面、切景、字体、Rig、音频与 AudioWorklet，纳入发布检查。 |
+
+### 完整 Hosted 作品还需三项
+
+| 项目 | 通过条件 |
 | --- | --- |
-| **作品包校验与桥接** | 宿主核验 Manifest、服务端入口及 36 个共享 ESM 的 SHA-256；专用 `MessagePort` 下发只读视图，Hosted 屏蔽单机存档与 AI 设置页。[加载器](../../../koma-stage/packages/server/src/app-package.ts) · [Hosted 桥](../../src/hosted/bridge-client.ts) |
-| **全局模型中心** | 四协议（OpenAI / Anthropic / Google / OpenAI-Compatible）+ GM / Writer / Fast 绑定，密钥仅存服务端（脱敏尾号、留空保原值），支持目录发现、单次探测与抽屉热切换（在途轮次锁定受理时绑定）。[配置仓](../../../koma-stage/packages/server/src/model-settings.ts) |
-| **餐厨子区与休止共振** | `openDining` 建立唯一激活子区，开场与自由回应交 GM（查星/连线/留影、点亮世界书、追加场记、`run_writer`），预选项与低语走 `direct_writer`。已落地 `gmSuggestClose && suggestClose` 共振判定，玩家常驻掌握「合上手记」终审权。[导演与车道](../../src/koma-app/director.ts#L314) · [SKILL.md](../../src/koma-app/SKILL.md) |
-| **原生预设、三本世界书与证据** | 落地原生 `sequence[]`、四种合并策略、预填重组与 SDK 前最终 `messages[]` 留证；落地 [lorebooks/](../../lorebooks/README.md) 三本 Markdown 世界书、宿主目录外挂与 `mounts.json` 启停；落地 StageDeck 三页签、Obsidian 书树、采用稿 `rawText` 翻面与左缘 [StageTimeline.vue](../../../koma-stage/packages/workbench/src/StageTimeline.vue)。 |
-| **事后分幕与分支隔离** | 玩家离场后，末页确认与后台场结算可任意先到；`commit_scene_settlement` 产出 `episodes[]` 并确定性缝合起止轮次，主区 [StageRecapCard.vue](../../../koma-stage/packages/workbench/src/StageRecapCard.vue) 支持逐幕展开与定位轮次；`fork / switch / resetRun` 严格隔离激活子区、场记、点亮词条、待印证星线与信物认识。[账本](../../../koma-stage/packages/server/src/ledger.ts) |
+| 全量串行与连续低语 | 可切换每轮经 GM。连续三条低语按出队时最新检查点依次提交，刷新可读，切换挂载后旧队列失效。[低语](../../prototype/js/whisper.js) |
+| 多场地与完整周目 | **切片 1（四区七房）已落码**；剩余切片 2～5（六种外出、Cycle 07–08 退潮/温习/星蕾/重逢、第 42 切面终局、选晶核与两周目回归）按计划推进。[分步接入计划](rooms-to-next-run-plan.md) · [全案与 Demo 范围](../design/游戏全案设计总纲（v3.0）.md) |
+| 分幕记忆与长聊折叠 | 分幕可独立检索。让 GM 和 Writer 按分支与视角消费摘要，在 17 轮长聊和跨季请求中核对已覆盖明细确实退出上下文。目前 `summaries` 仅有表结构。[记忆检索](../../src/llm/gm-tools.ts) · [数据库](../../../koma-stage/packages/server/src/database.ts) |
 
----
+## 四、2026-12-12 复验记录
 
-## 二、 剩余工程与闭环断点
-
-### A. 可安装、可读档的餐厨版（3 项工程 + 1 轮整链交验）
-
-| 优先级 | 工程项 | 现状断点 | 完成与通过条件 |
-| --- | --- | --- | --- |
-| **1** | **启动器大厅与多会话目录**（原切片③） | 正式 [App.vue](../../../koma-stage/packages/workbench/src/App.vue) 取 bootstrap 即挂 iframe，生产路由仍写死 `sessionId = 'local'`，大厅停在 [design/v07](../../../koma-stage/packages/workbench/design/v07/Preview.vue)。 | 新增作品注册校验、`/api/apps`、多会话与分支 CRUD 及轻量摘要（Cycle/切面/地点）；复用 RP 目录与唯一分支谱系挂现有模型中心；增量迁移 WAL 库保留 `local` 原字节与旧版本状态。大厅 0 iframe、0 游戏提交。 |
-| **2** | **读档直达、安全退出与待结算自愈**（原切片④） | `/api/mount` 尚无 `init.entryIntent` 原子绑定，退出未做服务端卸载撤销；已复现**待结算重挂竞态**（挂起 GM 结算后立即重挂撞同请求 ID 留 `pendingError`，需手动 `retryDiningNotes`）。 | 选定 `sessionId + branchId + head` 与 `entryIntent` 原子绑定：初始档入标题，进度档直达舱内/剧场/星图；读 head 沿原支，读非 head 才分叉；空闲一键回大厅，忙时原位确认并先收束旧执行再接力，覆盖快速重挂与重启只落盘一次。 |
-| **3** | **自给自足的 `.koma-app` 发行包** | `dist-koma/lutie.koma-app` 尚缺 `prototype/index.html`、样式、Rig、字体与音频，仅传 `--app` 启动报 `ENOENT`（目前靠 `--surface ../project-lutie` 补足）。 | 将游戏页面、桥接、本地字体、Rig、贴图、音频与 AudioWorklet 收入包内可服务根；复制到干净目录仅传 `--app` 启动，**断外网**实测切景、表情与音频全过，纳入 `verify:release`。 |
-| **4** | **双仓整链 Mock 复绿与 4312 实配手测** | [dining-ui.ts](../../../koma-stage/tests/dining-ui.ts#L139) 从标题进空间调度等待 `.callout[data-zone="3"]` 超时；当前 0.5.7 组合尚未做真实模型手测。 | 先修绿从标题进餐厨的浏览器用例并重跑全量 Mock（双结算顺序、A→B→A、取消、重启）；配对启动 4312 完成真实模型自由对话、长聊、分叉与首段延迟手测。 |
-
-### B. 完整 Hosted Lutie 作品版（3 项后续能力）
-
-| 顺序 | 能力 | 当前状态 | 还需完成 |
-| --- | --- | --- | --- |
-| **5** | **全量串行开关 & 连续低语 FIFO** | 弹性串行与双模型共振判定已入 [director.ts](../../src/koma-app/director.ts#L314)；服务端已有分支串行队列，但 [whisper.js](../../prototype/js/whisper.js#L27) 发送后仍锁输入框。 | 补全量串行切换开关；解锁 Hosted 观察窗连续录入，出队时再取最新 head、切挂载作废旧队列；用三条真实低语验收 `+1/+2/+3`、刷新恢复与幂等。 |
-| **6** | **Hosted 全程玩法（多场地、退潮与终局）** | Hosted 目前仅放行 Cycle 1–6 餐厨，其他房间、外出、星蕾、温习、重逢、仪器领取及第 42 切面终局多落到 `observeOnly`（[v3-play.js](../../prototype/js/v3-play.js#L106)）。 | 先打通一条直达 Cycle 7–8 退潮与终局批注/下周目选晶核的 Hosted 主路径，再逐项放开其余房间与特殊交互。 |
-| **7** | **分幕平权记忆与上下文真折叠** | 主区已可展示 `episodes[]`，但游戏留影与 `recall_snapshots` 仍按整场写入/检索，`summaries` 仅有表未接入实际上下文编译。 | 建立分事件检索索引使分幕与独立短场 100% 平权；让后续 GM/Writer 真正消费已折叠摘要，在 42 切面与十七轮标杆长聊中从执行证据验证请求体不再全量携带已覆盖明细。 |
-
----
-
-## 三、 最近一次隔离复验基线
-
-- **Koma Stage**：Node 26 严格类型检查通过；Vitest 12 文件 **54/54** 通过（`--maxWorkers=2`）；发布扫描 **3,948** 个文件第三方原生二进制为 0；归档专项 [scene-recap-ui.ts](../../../koma-stage/tests/scene-recap-ui.ts) 通过。
-- **Project Lutie**：Node 单测 **207/207**、smoke **19/19** 通过；5 个锁定文件哈希零变更；Standalone 纯离线 0 网络回归通过。
-- **已知待修**：[dining-ui.ts](../../../koma-stage/tests/dining-ui.ts) 标题进餐厨路径超时、当前 0.5.7 实配模型手测待执行。
+- **双仓单测与类型检查。** Lutie **213/213** 单测通过；Koma Stage 全部包与测试 `typecheck` 通过，Vitest **12 文件 / 65/65** 全绿（已同步七房通用 `Scene` 命令与同室清零贴窗断言）。
+- **浏览器与七房链路。** 已有观察舱、星图、餐厨（[dining-ui.ts](../../../koma-stage/tests/dining-ui.ts)）与七房端到端用例（[rooms-ui.ts](../../../koma-stage/tests/rooms-ui.ts)，覆盖 3 次餐厨耗干凝润 → 回池补水 → 卧室/浅水平台跨房携物与存读回放 → 错层观察室同室相处）。
+- **结算恢复。** 隔离库复现末页确认后立即重挂与重启恢复均已通过。[回归用例](../../../koma-stage/tests/scene-recap.test.ts)
+- **实配记录。** 只读核对已有「开局 10」执行记录，餐厨分幕结算已提交，季末一次 503 后成功换季，随后完成低语。本轮自动化全部使用本地替身。

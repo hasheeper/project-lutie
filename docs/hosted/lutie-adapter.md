@@ -2,7 +2,7 @@
 
 > **当前基线**（2026-12-11，`6ac4270`）：Lutie Manifest `release` **0.5.0**，共享协议 `@koma/protocol` **0.5.7**。餐厨单房间主代理、单激活子区、原生 `sequence[]` 预设、三本 Markdown 世界书、休止建议权双模型共振与事后分幕结算均已落码；剩余工程（启动器大厅、独立发行包、FIFO 低语前端解锁、Cycle 7–8 晚年与终局、分幕检索与真折叠）统一追踪在 [双仓集成路线图](integration-roadmap.md)。  
 > **通用上游规范（隔壁 `koma-stage` 仓库）**：[设计哲学与交互宪章](../../../koma-stage/docs/design-philosophy.md) · [核心架构总纲](../../../koma-stage/docs/architecture.md) · [工作台前端规范](../../../koma-stage/docs/workbench-ui-spec.md)  
-> **本作配套设计**：[游戏全案总纲 v3.0](../design/游戏全案设计总纲（v3.0）.md) · [叙事驱动概念生态](../design/llm-narrative-concept-ecology.md) · [世界书编辑说明](../../lorebooks/README.md)
+> **本作配套设计**：[游戏全案总纲 v3.0](../design/游戏全案设计总纲（v3.0）.md) · [叙事驱动概念生态](../design/llm-narrative-concept-ecology.md) · [提示词结构与方法论](../design/lutie-prompt-craft.md) · [世界书编辑说明](../../lorebooks/README.md)
 
 > [!IMPORTANT]
 > **在露缇身上，宪章四纲与工程红线：**

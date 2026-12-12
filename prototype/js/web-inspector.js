@@ -7,7 +7,7 @@ import { DESTINATIONS, OUTING_MODES } from './runtime/game/outings.js';
 const L = window.Lutie;
 let game;
 const definitions = new Map();
-const roomNames = { pool: '亲水台', office: '观察室', living: '客厅', dining: '餐厨', support: '培育区' };
+const roomNames = { pool: '主水池', wetdeck: '浅水平台', bedroom: '卧室', office: '错层观察室', living: '客厅', dining: '餐厨', support: '培育区' };
 const nameOf = id => definitions.get(id)?.zh ?? id;
 const pad = n => String(n).padStart(2, '0');
 let currentId = null, selectedEdge = null;

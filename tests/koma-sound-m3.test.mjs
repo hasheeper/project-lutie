@@ -46,6 +46,8 @@ test('the bridge composes title, window and shore with independently selected fo
     { base: 'window', overlay: 'none', sense: true });
   for (const tab of ['map', 'web', 'archive']) assert.equal(soundSpace(undefined, '', tab, 'human').overlay, 'terminal');
   assert.equal(soundSpace(undefined, 'living', 'observe', 'human').base, 'shore_living');
+  for (const room of ['office','wetdeck']) assert.equal(soundSpace(undefined, room, 'observe', 'human').base, 'shore_other');
+  assert.equal(soundSpace(undefined, 'bedroom', 'observe', 'human').base, 'shore_living');
   assert.equal(soundSpace(undefined, 'dining', 'observe', 'human').base, 'shore_other');
   assert.deepEqual(soundSpace('dismissed', 'support', 'observe', 'human', 'scene'),
     { base: 'opening', overlay: 'none', sense: false });

@@ -1,10 +1,10 @@
 import type { AssemblyItem, LoreCatalog, Json, ReadingBlock, SequenceNode, WriterAssembly, ZoneState } from '@koma/protocol'
 import { cleanModelText, extractXmlBlocks, parseWhisper, parseWriterTurn } from '../llm/codec.ts'
 import { DEFAULT_WRITER_PRESET } from '../llm/preset.ts'
-import { galgameStyle, expRule, lutieExamples, statusGuidance, performanceMatrix, roomVoice, whisperPrompt } from '../llm/prompts.ts'
+import { galgameStyle, expRule, lutieExamples, statusGuidance, roomVoice, whisperPrompt } from '../llm/prompts.ts'
 import type { RunV3 } from '../game/core-types.ts'
 import {projectBooks} from './lorebooks.ts'
-import { writerText } from '../llm/context.ts'
+import { writerText, scenePerformance } from '../llm/context.ts'
 
 type Fields=Record<string,unknown>
 const meaningful=(s:string)=>/[\p{L}\p{N}]/u.test(s)
@@ -25,7 +25,7 @@ function sceneText(fields:Fields) {
     })
     add('brief','导演简报',lines.join('\n'))
   }
-  if(!fields.场景 && fields.风物 && sentence(fields.地点)) add('place','当轮地点','此刻身在'+fields.地点+'。')
+  if(fields.舱外 && sentence(fields.地点)) add('place','当轮地点','此刻身在'+fields.地点+'。')
   const bud=fields.顿悟
   if(bud && typeof bud==='object') {
     const lines=Object.entries(bud).map(([key,value])=>{
@@ -61,7 +61,7 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
           .map(p=>layer(p.id,p.name,p.content)),
         layer('voice','角色与玩家的声线',roomVoice.split('\n').slice(0,3).join('\n')),
         layer('prose','叙事文风',galgameStyle), layer('beat','分幕与表情差分',expRule),
-        layer('vitals','身体与语气',statusGuidance), layer('performance','表演准则',performanceMatrix),
+        layer('vitals','身体与语气',statusGuidance), layer('performance','表演准则',scenePerformance(run)),
         layer('example','原版演出示例',lutieExamples),
       ]
   const completedTurns = history.filter(h => h.role === 'assistant').length
@@ -125,9 +125,9 @@ export function clean(raw:string) {
   extractXmlBlocks(source,'planning')
   return source.replace(/<planning\b[^>]*>[\s\S]*?<\/planning\s*>/gi,'')
 }
-export function parsePresentation(raw:string,mode:Exclude<Mode,'whisper'>) {
+export function parsePresentation(raw:string,mode:Exclude<Mode,'whisper'>, allowGlass = true) {
   const source=clean(raw)
-  const turn=parseWriterTurn(source,mode==='opening',true)
+  const turn=parseWriterTurn(source,mode==='opening',true,allowGlass)
   if (turn.kind==='continue' && /<(?:snapshot|journal)(?=[\s>])/i.test(source)) throw new SyntaxError('续演夹带了收尾记录')
   if ((turn.kind==='close')!==(mode==='close')) throw new SyntaxError('演出与指定收尾决定不一致')
   return turn

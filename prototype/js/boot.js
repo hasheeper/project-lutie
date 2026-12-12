@@ -8,7 +8,7 @@ if (params.get('hosted') === '1') {
   import('./runtime/hosted/bridge-client.js').then(async ({connectHosted}) => {
     const game = await connectHosted();
     const {installShell} = await import('./shell.js');
-    await installShell(stage, new URLSearchParams(), params.get('entry') === 'resume' && game.prologueSeen, game);
+    await installShell(stage, new URLSearchParams(), game.entryIntent === 'resume' || (params.get('entry') === 'resume' && game.prologueSeen), game);
   }).catch(error => {
     const note = document.createElement('p');
     note.setAttribute('role','alert');

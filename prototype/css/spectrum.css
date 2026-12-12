@@ -27,13 +27,6 @@
 .stage[data-engine="v3"] [hidden].web__record-empty,
 .stage[data-engine="v3"] #demo,
 .stage[data-engine="v3"] .map__levels, .stage[data-engine="v3"] .callout__read { display: none; }
-.console-frame .cslot-thumb:has(.v3-subspace) { position: relative; }
-.console-frame .v3-subspace {
-  position: absolute; bottom: 7px; right: 9px; padding: 5px 10px; color: #e0eeea;
-  background: linear-gradient(112deg,rgba(10,35,42,.48),rgba(8,28,35,.86)); border: 0;
-  border-bottom: 1px solid #b2d5d477; border-radius: 7px 4px 8px 4px;
-  font: 14px var(--console-serif); cursor: pointer;
-}
 .stage[data-engine="v3"] .web__bud {
   width: max(46px, var(--spectrum-hit)); height: max(46px, var(--spectrum-hit));
 }

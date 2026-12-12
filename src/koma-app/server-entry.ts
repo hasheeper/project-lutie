@@ -1,8 +1,10 @@
 export { modelSamples } from './model-samples.ts'
 export { inspector } from './inspector.ts'
 import { describePlayer, sceneRecap, settlementDeltas } from './inspector.ts'
+import { metadata,slotIds } from '../browser/store-v3.ts'
 import { defaultSceneClosing } from '../game/scenes-v3.ts'
-import { materialize } from './game-actions.ts'
+import { ROOM_NAMES, isRoom } from '../game/state.ts'
+import { materialize, sceneAction } from './game-actions.ts'
 import { director } from './director.ts'
 import { defineKomaApp, z, loreRef, zoneRef, zoneState, type Json } from '@koma/protocol'
 import { startNewRun, startNextRun, selectAir, addLink, advanceSlice, settleSlice, supplySceneSettlement, readGame, type GameV3 } from '../game/engine-v3.ts'
@@ -60,7 +62,7 @@ function project({ game, prologueSeen }: State) {
       seasonEndRequested:!!run.turn?.seasonEndRequested,
       review,
       whispersThisSlice: run.whispersThisSlice ?? [],
-      turn: run.turn?.target === 'dining' ? {
+      turn: run.turn && isRoom(run.turn.target) && !run.turn.finale ? {
         target:run.turn.target, before:run.turn.before, script:run.turn.script, beat:run.turn.beat, choice:run.turn.choice,
         decisions:run.turn.decisions, presentedItemId:run.turn.presentedItemId, closingDecisionId:run.turn.closingDecisionId,
         externalScript:run.turn.externalScript, journalRequested:run.turn.journalRequested,
@@ -77,16 +79,24 @@ export type SurfaceView = ReturnType<typeof project>
 const empty = z.strictObject({})
 export const extension = defineKomaApp<State>({
   appId: 'lutie',
+  saveSlots:slotIds,
+  projectSaveSummary({game}) {
+    const meta=metadata(game,'online')
+    const place=meta.phase==='web_step' ? '星图' : meta.phase==='settle' ? '场后复盘'
+      : game.run.turn?.script?.where.replace(/^\d+\s*/u,'') || '观察窗'
+    return {label:'第 '+meta.cycle+' 年 · 第 '+meta.slice+' 切面 · '+place,excerpt:meta.excerpt,meta}
+  },
   state,
   initial: () => ({ game: startNewRun(), prologueSeen: false }),
   projectView: (s) => JSON.parse(JSON.stringify(project(s))),
   activeZone: s => s.zone ? zoneRef.parse(s.zone) : null,
   agent: director,
   describePlayer,
-  requiresModels: ['enterDining'],
-  floorActions: ['enterDining','settleScene','commit_scene_settlement','finishDiningNotesLocally'],
+  requiresModels: ['enterScene'],
+  floorActions: ['enterScene','settleScene','commit_scene_settlement','finishSceneNotesLocally'],
   internalActions: ['settleScene','advanceSeason','commit_scene_settlement','appendZoneNote','activateLoreEntry'],
   apply(s, action, payload, floorId, prepared, requestId) {
+    action = sceneAction(action)
     if (action === 'activateLoreEntry') {
       const ref=loreRef.parse(prepared)
       if (!s.zone) throw Error('本场没有此导演词条')
@@ -103,29 +113,30 @@ export const extension = defineKomaApp<State>({
     const next=materialize(s.game,action,payload,prepared,requestId,floorId)
     if(next) {
       if(next===s.game) throw new z.ZodError([])
-      const labels:Record<string,string>={enterDining:'前往餐厨',openDining:'餐厨开场',respondDining:'餐桌旁的回应',
-        completeScene:'手记确认',commit_scene_settlement:'场后复盘',openDiningWeb:'星图',finishDiningSeason:'季末总结',whisper:'观察窗低语'}
       const turn=next.run.turn
+      const title=turn && isRoom(turn.target) ? ROOM_NAMES[turn.target] : s.zone?.title
+      const labels:Record<string,string>={enterScene:'前往'+title,openScene:title+'开场',respondScene:'场内回应',
+        completeScene:'手记确认',commit_scene_settlement:'场后复盘',openSceneWeb:'星图',finishSceneSeason:'季末总结',whisper:'观察窗低语'}
       const carried=next.run.items.find(i=>i.id===turn?.presentedItemId)
-      const localClose=action==='respondDiningLocally'
-      const responseTurn=action==='respondDining' || localClose
-      const displayText=action==='enterDining' || action==='openDining' ? '前往餐厨'+(carried?' · 携带'+carried.name:'') :
+      const localClose=action==='respondSceneLocally'
+      const responseTurn=action==='respondScene' || localClose
+      const displayText=action==='enterScene' || action==='openScene' ? '前往'+title+(carried?' · 携带'+carried.name:'') :
         action==='whisper' ? z.object({input:z.string()}).parse(payload).input :
         responseTurn ? turn?.decisions?.at(-1)?.label : undefined
       const response=action==='whisper' ? z.object({text:z.string()}).parse(prepared).text : undefined
       let zone = s.zone
-      if (action === 'enterDining' && floorId) {
-        zone = {zoneId:floorId, title:'餐厨', zoneTurn:0, injections:[]}
-      } else if (zone && (action === 'openDining' || responseTurn)) {
+      if (action === 'enterScene' && floorId && title) {
+        zone = {zoneId:floorId, title, zoneTurn:0, injections:[]}
+      } else if (zone && (action === 'openScene' || responseTurn)) {
         zone = {...zone, zoneTurn:zone.zoneTurn + 1}
       } else if (next.run.phase !== 'theatre' && next.run.phase !== 'prelude') {
         zone = null
       }
       const leaving = responseTurn && !!turn?.closingDecisionId
-      const local=action==='finishDiningNotesLocally'
+      const local=action==='finishSceneNotesLocally'
       const joined=action==='commit_scene_settlement' || action==='completeScene' || local
       const memory=joined && next.run.phase==='settle' ? next.run.snapshots.find(m=>!s.game.run.snapshots.some(old=>old.id===m.id)) : undefined
-      const season = action === 'finishDiningSeason' || action === 'finishDiningSeasonLocally'
+      const season = action === 'finishSceneSeason' || action === 'finishSceneSeasonLocally'
       const memo = next.run.nextSeasonMemo !== s.game.run.nextSeasonMemo ? next.run.nextSeasonMemo : undefined
       const recap = action === 'commit_scene_settlement'
         ? sceneRecap(prepared, (s.game.run.turn?.decisions?.length ?? 0)+1)
@@ -146,11 +157,11 @@ export const extension = defineKomaApp<State>({
       return {state:{...s,game:next,...(zone !== undefined && {zone:leaving ? null : zone})},result,
         display:{label:local?'本地手记':localClose?'本地收尾':season?'季末总结':labels[action],
           ...(localClose && {summary:defaultSceneClosing.beats.map(beat=>beat.text)}),
-          ...(zone && (responseTurn || ['enterDining','openDining'].includes(action)) && {zone:zoneRef.parse(zone)}),
+          ...(zone && (responseTurn || ['enterScene','openScene'].includes(action)) && {zone:zoneRef.parse(zone)}),
           ...(season && {featured:true}),
           ...(displayText && {text:displayText}),...(response && {response})}}
     }
-    if(action==='retryDiningNotes' && s.game.run.turn?.journalRequested) return {state:s,result:null,kind:'read'}
+    if(action==='retrySceneNotes' && s.game.run.turn?.journalRequested) return {state:s,result:null,kind:'read'}
     if (['addLink','selectAir','settleScene','advanceSeason'].includes(action)) {
       let game: GameV3
       let label: string

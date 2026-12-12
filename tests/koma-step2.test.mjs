@@ -4,12 +4,15 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import * as E from '../src/game/engine-v3.ts';
 import { narrativeLink, nodeWord, reserveLink, starMetrics } from '../src/game/concept-graph.ts';
+import { entryDelta, climateDelta } from '../src/game/action-cost.ts';
+import { drawOutingItem, placement, canCarryItem } from '../src/game/outings.ts';
+import { placeOf } from '../src/game/growth.ts';
 import { briefOf } from '../src/game/state.ts';
 import { parseGame } from '../src/game/save-v3.ts';
 import { simulateDecay } from '../src/game/decay-v3.ts';
 import { scanLoops } from '../src/game/loops.ts';
 import { guardSceneSettlement as guard } from '../src/llm/cognition-guard.ts';
-import { compileWhisperContext, compileRoomSceneContext, compileEndingContext, compileWordContext, compileSeasonIncrement, gmItemContext } from '../src/llm/context.ts';
+import { compileWhisperContext, compileRoomSceneContext, compileEndingContext, compileWordContext, compileSeasonIncrement, gmItemContext, writerText } from '../src/llm/context.ts';
 import { parseWhisper } from '../src/llm/codec.ts';
 const start=()=>E.selectAir(E.startNewRun(),'tide');
 const next=s=>E.advanceSlice(E.enterWebStep(s),{});
@@ -213,4 +216,76 @@ test('static, Vite distribution and installed server share verified bytes and de
     left=l;right=r;
   }
   assert.ok(right.run.recognitions[0].floorId);
+});
+
+test('room costs distinguish dry access from shore optics and keep still-water relief exclusive to the pool',()=>{
+  const run={...start().run,seasonBrief:{modifiers:{}}};
+  const deltas={
+    pool:[[100,-75],[90,-35],[75,-20]], wetdeck:[[20,-8],[20,2],[20,17]],
+    office:[[-15,8],[-5,18],[-10,33]], bedroom:[[-30,4],[-10,14],[-20,29]],
+  };
+  for (const [room,expected] of Object.entries(deltas)) {
+    assert.deepEqual(['still','mist','tide'].map(air=>{
+      const current={...run,air};
+      const fee=entryDelta(current,{kind:'room',room});
+      return [fee.hyd,fee.press+climateDelta(current,room).press];
+    }),expected,room);
+  }
+  assert.equal(placeOf('bedroom'),'living');
+  assert.equal(placeOf('wetdeck'),'pool');
+  const mist={...run,air:'mist',research:{claimed:['local_mist_seat']},seasonBrief:{modifiers:{poolRefillBonus:8,shoreHydMul:1.5}}};
+  assert.equal(entryDelta(mist,{kind:'room',room:'wetdeck'}).hyd,20);
+  assert.equal(entryDelta(mist,{kind:'room',room:'bedroom'}).hyd,-12);
+  for (const hydCap of [70,55,40]) {
+    const state={run:{...run,vitals:{...run.vitals,hyd:0,hydCap}}};
+    const allowed=room=>E.forecastAction(state,{kind:'room',room}).allowed;
+    assert.equal(allowed('office'),hydCap>=55);
+    assert.equal(allowed('bedroom'),false);
+    assert.equal(allowed('wetdeck'),true);
+  }
+});
+
+test('cross-room presentation preserves the original shelf, save, replay and recognition evidence',()=>{
+  const items=[];
+  for (const dest of ['shoal','street','institute']) for (const mode of ['solo','carry']) {
+    for (;;) {
+      const item=drawOutingItem(dest,mode,{slice:4,heldItems:items});
+      if (items.some(i=>i.templateId===item.templateId)) break;
+      items.push(item);
+    }
+  }
+  assert.equal(items.length,15);
+  for (const [room,ids,at] of [
+    ['wetdeck',['shell-chime','ocean-shell','tide-mirror'],[-2.30,0.73,0.175]],
+    ['bedroom',['lamp-prism','picture-leaf','field-scope'],[5.82,0.60,2.66]],
+  ]) {
+    assert.deepEqual(placement(room,0),at);
+    const state=structuredClone(start());
+    state.run.items=structuredClone(items);
+    for (const item of items) {
+      const action={kind:'room',room,itemId:item.id};
+      assert.equal(canCarryItem({...item,templateId:undefined},room),false);
+      assert.equal(canCarryItem(item,item.room),true);
+      assert.equal(E.forecastAction(state,action).allowed,ids.includes(item.templateId));
+      if (!ids.includes(item.templateId)) {
+        assert.equal(E.commitAction(state,action,'narrative'),state);
+        continue;
+      }
+      const first=saved(closing(state,action));
+      assert.equal(first.run.turn.presentedItemId,item.id);
+      const [object]=compileRoomSceneContext(first.run).身边的东西;
+      assert.ok(object && !object.includes(item.name));
+      assert.equal(gmItemContext(first.run)[0].展示经历,'首次');
+      const done=saved(settle(first,{recognizedItemId:item.id},'proof'));
+      assert.deepEqual(done.run.items,items);
+      assert.equal(done.run.history.at(-1).presentedItemId,item.id);
+      assert.deepEqual(done.run.snapshots.at(-1).location,{kind:'room',room});
+      const again=closing(next(done),{...action,room:item.room});
+      const fact=gmItemContext(again.run).find(i=>i.id===item.id);
+      assert.equal(fact.展示经历,'再次');
+      assert.equal(fact.已认识,true);
+      const visible = compileRoomSceneContext(again.run).身边的东西;
+      assert.ok(visible.some(s=>s.includes(writerText(again.run,item.name))),item.name+' / '+visible.join(' · '));
+    }
+  }
 });

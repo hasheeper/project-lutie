@@ -29,8 +29,8 @@ test('physiology, climate, rooms and institutional decisions follow rule deltas'
   const changes = diffRun(air, dry);
   assert.deepEqual(changes.filter(e => e.type === 'danger').map(e => e.kind), ['dry', 'overload']);
   assert.deepEqual(changes.find(e => e.type === 'vitals'), { type: 'vitals', hyd: -100, press: 100 - start.vitals.press });
-  assert.deepEqual(changes.filter(e => e.type === 'roomLocked').map(e => e.room), ['support', 'living', 'dining']);
-  assert.deepEqual(diffRun(dry, changeVitals(dry, { hyd: 90 })).filter(e => e.type === 'roomOpened').map(e => e.room), ['support', 'living', 'dining']);
+  assert.deepEqual(changes.filter(e => e.type === 'roomLocked').map(e => e.room), ['support', 'living', 'bedroom', 'dining']);
+  assert.deepEqual(diffRun(dry, changeVitals(dry, { hyd: 90 })).filter(e => e.type === 'roomOpened').map(e => e.room), ['support', 'living', 'bedroom', 'dining']);
   const institute = { ...start.institute, reports: { ...start.institute.reports, 3: 'hide' } };
   assert.deepEqual(diffRun(start, { ...start, institute }), []);
 });

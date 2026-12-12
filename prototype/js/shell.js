@@ -272,7 +272,7 @@ export async function installShell(stage, params, direct, hosted) {
     } else syncHash(stage.dataset.route, 'replace');
   });
 
-  if (direct) return enterPlay({ historyMethod: 'replace', fromTitle: false });
+  if (direct) return enterPlay({ historyMethod: 'replace', fromTitle: false, restore: hosted ? restoreLoaded : undefined });
   showTitle({ historyMethod: 'replace', focusFirst: false });
   if (game.corrupt !== null) await title.openOverlay('folio');
 }

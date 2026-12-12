@@ -1,19 +1,11 @@
-import { sceneLocation } from "../game/scenes-v3.js";
+import { sceneLocation, scenePlace } from "../game/scenes-v3.js";
 import { NODES } from "../game/catalog.js";
 import { DESTINATIONS, itemTemplate } from "../game/outings.js";
 import { hydBand, pressBand } from "../game/readings.js";
 import { cycleOfV3 } from "../game/season-v3.js";
-import { ROOMS } from "../game/state.js";
+import { ROOMS, ROOM_NAMES as rooms } from "../game/state.js";
 import { placeOf } from "../game/growth.js";
-import { hydCues, pressureCues } from "./prompts.js";
-const rooms = { pool: '观察窗', living: '客厅', dining: '餐厨', support: '培育区', office: '错层观察室' };
-const roomScenes = {
-    pool: '水域与亲水台：露缇在恒温深水池中，Yuma在池边石阶，无玻璃隔断，可直接接触池水与微光。',
-    office: '错层观察室：露缇在水池内侧，Yuma在观察室灯光下，两人隔着十二毫米厚弧形观察玻璃相望，手无法直接穿过玻璃（唯一可贴窗 glass="true" 的常规房间）。',
-    support: '维生与培育区：露缇已上岸与Yuma并肩站在室内，没有水池可伸手入水，也没有观察玻璃（glass必为false）；室内有换热锅炉低鸣蒸汽声、黄铜护栏、两根发冷蓝光的普通水母培育柱（内有非智慧水母）与仪表。',
-    living: '人类生活区·客厅：露缇已上岸坐在室内，没有水池也没有观察玻璃（glass必为false）；移门合上，室内有角落暖色落地灯、地毯与沙发、茶几、绘本与窗外海景。',
-    dining: '人类生活区·餐厨：露缇已上岸坐在餐桌边，没有水池也没有观察玻璃（glass必为false）；室内有暖灯长木餐桌、瓷碟银勺、清水杯与甜点茶饮香气。',
-};
+import { hydCues, pressureCues, performanceMatrix } from "./prompts.js";
 const airLabels = {
     still: '静水恒温（室内平稳安静）',
     mist: '水雾弥漫（空气湿润、视线微朦）',
@@ -86,7 +78,7 @@ export function compileItemSensory(item, run) {
 export function gmItemContext(run) {
     const presented = run.turn?.presentedItemId;
     return run.items.filter(i => i.room === currentRoom(run) || i.id === run.turn?.itemId).map(item => {
-        const prior = run.history.filter(h => h.room === item.room && h.slice >= (item.slice ?? 0) && h.slice < run.slice);
+        const prior = run.history.filter(h => (h.room === item.room || h.presentedItemId === item.id) && h.slice >= (item.slice ?? 0) && h.slice < run.slice);
         const template = itemTemplate(item.templateId);
         return { id: item.id, 名称: item.name, 模板: item.templateId, 潜在概念: template?.target, 已认识: !!recognized(run, item),
             本场展示: presented === undefined ? 'unknown' : presented === item.id,
@@ -172,7 +164,7 @@ export function compileWhisperContext(run, place, input) {
             for (const id of hosts(run, sat))
                 related.add(id);
     return writerFields(run, {
-        地点: rooms[room], 身体: compilePhysiologyCue(run), 共同经历: compileEventChronicle(run, lost),
+        地点: room === 'pool' ? '观察窗' : rooms[room], 身体: compilePhysiologyCue(run), 共同经历: compileEventChronicle(run, lost),
         想起的词: stars.filter(n => related.has(n.id)).map(n => rememberedText(n.name, lost)),
         相连的印象: satellites.filter(s => hosts(run, s).some(id => related.has(id))).map(s => rememberedText(s.name, lost)),
         身边的东西: run.items.filter(i => i.room === room).map(i => rememberedText(compileItemSensory(i, run), lost)),
@@ -186,6 +178,9 @@ function currentRoom(run) {
     const shot = run.turn && sceneLocation(run.turn, run.cycle);
     return shot?.kind === 'room' ? shot.room : 'pool';
 }
+export function scenePerformance(run) {
+    return scenePlace(run) === 'window' ? performanceMatrix : performanceMatrix.replace(/^  glass:.*\n/m, '');
+}
 export function sceneSetting(run) {
     const turn = run.turn, target = turn?.target;
     const shot = turn && sceneLocation(turn, run.cycle);
@@ -195,10 +190,11 @@ export function sceneSetting(run) {
     const last = run.lastDecay;
     const recentLoss = last && last.slice >= run.slice - 1 ? [...last.extinguishedNodeIds.map(id => run.web.nodes[id]?.name),
         ...last.extinguishedSatelliteIds.map(id => run.web.satellites[id]?.name)].filter(word => word && lost.includes(word)) : [];
-    const room = currentRoom(run);
+    const place = scenePlace(run);
     return {
-        地点: shot?.kind === 'outing' ? DESTINATIONS[shot.dest] : rooms[room],
-        ...(shot?.kind !== 'outing' && { 场景: roomScenes[room] }),
+        地点: shot?.kind === 'outing' ? DESTINATIONS[shot.dest] : place === 'window' ? '观察窗' : rooms[currentRoom(run)],
+        ...(shot?.kind === 'outing' && { 舱外: true }),
+        隔窗: place === 'window', 同室: shot?.kind === 'room',
         风物: run.seasonBrief.title + ' · ' + run.seasonBrief.summary,
         ...(target && Object.hasOwn(rooms, target) && { 原本想去: rooms[target] }),
         ...(bud && { 顿悟: { 念头: bud.concept.name, 主题: bud.theme, 亲星: bud.parentIds.flatMap(id => run.web.nodes[id]?.alive ? [run.web.nodes[id].name] : []) } }),

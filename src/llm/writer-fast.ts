@@ -2,10 +2,11 @@ import type { Config } from '../browser/preferences.ts';
 import type { EndingStageSheet, Frozen, GameV3, RunV3, ChoicePick } from '../game/core-types.ts';
 import type { SliceScript } from '../game/providers.ts';
 import type { RoomId } from '../game/state.ts';
-import { writerText, compileEndingContext, compileWhisperContext, compileWordContext, compileRoomSceneContext } from './context.ts';
+import { scenePlace } from '../game/scenes-v3.ts';
+import { scenePerformance, writerText, compileEndingContext, compileWhisperContext, compileWordContext, compileRoomSceneContext } from './context.ts';
 import { parseReviewWord, parseWriterTurn, parseWhisper, runWithFormatRepair, WATERS, WHISPER_GLOWS } from './parser.ts';
 import { buildOpeningAnchor, buildTurnAnchor } from './preset.ts';
-import { budDirection, endingDirection, reunionDirection, waningDirection, reviewDirection, whisperPrompt, roomPrompt } from './prompts.ts';
+import { performanceMatrix, budDirection, endingDirection, reunionDirection, waningDirection, reviewDirection, whisperPrompt, roomPrompt } from './prompts.ts';
 import { requestModel, type Message } from './providers.ts';
 
 const whisperFormat = '<lutie>只放露缇说的话</lutie>。表演可另附 <cue>{"expr":"curious","glow":"steady","water":"none","glass":false}</cue>，可选 body。' +
@@ -53,16 +54,16 @@ export function serializeBeatsXml(beats: Frozen<SliceScript>['beats'], visible =
 
 function direction(config:Config,run:RunV3,stage?:EndingStageSheet) {
   const special = run.turn?.special?.kind;
-  return [roomPrompt(run.cycle,config.stylePrompt),run.cycle >= 7 && waningDirection,
+  return [roomPrompt(run.cycle,config.stylePrompt).replace(performanceMatrix,scenePerformance(run)),run.cycle >= 7 && waningDirection,
     special === 'bud' && budDirection,special === 'reunion' && reunionDirection,stage && endingDirection,
     stage && writerText(run,stage.toneGuardrail)].filter(Boolean).join('\n\n');
 }
 async function opening(config:Config, system:string, context:unknown, id:string, where:string,
-    anchor:string, signal?:AbortSignal) {
+    anchor:string, signal?:AbortSignal, allowGlass = true) {
   const format=sceneFormat+' 开场必须留下选项。';
   const user=JSON.stringify(context)+'\n\n'+anchor;
   const initial=await requestModel(config,'writer',{system:system+'\n\n'+format,user},signal);
-  const {value,diagnostic}=await runWithFormatRepair(config,initial,t=>parseWriterTurn(t,true),format,signal);
+  const {value,diagnostic}=await runWithFormatRepair(config,initial,t=>parseWriterTurn(t,true,false,allowGlass),format,signal);
   if (value.kind!=='continue') throw new Error('缺少开场选项');
   return {value:{id,where,beats:value.beats},diagnostic};
 }
@@ -74,7 +75,7 @@ const briefDirectionText = (context: unknown) => {
 export function requestSceneOpening(config:Config,run:RunV3,signal?:AbortSignal) {
   const context = compileRoomSceneContext(run);
   const anchor = buildOpeningAnchor(briefDirectionText(context), run.cycle);
-  return opening(config,direction(config,run),context,'room-'+run.turn!.target+'-'+run.slice,context.地点,anchor,signal);
+  return opening(config,direction(config,run),context,'room-'+run.turn!.target+'-'+run.slice,context.地点,anchor,signal,scenePlace(run)==='window');
 }
 export function requestEndingOpening(config:Config,state:GameV3,stage:EndingStageSheet,signal?:AbortSignal) {
   const context = compileEndingContext(state,stage);
@@ -105,6 +106,6 @@ async function continuation(config:Config,run:RunV3,pick:ChoicePick,system:strin
   messages.push({role:'assistant',content:serializeBeatsXml(script.beats.slice(start),visible)},
     {role:'user',content:'<interactive_input>' + inputText + '</interactive_input>\n\n' + anchor});
   const initial=await requestModel(config,'writer',{system:system+'\n\n'+format,messages},signal);
-  const {value,diagnostic}=await runWithFormatRepair(config,initial,parseWriterTurn,format,signal);
+  const {value,diagnostic}=await runWithFormatRepair(config,initial,t=>parseWriterTurn(t,false,false,scenePlace(run)==='window'),format,signal);
   return {value:{...value,afterBeat:script.beats.length-1},diagnostic};
 }

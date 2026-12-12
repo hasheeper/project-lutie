@@ -98,7 +98,7 @@ const rows: StudyRow[] = [
     'pulse',
     'glass',
     'office',
-    '我隔着玻璃敲了两下，把第三下留给露缇。',
+    '我在她身旁轻敲了两下桌面，把第三下留给露缇。',
     '……刚才，还有一下？',
     '等她在空拍上敲回来',
     '……两下是你，这下是我。',
@@ -285,7 +285,9 @@ export const STUDIES: Study[] = rows.map(([node, host, room, observation, questi
   answer,
 }));
 const labels: Record<string, string> = {
-  pool: '01 水域与亲水台',
+  pool: '01 主水池',
+  wetdeck: '01 浅水平台',
+  bedroom: '04 人类生活区 · 卧室',
   office: '02 错层观察室',
   support: '03 维生与培育区',
   living: '04 人类生活区 · 客厅',

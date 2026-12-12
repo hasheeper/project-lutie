@@ -5,7 +5,7 @@ import { commitAction, contextFor, previewSlice, startNewRun } from '../src/game
 
 test('each room ends its opening with a choice and keeps a line from the played branch', async () => {
   const provider = new StaticContentProvider();
-  for (const [room, slice] of [['office',1], ['pool',1], ['living',1], ['dining',1], ['support',1], ['pool',40]]) {
+  for (const [room, slice] of [['office',1], ['wetdeck',1], ['bedroom',1], ['pool',1], ['living',1], ['dining',1], ['support',1], ['pool',40]]) {
     const run = commitAction(previewSlice(startNewRun(), slice), room);
     const play = await provider.generateSlice(contextFor(run));
     assert.ok(play.beats.length);
@@ -17,6 +17,7 @@ test('each room ends its opening with a choice and keeps a line from the played 
       assert.ok(choice.then.some(beat => beat.text === choice.snapshotQuote));
       assert.ok(choice.nodeId);
       for (const beat of path) {
+        if (room === 'office') assert.ok(!beat.glassTouch);
         assert.ok(EXPRESSIONS.includes(beat.expression));
         if (beat.body) assert.ok(BODY_CUES.includes(beat.body));
       }

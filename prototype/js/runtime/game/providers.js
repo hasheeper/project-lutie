@@ -49,7 +49,7 @@ export function validBeat(value) {
 }
 export const MAX_SCENE_CHOICES = 3;
 export function isSceneExitChoice({ intent, label, hint }) {
-    return intent === 'close' || /合上手记|结束(?:本场|场景|这次相处|桌旁的尝试)|离开(?:餐厨|房间|现场)|(?:向她|轻声|和她|与她)道别|说声(?:再见|晚安)|送她回(?:水里|池边|水池)|去水池边(?:[。！!]|$)|今天就(?:先)?到这里/.test(label + '\n' + hint) || label.trim() === '道别';
+    return intent === 'close' || /合上手记|结束(?:本场|场景|这次相处|桌旁的尝试)|离开(?:餐厨|客厅|卧室|(?:错层)?观察室|(?:维生与)?培育区|浅水平台|主水池|房间|现场)|(?:向她|轻声|和她|与她)道别|说声(?:再见|晚安)|送她回(?:水里|池边|水池)|去水池边(?:[。！!]|$)|今天就(?:先)?到这里/.test(label + '\n' + hint) || label.trim() === '道别';
 }
 export function sceneChoiceIndices(choices) {
     return choices.flatMap((choice, index) => isSceneExitChoice(choice) ? [] : [index]).slice(0, MAX_SCENE_CHOICES);
@@ -57,7 +57,7 @@ export function sceneChoiceIndices(choices) {
 export function requestsSceneClose(text) {
     const command = text.trim().replace(/[。！!…]+$/u, '').trim().replace(/[吧了]$/u, '').trim()
         .replace(/^(?:请|我想|我们|现在)?(?:就|先)?/u, '');
-    if (/^(?:(?:结束|收束)(?:这(?:一)?幕|本场|这场(?:戏|相处)?|这次相处|当前场景|这个场景)|合上手记|离开(?:餐厨|房间|现场)|(?:今天|这次)(?:就|先|就先)?到这里)$/u.test(command))
+    if (/^(?:(?:结束|收束)(?:这(?:一)?幕|本场|这场(?:戏|相处)?|这次相处|当前场景|这个场景)|合上手记|离开(?:餐厨|客厅|卧室|(?:错层)?观察室|(?:维生与)?培育区|浅水平台|主水池|房间|现场)|(?:今天|这次)(?:就|先|就先)?到这里)$/u.test(command))
         return true;
     return /^(?:我)?(?:先)?(?:收拾[^。！？?!]*)?(?:送(?:她|露缇|你)|把(?:她|露缇|你)送)回(?:到)?(?:池边|水池[边里]?|水里|去休息)(?:休息)?$/u.test(command);
 }
@@ -70,7 +70,7 @@ export class StaticContentProvider {
         else if (ctx.cycle >= 7)
             script = waningScript(ctx);
         else if (ctx.catalyst)
-            script = itemScene(ctx.catalyst.item, ctx.catalyst.seed);
+            script = itemScene(ctx.catalyst.item, ctx.catalyst.seed, ctx.actionTarget === 'outing' ? undefined : ctx.actionTarget);
         else if (ctx.outing && item)
             script = outingScene(ctx.outing, item);
         else

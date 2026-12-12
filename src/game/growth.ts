@@ -6,7 +6,7 @@ import { clampPoints, dominantAxis, validPoints, ZERO } from './spectrum.ts';
 
 const catalog = new Map<string, typeof NODES[number]>(NODES.map(entry => [entry.id, entry]));
 export const placeOf = (target: string | undefined): Place =>
-  target === 'dining' || target === 'living' ? 'living' :
+  target === 'bedroom' || target === 'dining' || target === 'living' ? 'living' :
     target === 'office' || target === 'support' || target === 'outing' ? target : 'pool';
 export const eventPoints = (web: WebV3, id: Id) => ({ ...ZERO, [dominantAxis(starMetrics(web, id).points)]: 12 });
 

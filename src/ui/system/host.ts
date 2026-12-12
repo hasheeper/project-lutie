@@ -19,6 +19,8 @@ export interface SystemHost {
     subscribe(fn: () => void): () => void;
   };
   records: GameStore;
+  hostedFolio?: Awaited<ReturnType<typeof import('../../hosted/bridge-client').connectHosted>>['hostedFolio'];
+  openLauncher?(): void;
   llmDebug?: LlmDebugBridge;
   legacy: boolean;
   confirm(options: { title: string; note: string; accept: string; cancel?: string; warning?: boolean }): Promise<boolean>;

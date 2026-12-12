@@ -98,7 +98,7 @@ export function startStage(L, consoleSignals, { deferLoop = false } = {}) {
     chamber.draw(t, dt, roomEye.x, roomEye.y);
     for (const { el, depth, inChamber } of layers) {
       if (el === portrait && chamber.active) continue;
-      if ((el === scene && chamber.active) || (el === shore && stage.dataset.room === 'office')) {
+      if (el === scene && chamber.active) {
         if (el.style.transform) el.style.transform = '';
         continue;
       }
@@ -119,11 +119,15 @@ export function startStage(L, consoleSignals, { deferLoop = false } = {}) {
   // A knock on the glass. Not while the pane is the map: she is not behind it then, and it is the model being touched.
   // Nor while it is the concept web, where a touch draws threads. The first knock she hears is noted there: a beat.
   stage.addEventListener('pointerdown', (e) => {
-    if (stage.dataset.route === 'title' || stage.dataset.routing || stage.hasAttribute('data-opening') || stage.hasAttribute('data-memory-replay') || stage.dataset.room === 'office'
+    if (stage.dataset.route === 'title' || stage.dataset.routing || stage.hasAttribute('data-opening') || stage.hasAttribute('data-memory-replay')
         || stage.dataset.title === 'open' || stage.dataset.title === 'leaving') return;
     const reaction = knock(L.store.get('mode'), !!e.target.closest('.w'));
     if (!reaction) return;
     const rigTouch = L.beginRigTouch?.(e);
+    if (stage.dataset.place === 'shore') {
+      if (rigTouch === 'tap') L.tapRig?.(e);
+      return;
+    }
     if (!e.button && e.isPrimary) L.Audio?.paneContact(rigTouch === 'pat_bell' || rigTouch === 'poke_cheek');
     if (rigTouch === 'pat_bell' || rigTouch === 'poke_cheek') return;
     L.Web.light(reaction.discovery);

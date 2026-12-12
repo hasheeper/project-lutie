@@ -23,7 +23,7 @@ function fixture() {
     const policy=app.agent.dispatch(state,event);
     let prepared;
     if (policy.lane==='direct_writer' || policy.stopAfter==='run_writer') {
-      const mode=action==='openDining'?'opening':policy.writer?.mode ?? requestedMode ?? 'continue';
+      const mode=action==='openScene'?'opening':policy.writer?.mode ?? requestedMode ?? 'continue';
       const request=policy.writer ?? {presetId:mode,mode,decision:mode,brief:mode==='opening'
         ? {focus:'光',relatedStars:['光'],direction:'看杯底的光',tone:'轻声',gmSuggestClose}
         : gmSuggestClose ? {gmSuggestClose} : null};
@@ -69,15 +69,15 @@ test('Only the current turn can suggest a pause, with independent GM concurrence
   const f=fixture();
   const raw=texts.continue+'<suggest_close>true</suggest_close>';
   const custom={pick:{kind:'custom',text:'听见杯沿的声音了吗？'}};
-  await f.issue('enterDining');
-  await f.issue('openDining');
-  await f.issue('respondDining',custom,'writer-only',{raw});
+  await f.issue('enterScene',{room:'dining'});
+  await f.issue('openScene');
+  await f.issue('respondScene',custom,'writer-only',{raw});
   assert.equal(f.run.turn.script.suggestClose,false);
-  await f.issue('respondDining',{pick:0},'option',{raw});
+  await f.issue('respondScene',{pick:0},'option',{raw});
   assert.equal(f.run.turn.script.suggestClose,true);
-  await f.issue('respondDining',custom,'gm-only',{gmSuggestClose:true});
+  await f.issue('respondScene',custom,'gm-only',{gmSuggestClose:true});
   assert.equal(f.run.turn.script.suggestClose,false);
-  await f.issue('respondDining',custom,'both',{raw,gmSuggestClose:true});
+  await f.issue('respondScene',custom,'both',{raw,gmSuggestClose:true});
   assert.equal(f.run.turn.script.suggestClose,true);
   assert.equal(f.run.turn.closingDecisionId,undefined);
   assert.equal(f.run.turn.choice,null);
@@ -93,11 +93,11 @@ test('Only the current turn can suggest a pause, with independent GM concurrence
 test('Explicit typed farewells commission a closing on the GM lane and keep the original player input',async()=>{
   for (const text of ['结束这一幕','收拾东西送她回池边']) {
     const f=fixture();
-    await f.issue('enterDining');
-    const opening=await f.issue('openDining');
+    await f.issue('enterScene',{room:'dining'});
+    const opening=await f.issue('openScene');
     const payload={pick:{kind:'custom',text}};
-    await assert.rejects(f.issue('respondDining',payload,'wrong-mode'));
-    const closed=await f.issue('respondDining',payload,'typed-close',{mode:'close'});
+    await assert.rejects(f.issue('respondScene',payload,'wrong-mode'));
+    const closed=await f.issue('respondScene',payload,'typed-close',{mode:'close'});
     const call=f.calls.at(-1);
     assert.equal(call.lane,'agent');
     assert.equal(call.presetId,'close');
@@ -112,19 +112,19 @@ test('Explicit typed farewells commission a closing on the GM lane and keep the 
 });
 for(const notesFirst of [false,true]) test('餐厨同一决定跨反序列化汇合一次，先收到'+(notesFirst?'结算':'末页'),async()=>{
   const f=fixture();
-  const entry=await f.issue('enterDining');
-  const opening=await f.issue('openDining');
+  const entry=await f.issue('enterScene',{room:'dining'});
+  const opening=await f.issue('openScene');
   assert.equal(opening.turn.beat,1);assert.deepEqual(opening.vitals,entry.vitals);
-  await f.issue('respondDining',{pick:{kind:'custom',text:'“回去”是什么意思？'}},'continue-1');
+  await f.issue('respondScene',{pick:{kind:'custom',text:'“回去”是什么意思？'}},'continue-1');
   assert.equal(f.run.turn.choice,null);
   if (notesFirst) {
-    await f.issue('respondDining',{pick:{kind:'custom',text:'先别回池边，晚安是什么意思？'}},'free-bye');
+    await f.issue('respondScene',{pick:{kind:'custom',text:'先别回池边，晚安是什么意思？'}},'free-bye');
     assert.equal(f.run.turn.closingDecisionId,undefined);
     assert.equal(f.calls.at(-1).presetId,'continue');
   }
   const original=f.run.turn.script.beats.length;
   const before=f.calls.length;
-  await f.issue('respondDining',{pick:{kind:'close'}},'bye');
+  await f.issue('respondScene',{pick:{kind:'close'}},'bye');
   assert.equal(f.run.turn.script.exitChoice.label,'合上手记');
   assert.ok(f.run.turn.script.beats.at(-1).choices.every(c=>c.label!=='合上手记'));
   assert.equal(f.run.turn.beat,original);

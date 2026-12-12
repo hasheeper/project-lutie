@@ -16,7 +16,7 @@ type Listener = (view: RunView, previous: RunView, events: readonly AnimationEve
 function cleanNote(value: unknown): string {
   return typeof value === 'string' ? Array.from(value.replace(/[\s\u0000-\u001f\u007f]+/gu,' ').trim()).slice(0,slotNoteLimit).join('') : '';
 }
-function metadata(state: GameV3, mode: Config['mode']) {
+export function metadata(state: GameV3, mode: Config['mode']) {
   const { run } = state;
   const turn = run.phase === 'prelude' ? playScene(state).run.turn : run.turn;
   const shot = turn && sceneLocation(turn);

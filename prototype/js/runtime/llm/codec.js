@@ -136,7 +136,7 @@ export function parseEndingArchiveNote(text) {
     return { gmNote: gmNote.trim() };
 }
 export const parseSeasonSettlement = (text) => objectJson(extractXmlBlock(text, 'season_settlement'));
-export function parseWriterTurn(text, opening = false, hosted = false) {
+export function parseWriterTurn(text, opening = false, hosted = false, allowGlass = true) {
     const source = text
         .replace(/<planning\b[^>]*>[\s\S]*?<\/planning\s*>/gi, '')
         .replace(/<scene_plan\b[^>]*>[\s\S]*?<\/scene_plan\s*>/gi, '');
@@ -162,6 +162,8 @@ export function parseWriterTurn(text, opening = false, hosted = false) {
         const lineText = /<text\b/i.test(raw) ? extractXmlBlock(raw, 'text') : raw;
         if (/<\/?(?:exp-think|cue|text|beat|planning|scene_plan)\b/i.test(lineText))
             throw new SyntaxError('幕正文含有未闭合的控制标签');
+        if (!allowGlass)
+            attrs.glass = 'false';
         return normalizeBeat(attrs, lineText);
     });
     if (extractXmlBlocks(source, 'choices').length) {

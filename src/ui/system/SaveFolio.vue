@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue';
+import type { Folio, FolioRequest } from '@koma/protocol';
+import { computed, nextTick, onMounted, ref, shallowRef } from 'vue';
 import { slotIds, slotNoteLimit, type Slot } from '../../browser/store-v3';
 import type { SystemHost } from './host';
 import { dateLabel, hydration, pad, summary, useSaveTools } from './save-tools';
@@ -22,7 +23,33 @@ const { db, revision, message, file, report, ask, backup, importFile } = useSave
 const mode = ref<Mode>('load'), titleOnly = ref(false), visible = ref(false);
 const editing = ref(''), draft = ref('');
 const current = computed(() => tabs.findIndex(tab => tab.key === mode.value));
+type Card = Pick<Slot,'id'|'note'|'meta'|'savedAt'> & {version?:string;atHead?:boolean};
+const remote = shallowRef<Folio>();
+const busy = ref(false);
+async function sync(operation:FolioRequest['operation'], id?:string, version?:string|null, note?:string) {
+  if (!host.hostedFolio || busy.value) return false;
+  busy.value = true;
+  try {
+    remote.value = await host.hostedFolio(operation,id,version,note);
+    return true;
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : '留影同步失败，请重新打开留影簿。';
+    return false;
+  } finally {
+    busy.value = false;
+  }
+}
 const records = computed(() => {
+  if (remote.value) {
+    const data = remote.value;
+    const current = data.auto.meta as Slot['meta'];
+    const cards = slotIds.map((id,i) => {
+      const entry = data.slots.find(item => item.id === id);
+      const slot: Card | undefined = entry && {...entry,meta:entry.summary.meta as Slot['meta']};
+      return {id,number:pad(i+1),slot};
+    });
+    return {current,auto:current,reset:false,feature:current,savedAt:data.savedAt,recording:true,corrupt:null,cards};
+  }
   void revision.value;
   const current = db.currentMeta, auto = db.autoMeta;
   return { current, auto, reset:db.canReset, feature:auto ?? current, savedAt:db.savedAt, recording:db.autoRecord, corrupt:db.corrupt,
@@ -48,6 +75,10 @@ function open(initialMode: Mode = 'save', options?: {fromTitle?: boolean}) {
   if (host.stage.dataset.modal) return;
   titleOnly.value = Boolean(options?.fromTitle || host.inTitleMenu());
   select(titleOnly.value && initialMode === 'save' ? 'load' : initialMode);
+  if (host.hostedFolio && !busy.value) {
+    remote.value = undefined;
+    void sync('list');
+  }
   host.store.set('view','human');
   host.store.set('mode','folio');
 }
@@ -65,13 +96,20 @@ const close = useSheet(host, root, {
 onMounted(host.mountFolioGlass);
 defineExpose({open,close,toggle,isOpen});
 
-async function act(id: string, slot?: Slot) {
-  if (!visible.value || editing.value) return;
+async function act(id: string, slot?: Card) {
+  if (!visible.value || editing.value || busy.value) return;
   const auto = id === 'auto';
   const saved = auto ? records.value.auto : slot?.meta;
   const name = auto ? '自动留影' : '留影 ' + pad(slotIds.indexOf(id)+1);
   if (mode.value === 'load') {
-    if (!saved || !await ask('回到这张留影？', summary(saved,host) + '。静置柜与历代档案合并保留。','读取' + name)) return;
+    const effect = host.hostedFolio
+      ? (auto || slot?.atHead ? '。继续这条分支的最新进度。' : '。将从这张留影新建分支，原进度保留。')
+      : '。静置柜与历代档案合并保留。';
+    if (!saved || !await ask('回到这张留影？', summary(saved,host) + effect,'读取' + name)) return;
+    if (host.hostedFolio) {
+      if (auto || await sync('load',id,slot?.version)) host.enterLoaded();
+      return;
+    }
     const ok = host.restore(() => db.load(id));
     report(ok,'已读取' + name);
     if (ok) host.enterLoaded();
@@ -79,15 +117,22 @@ async function act(id: string, slot?: Slot) {
     const now = summary(records.value.current,host);
     const note = saved ? '原留影：' + summary(saved,host) + '。此刻：' + now + '。' : now + '。将此刻的画面封存于此。';
     if (!await ask(saved ? '更新' + name + '？' : '封存' + name + '？',note,saved ? '确认更新' : '封存此刻',!!saved)) return;
+    if (host.hostedFolio) {
+      if (!auto && await sync('save',id,slot?.version ?? null)) report(true,name + '已封存');
+      return;
+    }
     report(auto ? db.saveNow() : db.saveSlot(id), name + '已封存');
   }
 }
-async function remove(slot: Slot) {
+async function remove(slot: Card) {
   if (!await ask('取出这张留影？',summary(slot.meta,host) + '。这张留影与便签将一同删除。','删除留影',true)) return;
-  report(db.deleteSlot(slot.id),'留影已删除');
+  if (host.hostedFolio) {
+    if (!await sync('delete',slot.id,slot.version)) return;
+    report(true,'留影已删除');
+  } else report(db.deleteSlot(slot.id),'留影已删除');
   nextTick(() => focus(mode.value === 'save' ? '[data-slot="' + slot.id + '"] .folio-main' : '[data-folio-mode="load"]'));
 }
-function edit(slot: Slot) {
+function edit(slot: Card) {
   editing.value = slot.id;
   draft.value = slot.note ?? '';
   nextTick(() => focus('.folio-note-editor input'));
@@ -99,10 +144,12 @@ function updateDraft(event: Event) {
   if (input.value !== value) input.value = value;
   draft.value = value;
 }
-function finishNote(save: boolean) {
+async function finishNote(save: boolean) {
   const id = editing.value;
   if (save) {
-    const ok = db.setSlotNote(id,draft.value);
+    const version = remote.value?.slots.find(slot => slot.id === id)?.version;
+    const ok = host.hostedFolio ? await sync('note',id,version,draft.value) : db.setSlotNote(id,draft.value);
+    if (host.hostedFolio && !ok) return;
     report(ok,'便签已收好');
     if (!ok) return;
   }
@@ -133,7 +180,19 @@ async function clearAll() {
   <SheetNav label="留影分页" prefix="folioNav" :pages="tabs" :marks="marks" :positions="host.folioNav"
     :current="current" :disabled="titleOnly ? 0 : undefined" @select="select(tabs[$event].key)" />
   <div v-if="visible" class="folio-sheet__pages" role="tabpanel" :aria-label="tabs[current].zh">
-    <template v-if="mode !== 'archive'">
+    <div v-if="host.hostedFolio && mode === 'archive'" class="folio-archive">
+      <h3 class="sect"><b>记录</b></h3>
+      <div class="row"><svg class="row__mark" viewBox="0 0 24 24" aria-hidden="true"><path :d="MARK.drop"/></svg>
+        <span class="row__name">自动留影随当前分支更新</span></div>
+      <h3 class="sect"><b>Koma Stage</b></h3>
+      <div class="row"><svg class="row__mark" viewBox="0 0 24 24" aria-hidden="true"><path :d="MARK.depth"/></svg>
+        <span class="row__name">会话、分支与手动快照</span>
+        <button class="folio-action" @click="host.openLauncher?.()">返回启动器</button></div>
+    </div>
+    <div v-else-if="host.hostedFolio && !remote" class="folio-archive">
+      <button v-if="!busy" class="folio-action" @click="sync('list')">重新读取</button>
+    </div>
+    <template v-else-if="mode !== 'archive'">
       <h3 class="sect"><b>自动留影</b><i class="folio-dot" :data-recording="records.recording" role="img"
         :aria-label="records.recording ? '自动记录开启' : '自动记录暂停'" :title="records.recording ? '自动记录开启' : '自动记录暂停'"></i></h3>
       <div v-if="records.corrupt !== null" class="folio-auto is-corrupt">
@@ -148,10 +207,11 @@ async function clearAll() {
           <p class="folio-quote" :title="records.feature.excerpt">「{{ records.feature.excerpt }}」</p>
         </div>
         <time>{{ dateLabel(records.savedAt) }}</time>
-        <button class="folio-action" :disabled="!!editing || (mode === 'load' && !records.auto)" @click="act('auto')">{{ mode === 'save' ? '更新自动档' : '读取自动档' }}</button>
+        <span v-if="host.hostedFolio && mode === 'save'" class="folio-action">已自动记录</span>
+        <button v-else class="folio-action" :disabled="busy || !!editing || (mode === 'load' && !records.auto)" @click="act('auto')">{{ mode === 'save' ? '更新自动档' : '读取自动档' }}</button>
       </div>
       <h3 class="sect"><b>手动留影</b></h3>
-      <div class="folio-grid" aria-label="手动留影">
+      <div class="folio-grid" :inert="busy" aria-label="手动留影">
         <article v-for="{id,number,slot} in records.cards" :key="id" :data-slot="id" class="folio-card" :class="{'is-blank':!slot}">
           <button class="folio-main" :disabled="(!slot && mode === 'load') || !!editing"
             :aria-describedby="slot && editing !== id ? id+'-description' : undefined"

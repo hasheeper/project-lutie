@@ -413,7 +413,7 @@ test('DEMO first visit to each room plays its authored intro script before rotat
   const fresh = game.startNewRun();
   const introCheck = [
     ['pool', /脚趾，在水里/],
-    ['office', /十二毫米|手，过不去/],
+    ['office', /一起走进错层观察室|并肩的影子/],
     ['support', /柱子里面，也是我吗/],
     ['living', /书里画的这片海/],
     ['dining', /焦糖布丁/],

@@ -33,7 +33,7 @@ export function installTheatre(L, game, {
     const epoch=hosted.sessionEpoch, head=hosted.checkpointId;
     const receipt=await hostedFlow.run(action,payload);
     if (epoch!==hosted.sessionEpoch) return false;
-    if (!receipt && action==='respondDining' && head===hosted.checkpointId && phase==='choice') {
+    if (!receipt && action==='respondScene' && head===hosted.checkpointId && phase==='choice') {
       frame=null;
       render(true);
     }
@@ -204,7 +204,7 @@ export function installTheatre(L, game, {
     const controller=new AbortController();
     journalDialog=controller;
     void hostedFlow.recover(failure.error,controller.signal,'这一页手记还没有写好',{
-      label:'使用本地手记继续',run:signal=>hosted.command('finishDiningNotesLocally',{decisionId:turn.closingDecisionId},signal),
+      label:'使用本地手记继续',run:signal=>hosted.command('finishSceneNotesLocally',{decisionId:turn.closingDecisionId},signal),
     }).then(retry=>{
       if (journalDialog===controller) journalDialog=undefined;
       if (retry===true && journalFailure===failure && game.get().turn?.journalRequested) void retryJournal(turn);
@@ -216,7 +216,7 @@ export function installTheatre(L, game, {
     const failed=journalFailure;
     journalFailure=undefined;
     syncJournal(turn);
-    if (!await hostedAction('retryDiningNotes',{decisionId:turn.closingDecisionId}) &&
+    if (!await hostedAction('retrySceneNotes',{decisionId:turn.closingDecisionId}) &&
         game.get().turn?.closingDecisionId===turn.closingDecisionId && game.get().turn?.journalRequested && !journalFailure) {
       journalFailure=failed ?? {id:turn.closingDecisionId,offered:true};
       syncJournal(game.get().turn);
@@ -459,7 +459,7 @@ export function installTheatre(L, game, {
   async function begin(instant = false) {
     if (game.get().phase !== 'prelude' || (!instant && L.store.get('mode') !== 'observe')) return false;
     clearInterval(tick);
-    if (hosted) return theatreBlocked() ? false : hostedAction('openDining');
+    if (hosted) return theatreBlocked() ? false : hostedAction('openScene');
     if (seasonFlow?.shouldOpen(game.get())) {
       if (L.Title?.inMenu()) return false;
       await seasonFlow.open();
@@ -509,7 +509,7 @@ export function installTheatre(L, game, {
       body: beat.body,
       quietBody: !!instant,
       speechPulse: beat.speaker === 'lutie' && !instant,
-      glassTouch: beat.glassTouch !== undefined ? beat.glassTouch : false,
+      glassTouch: L.Shore.place() ? false : beat.glassTouch ?? false,
       pulse: !!beat.pulse,
     });
     else L.store.set('mood', expression);
@@ -593,7 +593,7 @@ export function installTheatre(L, game, {
       : phase !== 'choice' || !choicesEl.classList.contains('is-open')) return;
     closeChoices();
     freeField.blur();
-    if (hosted) return hostedAction('respondDining',{pick:choice});
+    if (hosted) return hostedAction('respondScene',{pick:choice});
     else await seasonFlow.pick(choice, lookback);
   }
 
@@ -686,7 +686,7 @@ export function installTheatre(L, game, {
       try {
         if (!instant) await flyLedger();
         if (game.get().turn === run.turn && game.get().phase === 'settle') {
-          if (hosted) await hostedAction('openDiningWeb'); else game.update(enterWebStep);
+          if (hosted) await hostedAction('openSceneWeb'); else game.update(enterWebStep);
         }
       } finally { departing = false; }
     }
@@ -703,7 +703,7 @@ export function installTheatre(L, game, {
         const now = game.get();
         if (!ok || game.records?.sessionEpoch !== epoch || now.runIndex !== run.runIndex || now.slice !== run.slice || now.phase !== 'web_step') return;
       }
-      if (hosted) { if (await hostedAction('finishDiningSeason')) L.Web.close(); }
+      if (hosted) { if (await hostedAction('finishSceneSeason')) L.Web.close(); }
       else if (seasonFlow?.shouldFinish(run)) await seasonFlow.finish();
       else if (closeSeason) await closeSeason();
       else {
@@ -875,7 +875,7 @@ export function installTheatre(L, game, {
         } else if (hosted) {
           const turn=game.get().turn;
           if (turn.journalRequested) void retryJournal(turn);
-          else void hostedAction(turn.closingDecisionId?.startsWith('local/')?'finishDiningNotesLocally':'completeScene',{decisionId:turn.closingDecisionId});
+          else void hostedAction(turn.closingDecisionId?.startsWith('local/')?'finishSceneNotesLocally':'completeScene',{decisionId:turn.closingDecisionId});
         } else game.update(settleWithLedger);
         break;
       case 'choice':

@@ -1,3 +1,4 @@
+import type {Folio,FolioRequest} from '@koma/protocol'
 import {
   down,
   hello,
@@ -98,6 +99,21 @@ export async function connectHosted() {
   let modelSettings: { id: string; finish: () => void } | undefined
   const pending = new Map<string, { resolve: (r: Receipt) => void; reject: (e: Error) => void }>()
   const scope = () => identity.parse(snapshot)
+  const requests=new Map<string,(folio?:Folio,error?:string)=>void>()
+  function hostedFolio(operation:FolioRequest['operation'],slot?:string,version?:string|null,note?:string) {
+    const requestId=crypto.randomUUID()
+    return new Promise<Folio>((resolve,reject)=>{
+      const timer=setTimeout(()=>requests.get(requestId)?.(undefined,'读取超时，请重新打开留影簿。'),12000)
+      requests.set(requestId,(folio,error)=>{
+        clearTimeout(timer)
+        requests.delete(requestId)
+        if (folio) resolve(folio)
+        else reject(new Error(error || '留影已更新，请重新打开留影簿。'))
+      })
+      port.postMessage({...scope(),type:'ui.folio',requestId,expectedCheckpointId:snapshot.checkpointId,
+        operation,slot,version,note} satisfies FolioRequest)
+    })
+  }
   function cancel(except?: string) {
     localEpoch++
     lastBackgroundError = undefined
@@ -125,6 +141,10 @@ export async function connectHosted() {
     if (!v.success) return
     const m = v.data
     if (m.mountId !== mountId || m.sessionId !== snapshot.sessionId) return
+    if (m.type==='ui.folio.result') {
+      requests.get(m.requestId)?.(m.folio,m.error)
+      return
+    }
     if (m.type === 'replace' || m.type === 'commit') {
       const replace = m.type === 'replace'
       if (
@@ -186,7 +206,7 @@ export async function connectHosted() {
       type: 'command', ...scope(), clientRequestId: id,
       expectedCheckpointId: snapshot.checkpointId, action, payload,
     }
-    const timeout = ['openDining','respondDining','finishDiningSeason','whisper'].includes(action) ? 1_200_000 : 15_000
+    const timeout = ['openScene','respondScene','finishSceneSeason','whisper'].includes(action) ? 1_200_000 : 15_000
     return (signal?: AbortSignal, fresh=false): Promise<Receipt> => {
       if (epoch !== localEpoch) return Promise.reject(new DOMException('已切换观测', 'AbortError'))
       if (fresh) id=crypto.randomUUID()
@@ -252,6 +272,9 @@ export async function connectHosted() {
   port.postMessage({ type: 'ready', ...scope() })
   return {
     hosted: true,
+    entryIntent:msg.entryIntent,
+    hostedFolio,
+    openLauncher:()=>port.postMessage({...scope(),type:'ui.launcher'}),
     capabilities: msg.capabilities,
     command,
     prepareCommand,
@@ -308,7 +331,9 @@ export async function connectHosted() {
         return false
       }
     },
-    hasAuto: true,
+    get hasAuto() {
+      return snapshot.checkpoints.length > 1 || snapshot.branches.length > 1 || view.prologueSeen
+    },
     slots: [],
     config: { mode: 'hosted' },
     demoStart: true,

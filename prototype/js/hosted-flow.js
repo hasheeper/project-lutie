@@ -1,8 +1,8 @@
 import { requestsSceneClose } from './runtime/game/providers.js';
 
 const screens = {
-  openDining: '正在写下相处的第一幕',
-  finishDiningSeason: '正在整理本季星图',
+  openScene: '正在写下相处的第一幕',
+  finishSceneSeason: '正在整理本季星图',
 };
 
 export function createHostedFlow(L, game) {
@@ -16,7 +16,7 @@ export function createHostedFlow(L, game) {
   function loading(action, signal) {
     const title = screens[action];
     const overlay = title && L.AgentPresence.showTransition({title,signal,steps:[{id:'work',label:title,state:'active'}]});
-    const dialogue = action === 'respondDining' || action === 'whisper';
+    const dialogue = action === 'respondScene' || action === 'whisper';
     if (dialogue) L.AgentPresence.showDialogLoading();
     return async () => {
       if (overlay) await overlay.hide({instant:true});
@@ -83,13 +83,13 @@ export function createHostedFlow(L, game) {
     const controller = new AbortController(), {signal} = controller;
     active = controller;
     const request = game.prepareCommand(action,payload);
-    const dialogue = action === 'respondDining';
+    const dialogue = action === 'respondScene';
     const head = game.checkpointId;
     const choice=typeof payload.pick==='number' ? game.chamber.turn?.script?.beats.at(-1)?.choices?.[payload.pick] : undefined;
     const typedClose=payload.pick?.kind==='custom' && requestsSceneClose(payload.pick.text);
-    const exit = action==='openDining' ? {label:'取消入场',run:signal=>game.command('returnBeforeEntry',{openingAction:action},signal)}
-      : dialogue && (payload.pick?.kind==='close' || choice?.intent==='close' || typedClose) ? {label:'使用本地默认继续',run:signal=>game.command('respondDiningLocally',payload,signal)}
-      : action==='finishDiningSeason' ? {label:'使用本地默认继续',run:async signal=>{await game.command('finishDiningSeasonLocally',{},signal);L.Web.close();}}
+    const exit = action==='openScene' ? {label:'取消入场',run:signal=>game.command('returnBeforeEntry',{openingAction:action},signal)}
+      : dialogue && (payload.pick?.kind==='close' || choice?.intent==='close' || typedClose) ? {label:'使用本地默认继续',run:signal=>game.command('respondSceneLocally',payload,signal)}
+      : action==='finishSceneSeason' ? {label:'使用本地默认继续',run:async signal=>{await game.command('finishSceneSeasonLocally',{},signal);L.Web.close();}}
       : undefined;
     let fresh=false;
     try {

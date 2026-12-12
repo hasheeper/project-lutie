@@ -1,5 +1,5 @@
 import type { Action, GameV3, Impact, RunV3 } from './core-types.ts';
-import { DESTINATIONS, checkOuting, outingCost } from './outings.ts';
+import { DESTINATIONS, canCarryItem, checkOuting, outingCost } from './outings.ts';
 import { changeReading, hydBand, pressBand } from './readings.ts';
 import { AIR, ROOMS, clamp, type Vitals } from './state.ts';
 
@@ -15,7 +15,7 @@ export function actionProblem(run: RunV3, action: Action): string | undefined {
   if (action.kind !== 'room' || !Object.hasOwn(ROOMS, action.room)) return '未知观测区域';
   const room = ROOMS[action.room];
   if (run.vitals.hydCap < room.need || (room.shore && run.vitals.hyd <= 20)) return '凝润不足';
-  if (action.itemId && !run.items.some(item => item.id === action.itemId && item.room === action.room)) return '信物不在此处';
+  if (action.itemId && !run.items.some(item => item.id === action.itemId && canCarryItem(item, action.room))) return '信物不在此处';
 }
 
 export function entryDelta(run: RunV3, action: Action): VitalDelta {
@@ -25,6 +25,7 @@ export function entryDelta(run: RunV3, action: Action): VitalDelta {
       ? { ...cost, press: cost.press - 8 } : cost;
   }
   const room = ROOMS[action.room];
+  if (action.room === 'wetdeck') return { hyd: room.hyd, press: room.press };
   const air = AIR[run.air];
   const mist = room.shore && run.research.claimed.includes('local_mist_seat') ? 0.8 : 1;
   return {

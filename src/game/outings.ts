@@ -129,7 +129,21 @@ export function itemTemplate(id?: string) {
   const template = id && templates.get(id);
   return template ? {...template, sensory:sensory[template.templateId], aliases:itemAliases[template.templateId] ?? []} : undefined;
 }
+const extraDestinations: Partial<Record<RoomId, readonly string[]>> = {
+  wetdeck: ['shell-chime', 'ocean-shell', 'tide-mirror'],
+  bedroom: ['lamp-prism', 'picture-leaf', 'field-scope'],
+};
+
+export function canCarryItem(item: { room?: unknown; templateId?: unknown } | undefined, room: unknown) {
+  if (!item || typeof room !== 'string') return false;
+  if (item.room === room) return true;
+  return typeof item.templateId === 'string' && Object.hasOwn(extraDestinations, room)
+    && extraDestinations[room as RoomId]!.includes(item.templateId);
+}
+
 const TABLES: Record<RoomId, [number, number, number][]> = {
+  wetdeck: [[-2.30, 0.73, 0.175]],
+  bedroom: [[5.82, 0.60, 2.66]],
   pool: [
     [-2.4, 0.9, 0.3],
     [-3.8, 0.9, 0.15],
@@ -192,7 +206,7 @@ export function itemSeed(item: PlacedItem) {
   return template ? { hostId: template.hostId, nodeId: template.target } : null;
 }
 export function catalystFor(s: RunState, room: RoomId, id?: string) {
-  const candidates = s.items.filter((i) => i.room === room && (!id || i.id === id));
+  const candidates = s.items.filter((i) => id ? i.id === id && canCarryItem(i, room) : i.room === room);
   for (const item of candidates) {
     const seed = matchingSeeds(s.web, { room, item })[0];
     if (seed) return { item, seed };

@@ -5,15 +5,16 @@ import {fileURLToPath} from 'node:url'
 import {compileWriterPreset} from '@koma/protocol'
 import {extension as app} from '../dist-koma/lutie.koma-app/server/index.mjs'
 import {writerAssembly} from '../src/koma-app/text-pipeline.ts'
+import {ROOM_NAMES} from '../src/game/state.ts'
 import {ages} from '../src/llm/prompts.ts'
 import {compileRoomSceneContext} from '../src/llm/context.ts'
 
 const books=readLoreBooks(fileURLToPath(new URL('../dist-koma/lutie.koma-app/lorebooks/',import.meta.url)))
 const writer=(state,event,call)=>app.agent.projectWriter(state,event,call,books)
-const initial=()=>app.apply(app.initial(),'enterDining',{},'floor').state
+const initial=()=>app.apply(app.initial(),'enterScene',{room:'dining'},'floor').state
 const get=(assembly,book,id)=>assembly.loreBooks.find(b=>b.bookId===book).entries.find(e=>e.id===id)
 function room(run) {return writerAssembly('opening',run,compileRoomSceneContext(run),[],'坐下来',undefined,books)}
-const opening={action:'openDining',payload:{},clientRequestId:'a'}
+const opening={action:'openScene',payload:{},clientRequestId:'a'}
 
 test('installed work sends complete current-room facts once and omits empty memories and objects',()=>{
   const s=initial(),run=s.game.run
@@ -73,4 +74,40 @@ test('only declared GM entries can be lit, once per zone and before the same Wri
   const args={presetId:'opening',mode:'opening',decision:'opening',brief:{focus:'光',relatedStars:['光'],direction:'谈谈海路',tone:'轻声'}}
   assert.ok(!get(writer(state,opening,args),'norrens','mist-sea').active)
   assert.ok(get(writer(next,opening,args),'norrens','mist-sea').active)
+})
+
+test('each room has one physical habitat note, one age note and the matching camera and channel mask',()=>{
+  const brief={focus:'光',relatedStars:['光'],direction:'看光',tone:'轻声'}
+  const call={presetId:'opening',mode:'opening',decision:'opening',brief}
+  const raw='<beat speaker="lutie" glass="true">光。</beat><choices>[{"label":"伸手","hint":"触碰"}]</choices>'
+  for(const [key,name] of Object.entries(ROOM_NAMES)) {
+    const state=app.apply(app.initial(),'enterScene',{room:key},'entry').state
+    assert.equal(state.zone.title,name)
+    const assembly=writer(state,opening,call)
+    const notes=assembly.loreBooks.find(book=>book.bookId==='habitat').entries.filter(e=>e.active)
+    assert.deepEqual(notes.filter(e=>e.folderPath.includes('观察舱分区')).map(e=>e.id),[key])
+    const text=compileWriterPreset(assembly).messages.map(m=>m.content).join('\n')
+    for(const note of [get(assembly,'habitat',key),get(assembly,'habitat','year-2')])
+      assert.equal(text.split(note.content).length,2,key)
+    assert.ok(!assembly.slots.character_and_scene.some(item=>item.id==='place'))
+    assert.equal(assembly.history.length,0)
+    const gm=app.agent.projectContext(state,opening).场景
+    assert.equal(gm.地点,name)
+    assert.equal(gm.隔窗,false)
+    const {value,mutation}=assembly.decode(raw)
+    assert.equal(value.beats[0].glassTouch,false)
+    const opened=app.apply(state,'openScene',{},'start',mutation.prepared).state
+    const scene=app.projectView(opened).hud.scene
+    assert.equal(scene.where,name)
+    assert.equal(scene.beats[0].glassTouch,false)
+    assert.deepEqual(scene.location,key==='pool'?{kind:'window'}:{kind:'room',room:key})
+    if(key==='office') {
+      assert.equal(gm.同室,true)
+      assert.match(get(assembly,'habitat',key).content,/已经离水/)
+      const late={...state,game:{...state.game,run:{...state.game.run,cycle:7}}}
+      const window=writer(late,opening,call)
+      assert.ok(get(window,'habitat','window').active && !get(window,'habitat','office').active)
+      assert.equal(window.decode(raw).value.beats[0].glassTouch,true)
+    }
+  }
 })

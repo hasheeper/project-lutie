@@ -19,6 +19,8 @@ import { sceneArt } from './scene-backgrounds.js';
   'use strict';
 
   const ROOMS = {
+    wetdeck: '01 浅水平台',
+    bedroom: '04 人类生活区 · 卧室',
     office: '02 错层观察室',
     living: '04 人类生活区 · 客厅',
     dining: '04 人类生活区 · 餐厨',
@@ -26,6 +28,8 @@ import { sceneArt } from './scene-backgrounds.js';
   };
   /* Drawn rooms, by key: a path or address. */
   const ART = {
+    wetdeck: sceneArt.wetdeck,
+    bedroom: sceneArt.bedroom,
     office: sceneArt.office,
     living: sceneArt.living,
     dining: sceneArt.dining,
@@ -47,8 +51,7 @@ import { sceneArt } from './scene-backgrounds.js';
   /** Apply the room at the midpoint of a crossing, or immediately for direct previews. */
   function set(key) {
     place = key;
-    // 02 is filmed from the empty terminal. Its plate is shared by the scene and the replay.
-    stage.querySelector('.lutie').hidden = key === 'office';
+    L.setGlassTouch?.(false);
     stage.dataset.place = key ? 'shore' : 'window';
     if (key) stage.dataset.room = key;
     else delete stage.dataset.room;

@@ -23,7 +23,9 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
   ];
 
   const ROOM_LABEL = {
-    pool: '01 水域与亲水台',
+    pool: '01 主水池',
+    wetdeck: '01 浅水平台',
+    bedroom: '04 人类生活区 · 卧室',
     office: '02 错层观察室',
     support: '03 维生与培育区',
     living: '04 人类生活区 · 客厅',

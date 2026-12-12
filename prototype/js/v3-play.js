@@ -101,12 +101,12 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     return preparedScenes.get(state);
   }
 
-  const ROOM_CODES = { pool: '01', office: '02', support: '03', living: '04', dining: '04' };
+  const ROOM_CODES = { pool: '01', wetdeck: '01', bedroom: '04', office: '02', support: '03', living: '04', dining: '04' };
   const AIR_LABELS = { still: '静水恒温', mist: '漫雾同居', tide: '以太潮汐' };
   const pad2 = n => String(n ?? 0).padStart(2, '0');
 
   async function depart(action,origin) {
-    if (game.hosted && (action.kind!=='room' || action.room!=='dining' || getRun().cycle>=7)) return observeOnly();
+    if (game.hosted && action.kind!=='room') return observeOnly();
     if (L.Passage.busy()) return;
     const run=getRun(), est=estimate(run,action);
     if (!est.allowed) return;
@@ -161,14 +161,16 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     const stillCurrent = () => game.sessionEpoch === epoch && getRun().slice === run.slice && getRun().phase === run.phase;
     if (!ok || !stillCurrent() || L.store.get('mode')!=='map') return;
     if (game.hosted) {
-      const entered = await hostedFlow.run('enterDining',action.itemId ? {itemId:action.itemId} : {}, async send => {
+      const room = cameraKey(sceneLocation({target:action.room}, run.cycle));
+      const payload = {room:action.room, ...(action.itemId && {itemId:action.itemId})};
+      const entered = await hostedFlow.run('enterScene',payload, async send => {
         let receipt, failure;
-        const ready=L.Shore.prepare('dining').then(async () => {
+        const ready=L.Shore.prepare(room).then(async () => {
           if (L.Passage.busy() && stillCurrent() && L.store.get('mode')==='map') receipt=await send();
         }).catch(error=>{failure=error;});
         await L.Passage.cross('map',()=>{
-          if (receipt && game.sessionEpoch===epoch) { L.Map.close(); L.Shore.restore('dining'); }
-        },{origin,room:'dining',ready});
+          if (receipt && game.sessionEpoch===epoch) { L.Map.close(); L.Shore.restore(room); }
+        },{origin,room,ready});
         if (failure) throw failure;
         return receipt;
       });
@@ -276,7 +278,8 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     commitAction:(s,room,id)=>E.commitAction(s,roomAction(room,id)),commitOuting:(s,dest,mode)=>E.commitAction(s,tripAction(dest,mode)),
     carryForward:E.carryForward, enterWebStep:E.enterWebStep,finishWebStep:E.advanceSlice,settleWithLedger:sample.settle ?? E.settleSlice,
     closeSeason:showcaseFlow?.finishSeason,
-    sceneRoom:run=>game.hosted ? 'dining' : run.phase==='prelude' ? (flow?.shouldOpen(run) ? cameraKey(sceneLocation(run.turn, run.cycle)) : game.select(preparePrelude).room) : cameraKey(game.get().scene?.location),
+    sceneRoom:run => run.phase !== 'prelude' ? cameraKey(game.get().scene?.location)
+      : game.hosted || flow?.shouldOpen(run) ? cameraKey(sceneLocation(run.turn, run.cycle)) : game.select(preparePrelude).room,
     sceneText, gains, prepareScene:()=>game.select(preparePrelude),
     previewChoice:(_,k)=>game.hosted ? getRun() : game.select(s=>E.applyChoice(s,k).run),
     choiceImpact(host,k) {

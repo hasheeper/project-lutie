@@ -1,8 +1,8 @@
 import { sceneArt as defaultArt } from './scene-backgrounds.js';
-import { AIR, ROOMS as ROOM_ACCESS, capOf } from './runtime/game/state.js';
+import { AIR, ROOM_NAMES, ROOMS as ROOM_ACCESS, capOf } from './runtime/game/state.js';
 import { bindForecastIntent, forecastRows } from './forecast-display.js';
 import { AIRS, briefAtmosphere, stageOf } from './season-brief.js';
-import { DESTINATIONS, OUTING_MODES } from './runtime/game/outings.js';
+import { canCarryItem, DESTINATIONS, OUTING_MODES } from './runtime/game/outings.js';
 
 /* LUTIE OS — Live MAP Wings Controller.
    Left Wing: Editorial Season Briefing (atmospheric thumb + lead copy + 3 telemetry rows) + 3 stacked horizontal Climate Capsules.
@@ -27,17 +27,25 @@ export function installConsoleMap(L, game, {
   const ROOM_META = {
     pool: {
       code: '01',
-      name: '水域与亲水台',
+      name: '主水池',
       en: 'AQUATIC HABITAT · WATERFRONT POOL',
       art: sceneArt.pool,
       poem: '在恒温的水光之中，\n她第一次记住了安心的轮廓。',
+    },
+    wetdeck: {
+      code: '01', name: '浅水平台', en: 'AQUATIC HABITAT · SHALLOW DECK',
+      art: sceneArt.wetdeck, poem: '坐在浅台边，\n脚下的水漫过一级台阶。',
+    },
+    bedroom: {
+      code: '04', name: '人类生活区 · 卧室', en: 'HUMAN HABITAT · BEDROOM',
+      art: sceneArt.bedroom, poem: '床头留一盏小灯，\n夜色落在柔软的织物上。',
     },
     office: {
       code: '02',
       name: '错层观察室',
       en: 'OBSERVATION DECK · GALLERY',
       art: sceneArt.office,
-      poem: '隔着弧形玻璃的对望，\n让两个世界有了彼此的倒影。',
+      poem: '两人并肩坐在灯下，\n弧窗映出书桌与身后的水光。',
     },
     support: {
       code: '03',
@@ -63,7 +71,6 @@ export function installConsoleMap(L, game, {
   };
 
   if (sceneArt) for (const [key, room] of Object.entries(ROOM_META)) room.art = sceneArt[key];
-  let subspace = null;
   const DEST_NOTES = {
     street: '沿港商业街与甜食铺，常能带回温和的生活小物。',
     shoal: '潮水从浅湾退去，湿沙与海玻璃留在灯塔下。',
@@ -307,11 +314,9 @@ export function installConsoleMap(L, game, {
     const meta = ROOM_META[roomKey] || ROOM_META.office;
     const accessible = canVisit(run, roomKey);
     const est = forecast(run, roomKey);
-    const alternate = sceneArt && (roomKey === 'pool' ? ['wetdeck', '亲水平台'] : roomKey === 'living' ? ['bedroom', '卧室'] : null);
-    if (subspace !== alternate?.[0]) subspace = null;
-    const shownArt = subspace ? sceneArt[subspace] : meta.art;
+    const shownArt = meta.art;
     const tools = instruments && roomKey === 'office' ? instruments() : [];
-    const roomItems = run.items.filter((i) => i.room === roomKey);
+    const roomItems = run.cycle >= 7 ? [] : run.items.filter(item => canCarryItem(item, roomKey));
     const selectedItemId = L.Rooms?.selectedItem?.() || null;
     const activeItem = roomItems.find((i) => i.id === selectedItemId) || null;
     const need = ROOM_ACCESS[roomKey]?.need ?? 0;
@@ -319,11 +324,10 @@ export function installConsoleMap(L, game, {
       ? (run.vitals.hydCap < need ? '她的容器已经收窄' : '凝润过低，请先回池休养')
       : !selecting ? '本季行动已结束' : '';
 
-    const isLivingZone = roomKey === 'living' || roomKey === 'dining';
+    const siblings = L.Rooms?.roomKeys(picked?.index) ?? [];
     const showLookback = lookbackAvailable(run) && selecting;
 
     let ctaZh = activeItem ? `携「${activeItem.name}」进入` : '前往此处相处';
-    if (subspace && accessible && selecting) ctaZh = roomKey === 'pool' ? '回到主水域相处' : '回到客厅相处';
     if (lockReason) {
       ctaZh = lockReason;
     }
@@ -340,7 +344,7 @@ export function installConsoleMap(L, game, {
     const trayMeta = activeItem ? '已选 1 项' : `共 ${trayCount} 项`;
 
     const rightSig = [
-      'room', roomKey, subspace, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, accessible, risk || '', est.hydAt <= 0,
+      'room', roomKey, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, accessible, risk || '', est.hydAt <= 0,
       selectedItemId || '', roomItems.map((i) => i.id).join(','), sealed, showLookback,
     ].join('|');
     if (rightSig === lastRightSig && rightSlot.childElementCount) return;
@@ -349,12 +353,16 @@ export function installConsoleMap(L, game, {
     rightSlot.innerHTML =
       '<div class="cslot-zone cslot-zone--right">' +
         `<div class="cslot-section cslot-section--detail${trayCount ? ' has-tray' : ''}">` +
-          (isLivingZone
+          (siblings.length > 1
             ? '<div class="cslot-index cslot-index--ctrl">' +
                 '<b>区域详情</b>' +
-                '<div class="cslot-inline-seg" role="group" aria-label="生活区子房间">' +
-                  `<button type="button" class="cslot-inline-seg__btn${roomKey === 'living' ? ' is-on' : ''}" data-living-room="living">客厅</button>` +
-                  `<button type="button" class="cslot-inline-seg__btn${roomKey === 'dining' ? ' is-on' : ''}" data-living-room="dining">餐厨</button>` +
+                '<div class="cslot-inline-seg" role="group" aria-label="分区房间">' +
+                  siblings.map(key => {
+                    const active = key === roomKey;
+                    const living = meta.code === '04' ? ' data-living-room="' + key + '"' : '';
+                    return '<button type="button" class="cslot-inline-seg__btn' + (active ? ' is-on' : '') +
+                      '" aria-pressed="' + active + '" data-scene-room="' + key + '"' + living + '>' + ROOM_NAMES[key] + '</button>';
+                  }).join('') +
                 '</div>' +
               '</div>'
             : '<div class="cslot-index">' +
@@ -362,8 +370,7 @@ export function installConsoleMap(L, game, {
                 `<span>HABITAT ${meta.code}</span>` +
               '</div>') +
           `<div class="cslot-thumb${accessible ? '' : ' is-shut'}">` +
-            `<img src="${thumbSrc(shownArt)}" data-src-key="${shownArt}" decoding="async" alt="${esc(subspace ? alternate[1] : meta.name)}" draggable="false">` +
-            (alternate ? '<button type="button" class="v3-subspace" data-map-action="subspace">' + (subspace ? '返回区域全景' : '看一眼 · ' + alternate[1]) + '</button>' : '') +
+            `<img src="${thumbSrc(shownArt)}" data-src-key="${shownArt}" decoding="async" alt="${esc(meta.name)}" draggable="false">` +
           '</div>' +
           '<div class="cslot-room-editorial">' +
             `<h3 class="cslot-room-title"><em>${meta.code}</em>${esc(meta.name)}</h3>` +
@@ -466,13 +473,9 @@ export function installConsoleMap(L, game, {
     rightSlot?.addEventListener('click', (e) => {
       const tool = e.target.closest('[data-instrument]');
       if (tool && !tool.disabled) { claimInstrument(tool.dataset.instrument); return; }
-      if (e.target.closest('[data-map-action="subspace"]')) {
-        subspace = subspace ? null : L.Rooms.chosen()?.key === 'pool' ? 'wetdeck' : 'bedroom';
-        renderRight(game.get()); return;
-      }
-      const livingBtn = e.target.closest('[data-living-room]');
-      if (livingBtn) {
-        L.Rooms?.setLiving?.(livingBtn.dataset.livingRoom);
+      const roomBtn = e.target.closest('[data-scene-room]');
+      if (roomBtn) {
+        L.Rooms.setRoom(roomBtn.dataset.sceneRoom);
         return;
       }
       const relicBtn = e.target.closest('[data-relic-id]');

@@ -1,8 +1,8 @@
 import { forecastRows, bindForecastIntent } from './forecast-display.js';
 import { briefAtmosphere, seasonStamp } from './season-brief.js';
 import { vitalMetrics } from './confirm.js';
-import { checkOuting, DESTINATIONS, outingForecast } from './runtime/game/outings.js';
-import { ROOMS as ROOM_ACCESS, capOf } from './runtime/game/state.js';
+import { canCarryItem, placement, checkOuting, DESTINATIONS, outingForecast } from './runtime/game/outings.js';
+import { ROOMS as ROOM_ACCESS, ROOM_NAMES, capOf } from './runtime/game/state.js';
 import { createItemLedger, createOutingPanel } from './outing-panel.js';
 
 /* Where to meet her this quarter.
@@ -34,16 +34,20 @@ import { createItemLedger, createOutingPanel } from './outing-panel.js';
    and the forecast printed beside the chosen room.                          */
 export function installRooms(L, game, { canVisit, chooseAction, commitAction, forecast, depart, outingEstimate }) {
 
-  /* Indices match the workbench. Both living-quarter visits share its fourth floor. */
-  const ROOMS = [
-    { key: 'pool', where: '01 水域与亲水台' },
-    { key: 'office', where: '02 错层观察室' },
-    { key: 'support', where: '03 维生与培育区', ashore: true },
-    { key: 'living', where: '04 人类生活区 · 客厅', ashore: true },
+  // The four model floors own the callouts. Subrooms share the floor's access rules.
+  const zones = [
+    [{ key: 'pool', where: '01 主水池' }, { key: 'wetdeck', where: '01 浅水平台', ashore: true }],
+    [{ key: 'office', where: '02 错层观察室', ashore: true }],
+    [{ key: 'support', where: '03 维生与培育区', ashore: true }],
+    [
+      { key: 'living', where: '04 人类生活区 · 客厅', ashore: true },
+      { key: 'dining', where: '04 人类生活区 · 餐厨', ashore: true },
+      { key: 'bedroom', where: '04 人类生活区 · 卧室', ashore: true },
+    ],
   ];
-  const DINING = { key: 'dining', where: '04 人类生活区 · 餐厨', ashore: true };
-  const WALL = 2.4;             // how tall a zone is taken to be when it is shaded, m
-  const zoneOf = room => room === 'dining' ? 3 : ROOMS.findIndex(r => r.key === room);
+  const ROOMS = zones.map(group => group[0]);
+  const zoneOf = key => zones.findIndex(group => group.some(room => room.key === key));
+  const WALL = 2.4;
   const GLYPH = {
     touch: '<path d="M0 -6L6 0L0 6L-6 0Z"/>',
     light: '<circle r="4.6"/><circle class="token__dot" r="1.2"/>',
@@ -59,8 +63,8 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
   let model = null;
   let floors = [0, 0, 0, 0];
   let chosen = -1;
-  let livingRoom = 'living';
-  let livingChoices;
+  let selectedRoom;
+  let roomChoices;
   let season;
   let looked = -1;
   let slice = 0;
@@ -100,7 +104,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
   /** The room chosen for this quarter's slice, or null (theatre.js). */
   function picked() {
     if (chosen < 0 || shut[chosen]) return null;
-    const room = chosen === 3 && livingRoom === 'dining' ? DINING : ROOMS[chosen];
+    const room = zones[chosen].find(r => r.key === selectedRoom) ?? ROOMS[chosen];
     return { index: chosen, ...room };
   }
 
@@ -112,12 +116,13 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
   }
 
   /** Choose a zone (−1 for none). One that cannot be reached only stirs. */
-  function choose(i, itemId = null) {
+  function choose(i, itemId = null, roomKey = ROOMS[i]?.key) {
     if (i >= 0 && (!ROOMS[i] || shut[i])) {
       stir(names[i]);
       return false;
     }
     chosen = i;
+    selectedRoom = roomKey;
     selectedItem = itemId;
     outingPanel?.close();
     paint();
@@ -180,10 +185,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
       lead.setAttribute('class','token__lead');
       lines.append(lead);
       root.append(mark,label);
-      mark.addEventListener('click', () => {
-        if (zone === 3) livingRoom = item.room;
-        choose(zone, item.id);
-      });
+      mark.addEventListener('click', () => selectItem(item.id));
       const updateLabel = () => { paint(); place(model); };
       mark.addEventListener('focus', updateLabel);
       mark.addEventListener('blur', updateLabel);
@@ -239,8 +241,9 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
       '<span class="rooms__door-name">推门外出<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9L9 3M4.4 3H9V7.6"/></svg></span>' +
       '<span class="rooms__door-sub"></span></button>' +
       '<button type="button" class="w rooms__lookback" hidden>在亲水台提箱回望</button>' +
-      '<div class="rooms__living" role="group" aria-label="生活区房间" hidden>' +
-      '<button type="button" data-room="living">客厅</button><button type="button" data-room="dining">餐厨</button></div>' +
+      '<div class="rooms__living" role="group" aria-label="分区房间" hidden>' +
+      zones.filter(group => group.length > 1).flat().map(room =>
+        '<button type="button" data-room="' + room.key + '">' + ROOM_NAMES[room.key] + '</button>').join('') + '</div>' +
       '<button class="w room-go glass" type="button" data-glass="roomGo"><span class="room-go__text"></span><span class="room-go__hint"></span></button>';
     L.$('#mapViews').parentElement.appendChild(rim);
     L.Glass.mountAll(rim);
@@ -248,12 +251,9 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     door = L.$('.rooms__door', rim);
     lookback = L.$('.rooms__lookback', rim);
     lookback.addEventListener('click', triggerLookback);
-    livingChoices = L.$('.rooms__living', rim);
-    for (const button of livingChoices.querySelectorAll('button')) {
-      button.addEventListener('click', () => {
-        livingRoom = button.dataset.room;
-        choose(3);
-      });
+    roomChoices = L.$('.rooms__living', rim);
+    for (const button of roomChoices.querySelectorAll('button')) {
+      button.addEventListener('click', () => setRoom(button.dataset.room));
     }
     L.deepen(go, 0.8);
 
@@ -297,11 +297,12 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     L.Map.keep(chosen);
     bead.classList.toggle('is-on', chosen >= 0);
     tokens.forEach((t) => {
-      const far = shut[t.zone];
-      const shown = !far && (t.zone === looked || t.zone === chosen || t.mark === document.activeElement);
+      const zone = t.id === selectedItem ? chosen : t.zone;
+      const far = shut[zone] && !canCarryItem(t, target.key);
+      const shown = !far && (zone === looked || zone === chosen || t.mark === document.activeElement);
       t.mark.classList.toggle('is-far', far);
       t.mark.setAttribute('aria-pressed', String(t.id === selectedItem));
-      t.mark.disabled = far || !['brief','choose'].includes(run.phase);
+      t.mark.disabled = far || run.cycle >= 7 || !['brief','choose'].includes(run.phase);
       t.label.classList.toggle('is-shown', shown);
       t.lead.classList.toggle('is-shown', shown);
     });
@@ -310,9 +311,10 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     const selecting = ['brief', 'choose'].includes(run.phase);
     go.classList.toggle('is-shown', !!room && selecting);
     go.disabled = !room || !selecting;
-    livingChoices.hidden = chosen !== 3 || !selecting;
-    for (const button of livingChoices.querySelectorAll('button')) {
-      button.setAttribute('aria-pressed', String(button.dataset.room === livingRoom));
+    roomChoices.hidden = !room || zones[chosen].length === 1 || !selecting;
+    for (const button of roomChoices.querySelectorAll('button')) {
+      button.hidden = zoneOf(button.dataset.room) !== chosen;
+      button.setAttribute('aria-pressed', String(button.dataset.room === room?.key));
     }
     if (room && selecting) {
       const item = run.items.find(i => i.id === selectedItem);
@@ -383,7 +385,14 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     }
 
     // The things: a mark each, always; a name only for those in the zone looked at or chosen.
-    const points = tokens.map((t) => m.project(t.at[0], floors[t.zone] + t.at[1], t.at[2]));
+    const destination = picked()?.key;
+    const points = tokens.map(t => {
+      if (t.id !== selectedItem || !destination || destination === t.room)
+        return m.project(t.at[0], floors[t.zone] + t.at[1], t.at[2]);
+      const [x, y, z] = placement(destination, 0);
+      if (destination === 'wetdeck') return m.project(x, 0.58, (m.metrics.front + 0.8) / 2);
+      return m.project(x, floors[chosen] + y, z);
+    });
     const taken = fixed.slice();
     points.forEach((p) => taken.push([p[0] - 11, p[1] - 11, 22, 22]));
     for (const note of inside) {
@@ -427,13 +436,21 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
   /* ── Following the slice ──────────────────────────────── */
 
   /** Her limits or the quarter have changed: what can be reached may have. */
-  function update(now) {
+  function update() {
+    const now = game.get();
     shut = reach();
     const turned = now.slice !== slice;
-    if (turned) { livingRoom = 'living'; selectedItem = null; }
+    if (turned || (chosen >= 0 && shut[chosen])) {
+      chosen = L.store.get('mode') === 'map' ? suggest() : -1;
+      selectedRoom = undefined;
+      selectedItem = null;
+    }
+    if (['prelude','theatre'].includes(now.phase) && zoneOf(now.turn?.target) >= 0) {
+      selectedRoom = now.turn.target;
+      chosen = zoneOf(selectedRoom);
+      selectedItem = now.turn.presentedItemId ?? null;
+    } else if (!['brief','choose'].includes(now.phase) || now.cycle >= 7) selectedItem = null;
     slice = now.slice;
-    // A new quarter is chosen afresh; a room that has gone cannot stay chosen.
-    if (turned || (chosen >= 0 && shut[chosen])) chosen = L.store.get('mode') === 'map' ? suggest() : -1;
     paint();
     if (model && root) place(model);
   }
@@ -480,25 +497,23 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     paint();
   }
 
-  /** Switch Zone 04 between living room and dining room. */
-  function setLiving(roomKey) {
-    if (roomKey !== 'living' && roomKey !== 'dining') return;
-    livingRoom = roomKey;
-    choose(3, selectedItem);
+  function setRoom(key) {
+    const zone = zoneOf(key);
+    if (zone >= 0 && key !== picked()?.key) choose(zone, null, key);
   }
 
-  /** Toggle or choose a carried sensorial relic placed in a room. */
   function selectItem(itemId) {
+    const run = game.get();
+    if (run.cycle >= 7 || !['brief','choose'].includes(run.phase)) return;
+    const here = picked()?.key;
     if (!itemId || selectedItem === itemId) {
-      selectedItem = null;
-      paint();
+      choose(chosen, null, here);
       return;
     }
-    const item = game.get().items.find((i) => i.id === itemId);
+    const item = run.items.find(i => i.id === itemId);
     if (!item) return;
-    const z = zoneOf(item.room);
-    if (z === 3) livingRoom = item.room;
-    choose(z, item.id);
+    const key = canCarryItem(item, here) ? here : item.room;
+    choose(zoneOf(key), item.id, key);
   }
 
   /** Depart through the lock on an outing (solo or carry). */
@@ -542,7 +557,8 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     chosen: picked,
     choose,
     enter,
-    setLiving,
+    setRoom,
+    roomKeys: zone => zones[zone]?.map(room => room.key) ?? [],
     selectedItem: () => selectedItem,
     selectItem,
     departOuting,

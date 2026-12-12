@@ -5,6 +5,7 @@ import { applyWebEffect, chargeBuds, connectNodes, readyBud, shedAmbient, THEMES
 
 import {
   checkOuting,
+  canCarryItem,
   outingCost,
   catalystFor,
   itemSeed,
@@ -14,7 +15,14 @@ import {
 import type { Destination, Outing, OutingMode } from './outings.ts';
 
 export type AirMode = 'still' | 'mist' | 'tide';
-export type RoomId = 'pool' | 'office' | 'support' | 'living' | 'dining';
+export const ROOM_NAMES = {
+  pool: '主水池', wetdeck: '浅水平台', office: '错层观察室', support: '维生与培育区',
+  living: '客厅', dining: '餐厨', bedroom: '卧室',
+} as const;
+export type RoomId = keyof typeof ROOM_NAMES;
+export function isRoom(value: unknown): value is RoomId {
+  return typeof value === 'string' && Object.hasOwn(ROOM_NAMES, value);
+}
 export type ActionTarget = RoomId | 'outing';
 export type TurnPhase = 'brief' | 'choose' | 'prelude' | 'theatre' | 'settle' | 'web_step' | 'summary';
 export interface Vitals {
@@ -197,9 +205,11 @@ export const ROOMS: Record<
   { need: number; hyd: number; press: number; shore: boolean; focus: string }
 > = {
   pool: { need: 0, hyd: 100, press: -45, shore: false, focus: 'water' },
+  wetdeck: { need: 0, hyd: 20, press: -8, shore: false, focus: 'touch' },
   office: { need: 55, hyd: -10, press: 8, shore: false, focus: 'glass' },
   support: { need: 70, hyd: -14, press: 22, shore: true, focus: 'kin' },
   living: { need: 85, hyd: -26, press: 10, shore: true, focus: 'light' },
+  bedroom: { need: 85, hyd: -20, press: 4, shore: true, focus: 'name' },
   dining: { need: 85, hyd: -26, press: 10, shore: true, focus: 'pudding' },
 };
 export const AIR = {
@@ -334,6 +344,7 @@ function roomDelta(s: RunState, target: RoomId) {
   const room = ROOMS[target],
     air = AIR[s.air],
     m = s.seasonBrief.modifiers;
+  if (target === 'wetdeck') return { hyd: room.hyd, press: room.press };
   const hyd =
     target === 'pool'
       ? air.pool + (m.poolRefillBonus ?? 0)
@@ -353,7 +364,7 @@ export function forecast(s: RunState, target: RoomId) {
 }
 export function commitAction(s: RunState, target: RoomId, itemId?: string): RunState {
   if (!['brief', 'choose'].includes(s.phase) || !canVisit(s, target)) return s;
-  if (itemId && !s.items.some((i) => i.id === itemId && i.room === target)) return s;
+  if (itemId && !s.items.some((i) => i.id === itemId && canCarryItem(i, target))) return s;
   const { hyd, press } = s.vitals;
   return {
     ...changeVitals(s, roomDelta(s, target)),

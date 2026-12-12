@@ -78,12 +78,13 @@ export function installSystem(L, game, stage, applySettings, enterLoaded, llmDeb
     notify: message => L.Feedback?.banner('archive','archive',message),
     restore: fn => L.Feedback ? L.Feedback.restore(fn) : fn(), download: downloadSave, applySettings,
     enterLoaded,
+    hostedFolio: records?.hostedFolio, openLauncher: records?.openLauncher,
     inTitleMenu: () => Boolean(L.Title?.inMenu()),
     refreshTitle: () => { if (L.Title?.isOpen()) L.Title.refresh(); },
     validateBackup: parseBackup,
     resolveScene(key) {
       return { src: L.ConsoleMap?.thumbUrl(key) ?? sceneArt[key] ?? sceneArt.pool,
-        place: placeNames[key] ?? ({ bedroom:'卧室', wetdeck:'亲水平台' })[key] ?? placeNames.pool };
+        place: placeNames[key] ?? placeNames.pool };
     },
     folioNav: L.Shapes.FOLIO_NAV,
     mountFolioGlass: () => L.Glass.mountAll(root),

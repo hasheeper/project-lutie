@@ -8,6 +8,7 @@
 | --- | --- |
 | 世界观、八年季度循环、认知概念网与多周目 | [游戏全案设计总纲 v3.0](design/游戏全案设计总纲（v3.0）.md) |
 | 在线叙事驱动概念生态、双轨灵感连线与节点词规范 | [叙事驱动概念生态与双轨链接设计](design/llm-narrative-concept-ecology.md) |
+| Lutie 提示词架构、Post-History 思维链、AVG 幕数尺度与调优边界 | [提示词结构、方法论与调优边界](design/lutie-prompt-craft.md) |
 | 同行对标、叙事谱系、水基母题与避坑清单 | [同行参考、叙事谱系与设计借鉴](design/llm-narrative-benchmark.md) |
 
 ## Lutie 子系统规格（`docs/systems/`）
@@ -24,6 +25,7 @@
 | 要查什么 | 文档 |
 | --- | --- |
 | **双仓现行进度、已接通链路与剩余工程唯一看板** | [Koma Stage × Lutie 集成路线图](hosted/integration-roadmap.md) |
+| 七个房间（含浅水平台、卧室）、六种外出、晚年十潮、终局与多周目 | [Hosted 现状勘探与分步接入计划](hosted/rooms-to-next-run-plan.md) |
 | 《光与水的孩子》面向 Koma Stage 0.5.0 的适配定案与三本世界书规范 | [Lutie Hosted 适配总案（v2.1）](hosted/lutie-adapter.md) |
 | 本作 Markdown 世界书编辑与宿主外挂指南 | [lorebooks/README.md](../lorebooks/README.md) |
 

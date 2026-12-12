@@ -2,7 +2,7 @@ import { NODES } from "./catalog.js";
 import { addSatellite, findConcept, validName, liveStar, narrativeLink, validRatio, nodeWord, promoteSatellite, reinforce, starMetrics } from "./concept-graph.js";
 import { clampPoints, dominantAxis, validPoints, ZERO } from "./spectrum.js";
 const catalog = new Map(NODES.map(entry => [entry.id, entry]));
-export const placeOf = (target) => target === 'dining' || target === 'living' ? 'living' :
+export const placeOf = (target) => target === 'bedroom' || target === 'dining' || target === 'living' ? 'living' :
     target === 'office' || target === 'support' || target === 'outing' ? target : 'pool';
 export const eventPoints = (web, id) => ({ ...ZERO, [dominantAxis(starMetrics(web, id).points)]: 12 });
 export function localGrowth(context) {

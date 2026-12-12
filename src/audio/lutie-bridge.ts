@@ -50,7 +50,7 @@ export function soundSpace(title: string | undefined, room: string, mode: string
   if (opening === 'scene') {
     return { base:'opening', overlay:sheet ? 'system_sheet' : 'none', sense:false };
   }
-  const base = room === 'living' ? 'shore_living' : room ? 'shore_other' : 'window';
+  const base = room === 'living' || room === 'bedroom' ? 'shore_living' : room ? 'shore_other' : 'window';
   const overlay = sheet ? 'system_sheet' : terminalModes.has(mode) ? 'terminal' : 'none';
   return { base, overlay, sense: view === 'sense' };
 }
