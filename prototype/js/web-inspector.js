@@ -487,7 +487,13 @@ function drawCard(state, switching = false) {
     if (tide.reviewAvailable && state.reviewed !== node.id) {
       const stay = element('button','驻留温习','insight__disclose');
       stay.type = 'button'; stay.dataset.review = node.id;
-      stay.addEventListener('click', () => reviewNode(node.id)); footer.append(stay);
+      stay.addEventListener('click', async () => {
+        stay.disabled = true;
+        stay.textContent = '温习中…';
+        try { await reviewNode(node.id); }
+        finally { stay.disabled = false; stay.textContent = '驻留温习'; }
+      });
+      footer.append(stay);
     } else footer.append(action);
   } else footer.append(element('small', hint), action);
   record.replaceChildren(head, scroll, footer);

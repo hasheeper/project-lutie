@@ -1,8 +1,14 @@
 import { z, type Json, type ZoneState } from '@koma/protocol'
 import {
   applyChoice,
+  applyLookbackChoice,
+  reserveBud,
+  reserveReunion,
+  reserveEnding,
+  beginEndingScene,
   closeSceneWithResponse,
   commitAction,
+  soloOuting,
   playScene,
   setBeat,
   settleSlice,
@@ -10,39 +16,113 @@ import {
   enterWebStep,
   requestSeasonEnd,
   advanceSlice,
+  claimInstrument,
   recordWhisper,
+  recordProactiveWhisper,
+  type EpisodeObserver,
+  type SceneSettlement,
   type GameV3,
 } from '../game/engine-v3.ts'
 import type { SceneBrief, SceneResponse } from '../game/core-types.ts'
 import { isRoom } from '../game/state.ts'
+import { instrumentNames } from '../game/profile-v3.ts'
+import { DESTINATIONS, OUTING_MODES, type Destination, type OutingMode } from '../game/outings.ts'
 import { sceneSetting } from '../llm/context.ts'
 import { requestsSceneClose, type SliceScript } from '../game/providers.ts'
 import { defaultSceneClosing, sceneBeats, sceneSelection } from '../game/scenes-v3.ts'
-import { guardSceneSettlement, guardSeasonSettlement } from '../llm/cognition-guard.ts'
+import { guardSeasonSettlement, reviewWord } from '../llm/cognition-guard.ts'
+import { lingerReview, reviewPlan } from '../game/decay-v3.ts'
+import { endingSheet, finalizeRun, finishEndingScene } from '../game/endings.ts'
 
 export type WorkState = { game: GameV3; prologueSeen: boolean; zone?: ZoneState | null }
 export const invalid = (message = '当前场景状态无法执行这一步'): never => {
-  throw new z.ZodError([{code:'custom',path:[],message}])
+  // The host distinguishes rejected actions from transport failures via instanceof Error.
+  throw new z.ZodRealError([{code:'custom',path:[],message}])
 }
 export const pickSchema = z.strictObject({
   pick: z.union([
     z.int().nonnegative(),
     z.strictObject({ kind: z.literal('custom'), text: z.string().refine((s) => !!s.trim()) }),
     z.strictObject({ kind: z.literal('close') }),
+    z.strictObject({ kind: z.literal('lookback') }),
   ]),
 })
 export const closeSceneLabel = '合上手记'
 const empty = z.strictObject({})
+const outingSchema = z.strictObject({
+  dest: z.custom<Destination>(key => typeof key === 'string' && Object.hasOwn(DESTINATIONS, key)),
+  mode: z.custom<OutingMode>(key => typeof key === 'string' && Object.hasOwn(OUTING_MODES, key)),
+})
+const outingChoice = z.strictObject({ pick: z.int().nonnegative() })
 export const decision = z.strictObject({ decisionId: z.string().min(1) })
+export const endingNote = z.strictObject({gmNote:z.string().trim().min(1)})
+const seal = z.strictObject({
+  intent:z.enum(['none','farewell','keep','release','reverse']),
+  nodeIds:z.array(z.string().min(1)).max(3),
+})
 export const inputSchema = z.strictObject({ input: z.string().refine((x) => !!x.trim()) })
-export const entrySchema = z.strictObject({room: z.custom<import('../game/state.ts').RoomId>(isRoom), itemId: z.string().min(1).optional()})
+export const greetReasonSchema = z.strictObject({ reason: z.enum(['season', 'hover_glass']) })
+export const entrySchema = z.union([
+  z.strictObject({room: z.custom<import('../game/state.ts').RoomId>(isRoom), itemId: z.string().min(1).optional()}),
+  z.strictObject({budId:z.string().min(1)}),
+  z.strictObject({coreId:z.string().min(1)}),
+])
+const reviewSchema = z.strictObject({nodeId:z.string().min(1)})
+const instrumentSchema = z.strictObject({
+  id: z.custom<keyof typeof instrumentNames>(key => typeof key === 'string' && Object.hasOwn(instrumentNames,key)),
+})
+export function reviewTarget(game: GameV3, input: Json) {
+  const { nodeId } = reviewSchema.parse(input)
+  const plan = reviewPlan(game, nodeId)
+  if (!plan?.hit) return invalid('当前星点无法驻留温习')
+  return plan
+}
+export const specialTitles = {bud:'星蕾顿悟', reunion:'晶核重逢'}
 // A replay of an already published dining response still carries the original action.
 export const sceneAction = (action: string) => action === 'respondDining' ? 'respondScene' : action
 export function room(game: GameV3, phase: string) {
   const turn = game.run.turn
-  if (game.run.phase !== phase || !turn || !isRoom(turn.target) || turn.finale || turn.rules !== 'narrative')
-    return invalid()
+  if (game.run.phase !== phase || !turn) return invalid()
+  if (turn.finale) return turn.externalScript && phase === 'theatre' ? turn : invalid()
+  if (turn.special) {
+    if (turn.target !== (turn.special.kind === 'bud' ? 'bud_insight' : 'core_reunion')) return invalid()
+  } else if (!isRoom(turn.target) || turn.rules !== 'narrative') return invalid()
   return turn
+}
+
+// A finale has two independent receipts, but no slice costs, growth or history entry.
+function joinEnding(game: GameV3, action: string, prepared: Json | undefined) {
+  const {run} = game
+  const turn = run.turn!
+  const branch = sceneSelection(turn.script, turn.choice)
+  if (!turn.script || !branch || turn.beat !== sceneBeats(turn.script, branch).length - 1) return invalid()
+  let note = turn.settlement
+  if (action === 'completeScene') {
+    if (turn.journalRequested || turn.closingDecisionId?.startsWith('local/')) return invalid()
+    if (note === null) return {...game, run:{...run, turn:{...turn, journalRequested:true as const}}}
+  } else {
+    if (note !== null) return invalid()
+    if (action === 'finishSceneNotesLocally') {
+      if (!turn.journalRequested && !turn.closingDecisionId?.startsWith('local/')) return invalid()
+      note = {}
+    } else {
+      if (turn.closingDecisionId?.startsWith('local/')) return invalid()
+      note = endingNote.parse(prepared)
+      if (!turn.journalRequested) return {...game, run:{...run, turn:{...turn, settlement:note}}}
+    }
+  }
+  const ready = {...game, run:{...run, turn:{...turn, journalRequested:undefined, settlement:note}}}
+  const archived = finishEndingScene(ready)
+  return archived.run.ending ? archived : invalid()
+}
+
+function localClosing(game: GameV3): SceneResponse {
+  const afterBeat = game.run.turn!.beat
+  const beats = endingSheet(game)?.fallbackBeats
+  if (!beats) return {...structuredClone(defaultSceneClosing), afterBeat, settlement:null}
+  const entry = beats.at(-1)!.text
+  return {kind:'close', afterBeat, beats, snapshotQuote:beats.slice().reverse().find(b=>b.speaker==='lutie')?.text ?? entry,
+    journal:{entry}, settlement:null}
 }
 export function materialize(
   game: GameV3,
@@ -51,20 +131,70 @@ export function materialize(
   prepared: Json | undefined,
   id: string | undefined,
   floor?: string,
+  delivery?: SceneSettlement,
+  onEpisode?: EpisodeObserver,
 ) {
   const { run } = game
   switch (action) {
+    case 'claimInstrument': {
+      const next = claimInstrument(game, instrumentSchema.parse(input).id)
+      return next === game ? invalid('此刻无法申领这件仪器') : next
+    }
+    case 'reserveEnding':
+      return reserveEnding(game, seal.parse(input), Date.now())
+    case 'lingerReview': {
+      const { node, kind } = reviewTarget(game, input)
+      const word = kind === 'grow_shield' ? reviewWord(run, prepared) : undefined
+      return lingerReview(game, node.id, word)
+    }
+    case 'departOuting': {
+      const trip = outingSchema.parse(input)
+      if (trip.mode === 'solo') {
+        const brought = soloOuting(game, trip.dest, 'narrative')
+        return brought === game ? invalid('当前无法独自出门') : brought
+      }
+      const paid = commitAction(game, { kind: 'outing', ...trip }, 'narrative')
+      if (paid === game) return invalid('当前无法出舱')
+      // The cost and the local script belong to the same checkpoint.
+      const opened = playScene(paid)
+      if (!opened.run.turn?.script?.outingItem) return invalid('外出底本不可用')
+      return opened
+    }
+    case 'chooseOuting':
+    case 'completeOuting': {
+      const turn = run.turn
+      if (run.phase !== 'theatre' || turn?.target !== 'outing' || !turn.script?.outingItem || turn.externalScript) return invalid()
+      if (action === 'chooseOuting') {
+        const next = applyChoice(game, outingChoice.parse(input).pick)
+        return next === game ? invalid('无效的外出选择') : next
+      }
+      empty.parse(input)
+      const choice = sceneSelection(turn.script, turn.choice)
+      if (!choice) return invalid()
+      const last = sceneBeats(turn.script, choice).length - 1
+      const settled = settleSlice(setBeat(game, last))
+      return settled.run.phase === 'settle' ? settled : invalid()
+    }
     case 'enterScene': {
-      const { room, itemId } = entrySchema.parse(input)
+      const entry = entrySchema.parse(input)
+      if ('budId' in entry) return reserveBud(game, entry.budId)
+      if ('coreId' in entry) return reserveReunion(game, entry.coreId)
+      const { room, itemId } = entry
       return commitAction(game, { kind: 'room', room, itemId }, 'narrative')
     }
+    case 'openEnding':
     case 'openScene': {
-      const turn = room(game, 'prelude')
+      empty.parse(input)
       if (!prepared) return invalid()
       const { brief, beats, suggestClose } = prepared as unknown as {
         brief: SceneBrief; beats: SliceScript['beats']; suggestClose?: boolean
       }
-      const opened = playScene(game, { id: turn.target + '-' + run.slice, where: sceneSetting(run).地点, beats, suggestClose }, brief)
+      const pending = run.pendingEnding
+      const stage = pending && endingSheet(game)
+      if ((action === 'openEnding') !== !!stage) return invalid()
+      const opened = pending && stage
+        ? beginEndingScene(game, pending.choice, pending.createdAt, {id:'ending-'+stage.stageId,where:stage.title,beats,suggestClose}, brief)
+        : playScene(game, {id:room(game,'prelude').target+'-'+run.slice,where:sceneSetting(run).地点,beats,suggestClose}, brief)
       if (opened === game) return invalid()
       return setBeat(opened, beats.length - 1)
     }
@@ -72,18 +202,22 @@ export function materialize(
     case 'respondScene': {
       const { pick } = pickSchema.parse(input)
       const local=action==='respondSceneLocally'
-      const turn=local ? room(game,'theatre') : undefined
+      const turn=room(game,'theatre')
       const manualClose = typeof pick !== 'number' && pick.kind === 'close'
       const typedClose = typeof pick !== 'number' && pick.kind === 'custom' && requestsSceneClose(pick.text)
       const oldClose = typeof pick === 'number' && run.turn?.script?.beats.at(-1)?.choices?.[pick]?.intent === 'close'
-      if (turn && !manualClose && !typedClose && !oldClose) return invalid()
-      const reply:SceneResponse = turn
-        ? {...structuredClone(defaultSceneClosing),afterBeat:turn.beat,settlement:null}
-        : prepared as unknown as SceneResponse
-      if (!reply || !id) return invalid()
-      const next = typeof pick !== 'number' && (pick.kind === 'close' || typedClose)
-        ? reply.kind === 'close' ? closeSceneWithResponse(game,pick.kind === 'custom' ? pick.text : closeSceneLabel,reply) : invalid()
-        : applyChoice(game,pick,reply)
+      if (local && !turn.finale && !manualClose && !typedClose && !oldClose) return invalid()
+      const response = local ? localClosing(game) : prepared as unknown as SceneResponse
+      if (!response || !id) return invalid()
+      const reply = turn.finale && response.kind === 'close' ? {...response, settlement:null} : response
+      let next: GameV3
+      if (typeof pick !== 'number' && pick.kind === 'lookback') {
+        if (reply.kind !== 'continue') return invalid()
+        next = applyLookbackChoice(game, reply)
+      } else if (typeof pick !== 'number' && (pick.kind === 'close' || typedClose)) {
+        if (reply.kind !== 'close') return invalid()
+        next = closeSceneWithResponse(game,pick.kind === 'custom' ? pick.text : closeSceneLabel,reply)
+      } else next = applyChoice(game,pick,reply)
       if (next === game) return invalid()
       const t = next.run.turn!,
         script = t.script!
@@ -96,22 +230,22 @@ export function materialize(
     case 'completeScene':
     case 'finishSceneNotesLocally':
     case 'commit_scene_settlement': {
+      if (action === 'finishSceneNotesLocally' && run.pendingEnding) {
+        const {choice, createdAt} = run.pendingEnding
+        return finalizeRun(game, choice, createdAt)
+      }
       const t = room(game, 'theatre'),
         { decisionId } = decision.parse(input)
       if (!t.closingDecisionId || t.closingDecisionId !== decisionId || (action === 'commit_scene_settlement' && !floor)) return invalid()
-      if (action === 'completeScene') return settleSlice(game, undefined, floor)
+      if (t.finale) return joinEnding(game, action, prepared)
+      if (action === 'completeScene') return settleSlice(game, undefined, floor, onEpisode)
       if (action === 'finishSceneNotesLocally') {
         if (!floor || t.settlement!==null || (!t.journalRequested && !decisionId.startsWith('local/'))) return invalid()
         const confirmed=t.journalRequested ? game : settleSlice(game,undefined,floor)
         return supplySceneSettlement(confirmed,decisionId,{},floor)
       }
-      if (!prepared || typeof prepared !== 'object' || Array.isArray(prepared)) return invalid()
-      return supplySceneSettlement(
-        game,
-        decisionId,
-        guardSceneSettlement(run, prepared).settlement,
-        floor,
-      )
+      if (!delivery) return invalid()
+      return supplySceneSettlement(game,decisionId,delivery,floor,onEpisode)
     }
     case 'openSceneWeb':
       empty.parse(input)
@@ -129,6 +263,14 @@ export function materialize(
       return recordWhisper(
         game,
         inputSchema.parse(input).input,
+        z.object({ text: z.string() }).parse(prepared).text,
+      )
+    }
+    case 'greetWhisper': {
+      if (!prepared) return invalid()
+      return recordProactiveWhisper(
+        game,
+        greetReasonSchema.parse(input).reason,
         z.object({ text: z.string() }).parse(prepared).text,
       )
     }

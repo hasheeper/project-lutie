@@ -527,3 +527,94 @@ test('skipping a beat, reduced motion and explicit hollow suppress one-shot body
     for (let i = 0; i < 10; i++) assert.ok(Math.abs(pair.sample(60).float) < .1);
   }
 });
+
+test('active greeting waves gently underwater, supports glass/shy styles, and acknowledges a prompt reply tap', () => {
+  const wave = harness(16);
+  wave.run(200);
+  const sumL = (pose) => pose.bones.upper_arm_l.rotation + pose.bones.forearm_l.rotation + pose.bones.hand_l.rotation;
+  const before = sumL(wave.run(16));
+  wave.driver.trigger('greet', { style: 'wave', side: 1 });
+  let minTotal = Infinity, maxTotal = -Infinity;
+  for (let ms = 0; ms < 2200; ms += 32) {
+    const total = sumL(wave.run(32));
+    minTotal = Math.min(minTotal, total);
+    maxTotal = Math.max(maxTotal, total);
+  }
+  // Waving arm swings visibly through gentle underwater strokes without wild flail
+  assert.ok(maxTotal - minTotal > 15 && maxTotal - minTotal < 55, `wave total swing ${maxTotal - minTotal}`);
+  assert.notEqual(before, minTotal);
+
+  // Prompt tap during the 3.4 s window completes mutual acknowledgement into warm squeeze-smile
+  wave.driver.trigger('tap', { x: 840, y: 760 });
+  const acked = wave.run(320);
+  assert.equal(acked.slots.eye_expr, 'squeeze');
+
+  // Glass greeting raises the observation-glass palm
+  const glass = harness(16);
+  glass.run(100);
+  glass.driver.trigger('greet', { style: 'glass' });
+  assert.ok(glass.run(1300).opacity.arm_r_glass_hand > 0.7);
+});
+
+test('thinking idle distinguishes calm, excited and sad postures and releases cleanly on expression reply', () => {
+  const h = harness(16);
+  h.run(200);
+
+  h.driver.trigger('think', { mode: 'calm' });
+  const calmPose = h.run(700);
+  assert.equal(calmPose.slots.brow_expr, 'worried');
+  assert.equal(calmPose.slots.mouth_pout, 'on');
+  assert.ok(calmPose.parameters.headPitch < -0.15, 'calm thinking glances upward');
+
+  h.driver.trigger('think_excited');
+  const excPose = h.run(700);
+  assert.equal(excPose.slots.eye_expr, 'sparkle');
+  assert.equal(excPose.slots.brow_expr, 'raised');
+  assert.equal(excPose.slots.mouth_small_o, 'on');
+  assert.ok(excPose.bones.root.y < calmPose.bones.root.y - 3, 'excited thinking buoys higher than calm');
+
+  h.driver.trigger('think_sad');
+  const sadPose = h.run(700);
+  assert.equal(sadPose.slots.eye_expr, 'teary');
+  assert.equal(sadPose.slots.brow_expr, 'sad');
+  assert.equal(sadPose.slots.mouth_sad, 'on');
+  assert.ok(sadPose.parameters.headPitch > 0.25, 'sad thinking looks downward');
+  assert.ok(sadPose.bones.root.y > calmPose.bones.root.y + 8, 'sad thinking sinks lower than calm');
+
+  // Arriving expression reply smoothly exits thinking mode
+  h.driver.trigger('expr', { name: 'calm' });
+  const cleared = h.run(600);
+  assert.equal(cleared.slots.eye_expr, 'live');
+  assert.equal(cleared.slots.mouth_sad, undefined);
+});
+
+test('middle-glass pointer hover dwells into palm-press, releases after 1.5s, cools down 25s, and obeys fx.hoverGlass', () => {
+  const h = harness(16);
+  h.driver.trigger('vitals', { cycle: 3, hyd: 85, press: 20 });
+  h.run(200);
+  const midGlass = { x: 840, y: 920, nx: 0, ny: 0.1, inside: true, down: false };
+
+  // Precursor period (~1.8 s): attentive lean without touching glass yet
+  const precursor = h.run(1800, midGlass);
+  assert.ok(precursor.opacity.arm_r_glass_hand < 0.05, 'no premature palm during precursor');
+
+  // Crossing the 3.3 s threshold raises Lutie's palm onto the glass
+  const pressed = h.run(2400, midGlass);
+  assert.ok(pressed.opacity.arm_r_glass_hand > 0.7, `expected palm on glass, got ${pressed.opacity.arm_r_glass_hand}`);
+
+  // Moving pointer away holds gently for 1.5 s before releasing smoothly
+  const lingering = h.run(800, { inside: false, nx: 0, ny: 0, down: false });
+  assert.ok(lingering.opacity.arm_r_glass_hand > 0.5, 'palm lingers gently before release');
+  const released = h.run(2000, { inside: false, nx: 0, ny: 0, down: false });
+  assert.ok(released.opacity.arm_r_glass_hand < 0.1, `expected palm released, got ${released.opacity.arm_r_glass_hand}`);
+
+  // Re-hovering inside the 25 s cooldown must not immediately re-trigger
+  const duringCooldown = h.run(4500, midGlass);
+  assert.ok(duringCooldown.opacity.arm_r_glass_hand < 0.1, 'cooldown prevents immediate re-trigger');
+
+  // Disabling hoverGlass (shore rooms / theatre) suppresses the entire mechanic
+  const shore = harness(16);
+  shore.driver.trigger('vitals', { cycle: 3, hyd: 85, press: 20 });
+  shore.driver.trigger('fx', { hoverGlass: false });
+  assert.ok(shore.run(5000, midGlass).opacity.arm_r_glass_hand < 0.05, 'shore disables hoverGlass');
+});

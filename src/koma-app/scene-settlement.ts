@@ -1,0 +1,100 @@
+import { recap, recapEpisode, z } from '@koma/protocol'
+import type { RunV3, SceneEpisode, SceneSettlement } from '../game/core-types.ts'
+import { sceneBeats, sceneSelection } from '../game/scenes-v3.ts'
+import { guardSceneSettlement, sceneGuardContext } from '../llm/cognition-guard.ts'
+
+const nonempty = z.string().trim().min(1)
+export const spectrum = z.object({ p: z.number(), k: z.number(), m: z.number() })
+export const conceptName = nonempty.describe('2～5 字概念短词或短语（如「手温」「冷光」），凝练无句号或长句')
+export const bridgeWord = nonempty.describe('2～5 字连接概念短词或短语（如「水中传温」「只亮不温」），最长不超过 16 字且无长句标点，详细解释请写在摘要或 gmNote')
+export const concept = spectrum.extend({ name: conceptName })
+const links = z
+  .array(
+    z.object({
+      from: nonempty.describe('已点亮的起点活星 ID 或星名'),
+      to: nonempty.describe('已点亮的终点活星 ID 或星名'),
+      bridgeZh: bridgeWord,
+      points: spectrum.optional().describe('可选三轴光谱权重（p 感官 / k 知识 / m 关系）'),
+    }),
+  )
+  .optional()
+  .describe('本场建立的新星线或兑现玩家牵起的待印证星线；仅连接尚未在「已有星线」中的两颗活星或兑现「待印证」虚线，bridgeZh 必须为凝练短词')
+export const growthFields = {
+  reinforce: z.array(nonempty).optional().describe('本场被扎实巩固的已点亮活星 ID 或星名'),
+  satellites: z.array(concept.extend({ host: nonempty.describe('已点亮的宿主活星 ID 或星名') })).optional(),
+  links,
+  newLinks: links,
+}
+
+const episodeProposal = recapEpisode.extend({
+  ...growthFields,
+  id: z.string().refine(id=>!!id.trim()),
+  title: nonempty,
+  recognizedItemId: nonempty.optional(),
+  startTurn: z.int(),
+  endTurn: z.int(),
+  summary: nonempty,
+  digest: nonempty.optional().describe('本幕衔接摘要，最多 25 字'),
+  touch: z.array(nonempty).max(2).optional().describe('仅显式高光。已有 /graph/nodes/{活星ID}、/graph/edges/{实线ID}、/graph/satellites/{伴星ID} 或 /items/{在场物品ID}'),
+}).strict()
+export const sceneProposal = z.strictObject({
+  title: nonempty,
+  overview: nonempty.optional(),
+  focusStar: nonempty.optional(),
+  pressureDelta: z.number().optional(),
+  inspirationDelta: z.int().nonnegative().optional().describe('可选灵感增量：仅当本场有切实触动、新发现或重要初次体验时克制给 1，平淡日常可省略；单场保持克制，通常至多给 1'),
+  gmNote: nonempty.optional(),
+  episodes: episodeProposal.array().min(1),
+})
+
+export function guardSceneDelivery(run: RunV3, raw: unknown) {
+  const proposal = sceneProposal.parse(raw)
+  const turn = run.turn
+  if (!turn?.script || turn.finale) throw Error('缺少本场演出')
+  const beats = sceneBeats(turn.script,sceneSelection(turn.script,turn.choice))
+  const decisions = turn.decisions ?? []
+  const turns = decisions.length+1
+  const ordered = proposal.episodes.sort((a,b)=>a.startTurn-b.startTurn || a.endTurn-b.endTurn)
+  if (ordered.length>turns || new Set(ordered.map(e=>e.id)).size!==ordered.length)
+    throw Error('分幕编号重复或幕数超过实际轮次')
+  const {settlement, auditLog} = guardSceneSettlement(run,proposal)
+  const context = sceneGuardContext(run)
+  const episodes: SceneEpisode[] = []
+  let startTurn = 1
+  for (const [i,part] of ordered.entries()) {
+    // Repair the partition before looking up evidence or applying this episode's growth.
+    const remaining = ordered.length-i-1
+    const endTurn = remaining ? Math.max(startTurn,Math.min(turns-remaining,part.endTurn)) : turns
+    const start = startTurn===1 ? 0 : decisions[startTurn-2].afterBeat+1
+    const end = endTurn===turns ? beats.length : decisions[endTurn-1].afterBeat+1
+    const lines = beats.slice(start,end)
+    const original = lines.find(line=>line.text===part.highlight)
+    const quote = (original ?? lines.slice().reverse().find(line=>line.speaker==='lutie') ?? lines.at(-1))?.text
+    if (!quote) throw Error('分幕缺少对应的对白原句')
+    if (part.highlight && !original) auditLog.push(part.id+' · 留影与本幕原句不符，已取本幕原句')
+    const {reinforce,satellites,links,newLinks,recognizedItemId} = part
+    const checked = guardSceneSettlement(run,{reinforce,satellites,links,newLinks,recognizedItemId},context)
+    auditLog.push(...checked.auditLog.map(line=>part.id+' · '+line))
+    const touch = [...new Set(part.touch)].filter(path=>{
+      const {web} = context
+      const id = path.split('/').at(-1)!
+      if (path==='/graph/nodes/'+id && web.nodes[id]?.alive) return true
+      if (path==='/graph/edges/'+id && web.edges[id]?.status==='live') return true
+      if (path==='/graph/satellites/'+id && web.satellites[id]?.status==='attached') return true
+      if (run.items.some(item=>path==='/items/'+encodeURIComponent(item.id) &&
+          (item.id===turn.presentedItemId || item.room===turn.target))) return true
+      auditLog.push(part.id+' · 未采纳无效高光路径 '+path)
+      return false
+    })
+    episodes.push({
+      ...checked.settlement, sourceEpisodeId:part.id, title:part.title, startTurn, endTurn,
+      summary:part.summary, digest:[...(part.digest ?? part.summary)].slice(0,25).join(''), quote, touch,
+    })
+    part.startTurn = startTurn
+    part.endTurn = endTurn
+    if (part.highlight) part.highlight = quote
+    startTurn = endTurn+1
+  }
+  const accepted: SceneSettlement = {...settlement,episodes}
+  return {settlement:accepted,auditLog,recap:recap.parse(proposal)}
+}

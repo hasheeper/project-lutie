@@ -130,6 +130,10 @@ test('inventory, presentation and first recognition use distinct evidence, per i
   const done=settle(first,{recognizedItemId:item.id,satellites:[{host:'光',name:'甜晃',p:1,k:0,m:0}]},'floor-1');
   const proof={templateId:item.templateId,itemId:item.id,memoryId:done.run.snapshots.at(-1).id,floorId:'floor-1'};
   assert.deepEqual(done.run.recognitions,[proof]);assert.deepEqual(saved(done).run.recognitions,[proof]);
+  assert.equal(done.run.web.nodes.pudding?.alive,true);
+  assert.deepEqual(done.run.web.nodes.pudding.intrinsic,{p:10,k:20,m:0});
+  assert.ok(Object.values(done.run.web.edges).some(e=>e.status==='live' && e.ends.includes('pudding') && e.ends.includes('water')));
+  assert.ok(done.run.history.at(-1).gained.includes('pudding'));
   assert.equal(done.run.history.at(-1).presentedItemId,item.id);
   const again=closing(next(done),action);assert.equal(gmItemContext(again.run)[0].展示经历,'再次');
   assert.deepEqual(settle(again,{recognizedItemId:item.id,satellites:[{host:'光',name:'水',p:2,k:0,m:0}]}).run.recognitions,[proof]);

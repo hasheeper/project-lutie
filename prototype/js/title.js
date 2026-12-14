@@ -155,7 +155,7 @@ export function installTitle(L, game, { enterPlay, showTitle, ensureSystem, repo
     const saved = hasExistingProgress();
     const metaParts = saved
       ? [
-          run.runIndex > 1 ? `第 ${run.runIndex} 轮` : '',
+          run.runIndex > 1 ? `第 ${run.runIndex} 周目` : '',
           `第 ${run.cycle} 年`,
           run.seasonBrief?.title ?? '',
         ].filter(Boolean)

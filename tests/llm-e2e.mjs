@@ -366,7 +366,7 @@ test('dual-protocol real-HTTP E2E: recovery, unbounded GM tools, reload rebuild,
 
   async function sendWhisper(text) {
     if (await dialog.getAttribute('data-whisper') === 'responding') await dialog.click();
-    await dialog.locator('.whisper-key').click();
+    await page.locator('#whisperDock').click();
     await page.locator('#whisperInput').fill(text);
     await page.locator('#whisperInput').press('Enter');
   }

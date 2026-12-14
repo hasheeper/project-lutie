@@ -3,22 +3,25 @@ const roomScene =
   '<beat speaker="lutie"><text>亮点，也跟着过来了。</text><cue expr="curious"/></beat>' +
   '<choices>[{"label":"翻过手掌","hint":"看光往哪里走"}]</choices>'
 
+const opening = {
+  tool: 'run_writer',
+  input: {
+    presetId: 'opening',
+    mode: 'opening',
+    decision: 'opening',
+    brief: {
+      focus: '光',
+      relatedStars: ['光', '水'],
+      direction: '从手边的反光开始。',
+      tone: '好奇',
+    },
+  },
+}
+
 export const modelSamples = {
   gm: {
-    openScene: {
-      tool: 'run_writer',
-      input: {
-        presetId: 'opening',
-        mode: 'opening',
-        decision: 'opening',
-        brief: {
-          focus: '光',
-          relatedStars: ['光', '水'],
-          direction: '从手边的反光开始。',
-          tone: '好奇',
-        },
-      },
-    },
+    openScene: opening,
+    openEnding: opening,
     respondScene: {
       tool: 'run_writer',
       input: { presetId: 'continue', mode: 'continue', decision: 'continue', brief: null },
@@ -33,6 +36,7 @@ export const modelSamples = {
     finishSceneSeason: { tool: 'advance_season', input: { nextSeasonMemo: '她记住了手边的光。' } },
   },
   writer: {
+    fast: '<review_word>余温</review_word>',
     opening: roomScene,
     continue: roomScene,
     whisper:

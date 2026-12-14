@@ -202,8 +202,8 @@ async function clearAll() {
       </div>
       <div v-else class="folio-auto">
         <div class="folio-photo"><img :src="featureScene.src" alt="" draggable="false"></div>
-        <div class="folio-auto__text"><div class="folio-season"><span class="folio-place">{{ featureScene.place }}</span>
-          <em class="folio-season__sub"> · {{ records.feature.seasonTitle }}</em></div>
+        <div class="folio-auto__text"><div class="folio-season"><span class="folio-place">{{ records.feature.placeLabel }}</span>
+          <em class="folio-season__sub"> · 第 {{ records.feature.runIndex }} 周目 · {{ records.feature.phaseLabel }} · {{ records.feature.endingTitle || records.feature.seasonTitle }}</em></div>
           <p class="folio-quote" :title="records.feature.excerpt">「{{ records.feature.excerpt }}」</p>
         </div>
         <time>{{ dateLabel(records.savedAt) }}</time>
@@ -225,10 +225,10 @@ async function clearAll() {
               <span class="folio-number">{{ number }}</span>
             </span>
             <span v-if="slot && editing !== id" class="folio-copy" :id="id+'-description'">
-              <span class="folio-season"><span class="folio-place">{{ host.resolveScene(slot.meta.locationKey).place }}</span><em class="folio-season__sub"> · {{ slot.meta.seasonTitle }}</em>
+              <span class="folio-season"><span class="folio-place">{{ slot.meta.placeLabel }}</span><em class="folio-season__sub"> · {{ slot.meta.phaseLabel }}</em>
               </span>
               <span :class="slot.note ? 'folio-hand' : 'folio-quote'" :title="slot.note || slot.meta.excerpt">{{ slot.note || '「' + slot.meta.excerpt + '」' }}</span>
-              <span class="folio-imprints"><span>第 {{ pad(slot.meta.cycle) }} 年
+              <span class="folio-imprints"><span>第 {{ slot.meta.runIndex }} 周目 · 第 {{ pad(slot.meta.cycle) }} 年
                 <i class="folio-dot" :data-hyd="slot.meta.hydKind" :title="'凝润 · ' + hydration[slot.meta.hydKind]" role="img" :aria-label="'凝润' + hydration[slot.meta.hydKind]"></i>
               </span><time>{{ dateLabel(slot.savedAt) }}</time>
               </span>

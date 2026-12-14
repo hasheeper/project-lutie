@@ -30,7 +30,7 @@ await build({
   minify: true,
 })
 await build({
-  entry: { 'bridge-client': 'src/hosted/bridge-client.ts' },
+  entry: { 'bridge-client': 'src/hosted/bridge-client.ts', 'state-vfs': 'src/hosted/state-vfs.ts' },
   outDir: 'prototype/js/runtime/hosted',
   format: ['esm'],
   platform: 'browser',

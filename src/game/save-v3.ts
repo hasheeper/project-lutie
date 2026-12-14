@@ -151,6 +151,7 @@ export function validScript(script: unknown): boolean {
   const validChoice = (c: unknown) => record(c) &&
     typeof c.label === 'string' && !!c.label.trim() && typeof c.hint === 'string' && (c.nodeId === undefined || safeId(c.nodeId)) &&
     (c.intent === undefined || c.intent === 'close') && (c.tendency === undefined || ['gentle','guide','bold'].includes(String(c.tendency))) &&
+    (c.think === undefined || ['calm','excited','sad'].includes(String(c.think))) &&
     (c.then === undefined || (Array.isArray(c.then) && c.then.every(b=>validBeat(b) && b.choices === undefined))) &&
     (c.snapshotQuote === undefined || (typeof c.snapshotQuote === 'string' && !!c.snapshotQuote.trim())) &&
     (c.hyd === undefined || Number.isFinite(c.hyd)) && (c.press === undefined || Number.isFinite(c.press)) &&
@@ -173,10 +174,35 @@ function validDecisions(value: unknown, count: number) {
 
 const growthLists = { reinforce: validName, satellites: validSatelliteProposal, links: validLinkProposal };
 
+function validGrowthLists(value: Record<string,unknown>) {
+  return Object.entries(growthLists).every(([key, valid]) => {
+    const list = value[key];
+    return list === undefined || (Array.isArray(list) && list.every(entry => valid(entry)));
+  });
+}
+
+function validEpisodes(value: unknown) {
+  if (!Array.isArray(value) || !value.length) return false;
+  let next = 1;
+  const ids = new Set<string>();
+  for (const episode of value) {
+    if (!record(episode) || !text(episode.sourceEpisodeId) || ids.has(episode.sourceEpisodeId) ||
+        episode.startTurn !== next || !integer(episode.endTurn,next) ||
+        !text(episode.title) || !text(episode.summary) || !text(episode.quote) ||
+        !text(episode.digest) || [...episode.digest].length > 25 ||
+        !strings(episode.touch) || episode.touch.length > 2 || !validGrowthLists(episode) ||
+        (episode.recognizedItemId !== undefined && !safeId(episode.recognizedItemId))) return false;
+    ids.add(episode.sourceEpisodeId);
+    next = episode.endTurn+1;
+  }
+  return true;
+}
+
 function validSettlementEnvelope(value: unknown): value is Record<string, unknown> {
   return record(value) &&
-    Object.keys(value).every(key => ['nodeId', 'pressureDelta', 'inspirationDelta', 'gmNote', 'recognizedItemId', 'satellite'].includes(key) ||
+    Object.keys(value).every(key => ['nodeId', 'pressureDelta', 'inspirationDelta', 'gmNote', 'recognizedItemId', 'satellite','episodes'].includes(key) ||
       Object.hasOwn(growthLists, key)) &&
+    (value.episodes === undefined || validEpisodes(value.episodes)) &&
     (value.nodeId === undefined || validName(value.nodeId)) &&
     (value.pressureDelta === undefined || Number.isFinite(value.pressureDelta)) &&
     (value.inspirationDelta === undefined || validInspirationDelta(value.inspirationDelta)) &&
@@ -186,10 +212,7 @@ function validSettlementEnvelope(value: unknown): value is Record<string, unknow
 export function validSceneSettlement(value: unknown): value is SceneSettlement {
   return validSettlementEnvelope(value) &&
     (value.satellite === undefined || validSatelliteProposal(value.satellite)) &&
-    Object.entries(growthLists).every(([key, valid]) => {
-      const list = value[key];
-      return list === undefined || (Array.isArray(list) && list.every(entry => valid(entry)));
-    });
+    validGrowthLists(value);
 }
 
 export function prepareSceneSettlement(value: unknown): SceneSettlement | undefined {
@@ -230,6 +253,7 @@ export function validSceneBrief(value: unknown): value is SceneBrief {
 function validTurn(turn: unknown, phase: unknown): boolean {
   if (phase === 'brief' || phase === 'choose' || phase === 'summary') return turn === null;
   if (!record(turn) || (turn.rules !== undefined && turn.rules !== 'narrative') ||
+      (turn.eventId !== undefined && !safeId(turn.eventId)) ||
       (turn.closingDecisionId !== undefined && (!safeId(turn.closingDecisionId) || turn.choice === null || turn.settlement === undefined)) ||
       (turn.presentedItemId != null && (!safeId(turn.presentedItemId) || turn.presentedItemId !== turn.itemId)) || !safeId(turn.target) || !integer(turn.beat) || !record(turn.before) ||
       ![...Object.keys(ROOMS), 'outing', 'bud_insight', 'core_reunion'].includes(turn.target)) return false;
@@ -259,6 +283,8 @@ function validTurn(turn: unknown, phase: unknown): boolean {
   const picked = script.exitChoice === undefined ? choices[turn.choice] : turn.choice === choices.length ? script.exitChoice : undefined;
   if (!record(picked)) return false;
   if (turn.finale !== undefined && turn.settlement === undefined) return false;
+  if (record(turn.settlement) && Array.isArray(turn.settlement.episodes) &&
+      (turn.finale || !Array.isArray(turn.decisions) || turn.settlement.episodes.at(-1)?.endTurn !== turn.decisions.length+1)) return false;
   if (last && (last.afterBeat !== count - 1 || last.index !== turn.choice || last.label !== picked.label)) return false;
   if (turn.settlement !== undefined && (!last || turn.beat < count || (turn.settlement === null
     ? phase !== 'theatre' : !validSceneSettlement(turn.settlement)))) return false;
@@ -300,7 +326,8 @@ function validSave(input: unknown): input is GameV3 {
   if ((run.nextSeasonMemo !== undefined && !text(run.nextSeasonMemo)) ||
       (run.brewingPool !== undefined && !validPool(run.brewingPool,id => Object.hasOwn((run.web as GameV3['run']['web']).nodes,id))) ||
       (run.whispersThisSlice !== undefined && (!Array.isArray(run.whispersThisSlice) ||
-        !run.whispersThisSlice.every(e => record(e) && text(e.input) && text(e.reply))))) return false;
+        !run.whispersThisSlice.every(e => record(e) && text(e.input) && text(e.reply)))) ||
+      (run.proactiveGreetSlice !== undefined && (!integer(run.proactiveGreetSlice, 1) || run.proactiveGreetSlice > run.slice))) return false;
   const supply = { cycle: run.cycle, air: run.air as keyof typeof AIR,
     inspirationCarried: run.inspirationCarried, inspirationBonus: run.inspirationBonus };
   if (run.inspiration !== Math.max(0, inspirationSupply(supply) - run.inspirationSpent) ||
@@ -329,6 +356,14 @@ function validSave(input: unknown): input is GameV3 {
   if (run.review !== null && (!record(run.review) || run.review.slice !== run.slice ||
       (run.review.added !== undefined && (!integer(run.review.added) || run.review.added > 2)) || !safeId(run.review.nodeId) ||
       !['block_lethal', 'repair_body', 'grow_shield'].includes(String(run.review.kind)))) return false;
+  if (run.activeEventCue !== undefined && (!record(run.activeEventCue) || !safeId(run.activeEventCue.eventId) ||
+      !knownKey(run.activeEventCue.room, ROOMS) || !['fixed', 'incident'].includes(String(run.activeEventCue.kind)) ||
+      !text(run.activeEventCue.teaser))) return false;
+  if (run.seenIncidentIds !== undefined && (!strings(run.seenIncidentIds) || !unique(run.seenIncidentIds))) return false;
+  if (run.lastEventSlice !== undefined && (!record(run.lastEventSlice) ||
+      (run.lastEventSlice.fixed !== undefined && (!integer(run.lastEventSlice.fixed, 1) || run.lastEventSlice.fixed > run.slice)) ||
+      (run.lastEventSlice.incident !== undefined && (!integer(run.lastEventSlice.incident, 1) || run.lastEventSlice.incident > run.slice)))) return false;
+  if (profile.seenEventIds !== undefined && (!strings(profile.seenEventIds) || !unique(profile.seenEventIds))) return false;
   if (!Array.isArray(profile.cabinet) || !profile.cabinet.every(core => record(core) && safeId(core.id) && validName(core.name) &&
     integer(core.runIndex, 1) && typeof core.isWild === 'boolean' && typeof core.isMind === 'boolean' && gene(core.soilGene) &&
     strings(core.parentAnchors) && core.parentAnchors.length >= 2 && core.parentAnchors.length <= 3 && unique(core.parentAnchors) &&
@@ -343,7 +378,8 @@ function validSave(input: unknown): input is GameV3 {
   }
   if (!profile.wildArchive.every(entry => validEnd(entry, 'UNCLASSIFIED') && entry.coreIds.every((core: string) => coreIds.includes(core)))) return false;
   if (!Array.isArray(run.cradle) || run.cradle.length > 3 || !run.cradle.every(slot => record(slot) && coreIds.includes(slot.coreId) &&
-    ['submerged', 'ready_to_awaken', 'awakened'].includes(String(slot.status)) && strings(slot.usedAnchors))) return false;
+    ['submerged', 'ready_to_awaken', 'awakened'].includes(String(slot.status)) && strings(slot.usedAnchors)) ||
+    !unique(run.cradle.map(slot => slot.coreId))) return false;
   return run.ending === null || (run.phase === 'summary' && validEnd(run.ending));
 }
 

@@ -121,26 +121,30 @@ export function previewNextDecay(state: GameV3): DecayReport | null {
   return decayBudget(slice) ? simulateDecay(run.web, slice, run.review).report : null;
 }
 
-export function lingerReview(state: GameV3, id: Id, customLabel?: string): GameV3 {
-  if (!reviewAvailable(state)) return state;
-  const { run } = state;
-  let web = run.web;
-  const node = liveStar(web, id);
-  if (!node) return state;
+export function reviewPlan(state: GameV3, id: Id) {
+  if (!reviewAvailable(state)) return;
+  const web = state.run.web, node = liveStar(web, id);
+  if (!node) return;
   const metrics = starMetrics(web, id);
   const capacity = bodyCapacity(metrics.reinforcement);
+  const preview = previewNextDecay(state);
+  const kind: Review['kind'] = preview?.extinguishedNodeIds.includes(id) ? 'block_lethal'
+    : node.bodyShield !== undefined && node.bodyShield < capacity ? 'repair_body' : 'grow_shield';
+  const count = 2 - metrics.satellites.filter(sat => sat.source === 'review').length;
+  if (kind === 'grow_shield' && count <= 0) return;
+  return { node, kind, count, capacity, hit: !!preview?.hitNodeIds.includes(id) };
+}
+
+export function lingerReview(state: GameV3, id: Id, customLabel?: string): GameV3 {
+  const plan = reviewPlan(state,id);
+  if (!plan) return state;
+  const { kind, node, count, capacity } = plan;
+  const { run } = state;
+  let web = run.web;
   const before = web.satellites;
-  let kind: Review['kind'];
-  if (previewNextDecay(state)?.extinguishedNodeIds.includes(id)) {
-    kind = 'block_lethal';
-  } else if (node.bodyShield !== undefined && node.bodyShield < capacity) {
-    kind = 'repair_body';
+  if (kind === 'repair_body' && node.bodyShield !== undefined) {
     web = { ...web, nodes: { ...web.nodes, [id]: { ...node, bodyShield: Math.min(capacity, node.bodyShield + 2) } } };
-  } else {
-    kind = 'grow_shield';
-    const existing = metrics.satellites.filter(sat => sat.source === 'review').length;
-    const count = 2 - existing;
-    if (count <= 0) return state;
+  } else if (kind === 'grow_shield') {
     const name = nodeWord(customLabel) ?? node.name.slice(0, 110) + '的重温';
     for (let i = 0; i < count; i++) {
       web = addSatellite(web, id, { name, points: eventPoints(web, id) }, 'review');

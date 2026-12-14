@@ -53,7 +53,7 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
       const origin = beadAt(p.satelliteId);
       return origin ? [{...p, origin}] : [];
     });
-    const ghosts = (decay?.extinguishedNodeIds ?? []).map(id => ({...copy(byId[id]),id,r:radiusOf(byId[id])}));
+    const ghosts = (decay?.extinguishedNodeIds ?? []).filter(id => byId[id]).map(id => ({...copy(byId[id]),id,r:radiusOf(byId[id])}));
     const broken = (decay?.brokenEdgeIds ?? []).flatMap(id => {
       const link = edgesById.get(id);
       return link ? [{ends:[link.a.id,link.b.id], path:(link.membranePath ?? [link.a,link.b]).map(copy)}] : [];

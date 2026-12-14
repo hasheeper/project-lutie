@@ -1,0 +1,137 @@
+import { liveStar } from "./concept-graph.js";
+import { EVENT_CARDS } from "./event-catalog.js";
+import { ROOMS } from "./state.js";
+export { EVENT_CARDS } from "./event-catalog.js";
+export const FIXED_EVENT_COOLDOWN = 2;
+export const INCIDENT_COOLDOWN = 3;
+const cardsById = new Map(EVENT_CARDS.map((card) => [card.id, card]));
+export function eventById(id) {
+    return id ? cardsById.get(id) : undefined;
+}
+function reachableRoom(run, room) {
+    const def = ROOMS[room];
+    return !!def && run.vitals.hydCap >= def.need && (!def.shore || run.vitals.hyd > 20);
+}
+function seedHash(a, b, c, d) {
+    let h = ((a * 73856093) ^ (b * 19349663) ^ (c * 83492791) ^ (d * 2654435761)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+    return (h ^ (h >>> 16)) >>> 0;
+}
+export function matchesEventCard(state, card, options) {
+    const { run, profile } = state;
+    if (card.kind === 'fixed' && profile.seenEventIds?.includes(card.id))
+        return false;
+    if (card.kind === 'incident' && run.seenIncidentIds?.includes(card.id))
+        return false;
+    if (run.cycle < card.cycleRange[0] || run.cycle > card.cycleRange[1])
+        return false;
+    if (card.air?.length && !card.air.includes(run.air))
+        return false;
+    if (card.requireStars?.length && !card.requireStars.every((id) => !!liveStar(run.web, id)))
+        return false;
+    if (card.requireItemTemplate) {
+        if (options?.itemTemplateId !== undefined) {
+            if (options.itemTemplateId !== card.requireItemTemplate)
+                return false;
+        }
+        else if (!run.items.some((item) => item.templateId === card.requireItemTemplate)) {
+            return false;
+        }
+    }
+    if (options?.room)
+        return card.rooms.includes(options.room) && reachableRoom(run, options.room);
+    return card.rooms.some((room) => reachableRoom(run, room));
+}
+function pickCardRoom(run, card, seed) {
+    const open = card.rooms.filter((room) => reachableRoom(run, room));
+    if (!open.length)
+        return undefined;
+    if (card.requireItemTemplate) {
+        const held = run.items.find((item) => item.templateId === card.requireItemTemplate && open.includes(item.room));
+        if (held)
+            return held.room;
+    }
+    return open[seed % open.length];
+}
+export function rollSliceCue(state) {
+    const { run, profile } = state;
+    if ((run.phase !== 'brief' && run.phase !== 'choose') || run.slice >= 42)
+        return undefined;
+    const lastFixed = run.lastEventSlice?.fixed;
+    const lastIncident = run.lastEventSlice?.incident;
+    const lastAny = Math.max(lastFixed ?? -99, lastIncident ?? -99);
+    if (run.slice - lastAny <= 1)
+        return undefined;
+    const seed = seedHash(run.runIndex, run.slice, profile.seenEventIds?.length ?? 0, run.seenIncidentIds?.length ?? 0);
+    const canFixed = lastFixed === undefined || run.slice - lastFixed > FIXED_EVENT_COOLDOWN;
+    const canIncident = lastIncident === undefined || run.slice - lastIncident > INCIDENT_COOLDOWN;
+    const fixedEligible = canFixed
+        ? EVENT_CARDS.filter((card) => card.kind === 'fixed' && matchesEventCard(state, card))
+        : [];
+    const itemFixed = fixedEligible.filter((card) => !!card.requireItemTemplate);
+    let chosen;
+    if (itemFixed.length) {
+        chosen = itemFixed[seed % itemFixed.length];
+    }
+    else if (fixedEligible.length) {
+        chosen = fixedEligible[seed % fixedEligible.length];
+    }
+    else if (canIncident) {
+        const incidents = EVENT_CARDS.filter((card) => card.kind === 'incident' && matchesEventCard(state, card));
+        if (incidents.length)
+            chosen = incidents[seed % incidents.length];
+    }
+    if (!chosen)
+        return undefined;
+    const room = pickCardRoom(run, chosen, seed >>> 4);
+    return room ? { eventId: chosen.id, room, kind: chosen.kind, teaser: chosen.teaser } : undefined;
+}
+export function itemEventCue(state, templateId, room) {
+    if (!templateId)
+        return undefined;
+    const card = EVENT_CARDS.find((entry) => entry.kind === 'fixed' && entry.requireItemTemplate === templateId && matchesEventCard(state, entry, { room, itemTemplateId: templateId }));
+    return card ? { eventId: card.id, room, kind: card.kind, teaser: card.teaser } : undefined;
+}
+export function resolveRoomEvent(state, room, itemId) {
+    const { run } = state;
+    const item = itemId ? run.items.find((entry) => entry.id === itemId) : undefined;
+    const templateId = item?.templateId;
+    if (templateId) {
+        const itemCard = EVENT_CARDS.find((card) => card.kind === 'fixed' && card.requireItemTemplate === templateId && matchesEventCard(state, card, { room, itemTemplateId: templateId }));
+        if (itemCard)
+            return itemCard.id;
+        // Unrecognized carried items take full stage focus; unrelated cues yield.
+        const recognized = run.recognitions?.some((entry) => entry.templateId === templateId);
+        if (!recognized)
+            return undefined;
+    }
+    const cue = run.activeEventCue;
+    if (!cue || cue.room !== room)
+        return undefined;
+    const card = eventById(cue.eventId);
+    return card && matchesEventCard(state, card, { room }) ? card.id : undefined;
+}
+export function recordConsumedEvent(state, eventId) {
+    const card = eventById(eventId);
+    if (!card)
+        return state;
+    const { run, profile } = state;
+    const lastEventSlice = { ...run.lastEventSlice, [card.kind]: run.slice };
+    if (card.kind === 'fixed') {
+        const seenEventIds = profile.seenEventIds?.includes(card.id)
+            ? profile.seenEventIds
+            : [...(profile.seenEventIds ?? []), card.id];
+        return {
+            ...state,
+            profile: { ...profile, seenEventIds },
+            run: { ...run, lastEventSlice, activeEventCue: undefined },
+        };
+    }
+    const seenIncidentIds = run.seenIncidentIds?.includes(card.id)
+        ? run.seenIncidentIds
+        : [...(run.seenIncidentIds ?? []), card.id];
+    return {
+        ...state,
+        run: { ...run, seenIncidentIds, lastEventSlice, activeEventCue: undefined },
+    };
+}

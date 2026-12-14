@@ -1,4 +1,4 @@
-import { scenePlace } from "../game/scenes-v3.js";
+import { hasObservationGlass } from "../game/scenes-v3.js";
 import { scenePerformance, writerText, compileEndingContext, compileWhisperContext, compileWordContext, compileRoomSceneContext } from "./context.js";
 import { parseReviewWord, parseWriterTurn, parseWhisper, runWithFormatRepair, WATERS, WHISPER_GLOWS } from "./parser.js";
 import { buildOpeningAnchor, buildTurnAnchor } from "./preset.js";
@@ -67,7 +67,7 @@ const briefDirectionText = (context) => {
 export function requestSceneOpening(config, run, signal) {
     const context = compileRoomSceneContext(run);
     const anchor = buildOpeningAnchor(briefDirectionText(context), run.cycle);
-    return opening(config, direction(config, run), context, 'room-' + run.turn.target + '-' + run.slice, context.地点, anchor, signal, scenePlace(run) === 'window');
+    return opening(config, direction(config, run), context, 'room-' + run.turn.target + '-' + run.slice, context.地点, anchor, signal, hasObservationGlass(run));
 }
 export function requestEndingOpening(config, state, stage, signal) {
     const context = compileEndingContext(state, stage);
@@ -75,13 +75,21 @@ export function requestEndingOpening(config, state, stage, signal) {
     return opening(config, direction(config, state.run, stage), context, 'ending-' + stage.stageId, stage.title, anchor, signal);
 }
 export function requestEndingTurn(config, state, stage, pick, signal) {
-    return continuation(config, state.run, pick, direction(config, state.run, stage), compileEndingContext(state, stage), true, signal);
+    const input = turnInput(state.run, pick);
+    return continuation(config, state.run, input, direction(config, state.run, stage), compileEndingContext(state, stage, input.text), true, signal);
 }
 export function requestSceneTurn(config, run, pick, signal) {
-    return continuation(config, run, pick, direction(config, run), compileRoomSceneContext(run), false, signal);
+    const input = turnInput(run, pick);
+    return continuation(config, run, input, direction(config, run), compileRoomSceneContext(run, input.text), false, signal);
 }
-async function continuation(config, run, pick, system, context, isEnding, signal) {
-    const turn = run.turn, script = turn.script, options = script.beats.at(-1).choices;
+function turnInput(run, pick) {
+    if (typeof pick !== 'number')
+        return pick;
+    const label = run.turn.script.beats.at(-1).choices[pick].label;
+    return { kind: 'choice', text: writerText(run, label) };
+}
+async function continuation(config, run, input, system, context, isEnding, signal) {
+    const turn = run.turn, script = turn.script;
     const format = sceneFormat + ' 自然收尾时以 <snapshot>留影原句</snapshot><journal>观察手记</journal> 替代选项。';
     const messages = [{ role: 'user', content: JSON.stringify(context) }];
     const visible = (s) => writerText(run, s);
@@ -90,12 +98,11 @@ async function continuation(config, run, pick, system, context, isEnding, signal
         messages.push({ role: 'assistant', content: serializeBeatsXml(script.beats.slice(start, decision.afterBeat + 1), visible) }, { role: 'user', content: writerText(run, decision.label) });
         start = decision.afterBeat + 1;
     }
-    const inputText = typeof pick === 'number' ? options[pick].label : pick.text;
     const turnIndex = (turn.decisions?.length ?? 0) + 1;
     const briefDirection = briefDirectionText(context);
-    const anchor = buildTurnAnchor({ turnIndex, direction: briefDirection, cycle: run.cycle, isCustomInput: typeof pick !== 'number', isEnding });
-    messages.push({ role: 'assistant', content: serializeBeatsXml(script.beats.slice(start), visible) }, { role: 'user', content: '<interactive_input>' + inputText + '</interactive_input>\n\n' + anchor });
+    const anchor = buildTurnAnchor({ turnIndex, direction: briefDirection, cycle: run.cycle, isCustomInput: input.kind === 'custom', isEnding });
+    messages.push({ role: 'assistant', content: serializeBeatsXml(script.beats.slice(start), visible) }, { role: 'user', content: '<interactive_input>' + input.text + '</interactive_input>\n\n' + anchor });
     const initial = await requestModel(config, 'writer', { system: system + '\n\n' + format, messages }, signal);
-    const { value, diagnostic } = await runWithFormatRepair(config, initial, t => parseWriterTurn(t, false, false, scenePlace(run) === 'window'), format, signal);
+    const { value, diagnostic } = await runWithFormatRepair(config, initial, t => parseWriterTurn(t, false, false, hasObservationGlass(run)), format, signal);
     return { value: { ...value, afterBeat: script.beats.length - 1 }, diagnostic };
 }

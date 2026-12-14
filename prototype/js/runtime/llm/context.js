@@ -1,258 +1,118 @@
-import { sceneLocation, scenePlace } from "../game/scenes-v3.js";
-import { NODES } from "../game/catalog.js";
-import { DESTINATIONS, itemTemplate } from "../game/outings.js";
-import { hydBand, pressBand } from "../game/readings.js";
-import { cycleOfV3 } from "../game/season-v3.js";
-import { ROOMS, ROOM_NAMES as rooms } from "../game/state.js";
-import { placeOf } from "../game/growth.js";
-import { hydCues, pressureCues, performanceMatrix } from "./prompts.js";
-const airLabels = {
-    still: '静水恒温（室内平稳安静）',
-    mist: '水雾弥漫（空气湿润、视线微朦）',
-    tide: '潮汐涌动（海流与以太波动较活跃）',
-};
-export function lostWords(run) {
-    if (run.cycle < 7)
-        return [];
-    const nodes = Object.values(run.web.nodes), satellites = Object.values(run.web.satellites);
-    const remembered = new Set([...nodes.filter(n => n.alive), ...satellites.filter(s => s.status === 'attached')].map(n => n.name));
-    return [...new Set([...nodes.filter(n => !n.alive), ...satellites.filter(s => s.status === 'lost')]
-            .map(n => n.name).filter(name => name && !remembered.has(name)))].sort((a, b) => b.length - a.length);
-}
-function rememberedText(text, lost) {
-    for (const word of lost)
-        text = text.replaceAll(word, '……');
-    return text;
-}
-export function compileEventChronicle(run, lost = lostWords(run), perspective = 'writer') {
-    const history = new Map(run.history.map(entry => [entry.slice, entry]));
-    const memories = new Map(run.snapshots.map(memory => [memory.slice, memory]));
-    const promoted = new Map();
-    for (const sat of Object.values(run.web.satellites)) {
-        const star = sat.promotedTo && run.web.nodes[sat.promotedTo];
-        if (star)
-            promoted.set(star.bornSlice, [...(promoted.get(star.bornSlice) ?? []), star.id]);
-    }
-    const lines = [];
-    for (const slice of [...new Set([...history.keys(), ...memories.keys()])].filter(Number.isFinite).sort((a, b) => a - b)) {
-        const entry = history.get(slice), memory = memories.get(slice);
-        const outing = entry?.outing ?? memory?.outing;
-        let scene;
-        if (outing?.mode === 'solo') {
-            const item = run.items.find(i => i.id === entry?.itemId || i.slice === slice);
-            scene = ['我在观察窗等 Yuma 回来', ...(item ? ['Yuma 带回了' + (perspective === 'writer' ? compileItemSensory(item, run) : item.name)] : [])];
-        }
-        else {
-            const place = outing ? '随 Yuma 提箱去了' + DESTINATIONS[outing.dest] :
-                memory?.replay?.where ?? rooms[(entry?.room ?? memory?.room)] ?? '观察窗';
-            const choices = memory?.replay?.decisions?.map(d => d.label).join('、') || entry?.choice;
-            scene = [place, choices, memory?.quote ?? entry?.quote].filter((s) => typeof s === 'string' && !!s);
-        }
-        const gained = new Set([...(Array.isArray(entry?.gained) ? entry.gained : []), ...(promoted.get(slice) ?? [])]);
-        for (const id of gained) {
-            const name = run.web.nodes[id]?.name;
-            if (name && !lost.includes(name))
-                scene.push('记起了' + name);
-        }
-        if (entry?.lost?.length)
-            scene.push('有些词想不起来了');
-        const text = rememberedText(scene.join(' · '), lost);
-        lines.push('第' + cycleOfV3(slice) + '年 · ' + (perspective === 'writer' ? writerText(run, text) : text));
-    }
-    return lines;
-}
-export function compilePhysiologyCue(run) {
-    return [hydCues[hydBand(run.vitals)], pressureCues[pressBand(run.vitals)]];
-}
-const senses = {
-    touch: '指腹能试出边缘和表面的纹理', light: '转过一点，映在水面的亮斑就挪了一点',
-    taste: '靠近时，水里有一丝味道', sound: '轻轻碰一下，细小的振动顺着水传过来',
-    ether: '靠近它，身体里有一处跟着微微发亮',
-};
-const conceptNames = new Map(NODES.map(n => [n.id, n.zh]));
-const recognized = (run, item) => run.recognitions?.some(r => r.templateId === item.templateId);
-export function compileItemSensory(item, run) {
-    const sensation = itemTemplate(item.templateId)?.sensory ?? senses[item.kind] ?? '一件陌生的东西';
-    return recognized(run, item) ? item.name + ' · ' + sensation : sensation;
-}
-export function gmItemContext(run) {
-    const presented = run.turn?.presentedItemId;
-    return run.items.filter(i => i.room === currentRoom(run) || i.id === run.turn?.itemId).map(item => {
-        const prior = run.history.filter(h => (h.room === item.room || h.presentedItemId === item.id) && h.slice >= (item.slice ?? 0) && h.slice < run.slice);
-        const template = itemTemplate(item.templateId);
-        return { id: item.id, 名称: item.name, 模板: item.templateId, 潜在概念: template?.target, 已认识: !!recognized(run, item),
-            本场展示: presented === undefined ? 'unknown' : presented === item.id,
-            展示经历: prior.some(h => h.presentedItemId === item.id) ? (presented === item.id ? '再次' : '曾经展示') :
-                prior.some(h => h.presentedItemId === undefined) || presented === undefined ? 'unknown' :
-                    presented === item.id ? '首次' : '尚未展示' };
-    });
-}
-// Director notes, replay lines and old whispers are input evidence. The current player's own words bypass this projection.
-export function writerText(run, text) {
-    return maskWriterWords(text, hiddenWords(run));
-}
-export function loreTextFilter(run) {
-    const hidden = hiddenWords(run), lost = new Set(lostWords(run));
-    const negative = hidden.filter(word => !lost.has(word));
-    return (text, field) => maskWriterWords(text, field === '已经想不起的词' ? negative : hidden);
-}
-function hiddenWords(run) {
-    const concealed = new Set(lostWords(run));
-    for (const item of run.items) {
-        if (recognized(run, item))
-            continue;
-        const template = itemTemplate(item.templateId);
-        for (const word of [item.name, template?.name, item.templateId, item.id])
-            if (word)
-                concealed.add(word);
-        if (template) {
-            for (const alias of template.aliases)
-                concealed.add(alias);
-            const concept = conceptNames.get(template.target);
-            if (!run.web.nodes[template.target]?.alive && !run.recognitions?.some(r => itemTemplate(r.templateId)?.target === template.target)) {
-                concealed.add(template.target);
-                if (concept)
-                    concealed.add(concept);
-            }
-        }
-    }
-    return [...concealed].sort((a, b) => b.length - a.length);
-}
-function maskWriterWords(text, words) {
-    for (const word of words) {
-        if (/^[\w-]+$/u.test(word)) {
-            text = text.replace(new RegExp('(?<![\\w-])' + word + '(?![\\w-])', 'giu'), '……');
-        }
-        else
-            text = text.replaceAll(word, '……');
-    }
-    return text;
-}
-function writerFields(run, fields) {
-    const words = hiddenWords(run);
-    function project(value) {
-        if (typeof value === 'string')
-            return maskWriterWords(value, words);
-        if (Array.isArray(value))
-            return value.map(project);
-        if (value && typeof value === 'object')
-            return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, k === '已经想不起的词' || k === '上次退潮刚失去的词' ? v : project(v)]));
-        return value;
-    }
-    return project(fields);
-}
+import { hasObservationGlass, sceneLocation, scenePlace } from "../game/scenes-v3.js";
+import { endingLocation } from "../game/endings.js";
+import { readStar } from "../game/view-v3.js";
+import { eventById } from "../game/event-director.js";
+import { DESTINATIONS, OUTING_MODES } from "../game/outings.js";
+import { isRoom, ROOM_NAMES as rooms } from "../game/state.js";
+import { performanceMatrix } from "./prompts.js";
+import { writerFields } from "./perception.js";
+import { readMemory } from "./state-vfs.js";
+export { lostWords, writerText, loreTextFilter, compilePhysiologyCue, compileItemSensory } from "./perception.js";
 function publicBrief(brief) {
     if (!brief)
         return;
     return { focus: typeof brief.focus === 'string' ? brief.focus : undefined, direction: typeof brief.direction === 'string' ? brief.direction : undefined,
         tone: typeof brief.tone === 'string' ? brief.tone : undefined, relatedStars: Array.isArray(brief.relatedStars) ? brief.relatedStars.filter(s => typeof s === 'string') : [] };
 }
-function hosts(run, satellite) {
-    const at = satellite.attachment;
-    return at.kind === 'star' ? [at.starId] : run.web.edges[at.edgeId]?.ends ?? [];
-}
-export function compileWhisperContext(run, place, input) {
-    const room = place || 'pool';
-    const lost = lostWords(run);
-    const recent = (run.whispersThisSlice ?? []).map(w => ({ input: rememberedText(w.input, lost), reply: rememberedText(w.reply, lost) }));
-    const topic = [input, recent.at(-1)?.input, recent.at(-1)?.reply].join(' ');
-    const stars = Object.values(run.web.nodes).filter(n => n.alive);
-    const satellites = Object.values(run.web.satellites).filter(s => s.status === 'attached');
-    const related = new Set(stars.filter(n => topic.includes(n.name)).map(n => n.id));
-    for (const sat of satellites)
-        if (topic.includes(sat.name))
-            for (const id of hosts(run, sat))
-                related.add(id);
-    return writerFields(run, {
-        地点: room === 'pool' ? '观察窗' : rooms[room], 身体: compilePhysiologyCue(run), 共同经历: compileEventChronicle(run, lost),
-        想起的词: stars.filter(n => related.has(n.id)).map(n => rememberedText(n.name, lost)),
-        相连的印象: satellites.filter(s => hosts(run, s).some(id => related.has(id))).map(s => rememberedText(s.name, lost)),
-        身边的东西: run.items.filter(i => i.room === room).map(i => rememberedText(compileItemSensory(i, run), lost)),
-        这一季说过的话: recent, 已经想不起的词: lost,
-    });
-}
-export function compileStarDirectory(run) {
-    return Object.values(run.web.nodes).filter(n => n.alive).map(n => ({ 名称: n.name, 编号: n.id, 地点: n.place }));
-}
-function currentRoom(run) {
-    const shot = run.turn && sceneLocation(run.turn, run.cycle);
-    return shot?.kind === 'room' ? shot.room : 'pool';
-}
 export function scenePerformance(run) {
-    return scenePlace(run) === 'window' ? performanceMatrix : performanceMatrix.replace(/^  glass:.*\n/m, '');
+    return hasObservationGlass(run) ? performanceMatrix : performanceMatrix.replace(/^  glass:.*\n/m, '');
 }
 export function sceneSetting(run) {
     const turn = run.turn, target = turn?.target;
     const shot = turn && sceneLocation(turn, run.cycle);
     const special = turn?.special;
     const bud = special?.kind === 'bud' ? run.web.buds.find(b => b.id === special.budId) : null;
-    const lost = lostWords(run);
-    const last = run.lastDecay;
-    const recentLoss = last && last.slice >= run.slice - 1 ? [...last.extinguishedNodeIds.map(id => run.web.nodes[id]?.name),
-        ...last.extinguishedSatelliteIds.map(id => run.web.satellites[id]?.name)].filter(word => word && lost.includes(word)) : [];
     const place = scenePlace(run);
+    const acrossGlass = hasObservationGlass(run);
     return {
-        地点: shot?.kind === 'outing' ? DESTINATIONS[shot.dest] : place === 'window' ? '观察窗' : rooms[currentRoom(run)],
+        地点: shot?.kind === 'outing' ? DESTINATIONS[shot.dest] : isRoom(place) ? rooms[place] : '观察窗',
         ...(shot?.kind === 'outing' && { 舱外: true }),
-        隔窗: place === 'window', 同室: shot?.kind === 'room',
-        风物: run.seasonBrief.title + ' · ' + run.seasonBrief.summary,
-        ...(target && Object.hasOwn(rooms, target) && { 原本想去: rooms[target] }),
+        隔窗: acrossGlass, 同室: !acrossGlass && shot?.kind === 'room',
+        ...(target && !turn.finale && Object.hasOwn(rooms, target) && { 原本想去: rooms[target] }),
         ...(bud && { 顿悟: { 念头: bud.concept.name, 主题: bud.theme, 亲星: bud.parentIds.flatMap(id => run.web.nodes[id]?.alive ? [run.web.nodes[id].name] : []) } }),
-        ...(special?.kind === 'reunion' && { 重逢: '一个熟悉的触感又靠近了。' }),
-        ...(run.cycle >= 7 && { 上次退潮刚失去的词: recentLoss }),
         ...(run.slice === 42 && { 池边水箱: run.caseRecalled ? '我已在池边提起水箱回望。' : '水箱还搁在亲水台边。' }),
     };
 }
-export function compileEndingContext({ run }, stage) {
+function endingSetting(run, stage) {
     const choice = run.pendingEnding?.choice ?? run.turn?.finale?.choice;
-    const lost = lostWords(run);
+    const shot = run.turn?.finale?.location ?? endingLocation(stage);
     return writerFields(run, { 标题: stage.title, 副题: stage.subtitleNode?.name, 氛围: stage.visualTheme, 语气: stage.toneGuardrail,
-        留影: stage.keySnapshots.map(s => ({ 文字: rememberedText(s.quote, lost), 来源: s.source === 'fallback' ? '舞台意象' : '共同经历' })),
+        地点: shot.kind === 'outing' ? DESTINATIONS[shot.dest] : shot.kind === 'room' ? rooms[shot.room] : '观察窗',
+        隔窗: shot.kind === 'window', 同室: shot.kind === 'room', 舱外: shot.kind === 'outing',
+        留影: stage.keySnapshots.map(s => ({ 文字: s.quote, 来源: s.source === 'fallback' ? '舞台意象' : '共同经历' })),
         封存的星: choice?.nodeIds.map(id => run.web.nodes[id]?.name), 意向: choice?.intent,
-        共同经历: compileEventChronicle(run, lost), 已经想不起的词: lost, 身体: compilePhysiologyCue(run),
         起手: publicBrief(run.pendingEnding?.sceneBrief ?? run.turn?.sceneBrief) });
 }
-export function roomSenses(run) {
-    const presented = run.turn?.presentedItemId;
-    const room = currentRoom(run);
-    const items = run.items.filter(item => item.id === presented || item.room === room);
-    return [...new Map(items.map(item => [item.id, item])).values()].map(item => {
-        const sensation = compileItemSensory(item, run);
-        return item.id === presented ? 'Yuma 递到面前的东西：' + sensation : sensation;
-    });
+export const memoryUsage = Symbol('memoryUsage');
+function writerMemory(memory) {
+    return { [memoryUsage]: memory.used, ...memory.common, 想起的词: memory.groups, 共同经历: memory.experiences,
+        ...(memory.foreground.length && { 前景: memory.foreground }),
+        身边的东西: memory.senses, 这一季说过的话: memory.whispers, 重逢: memory.familiarity };
 }
-export function compileRoomSceneContext(run) {
-    const room = currentRoom(run);
-    const lost = lostWords(run);
-    const related = run.turn?.sceneBrief?.relatedStars;
-    const focus = run.turn?.sceneBrief?.focus;
-    const names = new Set([...(Array.isArray(related) ? related : []), focus, ROOMS[room]?.focus]);
-    const stars = Object.values(run.web.nodes).filter(n => n.alive && (names.has(n.name) || names.has(n.id) ||
-        (n.place === placeOf(room) && n.bornSlice > 0)));
-    const ids = new Set(stars.map(n => n.id));
-    const brief = run.turn?.sceneBrief;
-    const publicCue = (value) => typeof value === 'string' ? rememberedText(value, lost) : undefined;
-    // The reunion GM read the previous run's cabinet. Only its choice of present-day
-    // live stars crosses into the writer's context, alongside the sensory cue.
-    const writerBrief = run.turn?.special?.kind === 'reunion' && brief ? {
-        relatedStars: stars.filter(n => names.has(n.name) || names.has(n.id)).map(n => n.name),
-    } : brief && lost.length ? {
-        focus: publicCue(focus), direction: publicCue(brief.direction), tone: publicCue(brief.tone),
-        relatedStars: Array.isArray(related) ? related.filter(v => typeof v === 'string' && !lost.includes(v)) : [],
-    } : publicBrief(brief);
-    return writerFields(run, { ...sceneSetting(run), 工况: airLabels[run.air] ?? run.air, 起手: writerBrief,
-        身体: compilePhysiologyCue(run),
-        共同经历: compileEventChronicle(run, lost), 想起的词: stars.map(n => n.name),
-        相连的印象: Object.values(run.web.satellites).filter(s => s.status === 'attached' && hosts(run, s).some(id => ids.has(id))).map(s => s.name),
-        身边的东西: roomSenses(run).map(text => rememberedText(text, lost)), 已经想不起的词: lost });
+export function compileWhisperContext(run, place, input, recent, coveredScenePaths) {
+    const room = place || 'pool';
+    const memory = readMemory(run, { whisper: room, input, recent, coveredScenePaths }, 'writer');
+    return { 地点: room === 'pool' ? '观察窗' : rooms[room], ...writerMemory(memory) };
+}
+export function compileEndingContext({ run }, stage, input = '', recent, lens, coveredScenePaths) {
+    const memory = readMemory(run, { stage, input, recent, lens, coveredScenePaths }, 'writer');
+    return { ...endingSetting(run, stage), ...writerMemory(memory) };
+}
+export function compileRoomSceneContext(run, input = '', recent, lens, coveredScenePaths) {
+    const memory = readMemory(run, { input, recent, lens, coveredScenePaths }, 'writer');
+    const brief = publicBrief(run.turn?.sceneBrief);
+    // A reunion brief can contain private cabinet evidence. Only current live words cross over.
+    const writerBrief = run.turn?.special?.kind === 'reunion' && brief
+        ? { relatedStars: memory.stars.filter(s => brief.relatedStars.includes(s.名称)).map(s => s.名称) } : brief;
+    return { ...writerFields(run, { ...sceneSetting(run), 起手: writerBrief }), ...writerMemory(memory) };
 }
 export function compileWordContext(run, ids) {
-    const lost = lostWords(run);
-    return writerFields(run, { 星: ids.map(id => ({ 名称: run.web.nodes[id].name, 印象: Object.values(run.web.satellites)
-                .filter(s => s.status === 'attached' && hosts(run, s).includes(id)).map(s => rememberedText(s.name, lost)) })),
-        共同经历: compileEventChronicle(run, lost), 已经想不起的词: lost });
+    const memory = readMemory(run, { review: ids.slice(0, 1) }, 'writer');
+    const stars = ids.map((id, index) => {
+        const view = index === 0 ? memory : readMemory(run, { review: [id] }, 'writer');
+        return { 名称: run.web.nodes[id].name, 印象: view.common.相连的印象 };
+    });
+    return { 星: writerFields(run, stars), 共同经历: memory.experiences, 已经想不起的词: memory.common.已经想不起的词 };
 }
-export function compileSeasonIncrement(run) {
+export function compileEventChronicle(run) {
+    return readMemory(run, {}, 'writer').experiences;
+}
+export function gmItemContext(run) {
+    return readMemory(run, {}, 'gm').items;
+}
+export function compileDirectorContext({ run, profile }, scope = {}) {
+    const memory = readMemory(run, { ...scope, profile }, 'gm');
+    const special = run.turn?.special;
+    const core = special?.kind === 'reunion' ? memory.cores.find(c => c.id === special.coreId) : undefined;
+    const scene = scope.stage ? endingSetting(run, scope.stage) : { ...sceneSetting(run), 起手: publicBrief(run.turn?.sceneBrief) };
+    const soloThisSlice = run.items.find(i => i.mode === 'solo' && i.slice === run.slice);
+    const activeEvent = !scope.season ? eventById(run.turn?.eventId) : undefined;
+    return {
+        年: run.cycle, 切面: run.slice, 活星: memory.stars, 信物: memory.items, 经历: memory.experiences,
+        ...(memory.settled.length && { 已沉淀的默契: memory.settled }),
+        已有星线: memory.pairs, 待印证: memory.pending, 近期焦点: run.snapshots.slice(-3).map(s => s.nodeId),
+        场景: { ...scene, ...memory.common, ...(!scope.season && { 这一季说过的话: memory.whispers }) },
+        ...(core && { 晶核: core, 当下活锚点: Object.values(run.web.nodes)
+                .filter(n => n.alive && core.parentAnchors.includes(n.semanticKey)).map(n => n.name) }),
+        本季: {
+            备忘: memory.memo, 酝酿池: memory.brewing, 星蕾: memory.buds,
+            ...(soloThisSlice?.dest && !scope.season && { 本季独行: { 目的地: DESTINATIONS[soloThisSlice.dest], 带回: soloThisSlice.name, 存放: rooms[soloThisSlice.room] } }),
+            ...(activeEvent && { 本场事件: { id: activeEvent.id, 类型: activeEvent.kind === 'fixed' ? '作者固定事件（世界观切片）' : '轻度突发事件', 标题: activeEvent.title, 预告: activeEvent.teaser, 导演参考: activeEvent.brief } }),
+            摇篮: memory.slots.map(slot => ({ ...slot, 晶核: memory.cores.find(c => c.id === slot.coreId && c !== core) })),
+            ...(scope.season && { 增量: compileSeasonIncrement(run, memory.whispers) }),
+        },
+    };
+}
+export function compileSeasonIncrement(run, whispers = run.whispersThisSlice ?? []) {
+    const entry = run.history.at(-1);
+    const trip = entry?.slice === run.slice && entry.outing;
+    const item = trip && run.items.find(i => i.id === entry.itemId);
+    const soloItem = run.items.find(i => i.mode === 'solo' && i.slice === run.slice && i.id !== entry?.itemId);
+    const outing = trip
+        ? { 目的地: DESTINATIONS[trip.dest], 方式: OUTING_MODES[trip.mode], ...(item && { 带回: item.name, 存放: rooms[item.room] }) }
+        : soloItem?.dest
+            ? { 目的地: DESTINATIONS[soloItem.dest], 方式: OUTING_MODES.solo, 带回: soloItem.name, 存放: rooms[soloItem.room] }
+            : undefined;
     const placeholders = Object.values(run.web.satellites).filter(s => {
         if (s.status !== 'attached' || s.attachment.kind !== 'star')
             return false;
@@ -263,7 +123,56 @@ export function compileSeasonIncrement(run) {
             return run.review?.slice === run.slice && run.review.nodeId === host.id && s.name === host.name.slice(0, 110) + '的重温';
         return s.source === 'old_dream' && run.turn?.resonance?.nodeId === host.id && s.name === host.name + '的旧梦';
     });
+    const alreadyPromoted = Object.values(run.web.satellites).some(s => s.status === 'promoted' && s.promotedTo && run.web.nodes[s.promotedTo]?.bornSlice === run.slice);
+    const freshSatellites = new Set();
+    const settlement = run.turn?.settlement;
+    if (settlement) {
+        for (const sat of settlement.satellites ?? [])
+            freshSatellites.add(sat.concept.name);
+        for (const ep of settlement.episodes ?? []) {
+            for (const sat of ep.satellites ?? [])
+                freshSatellites.add(sat.concept.name);
+        }
+    }
+    const promotionCandidates = [];
+    if (run.cycle < 7 && !alreadyPromoted) {
+        for (const sat of Object.values(run.web.satellites)) {
+            if (sat.status !== 'attached' || sat.catalyst || sat.source === 'distillation')
+                continue;
+            if (sat.attachment.kind === 'edge') {
+                const edge = run.web.edges[sat.attachment.edgeId];
+                if (!edge || edge.status !== 'live' || edge.bornSlice === undefined || edge.bornSlice >= run.slice)
+                    continue;
+                const [a, b] = edge.ends.map(id => run.web.nodes[id]);
+                if (!a?.alive || !b?.alive)
+                    continue;
+                promotionCandidates.push({ id: sat.id, 名称: sat.name, 类型: '星线伴星', 宿主: a.name + ' — ' + b.name, 来源: sat.source });
+            }
+            else {
+                const host = run.web.nodes[sat.attachment.starId];
+                if (!host?.alive || freshSatellites.has(sat.name))
+                    continue;
+                const view = readStar(run.web, host);
+                if (view.fullness.kind === 'hollow' || view.satelliteIds.length < 2)
+                    continue;
+                promotionCandidates.push({ id: sat.id, 名称: sat.name, 类型: '伴星', 宿主: host.name, 来源: sat.source });
+            }
+        }
+    }
+    const promotedLastSlice = Object.values(run.web.nodes).some(n => n.alive && n.role === 'dynamic' && n.bornSlice === run.slice - 1);
+    const cadence = run.cycle >= 7
+        ? '晚年退潮期不升职主星'
+        : alreadyPromoted
+            ? '本季已完成升职'
+            : !promotionCandidates.length
+                ? '本季暂无沉淀达标的升职候选，以巩固与酝酿为主'
+                : promotedLastSlice
+                    ? '上季刚有伴星升职，本季以沉淀巩固为主，非极鲜明跨季回响可暂缓升职'
+                    : '可从「可升职候选」中择优提议至多 1 颗沉淀概念无损升职为主星（无合适时可留空）';
     return { 切面: run.slice, 新连线: Object.values(run.web.edges).filter(e => e.bornSlice === run.slice),
-        低语: run.whispersThisSlice ?? [], 待点化: placeholders.map(s => ({ id: s.id, name: s.name, attachment: s.attachment, source: s.source })),
+        ...(outing && { 外出: outing }),
+        ...(trip && soloItem?.dest && { 本季独行: { 目的地: DESTINATIONS[soloItem.dest], 带回: soloItem.name, 存放: rooms[soloItem.room] } }),
+        低语: whispers, 待点化: placeholders.map(s => ({ id: s.id, name: s.name, attachment: s.attachment, source: s.source })),
+        可升职候选: promotionCandidates, 升职节奏: cadence,
         退化: run.lastDecay?.slice === run.slice ? run.lastDecay : null };
 }

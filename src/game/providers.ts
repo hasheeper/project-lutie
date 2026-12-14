@@ -81,10 +81,14 @@ export function validBeat(value: unknown): value is Omit<Beat, 'choices'> & { ch
       typeof touch.active === 'boolean' && (touch.press === undefined || Number.isFinite(touch.press))));
 }
 
+export const THINK_MODES = ['calm', 'excited', 'sad'] as const;
+export type ThinkMode = (typeof THINK_MODES)[number];
+
 export interface Choice {
   intent?: 'close';
   id?: string;
   tendency?: 'gentle' | 'guide' | 'bold';
+  think?: ThinkMode;
   label: string;
   hint: string;
   then: Beat[];

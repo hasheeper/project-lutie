@@ -163,7 +163,7 @@ export const lutieExamples = `<char_example>
 <exp-think>由倒影生发出异质生命独有的奇思妙想，带着认真求证的神色望过来，选好奇点头。</exp-think>
 <cue expr="curious" body="nod" glow="warm" pulse="true" glass="false"/>
 </beat>
-<choices>[{"label":"顺着她的话编个倒转世界","hint":"陪她一起想象天上的海","tendency":"gentle"},{"label":"慢慢把勺子竖着转一圈","hint":"让她看清影子跟着转","tendency":"guide"},{"label":"拿指尖点点水杯帮她对照","hint":"把真水和倒影分开认","tendency":"bold"}]</choices>
+<choices>[{"label":"顺着她的话编个倒转世界","hint":"陪她一起想象天上的海","tendency":"gentle","think":"excited"},{"label":"慢慢把勺子竖着转一圈","hint":"让她看清影子跟着转","tendency":"guide","think":"calm"},{"label":"拿指尖点点水杯帮她对照","hint":"把真水和倒影分开认","tendency":"bold","think":"calm"}]</choices>
 
 示例 2（ongoing · 短切示范：遇到直接需要玩家表态的突发反问，4 幕利落停笔交权，不拖沓）：
 <planning>
@@ -197,7 +197,7 @@ export const lutieExamples = `<char_example>
 <exp-think>把难题认真抛给 Yuma，眼神清亮期待回答，保持困惑微歪。</exp-think>
 <cue expr="puzzled" body="pause" glow="pulse" pulse="false" glass="false"/>
 </beat>
-<choices>[{"label":"告诉她喝掉一点光也还在","hint":"打消她的顾虑","tendency":"guide"},{"label":"陪她先看一会儿再喝","hint":"顺着她留住眼前微光","tendency":"gentle"},{"label":"逗她说把光一起喝进去","hint":"用俏皮说法回应她","tendency":"bold"}]</choices>
+<choices>[{"label":"告诉她喝掉一点光也还在","hint":"打消她的顾虑","tendency":"guide","think":"calm"},{"label":"陪她先看一会儿再喝","hint":"顺着她留住眼前微光","tendency":"gentle","think":"calm"},{"label":"逗她说把光一起喝进去","hint":"用俏皮说法回应她","tendency":"bold","think":"excited"}]</choices>
 
 示例 3（closing · 核心小事已有落点，给出温和收束，不再出 <choices>）：
 <planning>

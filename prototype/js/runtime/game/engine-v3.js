@@ -1,10 +1,11 @@
 import { actionPhase, actionProblem, applyVitalDelta, climateDelta, entryDelta } from "./action-cost.js";
-import { addSatellite, findConcept, lightSeed, liveStar, liveStars, newWeb, playerLink, reserveLink, nodeWord, semanticKey, validName, reinforce } from "./concept-graph.js";
+import { addSatellite, connect, findConcept, lightSeed, liveStar, liveStars, newWeb, playerLink, reserveLink, nodeWord, semanticKey, validName, reinforce } from "./concept-graph.js";
 import { matchesEndingReservation, endingLocation, finishEndingScene, previewEnding, validEndingBeats } from "./endings.js";
+import { eventById, itemEventCue, recordConsumedEvent, resolveRoomEvent, rollSliceCue } from "./event-director.js";
 import { simulateDecay } from "./decay-v3.js";
 import { applyGrowth, auditSettlement, eventPoints, localGrowth, placeOf, promoteCatalyst, resolveLive, seedCompanion, settlementGrowth } from "./growth.js";
 import { addBud, crystallizeBud, eligibleLoops, isEmergenceCatalyzed, localLoopVerdicts, matureFruits, reviewLoops } from "./loops.js";
-import { DISTANT_WORD, itemTemplate, itemSeed, placement } from "./outings.js";
+import { DISTANT_WORD, drawOutingItem, itemTemplate, itemSeed, placement } from "./outings.js";
 import { branchAnchors, newProfile, prepareResonance, recordResearch, researchFor, settleCradle } from "./profile-v3.js";
 import { pressBand } from "./readings.js";
 import { parseGame, prepareSceneSettlement, validBeat, validBrewingEntry, validJournal, validSceneBrief, validScript } from "./save-v3.js";
@@ -31,9 +32,13 @@ function newRun(runIndex, profile, coreIds, nursery) {
         research: researchFor(profile), review: null, lastDecay: null, ending: null,
     };
 }
+function withSliceCue(state) {
+    const cue = rollSliceCue(state);
+    return cue ? updateRun(state, { activeEventCue: cue }) : updateRun(state, { activeEventCue: undefined });
+}
 export function startNewRun(nursery) {
     const profile = newProfile();
-    return { version: 3, run: newRun(1, profile, [], nursery), profile };
+    return withSliceCue({ version: 3, run: newRun(1, profile, [], nursery), profile });
 }
 export function restoreGame(json) {
     return parseGame(json) ?? startNewRun();
@@ -42,7 +47,19 @@ export function startNextRun(state, coreIds, nursery) {
     if (!state.run.ending || !Array.isArray(coreIds) || coreIds.length > 3 || new Set(coreIds).size !== coreIds.length ||
         coreIds.some(id => !state.profile.cabinet.some(core => core.id === id)))
         return state;
-    return { ...state, run: newRun(state.run.runIndex + 1, state.profile, coreIds, nursery) };
+    return withSliceCue({ ...state, run: newRun(state.run.runIndex + 1, state.profile, coreIds, nursery) });
+}
+export function restartObservation(state) {
+    const { run, profile } = state;
+    if (run.ending)
+        return startNextRun(state, []);
+    // Older Hosted restarts kept the cabinet but reset the counter to one.
+    const archived = [...profile.cabinet, ...profile.wildArchive, ...Object.values(profile.canonArchive).flat()];
+    const index = archived.reduce((next, entry) => Math.max(next, entry.runIndex + 1), run.runIndex);
+    const opening = newRun(index, profile, run.cradle.map(slot => slot.coreId));
+    // Discoveries made in this run only become available after sealing it.
+    const eligible = index === run.runIndex ? run.research.eligible : opening.research.eligible;
+    return withSliceCue({ ...state, run: { ...opening, research: { eligible, claimed: [] } } });
 }
 function updateRun(state, patch) {
     return { ...state, run: { ...state.run, ...patch } };
@@ -85,15 +102,52 @@ export function selectAir(state, air) {
     const { run } = state;
     if (!actionPhase(run.phase) || !Object.hasOwn(AIR, air) || air === run.air)
         return state;
-    return updateRun(state, { air, inspiration: Math.max(0, inspirationSupply({ ...run, air }) - run.inspirationSpent) });
+    const next = updateRun(state, { air, inspiration: Math.max(0, inspirationSupply({ ...run, air }) - run.inspirationSpent) });
+    const cueCard = eventById(run.activeEventCue?.eventId);
+    if (cueCard?.air?.length && !cueCard.air.includes(air))
+        return withSliceCue(next);
+    return next;
+}
+export function soloOuting(state, dest, rules) {
+    const { run } = state;
+    const action = { kind: 'outing', dest, mode: 'solo' };
+    if (actionProblem(run, action))
+        return state;
+    const item = drawOutingItem(dest, 'solo', { slice: run.slice, heldItems: run.items });
+    let next = changeVitals(state, entryDelta(run, action), false);
+    let web = next.run.web;
+    if (run.cycle < 7) {
+        const lit = lightSeed(web, 'pulse', run.slice, 'pool');
+        if (lit !== web) {
+            web = lit;
+            const added = addSatellite(web, 'pulse', { name: '等门外的脚步', points: eventPoints(web, 'pulse') }, 'event');
+            if (added !== web)
+                web = added;
+        }
+        if (rules !== 'narrative') {
+            const catalyst = itemSeed(item);
+            if (catalyst)
+                web = seedCompanion(web, catalyst.hostId, catalyst.nodeId);
+        }
+    }
+    next = updateRun(withWeb(next, web), { items: [...next.run.items, item] });
+    if (rules === 'narrative' && !next.run.activeEventCue) {
+        const cue = itemEventCue(next, item.templateId, item.room);
+        if (cue)
+            next = updateRun(next, { activeEventCue: cue });
+    }
+    return next;
 }
 export function commitAction(state, action, rules) {
     const { run } = state;
     if (!action || actionProblem(run, action))
         return state;
     const target = action.kind === 'room' ? action.room : 'outing';
+    const eventId = rules === 'narrative' && action.kind === 'room'
+        ? resolveRoomEvent(state, action.room, action.itemId)
+        : undefined;
     const turn = {
-        ...(rules && { rules }), ...(action.kind === 'room' && { presentedItemId: run.cycle < 7 ? action.itemId ?? null : null }),
+        ...(rules && { rules }), ...(eventId && { eventId }), ...(action.kind === 'room' && { presentedItemId: run.cycle < 7 ? action.itemId ?? null : null }),
         target, script: null, beat: 0, choice: null, before: { hyd: run.vitals.hyd, press: run.vitals.press },
         ...(action.kind === 'room' && action.itemId ? { itemId: action.itemId } : {}),
         ...(action.kind === 'outing' ? { outing: { dest: action.dest, mode: action.mode } } : {}),
@@ -168,18 +222,23 @@ export function cacheEndingBrief(state, brief) {
         return state;
     return updateRun(state, { pendingEnding: { ...pending, sceneBrief: structuredClone(brief) } });
 }
+// The opening projection and the committed performance use the same shot.
+export function endingTurn(run, stage, choice, createdAt) {
+    const { hyd, press } = run.vitals;
+    return { target: 'pool', before: { hyd, press }, script: null, externalScript: true, beat: 0, choice: null,
+        finale: { choice: structuredClone(choice), createdAt, location: endingLocation(stage), visualTheme: stage.visualTheme } };
+}
 export function beginEndingScene(state, choice, createdAt, script, sceneBrief) {
     const stage = previewEnding(state, choice);
     if (!stage || !matchesEndingReservation(state, choice, createdAt) || !Number.isFinite(createdAt) || createdAt < 0 || !validScript(script) ||
         (sceneBrief !== undefined && !validSceneBrief(sceneBrief)))
         return state;
-    const { hyd, press } = state.run.vitals;
     const { pendingEnding, ...run } = state.run;
     sceneBrief ??= pendingEnding?.sceneBrief;
-    return updateRun({ ...state, run }, { phase: 'theatre', turn: { target: 'pool', before: { hyd, press },
-            script: structuredClone(script), externalScript: true, beat: 0, choice: null,
-            ...(sceneBrief !== undefined && { sceneBrief: structuredClone(sceneBrief) }),
-            finale: { choice: structuredClone(choice), createdAt, location: endingLocation(stage), visualTheme: stage.visualTheme } } });
+    return updateRun({ ...state, run }, { phase: 'theatre', turn: {
+            ...endingTurn(run, stage, choice, createdAt), script: structuredClone(script),
+            ...(sceneBrief !== undefined && { sceneBrief: structuredClone(sceneBrief) })
+        } });
 }
 export function setBeat(state, beat) {
     const { phase, turn } = state.run;
@@ -265,8 +324,7 @@ export function applyLookbackChoice(state, response) {
     const next = applyChoice(state, { kind: 'custom', text: LOOKBACK_INTENT }, response);
     return next === state ? state : updateRun(next, { caseRecalled: true });
 }
-// Beat advancement retains the decision list. Restoring or replacing the turn creates a new one.
-export function supplySceneSettlement(state, closingTurn, settlement, floorId) {
+export function supplySceneSettlement(state, closingTurn, settlement, floorId, onEpisode) {
     const turn = state.run.turn;
     if (state.run.phase !== 'theatre' || turn?.settlement !== null || !closingTurn ||
         (typeof closingTurn === 'string' ? closingTurn !== turn.closingDecisionId : closingTurn.decisions !== turn.decisions))
@@ -275,7 +333,7 @@ export function supplySceneSettlement(state, closingTurn, settlement, floorId) {
     if (!accepted)
         return state;
     const ready = updateRun(state, { turn: { ...turn, settlement: accepted, journalRequested: undefined } });
-    return turn.journalRequested ? settleSlice(ready, undefined, floorId) : ready;
+    return turn.journalRequested ? settleSlice(ready, undefined, floorId, onEpisode) : ready;
 }
 export function applyChoice(state, pick, resolution) {
     if (resolution !== undefined && (!resolution || typeof resolution !== 'object'))
@@ -352,7 +410,39 @@ function firstInsightSettled(run) {
     return special?.kind === 'bud' && run.web.completedLoops.length === 1 &&
         run.web.buds.some(bud => bud.id === special.budId && bud.status === 'crystallized');
 }
-export function settleSlice(state, growth, floorId) {
+function recognizeItem(state, itemId, memoryId, floorId) {
+    const { run } = state;
+    if (!itemId || run.turn?.rules !== 'narrative' || run.turn.presentedItemId !== itemId)
+        return state;
+    const item = run.items.find(i => i.id === itemId);
+    const template = itemTemplate(item?.templateId);
+    if (!template || run.recognitions?.some(r => r.templateId === template.templateId))
+        return state;
+    const recognition = { templateId: template.templateId, itemId, memoryId, ...(floorId && { floorId }) };
+    let web = run.web;
+    if (run.cycle < 7) {
+        const grown = lightSeed(web, template.target, run.slice, selectedPlace(run));
+        if (grown !== web) {
+            web = liveStar(grown, template.hostId)
+                ? connect(grown, template.hostId, template.target, undefined, undefined, run.slice)
+                : grown;
+        }
+        else if (liveStar(web, template.target)) {
+            web = reinforce(web, template.target);
+        }
+    }
+    return updateRun(state, { web, recognitions: [...(run.recognitions ?? []), recognition] });
+}
+function applySceneEpisodes(state, episodes, memoryId, floorId, quota, onEpisode) {
+    const place = selectedPlace(state.run);
+    for (const episode of episodes) {
+        const web = applyGrowth(state, state.run.web, place, settlementGrowth(episode), quota);
+        state = recognizeItem(updateRun(state, { web }), episode.recognizedItemId, memoryId, floorId);
+        onEpisode?.(episode, state);
+    }
+    return state;
+}
+export function settleSlice(state, growth, floorId, onEpisode) {
     const { run } = state;
     const turn = run.turn;
     if (run.phase !== 'theatre' || !turn?.script || turn.choice === null)
@@ -360,25 +450,31 @@ export function settleSlice(state, growth, floorId) {
     const branch = sceneSelection(turn.script, turn.choice);
     if (!branch)
         return state;
-    const settlement = turn.settlement;
-    if (settlement !== undefined && turn.beat !== turn.script.beats.length + (branch.then?.length ?? 0) + (turn.script.close?.length ?? 0) - 1)
+    const delivery = turn.settlement;
+    if (delivery !== undefined && turn.beat !== turn.script.beats.length + (branch.then?.length ?? 0) + (turn.script.close?.length ?? 0) - 1)
         return state;
-    if (settlement === null)
+    if (delivery === null)
         return turn.journalRequested ? state : updateRun(state, { turn: { ...turn, journalRequested: true } });
     if (turn.finale)
         return finishEndingScene(state);
+    const memoryId = 'memory-' + run.runIndex + '-' + run.slice;
+    const quota = { ...(turn.growthQuota ?? { added: 0, promoted: false }) };
+    const { episodes, ...scene } = delivery ?? {};
+    const settlement = delivery && scene;
     const focus = resolveLive(run.web, settlement?.nodeId);
     if (settlement?.nodeId && !focus)
         auditSettlement('nodeId', 'target is not live');
     const choice = focus ? { ...branch, nodeId: focus } : branch;
     if (!choice.nodeId || !choice.effects || !choice.snapshotQuote)
         return state;
+    const evolved = episodes ? applySceneEpisodes(state, episodes, memoryId, floorId, quota, onEpisode) : state;
+    // Writer responses receive their actual focus only after both closing receipts arrive.
+    const resonance = settlement ? prepareResonance(evolved, choice) : turn.resonance;
     const place = selectedPlace(run);
     const oldIds = new Set(liveStars(run.web).map(node => node.id));
     const anchors = [...branchAnchors(run, choice).keys()];
     const changes = [];
-    const quota = { ...(turn.growthQuota ?? { added: 0, promoted: false }) };
-    let next = settlement ? changeVitals(state, { press: settlement.pressureDelta }) : state;
+    let next = settlement ? changeVitals(evolved, { press: settlement.pressureDelta }) : evolved;
     next = changeVitals(next, climateDelta(run, turn.target));
     let web = next.run.web;
     if (settlement)
@@ -402,8 +498,8 @@ export function settleSlice(state, growth, floorId) {
             web = added;
         }
     }
-    if (run.cycle < 7 && turn.resonance && liveStar(web, turn.resonance.nodeId)) {
-        const { nodeId } = turn.resonance;
+    if (run.cycle < 7 && resonance && liveStar(web, resonance.nodeId)) {
+        const { nodeId } = resonance;
         web = reinforce(web, nodeId, 2);
         ordinary(nodeId, web.nodes[nodeId].name + '的旧梦', 'old_dream');
         changes.push('既视感');
@@ -416,7 +512,7 @@ export function settleSlice(state, growth, floorId) {
         if (run.cycle >= 7)
             continue;
         if (effect.kind === 'light')
-            web = liveStar(web, effect.nodeId) && turn.resonance?.nodeId !== effect.nodeId
+            web = liveStar(web, effect.nodeId) && resonance?.nodeId !== effect.nodeId
                 ? reinforce(web, effect.nodeId) : lightSeed(web, effect.nodeId, run.slice, place);
         if (effect.kind === 'seed')
             seed(effect.hostId, effect.nodeId);
@@ -454,12 +550,14 @@ export function settleSlice(state, growth, floorId) {
     else if (run.cycle < 7 && settlement === undefined && !turn.externalScript && !turn.growthQuota) {
         const ctx = contextForGrowth(withWeb(next, web));
         if (ctx) {
-            web = applyGrowth(state, web, place, localGrowth(ctx).filter(proposal => proposal.kind !== 'reinforce' || proposal.nodeId !== turn.resonance?.nodeId), quota, 'local');
+            web = applyGrowth(state, web, place, localGrowth(ctx).filter(proposal => proposal.kind !== 'reinforce' || proposal.nodeId !== resonance?.nodeId), quota, 'local');
         }
     }
-    const cradle = settleCradle(state, web, choice, place);
+    const cradle = settleCradle(state, web, choice, place, resonance);
     next = updateRun(next, { cradle: cradle.cradle });
     web = cradle.web;
+    next = recognizeItem(withWeb(next, web), settlement?.recognizedItemId, memoryId, floorId);
+    web = next.run.web;
     if (run.cycle < 7) {
         web = matureFruits(withWeb(next, web), place);
     }
@@ -476,7 +574,7 @@ export function settleSlice(state, growth, floorId) {
     const nodeId = newBud ? findConcept(web, newBud.concept.name)?.id ?? choice.nodeId
         : special?.kind === 'reunion' ? next.run.cradle.find(slot => slot.coreId === special.coreId)?.awakenedNodeId ?? choice.nodeId
             : choice.nodeId;
-    const memory = { id: 'memory-' + run.runIndex + '-' + run.slice, slice: run.slice, room: turn.target,
+    const memory = { id: memoryId, slice: run.slice, room: turn.target,
         nodeId, quote: choice.snapshotQuote, anchorKeys: anchors, ...(turn.outing ? { outing: turn.outing } : {}),
         ...(settlement?.gmNote !== undefined && { gmNote: settlement.gmNote }) };
     const replay = structuredClone({
@@ -485,21 +583,16 @@ export function settleSlice(state, growth, floorId) {
         decisions: turn.decisions ?? [{ afterBeat: turn.script.beats.length - 1, index: turn.choice, label: choice.label }],
         beats: sceneBeats(turn.script, choice),
     });
-    const itemSeen = turn.rules === 'narrative' && turn.presentedItemId && turn.presentedItemId === settlement?.recognizedItemId
-        ? run.items.find(i => i.id === turn.presentedItemId) : undefined;
-    const template = itemTemplate(itemSeen?.templateId);
-    const recognition = template && itemSeen && !run.recognitions?.some(r => r.templateId === template.templateId)
-        ? { templateId: template.templateId, itemId: itemSeen.id, memoryId: memory.id, ...(floorId && { floorId }) } : undefined;
     const firstInsight = !run.web.completedLoops.length && web.completedLoops.length > 0;
     const milestone = firstInsight || promotedBetween(run.web, web);
     const bonus = run.inspirationBonus + Number(milestone) + (settlement?.inspirationDelta ?? 0);
-    return updateRun(withWeb(next, web), {
+    const settled = updateRun(withWeb(next, web), {
         inspirationBonus: bonus, inspiration: Math.max(0, inspirationSupply({ ...run, inspirationBonus: bonus }) - run.inspirationSpent),
-        phase: 'settle', turn: { ...turn, growthQuota: quota }, snapshots: [...run.snapshots, { ...memory, location: sceneLocation(turn), replay }],
-        ...(recognition && { recognitions: [...(run.recognitions ?? []), recognition] }),
+        phase: 'settle', activeEventCue: undefined, turn: { ...turn, ...(episodes && { settlement }), ...(resonance && { resonance }), growthQuota: quota }, snapshots: [...run.snapshots, { ...memory, location: sceneLocation(turn), replay }],
         history: [...run.history, { ...memory, ...(turn.presentedItemId !== undefined && { presentedItemId: turn.presentedItemId }), choice: choice.label, gained, lost, changes,
                 ...(item ? { itemId: item.id } : {}) }],
     });
+    return recordConsumedEvent(settled, turn.eventId);
 }
 export function enterWebStep(state) {
     return state.run.phase === 'settle' ? updateRun(state, { phase: 'web_step' }) : state;
@@ -529,10 +622,25 @@ export function collectEligibleLoops(state, source = 'local') {
     return { place: selectedPlace(run), candidates, nodes: ids.map(id => readStar(run.web, run.web.nodes[id])) };
 }
 export function recordWhisper(state, input, reply) {
-    if (!['brief', 'choose', 'web_step'].includes(state.run.phase) || typeof input !== 'string' ||
+    if (!['brief', 'choose', 'web_step'].includes(state.run.phase) || state.run.turn?.seasonEndRequested || typeof input !== 'string' ||
         !input.trim() || typeof reply !== 'string' || !reply.trim())
         return state;
     return updateRun(state, { whispersThisSlice: [...(state.run.whispersThisSlice ?? []), { input, reply }] });
+}
+export const PROACTIVE_GREET_REASONS = ['season', 'hover_glass'];
+const proactiveGreetLabels = {
+    season: '（新的观测切面开始，Yuma 走回观察窗前）',
+    hover_glass: '（Yuma 把手静静停在观察窗玻璃外侧没有移开）',
+};
+export function recordProactiveWhisper(state, reason, reply) {
+    const { run } = state;
+    if (!['brief', 'choose', 'web_step'].includes(run.phase) || run.turn?.seasonEndRequested || run.proactiveGreetSlice === run.slice ||
+        !PROACTIVE_GREET_REASONS.includes(reason) || typeof reply !== 'string' || !reply.trim())
+        return state;
+    return updateRun(state, {
+        proactiveGreetSlice: run.slice,
+        whispersThisSlice: [...(run.whispersThisSlice ?? []), { input: proactiveGreetLabels[reason], reply: reply.trim() }],
+    });
 }
 export function updateEdgeBridge(state, edgeId, bridge) {
     const { web } = state.run, edge = web.edges[edgeId];
@@ -628,7 +736,7 @@ export function advanceSlice(state, input) {
             next = reviewLoops(next, ctx.place, ctx.candidates, input ?? localLoopVerdicts(ctx));
     }
     if (run.slice === 42)
-        return updateRun(next, { phase: 'summary', turn: null, whispersThisSlice: undefined });
+        return updateRun(next, { phase: 'summary', turn: null, activeEventCue: undefined, whispersThisSlice: undefined });
     const slice = run.slice + 1;
     const cap = capOf(slice);
     const basePress = basePressure(liveStars(next.run.web).map(node => node.id), cap);
@@ -640,6 +748,6 @@ export function advanceSlice(state, input) {
         auditSettlement('inspirationDelta', 'invalid inspiration amount');
     const supply = { cycle, air: run.air, inspirationCarried: carryForward(run),
         inspirationBonus: Number(earnedPromotionBonus) + (validInspirationDelta(delta) ? delta : 0) };
-    return updateRun(next, { slice, ...supply, phase: 'brief', turn: null, review: null, vitals, ...(run.whispersThisSlice ? { whispersThisSlice: [] } : {}),
-        seasonBrief: briefOf(slice), inspiration: inspirationSupply(supply), inspirationSpent: 0 });
+    return withSliceCue(updateRun(next, { slice, ...supply, phase: 'brief', turn: null, review: null, vitals, ...(run.whispersThisSlice ? { whispersThisSlice: [] } : {}),
+        seasonBrief: briefOf(slice), inspiration: inspirationSupply(supply), inspirationSpent: 0 }));
 }

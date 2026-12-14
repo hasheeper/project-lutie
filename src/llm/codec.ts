@@ -1,13 +1,17 @@
 import type { RegexRule } from '../browser/preferences.ts';
-import { BODY_CUES, EXPRESSIONS, isSceneExitChoice, MAX_SCENE_CHOICES, type Beat } from '../game/providers.ts';
+import { BODY_CUES, EXPRESSIONS, isSceneExitChoice, MAX_SCENE_CHOICES, THINK_MODES, type Beat } from '../game/providers.ts';
 import { nodeWord, validName } from '../game/concept-graph.ts';
 import type { WhisperReply } from '../game/whisper.ts';
 
 export function cleanModelText(raw: string, rules: readonly RegexRule[]) {
-  let text = raw.replace(
-    /<think\b[^>]*>[\s\S]*?(?:<\/think\s*>|(?=<(?:planning|scene_plan|beat|lutie|scene_brief|scene_settle|season_settlement|tool|edge_text|review_word)\b)|$)/gi,
-    '',
-  );
+  // Strip properly closed <think>...</think> blocks first so inline tag mentions
+  // (e.g. `<planning>` or `<beat>`) inside thinking text never terminate the match early.
+  let text = raw
+    .replace(/<think\b[^>]*>[\s\S]*?<\/think\s*>/gi, '')
+    .replace(
+      /<think\b[^>]*>[\s\S]*?(?=<(?:planning|scene_plan|beat|lutie|scene_brief|scene_settle|season_settlement|tool|edge_text|review_word)\b|$)/gi,
+      '',
+    );
   const warnings: string[] = [];
   for (const rule of rules) {
     if (!rule.enabled || !rule.pattern) continue;
@@ -59,9 +63,16 @@ export function normalizeBeat(attrs: Record<string, string>, text: string): Beat
 }
 
 export function parseWhisper(text: string): WhisperReply {
-  const body = /<lutie\s*>([\s\S]*?)<\/lutie\s*>/i.exec(text)?.[1].trim();
-  if (!body || /<\/?(?:lutie|cue|think|exp-think|beat)\b/i.test(body)) throw new SyntaxError('低语正文缺失或损坏。');
   const cueMatch = /<cue(?=[\s/>])([^>]*?)(?:\/>|>([\s\S]*?)<\/cue\s*>)/i.exec(text);
+  let body = /<lutie\s*>([\s\S]*?)<\/lutie\s*>/i.exec(text)?.[1].trim();
+  if (!body && cueMatch && !/<\/?lutie\b/i.test(text)) {
+    const bare = text
+      .replace(/<exp-think\b[^>]*>[\s\S]*?<\/exp-think\s*>/gi, '')
+      .replace(/<cue(?=[\s/>])[^>]*?(?:\/>|>[\s\S]*?<\/cue\s*>)/gi, '')
+      .trim();
+    if (bare && !/<\/?(?:lutie|cue|think|exp-think|beat)\b|[<>]/i.test(bare)) body = bare;
+  }
+  if (!body || /<\/?(?:lutie|cue|think|exp-think|beat)\b/i.test(body)) throw new SyntaxError('低语正文缺失或损坏。');
   const cue: Record<string, string> = {};
   if (cueMatch) {
     Object.assign(cue, parseTagAttrs(cueMatch[1]));
@@ -164,7 +175,8 @@ export function parseWriterTurn(text: string, opening = false, hosted = false, a
       if (hosted && c?.intent === 'close') continue;
       if (!isObject(c) || typeof c.label !== 'string' || !c.label.trim() || typeof c.hint !== 'string') throw new SyntaxError('选项缺少正文或提示');
       const tendency = member(['gentle','guide','bold'] as const, c.tendency);
-      const choice = {label:c.label.trim(), hint:c.hint, ...(tendency && {tendency}), ...(c.intent==='close' && {intent:'close' as const})};
+      const think = member(THINK_MODES, c.think);
+      const choice = {label:c.label.trim(), hint:c.hint, ...(tendency && {tendency}), ...(think && {think}), ...(c.intent==='close' && {intent:'close' as const})};
       if (hosted && isSceneExitChoice(choice)) continue;
       choices.push(choice);
       if (hosted && choices.length === MAX_SCENE_CHOICES) break;

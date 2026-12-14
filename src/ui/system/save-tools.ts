@@ -10,7 +10,8 @@ export const dateLabel = (at: number | null) => at === null ? '尚未封存' : d
 export const pad = (n: number) => String(n).padStart(2,'0');
 export const hydration = { brim:'充盈', steady:'平稳', parched:'干涩', critical:'将竭' };
 export function summary(meta: Slot['meta'], host: SystemHost) {
-  return '第 ' + meta.runIndex + ' 轮 · CYCLE ' + pad(meta.cycle) + ' · ' + host.resolveScene(meta.locationKey).place + ' · ' + meta.seasonTitle;
+  return '第 ' + meta.runIndex + ' 周目 · CYCLE ' + pad(meta.cycle) + ' · ' +
+    (meta.placeLabel ?? host.resolveScene(meta.locationKey).place) + ' · ' + (meta.phaseLabel ?? meta.seasonTitle);
 }
 
 export function useSaveTools(host: SystemHost, cancel: string) {

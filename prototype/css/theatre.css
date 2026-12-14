@@ -531,7 +531,7 @@
 /* Both Yuma (first-person inner & speech) and Lutie speak here, beat by beat. */
 .w-dialog__whisper {
   visibility: hidden;
-  inset: 30px 68px 22px 72px;
+  inset: 30px 68px 20px 72px;
   display: block;
   padding: 0;
   box-sizing: border-box;
@@ -539,10 +539,10 @@
   text-wrap: normal;
   text-indent: 0;
   font-family: var(--font-dialog);
-  font-size: 21px;
+  font-size: 18.5px;
   font-weight: var(--font-dialog-weight);
-  line-height: 1.62;
-  letter-spacing: 0.08em;
+  line-height: 1.48;
+  letter-spacing: 0.05em;
 }
 
 .stage[data-slice] .w-dialog__whisper {
@@ -1347,12 +1347,31 @@
 .stage:has(#runSummary[open]) :is(.entry--music,.entry--folio,.entry--system) { visibility: hidden; }
 
 .scene-input, .scene-suggestion {
-  --scene-brass: #c8a97e;
-  --scene-paper: #f6ead7;
+  /* Default underwater liquid-glass cyan theme (matches observation window choices) */
+  --scene-accent: #82d9e4;
+  --scene-accent-rgb: 130, 217, 228;
+  --scene-paper: #ebf7fb;
+  --scene-placeholder: rgba(196, 228, 238, .72);
+  --scene-input-bg: linear-gradient(270deg, rgba(6, 22, 34, .84), rgba(9, 29, 44, .70) 66%, rgba(6, 18, 28, 0));
+  --scene-input-rim: inset 0 1px 0 rgba(196, 240, 252, .16);
+  --scene-suggest-bg: linear-gradient(110deg, rgba(7, 26, 39, .92), rgba(14, 44, 60, .93));
+  --scene-suggest-shadow: 0 2px 15px rgba(2, 12, 22, .62), inset 0 1px rgba(196, 242, 255, .20);
+  --scene-suggest-strong: #b4f0f6;
   position: absolute;
   right: 112px;
   font-family: var(--font-choice);
   color: var(--scene-paper);
+}
+.stage[data-place="shore"] :is(.scene-input, .scene-suggestion) {
+  --scene-accent: #c8a97e;
+  --scene-accent-rgb: 200, 169, 126;
+  --scene-paper: #f6ead7;
+  --scene-placeholder: #d8c7af;
+  --scene-input-bg: linear-gradient(270deg, rgba(37, 23, 18, .82), rgba(43, 28, 20, .67) 66%, rgba(35, 22, 17, 0));
+  --scene-input-rim: none;
+  --scene-suggest-bg: linear-gradient(110deg, #302019e8, #4b3426ed);
+  --scene-suggest-shadow: 0 2px 15px #1b120e88, inset 0 1px #f6d6a627;
+  --scene-suggest-strong: #f7d7a5;
 }
 .scene-input {
   top: 598px;
@@ -1365,7 +1384,8 @@
   border-radius: 16px 16px 1px 1px;
   pointer-events: auto;
   font-size: 15px;
-  background: linear-gradient(270deg, rgba(37, 23, 18, .82), rgba(43, 28, 20, .67) 66%, rgba(35, 22, 17, 0));
+  background: var(--scene-input-bg);
+  box-shadow: var(--scene-input-rim);
 }
 .scene-input::before, .scene-input::after {
   content: '';
@@ -1375,16 +1395,16 @@
 .scene-input::before {
   inset: auto 0 0 0;
   height: 1px;
-  background: linear-gradient(270deg, var(--scene-brass), rgba(200, 169, 126, .38) 62%, transparent);
+  background: linear-gradient(270deg, var(--scene-accent), rgba(var(--scene-accent-rgb), .38) 62%, transparent);
 }
 .scene-input::after {
   inset: auto -4px -3px auto;
   width: 6px;
   height: 6px;
-  border: 1px solid var(--scene-brass);
+  border: 1px solid var(--scene-accent);
   border-radius: 50%;
 }
-.scene-input:focus-within::after { background: var(--scene-brass); box-shadow: 0 0 8px #c8a97e88; }
+.scene-input:focus-within::after { background: var(--scene-accent); box-shadow: 0 0 8px rgba(var(--scene-accent-rgb), .55); }
 .scene-input[hidden], .scene-input button[hidden],
 .stage:not([data-mode="observe"]) :is(.scene-input, .scene-suggestion),
 .stage:is([data-backlog="open"], [data-hud-hidden], [data-presence], [data-modal]) :is(.scene-input, .scene-suggestion) { display: none; }
@@ -1399,20 +1419,20 @@
   border: 0;
   outline: none;
 }
-.scene-input input::placeholder { color: #d8c7af; }
+.scene-input input::placeholder { color: var(--scene-placeholder); }
 .scene-input button {
   padding: 4px 10px;
-  border: 1px solid #c8a97e4d;
+  border: 1px solid rgba(var(--scene-accent-rgb), .32);
   border-radius: 999px;
-  background: #c8a97e1a;
+  background: rgba(var(--scene-accent-rgb), .12);
   color: var(--scene-paper);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
   transition: background .25s var(--ease), color .25s var(--ease);
 }
-.scene-input button:disabled { background: transparent; border-color: transparent; color: #c8a97ebf; cursor: default; }
-.scene-input button:not(:disabled):hover { background: #c8a97e38; }
+.scene-input button:disabled { background: transparent; border-color: transparent; color: rgba(var(--scene-accent-rgb), .74); cursor: default; }
+.scene-input button:not(:disabled):hover { background: rgba(var(--scene-accent-rgb), .24); }
 .scene-suggestion {
   top: 236px;
   opacity: 0;
@@ -1432,16 +1452,16 @@
   align-items: center;
   gap: 12px;
   padding: 8px 13px;
-  border: 1px solid #c8a97e6b;
+  border: 1px solid rgba(var(--scene-accent-rgb), .42);
   border-radius: 999px;
-  background: linear-gradient(110deg, #302019e8, #4b3426ed);
-  box-shadow: 0 2px 15px #1b120e88, inset 0 1px #f6d6a627;
+  background: var(--scene-suggest-bg);
+  box-shadow: var(--scene-suggest-shadow);
   font: 13px/1.45 var(--font-choice);
   color: var(--scene-paper);
   cursor: pointer;
 }
 .scene-suggestion.is-visible button { pointer-events: auto; }
-.scene-suggestion strong { padding-left: 11px; border-left: 1px solid #c8a97e61; color: #f7d7a5; font-weight: 500; }
-.scene-suggestion button:hover { border-color: var(--scene-brass); box-shadow: 0 0 18px #c8a97e40; }
-:is(.scene-input, .scene-suggestion) button:focus-visible { outline: 1px solid var(--scene-brass); outline-offset: 3px; }
+.scene-suggestion strong { padding-left: 11px; border-left: 1px solid rgba(var(--scene-accent-rgb), .38); color: var(--scene-suggest-strong); font-weight: 500; }
+.scene-suggestion button:hover { border-color: var(--scene-accent); box-shadow: 0 0 18px rgba(var(--scene-accent-rgb), .26); }
+:is(.scene-input, .scene-suggestion) button:focus-visible { outline: 1px solid var(--scene-accent); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .scene-suggestion { transition: none; } }

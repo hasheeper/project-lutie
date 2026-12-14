@@ -33,7 +33,9 @@ export function installTheatre(L, game, {
     const epoch=hosted.sessionEpoch, head=hosted.checkpointId;
     const receipt=await hostedFlow.run(action,payload);
     if (epoch!==hosted.sessionEpoch) return false;
-    if (!receipt && action==='respondScene' && head===hosted.checkpointId && phase==='choice') {
+    if (!receipt && action==='chooseOuting' && head===hosted.checkpointId && phase==='choice') {
+      openChoices(beats[fork].choices);
+    } else if (!receipt && action==='respondScene' && head===hosted.checkpointId && phase==='choice') {
       frame=null;
       render(true);
     }
@@ -99,7 +101,8 @@ export function installTheatre(L, game, {
   function openBacklog() {
     if (!readingControlsAvailable()) return;
     setAuto(false);
-    const place = placeNames[L.Shore.place() || 'pool'] ?? scene().where.replace(/^\d+\s*/, '');
+    const place = game.get().turn?.outing ? scene().where
+      : placeNames[L.Shore.place() || 'pool'] ?? scene().where.replace(/^\d+\s*/, '');
     backlog.querySelector('.dialog-backlog__scene').textContent = place + ' · 第 ' + pad(L.Vitals.get().cycle) + ' 年';
     lines.replaceChildren();
     const append = (who,text) => {
@@ -242,6 +245,9 @@ export function installTheatre(L, game, {
     typing += 1;
     finishTyping = null;
     streaming = false;
+    pageQueue = [];
+    pageIndex = 0;
+    pageOnDone = null;
     timers.forEach(clearTimeout);
     timers.clear();
   }
@@ -296,6 +302,72 @@ export function installTheatre(L, game, {
   let activeSpans = [];
   let streaming = false;
   let finishTyping = null;
+  let pageQueue = [];
+  let pageIndex = 0;
+  let pageOnDone = null;
+
+  const SENTENCE_END = /[。！？!?…]/u;
+  const CLAUSE_BREAK = /[，,；;、—]/u;
+  const CLOSING_QUOTE = /[”’」』）》\]"]/u;
+
+  function splitDialoguePages(fullText) {
+    const maxHeight = whisperEl.clientHeight;
+    if (!fullText || maxHeight <= 0 || whisperEl.clientWidth <= 0) return [fullText];
+    whisperEl.textContent = fullText;
+    if (whisperEl.scrollHeight <= maxHeight + 2) return [fullText];
+
+    const pages = [];
+    let rest = Array.from(fullText);
+    for (let guard = 0; guard < 8 && rest.length; guard++) {
+      whisperEl.textContent = rest.join('');
+      if (whisperEl.scrollHeight <= maxHeight + 2) {
+        pages.push(rest.join(''));
+        rest = [];
+        break;
+      }
+      let lo = 1, hi = rest.length - 1, fit = 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        whisperEl.textContent = rest.slice(0, mid).join('');
+        if (whisperEl.scrollHeight <= maxHeight + 2) {
+          fit = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      const floor = Math.max(1, Math.floor(fit * 0.42));
+      let cut = -1;
+      for (let k = fit; k >= floor; k--) {
+        if (SENTENCE_END.test(rest[k - 1])) {
+          let end = k;
+          while (end < fit && CLOSING_QUOTE.test(rest[end])) end++;
+          cut = end;
+          break;
+        }
+      }
+      if (cut < 0) {
+        for (let k = fit; k >= floor; k--) {
+          if (CLAUSE_BREAK.test(rest[k - 1])) { cut = k; break; }
+        }
+      }
+      if (cut < 0) cut = fit;
+      pages.push(rest.slice(0, cut).join('').trimEnd());
+      rest = Array.from(rest.slice(cut).join('').trimStart());
+    }
+    if (rest.length) pages.push(rest.join(''));
+    return pages.filter(Boolean);
+  }
+
+  function turnSubPage() {
+    if (pageIndex + 1 >= pageQueue.length) return false;
+    pageIndex += 1;
+    const isLast = pageIndex === pageQueue.length - 1;
+    const cb = isLast ? pageOnDone : () => setReady(true);
+    setReady(false);
+    sayPage(pageQueue[pageIndex], false, cb);
+    return true;
+  }
 
   function revealAll() {
     if (streaming) return;
@@ -328,9 +400,30 @@ export function installTheatre(L, game, {
     const done=finishTyping; finishTyping=null; done?.();
   }
   function say(text, instant, onDone) {
+    streaming = false;
+    const full = replay ? text : fill(text);
+    const pages = splitDialoguePages(full);
+    if (pages.length > 1) {
+      pageQueue = pages;
+      pageOnDone = onDone || null;
+      if (instant) {
+        pageIndex = pages.length - 1;
+        sayPage(pageQueue[pageIndex], true, onDone);
+      } else {
+        pageIndex = 0;
+        sayPage(pageQueue[0], false, () => setReady(true));
+      }
+      return;
+    }
+    pageQueue = [];
+    pageIndex = 0;
+    pageOnDone = null;
+    sayPage(full, instant, onDone);
+  }
+
+  function sayPage(full, instant, onDone) {
     streaming=false;
     const run = ++typing;
-    const full = replay ? text : fill(text);
     const chars = Array.from(full);
 
     // Pre-lay out all characters upfront so line breaks never jitter or reflow mid-type.
@@ -530,7 +623,8 @@ export function installTheatre(L, game, {
   /* ── The choice ───────────────────────────────────────── */
 
   function openChoices(list) {
-    visibleChoices = hosted ? sceneChoiceIndices(list) : list.map((_, index) => index);
+    const writerScene = hosted && !game.get().turn?.outing;
+    visibleChoices = writerScene ? sceneChoiceIndices(list) : list.map((_, index) => index);
     while (drops.length < visibleChoices.length) {
       const button = choiceTemplate.cloneNode(true);
       choicesEl.append(button);
@@ -554,13 +648,14 @@ export function installTheatre(L, game, {
     choicesEl.classList.remove('is-nudge');
     choicesEl.classList.add('is-open');
     syncSceneInput();
-    showSuggestion(hosted && !replay && play.suggestClose === true);
+    showSuggestion(writerScene && !replay && play.suggestClose === true);
   }
 
+  const canLookback = run => hosted ? run.canRecallAtWindow : seasonFlow?.canLookback(run);
   function syncSceneInput() {
     const run = game.get();
-    freeForm.hidden = replay || !(hosted ? run.phase==='theatre' && run.turn?.choice===null : seasonFlow?.showInput(run));
-    freeForm.querySelector('#sceneLookback').hidden = freeForm.hidden || !!hosted || !seasonFlow?.canLookback(run);
+    freeForm.hidden = replay || !(hosted ? canLeaveScene() : seasonFlow?.showInput(run));
+    freeForm.querySelector('#sceneLookback').hidden = freeForm.hidden || !canLookback(run);
     freeSend.disabled = !freeField.value.trim();
   }
 
@@ -584,7 +679,7 @@ export function installTheatre(L, game, {
   function canLeaveScene() {
     if (!hosted || replay || (phase !== 'act' && phase !== 'choice')) return false;
     const run = game.get();
-    return run.phase === 'theatre' && run.turn?.choice === null;
+    return run.phase === 'theatre' && !run.turn?.outing && run.turn?.choice === null;
   }
 
   async function chooseOnline(choice, lookback = false) {
@@ -593,7 +688,7 @@ export function installTheatre(L, game, {
       : phase !== 'choice' || !choicesEl.classList.contains('is-open')) return;
     closeChoices();
     freeField.blur();
-    if (hosted) return hostedAction('respondScene',{pick:choice});
+    if (hosted) return hostedAction(game.get().turn?.outing ? 'chooseOuting' : 'respondScene',{pick:choice});
     else await seasonFlow.pick(choice, lookback);
   }
 
@@ -614,6 +709,8 @@ export function installTheatre(L, game, {
       reply = ticket;
       closeChoices();
       L.AgentPresence.showDialogLoading();
+      const chosen = beats[fork]?.choices?.[k];
+      L.setThinking?.(L.resolveThinkingMode?.({ think: chosen?.think, tendency: chosen?.tendency }) || 'calm');
       let received = false;
       try {
         resolution = await prepareReply(ticket.signal, k, run);
@@ -623,6 +720,7 @@ export function installTheatre(L, game, {
         if (reply === ticket) {
           reply = null;
           L.AgentPresence.clearDialogLoading();
+          L.setThinking?.(false);
           if (!received && phase === 'choice' && game.get() === run) openChoices(beats[fork].choices);
         }
       }
@@ -658,6 +756,7 @@ export function installTheatre(L, game, {
     whisperEl.textContent = '';
     setSpeaker('lutie');
     stage.dataset.glow = 'steady';
+    L.setThinking?.(false);
     if (L.setExpression) L.setExpression('calm', { glassTouch: false });
     else L.store.set('mood', 'calm');
     index = -1;
@@ -787,6 +886,7 @@ export function installTheatre(L, game, {
 
   function turnReplayPage() {
     if (!ready) revealAll();
+    else if (turnSubPage()) return;
     else if (replay.index + 1 >= replay.beats.length) leaveReplay();
     else {
       replay.index += 1;
@@ -851,7 +951,7 @@ export function installTheatre(L, game, {
     if (run.phase === 'settle') settle(instant);
     else {
       setPhase('act');
-      const start = hosted && previousPhase==='prelude' ? 0 : hosted && previousPhase==='theatre'
+      const start = hosted && (previousPhase==='prelude' || (previousPhase==='summary' && turn.finale)) ? 0 : hosted && previousPhase==='theatre'
         ? (turn.decisions?.at(-1)?.afterBeat ?? -1)+1 : turn.beat;
       show(start, instant);
     }
@@ -870,11 +970,13 @@ export function installTheatre(L, game, {
         break;
       case 'act':
         if (!ready) revealAll();
+        else if (turnSubPage()) return;
         else if (index < beats.length - 1) {
           if (hosted) show(index+1,false); else game.update(s => setBeat(s, index + 1));
         } else if (hosted) {
           const turn=game.get().turn;
-          if (turn.journalRequested) void retryJournal(turn);
+          if (turn.outing) void hostedAction('completeOuting');
+          else if (turn.journalRequested) void retryJournal(turn);
           else void hostedAction(turn.closingDecisionId?.startsWith('local/')?'finishSceneNotesLocally':'completeScene',{decisionId:turn.closingDecisionId});
         } else game.update(settleWithLedger);
         break;
@@ -1065,10 +1167,10 @@ export function installTheatre(L, game, {
     });
     freeForm.querySelector('#sceneLookback').addEventListener('click',async () => {
       const before = game.get(), epoch = game.records.sessionEpoch;
-      if (!seasonFlow?.canLookback(before)) return;
+      if (hostedFlow?.busy || !canLookback(before)) return;
       const ok = await L.Confirm.lookback('继续相处');
-      if (ok && game.records.sessionEpoch === epoch && game.get().turn === before.turn && seasonFlow.canLookback(game.get()))
-        void chooseOnline({kind:'custom',text:seasonFlow.lookbackIntent}, true);
+      if (ok && game.records.sessionEpoch === epoch && game.get().turn === before.turn && canLookback(game.get()))
+        void chooseOnline(hosted ? {kind:'lookback'} : {kind:'custom',text:seasonFlow.lookbackIntent}, true);
     });
     freeForm.addEventListener('submit',e=>{
       e.preventDefault();

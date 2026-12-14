@@ -102,10 +102,13 @@ export type EndingRecord = Readonly<{
   gmNote?: string;
   coreIds: readonly Id[]; completedAt: number;
 }>;
+export type EventKind = 'fixed' | 'incident';
+export type EventCue = Readonly<{ eventId: Id; room: RoomId; kind: EventKind; teaser: string }>;
 export type Profile = Readonly<{
   cabinet: readonly Core[]; researchFacts: readonly ResearchFact[];
   canonArchive: Readonly<Record<CanonStage, readonly EndingRecord[]>>;
   wildArchive: readonly EndingRecord[];
+  seenEventIds?: readonly Id[];
 }>;
 
 export type SceneTarget = ActionTarget | 'bud_insight' | 'core_reunion';
@@ -129,6 +132,7 @@ export type SceneBrief = Readonly<{ [key: string]: JsonValue }>;
 export type SceneTurn = Frozen<Omit<CurrentTurn, 'target' | 'script'> & {
   target: SceneTarget; script: SliceScript | null;
   rules?: 'narrative';
+  eventId?: Id;
   closingDecisionId?: Id;
   presentedItemId?: Id | null;
   externalScript?: boolean;
@@ -160,8 +164,13 @@ type SettlementGrowth = Readonly<{
   links?: readonly LinkProposal[];
   inspirationDelta?: number;
 }>;
+export type SceneEpisode = Omit<SettlementGrowth, 'inspirationDelta'> & Readonly<{
+  sourceEpisodeId: string; title: string; startTurn: number; endTurn: number;
+  summary: string; digest: string; quote: string; touch: readonly string[];
+  recognizedItemId?: Id;
+}>;
 export type SceneSettlement = SettlementGrowth & Pick<ChoiceResolution, 'nodeId' | 'pressureDelta' | 'satellite'> &
-  Readonly<{ gmNote?: string; recognizedItemId?: Id }>;
+  Readonly<{ gmNote?: string; recognizedItemId?: Id; episodes?: readonly SceneEpisode[] }>;
 export type SceneResponse = Frozen<
   | { kind: 'continue'; afterBeat: number; beats: SliceScript['beats']; suggestClose?: boolean }
   | { kind: 'close'; afterBeat: number; beats: EndingBeat[]; snapshotQuote: string;
@@ -178,6 +187,7 @@ export type SeasonSettlement = SettlementGrowth & Frozen<{
 export type RunV3 = Frozen<Omit<RunState,
   'version' | 'web' | 'turn' | 'snapshots' | 'history'> & {
   brewingPool?: readonly BrewingEntry[]; nextSeasonMemo?: string; whispersThisSlice?: readonly WhisperEntry[];
+  proactiveGreetSlice?: number;
   inspirationCarried: number; inspirationBonus: number;
   runIndex: number; web: WebV3;
   snapshots: readonly Memory[];
@@ -186,6 +196,9 @@ export type RunV3 = Frozen<Omit<RunState,
   cradle: readonly CradleSlot[];
   research: { eligible: readonly InstrumentId[]; claimed: readonly InstrumentId[] };
   review: Review | null; lastDecay: DecayReport | null; lastLoopReviewSlice?: number;
+  activeEventCue?: EventCue;
+  seenIncidentIds?: readonly Id[];
+  lastEventSlice?: Readonly<{ fixed?: number; incident?: number }>;
   ending: EndingRecord | null;
 }> & Readonly<{
   turn: SceneTurn | null;
@@ -225,7 +238,7 @@ export type RunView = Readonly<{
     id: Id; where: string; beat: number; choice: number | null; beats: readonly EndingBeat[];
     decisions: readonly SceneDecision[];
     target: SceneTarget; location: SceneLocation; outing: Readonly<Outing> | null;
-    choices: readonly Readonly<{ index: number; label: string; hint: string; tendency?: Choice['tendency']; impact: Impact }>[];
+    choices: readonly Readonly<{ index: number; label: string; hint: string; tendency?: Choice['tendency']; think?: Choice['think']; impact: Impact }>[];
   }> | null;
   nodes: readonly StarView[];
   satellites: readonly Pick<Satellite, 'id' | 'name' | 'status' | 'source' | 'attachment' | 'promotedTo'>[];
@@ -233,6 +246,7 @@ export type RunView = Readonly<{
   brewingPool?: readonly BrewingEntry[]; loops: readonly LoopView[];
   buds: readonly Readonly<Pick<Bud, 'id' | 'parentIds' | 'status'> & { title: string; available: boolean }>[];
   decay: Omit<DecayReport, 'slice'> | null;
+  lastDecay: DecayReport | null;
   reviewAvailable: boolean;
   memories: readonly Readonly<Pick<Memory, 'id' | 'nodeId' | 'room' | 'quote'> & {
     cycle: number; location: SceneLocation | null; outing: Readonly<Outing> | null; replay: SceneReplay | null;
@@ -240,7 +254,7 @@ export type RunView = Readonly<{
   metaUnlocked: boolean;
   snapshotCount: number; items: Frozen<RunState['items']>;
   cabinet: readonly Pick<Core, 'id' | 'name' | 'runIndex' | 'isMind' | 'isWild' | 'parentAnchors' | 'spectrum' | 'snapshot'>[];
-  cradle: readonly Readonly<Pick<CradleSlot, 'coreId' | 'status' | 'awakenedNodeId'> & { name: string; reunionAvailable: boolean; litAnchorNodeIds: readonly Id[] }>[];
+  cradle: readonly Readonly<Pick<CradleSlot, 'coreId' | 'status' | 'awakenedNodeId'> & { name: string; reunionAvailable: boolean; litAnchorNodeIds: readonly Id[]; usedAnchorCount: number }>[];
   canonArchive: Profile['canonArchive']; wildArchive: Profile['wildArchive'];
   instruments: readonly Readonly<{ id: InstrumentId; name: string; canClaim: boolean; claimed: boolean }>[];
   finale: Readonly<{

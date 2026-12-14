@@ -214,6 +214,39 @@ function paintMark(g, kind, age) {
         pearl(g, (i - 1) * 10, 3 - 6 * hop, 3.1 + .6 * hop, '#c9f8ed')
       }
       break
+    case 'think_calm':
+      // Calm contemplation: slow, serene aqua pearls drifting in a gentle wave
+      g.translate(-4, -10)
+      for (let i = 0; i < 3; i++) {
+        const lift = 0.5 + 0.5 * Math.sin(age * 2.5 - i * 0.95)
+        pearl(g, (i - 1) * 10.5, 4 - 4.8 * lift, 2.9 + 0.55 * lift, '#c4f5ec')
+      }
+      break
+    case 'think_excited': {
+      // Excited ideation: brisk warm gold-aqua hopping dots + tiny twinkling 4-point star
+      g.translate(-4, -10)
+      for (let i = 0; i < 3; i++) {
+        const hop = Math.max(0, Math.sin(age * 5.8 - i * 0.72))
+        pearl(g, (i - 1) * 10, 4 - 7.5 * hop, 3.0 + 0.8 * hop, i === 1 ? '#ffe7ad' : '#bdfae6')
+      }
+      const sp = 0.72 + 0.28 * Math.sin(age * 6.4)
+      g.save(); g.translate(13, -10 - 2.2 * sp); g.scale(sp, sp)
+      const r = 6.2
+      g.beginPath(); g.moveTo(0, -r)
+      g.quadraticCurveTo(1.2, -1.5, r * .8, 0); g.quadraticCurveTo(1.5, 1.2, 0, r)
+      g.quadraticCurveTo(-1.2, 1.5, -r * .8, 0); g.quadraticCurveTo(-1.5, -1.2, 0, -r)
+      markFill(g, '#ffe6a8'); g.restore()
+      break
+    }
+    case 'think_sad':
+      // Melancholy reflection: hushed, dim cool-blue slow breathing dots
+      g.translate(-4, -6)
+      g.globalAlpha *= 0.76
+      for (let i = 0; i < 3; i++) {
+        const breath = 0.5 + 0.5 * Math.sin(age * 1.45 - i * 0.9)
+        pearl(g, (i - 1) * 10, 5 - 2.2 * breath, 2.55 + 0.35 * breath, '#a9d3e6')
+      }
+      break
     case 'spiral':
       g.rotate(wave * .25)
       g.beginPath()
@@ -259,8 +292,30 @@ export const meta = {
   format: 'koma-rig.performance.v1',
   title: 'Lutie · 水母浮游活立绘',
   states: Object.keys(EXPRESSIONS),
-  triggers: ['pulse', 'blink', 'nod', 'agree', 'no', 'glass_touch', 'tap', 'pat_bell', 'poke_cheek', 'expr', 'speak', 'vitals', 'fx'],
+  triggers: [
+    'pulse', 'blink', 'nod', 'agree', 'no', 'glass_touch',
+    'greet', 'think_calm', 'think_excited', 'think_sad', 'think',
+    'tap', 'pat_bell', 'poke_cheek', 'expr', 'speak', 'vitals', 'fx',
+  ],
   layers: { back: '2d', front: '2d' },
+}
+
+const THINK_MODES = {
+  calm: {
+    eye: 'live', brow: 'worried', mouth: 'pout', blush: 0.05, strain: 0, motion: 'drift', symbol: 'think_calm',
+    pulseScale: 0.84, lightScale: 1.0, waveScale: 0.72, floatY: -3.5, tuck: 2.0, bellOpen: -0.04,
+    shY: -0.8, armU: 1.6, armF: 1.4, armH: 2.0,
+  },
+  excited: {
+    eye: 'sparkle', brow: 'raised', mouth: 'small_o', blush: 0.34, strain: 0, motion: 'bloom', symbol: 'think_excited',
+    pulseScale: 1.24, lightScale: 1.08, waveScale: 1.12, floatY: -12.0, tuck: -1.4, bellOpen: -0.18,
+    shY: -3.2, armU: 5.4, armF: 4.2, armH: 5.8,
+  },
+  sad: {
+    eye: 'teary', brow: 'sad', mouth: 'sad', blush: 0.14, strain: 0.22, motion: 'deep', symbol: 'think_sad',
+    pulseScale: 0.68, lightScale: 0.82, waveScale: 0.42, floatY: 14.0, tuck: 6.5, bellOpen: 0.14,
+    shY: 4.4, armU: -1.2, armF: -0.8, armH: -4.2,
+  },
 }
 
 const DEG = Math.PI / 180
@@ -371,80 +426,81 @@ function moodPostureTarget(name, dir, t, still) {
   const cozy = still ? 0 : Math.sin(t * 2.1)
   switch (name) {
     case 'calm':
-      p.armUR = p.armUL = 2.6
-      p.armFR = p.armFL = 1.6
-      p.handR = 2.2; p.handL = 2.0
+      p.armUR = 2.0; p.armUL = 2.4
+      p.armFR = 1.6; p.armFL = 2.0
+      p.handR = 2.8; p.handL = 3.2
       break
     case 'happy':
       p.floatY = -20 + breath * 3.0; p.chestY = -3.6; p.pelvisRot = 0.45; p.chestRot = -0.85
       p.neckRot = -1.4; p.headRot = -4.8 + breath * 1.4; p.tuck = -1.6
       p.yawBias = -0.14; p.pitchBias = -0.18
       p.shRY = -3.6; p.shLY = -4.2
-      p.armUR = 11.5; p.armUL = 12.8; p.armFR = 6.2; p.armFL = 6.8
-      p.handR = 6.5; p.handL = 7.0
+      p.armUR = 8.4; p.armUL = 9.2; p.armFR = 5.8; p.armFL = 6.4
+      p.handR = 7.8; p.handL = 8.4
       p.bellTilt = 2.6; p.bellOpen = -0.20; p.wingSpread = 3.4; p.legSpread = 1.6
-      p.tideScale = 1.15; p.armWaveScale = 1.05
+      p.tideScale = 1.15; p.armWaveScale = 1.08
       break
     case 'sparkle':
-      // Buoyant joyful lift + crisp opening bounce accent; follows gaze side cleanly.
+      // Buoyant joyful lift + lively jellyfish bounce accent; follows gaze side cleanly.
       p.floatY = -16 + breath * 3.2; p.chestY = -4.0; p.pelvisRot = -dir * 0.5; p.chestRot = dir * 0.9
       p.neckRot = dir * 1.6; p.headRot = dir * 5.2 + breath * 1.4; p.tuck = -1.8
       p.yawBias = dir * 0.20; p.pitchBias = -0.24
       p.shRY = -4.0; p.shLY = -4.8
-      p.armUR = 13.0; p.armUL = 14.5; p.armFR = 7.2; p.armFL = 8.0
-      p.handR = 8.2; p.handL = 8.8; p.armWaveScale = 1.05
+      p.armUR = 9.6; p.armUL = 10.4; p.armFR = 6.6; p.armFL = 7.2
+      p.handR = 8.8; p.handL = 9.4; p.armWaveScale = 1.12
       p.bellTilt = -dir * 2.8; p.bellOpen = -0.24; p.wingSpread = 4.4; p.legSpread = 2.2
       p.tideScale = 1.22
       break
     case 'curious':
-      // Cute attentive "こてっ！" head-tilt & upward perk while keeping torso grounded near center.
+      // Cute attentive "こてっ！" head-tilt & graceful same-side outward float (zero flail or inward fold).
       p.floatY = -9.5; p.chestY = -2.0; p.pelvisRot = -dir * 0.35; p.chestRot = dir * 0.65; p.tuck = -1.2
       p.neckRot = dir * 1.8; p.headRot = dir * 6.4; p.headX = dir * 2.8
       p.yawBias = dir * 0.24; p.pitchBias = -0.10
       p.shRY = -2.2 + dir * 1.8; p.shLY = -1.8 - dir * 1.8
-      p.armUR = 6.8 + dir * 1.6; p.armUL = 6.8 - dir * 1.6
-      p.armFR = 3.8 + dir * 0.9; p.armFL = 3.8 - dir * 0.9
-      p.handR = 4.0 + dir * 1.0; p.handL = 4.0 - dir * 1.0
+      p.armUR = 4.8 - dir * 1.4; p.armUL = 4.8 + dir * 1.4
+      p.armFR = 3.4 - dir * 1.1; p.armFL = 3.4 + dir * 1.1
+      p.handR = 4.8 - dir * 1.4; p.handL = 4.8 + dir * 1.4
       p.bellTilt = -dir * 3.2; p.bellOpen = -0.12; p.wingSpread = 2.6; p.legSpread = 1.0
-      p.tideScale = 1.05; p.armWaveScale = 0.95
+      p.tideScale = 1.05; p.armWaveScale = 1.02
       break
     case 'yummy':
       p.floatY = -9 + cozy * 3.6; p.chestY = 1.2; p.pelvisRot = 0.35; p.chestRot = -0.65 + cozy * 0.35
       p.neckRot = -1.2; p.headRot = -4.6 + cozy * 1.5; p.tuck = 3.0 + cozy * 1.5
       p.yawBias = -0.16; p.pitchBias = 0.24
       p.shRY = -3.4 + cozy * 0.9; p.shLY = -2.8 - cozy * 0.9
-      p.armUR = 9.2; p.armUL = 7.4; p.armFR = 5.2; p.armFL = 4.2
-      p.handR = 5.8; p.handL = 4.8
+      p.armUR = 7.0; p.armUL = 6.0
+      p.armFR = 4.8 + cozy * 2.0; p.armFL = 4.2 - cozy * 2.0
+      p.handR = 6.6 + cozy * 1.8; p.handL = 5.8 - cozy * 1.8
       p.bellTilt = 2.4 - cozy * 0.6; p.bellOpen = -0.14; p.wingSpread = 2.8; p.legSpread = 0.9
-      p.armWaveScale = 1.0
+      p.armWaveScale = 1.04
       break
     case 'puzzled':
       p.floatY = 2; p.chestY = 1.0; p.pelvisRot = dir * 0.3; p.chestRot = -dir * 0.6; p.tuck = 1.4
       p.neckRot = -dir * 1.7; p.headRot = -dir * 6.2; p.headX = -dir * 2.2
       p.yawBias = -dir * 0.20; p.pitchBias = 0.08
       p.shRY = -2.4 - dir * 2.0; p.shLY = -0.8 + dir * 2.0
-      p.armUR = 5.2 - dir * 1.8; p.armUL = 5.8 + dir * 1.8
-      p.armFR = 2.4 - dir * 0.8; p.armFL = 3.2 + dir * 0.8
-      p.handR = 2.6 - dir * 0.7; p.handL = 3.4 + dir * 0.8
+      p.armUR = 3.8 - dir * 1.2; p.armUL = 4.0 + dir * 1.2
+      p.armFR = 2.6 - dir * 0.9; p.armFL = 2.8 + dir * 0.9
+      p.handR = 3.8 - dir * 1.2; p.handL = 4.0 + dir * 1.2
       p.bellTilt = dir * 2.6; p.bellOpen = 0.05; p.wingSpread = 1.4
-      p.tideScale = 0.88; p.armWaveScale = 0.85
+      p.tideScale = 0.88; p.armWaveScale = 0.88
       break
     case 'squeeze':
       p.floatY = 4; p.chestY = 3.2; p.chestRot = dir * 0.45; p.tuck = 4.2
       p.neckRot = dir * 1.6; p.headRot = dir * 5.8
       p.yawBias = dir * 0.16; p.pitchBias = 0.20
       p.shRY = -5.4; p.shLY = -5.8
-      p.armUR = 1.0; p.armUL = 1.0; p.armFR = -4.8; p.armFL = -4.4
+      p.armUR = -1.6; p.armUL = -1.4; p.armFR = -1.0; p.armFL = -0.8
       p.handR = -4.2; p.handL = -3.8
       p.bellTilt = -dir * 2.4; p.bellOpen = 0.20; p.wingSpread = -3.0
-      p.tideScale = 0.8; p.armWaveScale = 0.65
+      p.tideScale = 0.8; p.armWaveScale = 0.68
       break
     case 'shock':
-      // Crisp startled jolt (flinch recoil + alert lifted arms, zero tremor).
+      // Crisp startled jolt (alert buoyant outward lift, smooth joint line).
       p.floatY = -13; p.chestY = -2.8; p.tuck = 2.4
       p.pitchBias = -0.18; p.shRY = p.shLY = -3.2
-      p.armUR = 11.5; p.armUL = 11.5; p.armFR = 6.2; p.armFL = 6.2
-      p.handR = 6.5; p.handL = 6.5
+      p.armUR = 8.4; p.armUL = 8.8; p.armFR = 5.6; p.armFL = 6.0
+      p.handR = 7.2; p.handL = 7.6
       p.bellOpen = 0.24; p.wingSpread = 4.2; p.legSpread = 1.8
       p.tideScale = 0.75; p.armWaveScale = 0.75
       break
@@ -452,8 +508,8 @@ function moodPostureTarget(name, dir, t, still) {
       p.floatY = 22; p.chestY = 5.8; p.chestRot = -0.6; p.tuck = 7.5
       p.neckRot = -1.1; p.headRot = -3.8; p.pitchBias = 0.52
       p.shRY = 5.8; p.shLY = 6.2
-      p.armUR = 1.4; p.armUL = 1.6; p.armFR = -2.6; p.armFL = -2.0
-      p.handR = -4.6; p.handL = -4.0
+      p.armUR = -1.6; p.armUL = -1.4; p.armFR = -1.0; p.armFL = -0.8
+      p.handR = -4.8; p.handL = -4.4
       p.bellTilt = 1.8; p.bellOpen = 0.16; p.wingSpread = -3.6
       p.tideScale = 0.6; p.armWaveScale = 0.55
       break
@@ -468,10 +524,10 @@ function moodPostureTarget(name, dir, t, still) {
       p.neckRot = 1.1; p.headRot = 3.4 + nod * 2.2; p.tuck = 4.0 + nod * 4.2
       p.pitchBias = 0.26 + nod * 0.34
       p.shRY = 4.2; p.shLY = 5.2
-      p.armUR = 4.2; p.armUL = 2.8; p.armFR = -1.8; p.armFL = -2.2
-      p.handR = -3.6; p.handL = -4.0
+      p.armUR = 1.0; p.armUL = 0.6; p.armFR = -0.6; p.armFL = -0.8
+      p.handR = -4.4; p.handL = -4.8
       p.bellTilt = -2.0 - nod; p.bellOpen = 0.09; p.wingSpread = -1.4; p.legSpread = 0.4
-      p.tideScale = 0.92; p.armWaveScale = 0.75
+      p.tideScale = 0.92; p.armWaveScale = 0.78
       break
     }
     case 'dizzy': {
@@ -482,33 +538,34 @@ function moodPostureTarget(name, dir, t, still) {
       p.neckRot = sway * 1.6; p.headRot = sway * 5.8; p.headX = sway * 3.0; p.tuck = 3.0
       p.yawBias = sway * 0.40; p.pitchBias = 0.14 + bob * 0.16
       p.shRY = -1.0 + breath * 2.4; p.shLY = -1.0 - breath * 2.4
-      p.armUR = 6.2; p.armUL = 7.0; p.armFR = 3.6; p.armFL = 4.0
-      p.handR = 4.2; p.handL = 4.8
+      p.armUR = 5.8 + sway * 2.8; p.armUL = 6.4 - sway * 2.8
+      p.armFR = 4.0 + sway * 2.4; p.armFL = 4.4 - sway * 2.4
+      p.handR = 5.8 + sway * 3.2; p.handL = 6.2 - sway * 3.2
       p.bellTilt = -breath * 3.8; p.bellOpen = -0.06; p.wingSpread = 2.6; p.legSpread = 0.9
-      p.armWaveScale = 0.9
+      p.armWaveScale = 0.94
       break
     }
     case 'overload':
       p.floatY = 7; p.chestY = 3.4; p.tuck = 5.4; p.pitchBias = 0.30
       p.shRY = p.shLY = -3.8
-      p.armUR = 1.6; p.armUL = 2.0; p.armFR = -3.6; p.armFL = -3.2
-      p.handR = -3.2; p.handL = -2.8
+      p.armUR = -1.4; p.armUL = -1.2; p.armFR = -1.0; p.armFL = -0.9
+      p.handR = -4.0; p.handL = -3.6
       p.bellOpen = 0.22; p.wingSpread = -2.6
-      p.tideScale = 0.5; p.armWaveScale = 0.45
+      p.tideScale = 0.5; p.armWaveScale = 0.42
       break
     case 'blank':
       p.floatY = 15; p.chestY = 3.4; p.tuck = 3.2; p.pitchBias = 0.18
       p.shRY = p.shLY = 3.8
-      p.armUR = p.armUL = 1.6; p.armFR = p.armFL = -1.6
-      p.handR = p.handL = -3.0
+      p.armUR = p.armUL = -0.4; p.armFR = p.armFL = -0.8
+      p.handR = p.handL = -3.6
       p.bellOpen = 0.06; p.wingSpread = -2.0
-      p.tideScale = 0.5; p.armWaveScale = 0.4
+      p.tideScale = 0.5; p.armWaveScale = 0.40
       break
     case 'hollow':
       p.floatY = 24; p.chestY = 6; p.tuck = 7.0; p.pitchBias = 0.44
       p.shRY = p.shLY = 6.2
-      p.armUR = p.armUL = 1.0; p.armFR = p.armFL = -2.0
-      p.handR = p.handL = -3.8
+      p.armUR = p.armUL = -1.4; p.armFR = p.armFL = -1.0
+      p.handR = p.handL = -4.8
       p.bellOpen = 0.16; p.wingSpread = -3.6
       p.tideScale = 0.28; p.armWaveScale = 0.25
       break
@@ -753,14 +810,14 @@ export default function createPerformance(ctx) {
     bangR: createSpring(22, 8.8, 9),
     bangL: createSpring(22, 8.8, 9),
 
-    // Crisp critically-damped underwater arms (responsive without ringing/tremor, zeta ~ 1.00)
-    upperArmR: createSpring(28, 10.6, 52),
-    forearmR: createSpring(24, 9.8, 48),
-    handR: createSpring(22, 9.4, 46),
+    // Graduated critically-damped underwater arm cascade (graceful jellyfish follow-through: shoulder -> elbow -> feathered wrist)
+    upperArmR: createSpring(20, 8.6, 36),
+    forearmR: createSpring(15, 7.0, 36),
+    handR: createSpring(11.5, 5.8, 38),
 
-    upperArmL: createSpring(28, 10.6, 52),
-    forearmL: createSpring(24, 9.8, 48),
-    handL: createSpring(22, 9.4, 46),
+    upperArmL: createSpring(20, 8.6, 36),
+    forearmL: createSpring(15, 7.0, 36),
+    handL: createSpring(11.5, 5.8, 38),
 
     // Floating legs pendulum
     thighR: createSpring(15, 5.8, 18),
@@ -865,6 +922,102 @@ export default function createPerformance(ctx) {
     }
   }
   let glassTouch = initialGlassTouch()
+  function initialGreeting() {
+    return { active: false, age: 0, duration: 2.35, style: 'wave', side: 1, ackWindow: 0, acked: false }
+  }
+  function initialThinking() {
+    return { mode: null, active: false, weight: 0, age: 0, lastBubbleSec: -99 }
+  }
+  function initialHoverGlass() {
+    return { dwell: 0, active: false, noticing: false, anchorX: 0, anchorY: 0, cooldown: 0 }
+  }
+  let greeting = initialGreeting()
+  let thinking = initialThinking()
+  let hoverGlass = initialHoverGlass()
+
+  function setThinkingMode(raw) {
+    const mode = typeof raw === 'string' && Object.hasOwn(THINK_MODES, raw) ? raw : null
+    if (mode) {
+      if (thinking.mode !== mode) {
+        thinking.age = 0
+        thinking.lastBubbleSec = simTimeSec
+      }
+      thinking.mode = mode
+      thinking.active = true
+      if (still) thinking.weight = 1
+      greeting.active = false
+      greeting.ackWindow = 0
+    } else {
+      thinking.active = false
+      if (still) {
+        thinking.weight = 0
+        thinking.mode = null
+      }
+    }
+  }
+
+  function startGreeting(payload) {
+    const opts = payload && typeof payload === 'object' ? payload : null
+    const weak = vitals.press > 70 || vitals.hyd < 28 || vitals.cycle >= 7
+    let style = opts?.style
+    if (style !== 'wave' && style !== 'glass' && style !== 'shy') {
+      if (weak) style = 'shy'
+      else if (opts?.allowGlass && !still && vitals.cycle < 8 && rand() < 0.28) style = 'glass'
+      else style = 'wave'
+    }
+    const side = opts?.side === -1 ? -1 : opts?.side === 1 ? 1 : (rand() < 0.72 ? 1 : -1)
+    thinking.active = false
+    if (still) { thinking.weight = 0; thinking.mode = null }
+    greeting = {
+      active: true,
+      age: 0,
+      duration: style === 'glass' ? 2.85 : style === 'shy' ? 2.1 : 2.60,
+      style,
+      side,
+      ackWindow: 3.4,
+      acked: false,
+    }
+    if (!still && face.phase === 'idle' && layeredEye(face.eye)) requestBlink(0.20)
+    if (style === 'wave') {
+      springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 1.55)
+      if (impulses.length < 4) impulses.push({ age: 0, strength: 0.34 })
+      react('happy', 2.6, { body: 'open', symbol: 'note' }, 0.45)
+      reaction.aimX = side * 0.22
+      if (fxAmbient) {
+        spawnBubble(side > 0 ? 1140 : 540, 1380, 0.85)
+        spawnBubble(side > 0 ? 1190 : 490, 1440, 0.65)
+      }
+    } else if (style === 'glass') {
+      springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 1.65)
+      react('curious', 2.85, { body: 'peek', symbol: '' }, 0.76)
+      reaction.aimX = -0.25
+      if (!still && vitals.cycle < 8) {
+        glassTouch.active = true
+        glassTouch.heldByPointer = false
+        glassTouch.holdRemaining = 2.65
+        glassTouch.pressLevel = 0.88
+        if (glassTouch.progress < 0.5) glassTouch.kissTriggered = false
+        glassTouch.vaporAge = 9
+      }
+    } else {
+      springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 0.90)
+      body.cue = ''
+      react(state, 1.9, { body: 'nod' }, 0.65)
+    }
+  }
+
+  function acknowledgeGreeting() {
+    if (greeting.ackWindow <= 0 || greeting.acked) return false
+    greeting.acked = true
+    greeting.ackWindow = 0
+    springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 2.1)
+    if (impulses.length < 4) impulses.push({ age: 0, strength: 0.45 })
+    react('happy', 2.2, { eye: 'squeeze', brow: 'happy', mouth: 'smile_open', symbol: 'heart', body: 'open' }, 0.88)
+    if (fxAmbient) {
+      for (let i = 0; i < 3; i++) spawnBubble(844 + (i - 1) * 140, 1460, 0.95)
+    }
+    return true
+  }
 
   function stepPosture(name, dir, t, dt, strength) {
     const target = moodPostureTarget(name, dir, t, still)
@@ -948,8 +1101,8 @@ export default function createPerformance(ctx) {
         nodPitch = .22 * gather - .24 * rise
         bellNod = .34 * gather - .32 * accent(t, .13, .32, .74)
         squash = .028 * gather - .010 * rise
-        // Let the hands finish opening after the bell has lifted the body.
-        armBloom = 19 * accent(t, .09, .36, 1.10) - 3.5 * gather
+        // Let the hands finish opening gracefully after the bell has lifted the body.
+        armBloom = 13.5 * accent(t, .09, .36, 1.10) - 2.4 * gather
         rate = 38
         break
       }
@@ -962,7 +1115,7 @@ export default function createPerformance(ctx) {
         shoulderY = -3.8 * first - 2.2 * echo
         nodPitch = -.18 * first - .12 * echo
         squash = -.018 * first - .012 * echo
-        armBloom = 6.5 * first + 4.0 * echo
+        armBloom = 5.5 * first + 3.2 * echo
         rate = 32
         break
       }
@@ -978,7 +1131,7 @@ export default function createPerformance(ctx) {
         gazeY = (name === 'yummy' ? .34 : -.06) * reach
         nodPitch = (name === 'yummy' ? .22 : -.20) * reach
         bellNod = (name === 'yummy' ? .22 : -.32) * reach
-        armBloom = 5.5 * reach
+        armBloom = 3.6 * reach
         rate = 20
         break
       }
@@ -1005,7 +1158,7 @@ export default function createPerformance(ctx) {
         chestY = 2.2 * n1 - 2.0 * lift
         floatY = 2.5 * n1 - 9.5 * lift
         lean = 2.2 * n2
-        armBloom = 8.0 * lift
+        armBloom = 6.2 * lift
         bellNod = .65 * accent(t, .09, .26, .52) + .52 * accent(t, .43, .61, .95)
         rate = 30
         break
@@ -1021,7 +1174,7 @@ export default function createPerformance(ctx) {
         tuck = 3.2 * hold
         nodPitch = .12 * hold
         shoulderY = -2.2 * accent(t, 0, .18, .75)
-        armBloom = -3.8 * accent(t, 0, .20, .80)
+        armBloom = -2.8 * accent(t, 0, .20, .80)
         bellShake = -.75 * accent(t, .08, .22, .42) + .80 * accent(t, .30, .48, .68) - .45 * accent(t, .58, .74, .98)
         rate = 32
         break
@@ -1035,12 +1188,12 @@ export default function createPerformance(ctx) {
         chestY = -4.2 * recoil
         tuck = 8.8 * recoil
         nodPitch = .16 * recoil
-        armBloom = -3.4 * recoil
+        armBloom = -2.6 * recoil
         squash = .018 * recoil
         rate = 40
         break
       }
-      case 'open': chestY = -2.8; tuck = -1.6; nodPitch = -.06; armBloom = 2.5 * accent(t, .06, .45, 1.2); rate = 13; break
+      case 'open': chestY = -2.8; tuck = -1.6; nodPitch = -.06; armBloom = 2.2 * accent(t, .06, .45, 1.2); rate = 13; break
       case 'brace': shoulderY = -4.2; tuck = 4.0; nodPitch = .12; break
       case 'sleep': tuck = 4.0 + 3.6 * accent(t, .05, .48, 1.12); chestY = 2.2; gazeY = .28; nodPitch = .16 * accent(t, .05, .48, 1.12); rate = 5; break
       case 'nestle': lean = direction * 2.4; shoulderY = -2.4; tuck = 2.8; break
@@ -1309,6 +1462,7 @@ export default function createPerformance(ctx) {
   // Host-configurable presentation toggles (default true for standalone Koma Live; preserved across reset())
   let fxAmbient = true
   let fxTapRipple = true
+  let fxHoverGlass = true
 
   let eyeLookX = 0
   let eyeLookY = 0
@@ -1400,6 +1554,9 @@ export default function createPerformance(ctx) {
     body = initialBody()
     posture = zeroPosture()
     glassTouch = initialGlassTouch()
+    greeting = initialGreeting()
+    thinking = initialThinking()
+    hoverGlass = initialHoverGlass()
     reaction = null
     baseOverrides = {}
     speaking = 0
@@ -1497,12 +1654,18 @@ export default function createPerformance(ctx) {
       baseOverrides = {}
       if (reaction) body.temporary = false
       reaction = null
+      thinking.active = false
+      if (still) { thinking.weight = 0; thinking.mode = null }
       body.quiet = body.speechPulse = false
     },
     trigger(name, payload) {
       if (name === 'expr') {
         const opts = payload ?? {}
         const key = validName(opts.name ?? state)
+        if (!opts.keepThinking) {
+          thinking.active = false
+          if (still) { thinking.weight = 0; thinking.mode = null }
+        }
         if (Number.isFinite(opts.holdMs) && opts.holdMs > 0) react(key, opts.holdMs / 1000, channels(opts))
         else {
           state = key
@@ -1512,6 +1675,18 @@ export default function createPerformance(ctx) {
         }
         body.quiet = opts.quietBody === true
         body.speechPulse = opts.speechPulse === true
+      } else if (name === 'greet') {
+        startGreeting(payload)
+      } else if (name === 'think') {
+        const nextMode = typeof payload === 'string'
+          ? payload
+          : payload && typeof payload === 'object'
+            ? (payload.active === false ? null : payload.mode)
+            : null
+        setThinkingMode(nextMode)
+      } else if (name === 'think_calm' || name === 'think_excited' || name === 'think_sad') {
+        const targetMode = name.slice(6)
+        setThinkingMode(thinking.active && thinking.mode === targetMode ? null : targetMode)
       } else if (name === 'speak') {
         speaking = payload?.active ? clamp(Number.isFinite(payload.intensity) ? payload.intensity : 1, 0, 1) : 0
       } else if (name === 'vitals') {
@@ -1519,11 +1694,13 @@ export default function createPerformance(ctx) {
           if (Number.isFinite(payload?.[key])) vitals[key] = payload[key]
         }
       } else if (name === 'pat_bell' || name === 'poke_cheek') {
+        if (name === 'pat_bell' && acknowledgeGreeting()) return
         touch(name, payload)
       } else if (name === 'fx' && payload && typeof payload === 'object') {
         if (typeof payload.ambient === 'boolean') fxAmbient = payload.ambient
         if (typeof payload.tapRipple === 'boolean') fxTapRipple = payload.tapRipple
         if (typeof payload.hostPointer === 'boolean') hostPointer = payload.hostPointer
+        if (typeof payload.hoverGlass === 'boolean') fxHoverGlass = payload.hoverGlass
         if (typeof payload.still === 'boolean') still = payload.still
         if (!fxAmbient) bubbles = []
       } else if (name === 'pulse') {
@@ -1561,6 +1738,11 @@ export default function createPerformance(ctx) {
             : !glassTouch.active
         glassTouch.active = nextActive
         glassTouch.heldByPointer = false
+        if (!nextActive) {
+          hoverGlass.active = false
+          hoverGlass.dwell = 0
+          hoverGlass.noticing = false
+        }
         glassTouch.holdRemaining = nextActive && Number.isFinite(opts?.holdMs) && opts.holdMs > 0
           ? opts.holdMs / 1000
           : 0
@@ -1578,9 +1760,10 @@ export default function createPerformance(ctx) {
         }
       } else if (name === 'tap') {
         // Glass knock: instant eye dart + canopy flash + buoyant pop, then crisp 45 ms curious reflex!
-        // Double-knocking within 2.5 s invites Lutie to raise her palm and press against the glass.
+        // If Lutie just waved/greeted within 3.4s, tapping completes a warm mutual-response loop.
         const opts = payload && typeof payload === 'object' ? payload : null
         const showRipple = typeof opts?.ripple === 'boolean' ? opts.ripple : fxTapRipple
+        const ackedGreet = acknowledgeGreeting()
         let rawX
         let rawY
         if (Number.isFinite(opts?.x) && Number.isFinite(opts?.y)) {
@@ -1622,7 +1805,7 @@ export default function createPerformance(ctx) {
           y: ty,
           age: 0,
           duration: 1.75,
-          reacted: false,
+          reacted: ackedGreet,
           showRipple,
           dir,
           nx,
@@ -1675,12 +1858,117 @@ export default function createPerformance(ctx) {
           glassTouch.holdRemaining = 1.5
         }
       }
+      // Quiet middle-glass hover dwell -> Lutie gradually notices your resting hand and presses her palm to the pane
+      if (hoverGlass.cooldown > 0) hoverGlass.cooldown = Math.max(0, hoverGlass.cooldown - dt)
+      const hoverEligible = !still && fxHoverGlass && !down && !thinking.active && vitals.cycle < 8 &&
+        pointer?.inside && Number.isFinite(pointer.x) && Number.isFinite(pointer.y) &&
+        pointer.x >= 380 && pointer.x <= 1316 && pointer.y >= 460 && pointer.y <= 1460
+      if (hoverEligible && hoverGlass.cooldown <= 0) {
+        const hoverThreshold = vitals.cycle <= 2 ? 4.0 : vitals.cycle >= 7 ? 4.2 : 3.3
+        if (hoverGlass.dwell === 0 && !hoverGlass.active) {
+          hoverGlass.anchorX = pointer.x
+          hoverGlass.anchorY = pointer.y
+        }
+        const moveDist = Math.hypot(pointer.x - hoverGlass.anchorX, pointer.y - hoverGlass.anchorY)
+        if (!hoverGlass.active) {
+          if (moveDist > 44) {
+            hoverGlass.anchorX = pointer.x
+            hoverGlass.anchorY = pointer.y
+            hoverGlass.dwell = Math.max(0, hoverGlass.dwell - dt * 6)
+            if (hoverGlass.dwell < 1.2) hoverGlass.noticing = false
+          } else {
+            hoverGlass.dwell += dt
+            hoverGlass.anchorX += (pointer.x - hoverGlass.anchorX) * Math.min(1, dt * 1.5)
+            hoverGlass.anchorY += (pointer.y - hoverGlass.anchorY) * Math.min(1, dt * 1.5)
+            if (hoverGlass.dwell >= 1.6 && !hoverGlass.noticing) {
+              hoverGlass.noticing = true
+              springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 1.05)
+              tapTiltTarget = clamp((pointer.x - 848) / 520, -0.8, 0.8) * 1.9
+              tapTiltHold = Math.max(tapTiltHold, 1.4)
+            }
+            if (hoverGlass.dwell >= hoverThreshold && !glassTouch.active) {
+              hoverGlass.active = true
+              glassTouch.active = true
+              glassTouch.heldByPointer = false
+              glassTouch.holdRemaining = 0
+              glassTouch.pressLevel = (vitals.press > 70 || vitals.cycle >= 7) ? 0.68 : 0.86
+              if (glassTouch.progress < 0.5) glassTouch.kissTriggered = false
+              glassTouch.vaporAge = 9
+              springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 1.6)
+              greeting.ackWindow = Math.max(greeting.ackWindow, 3.6)
+              greeting.acked = false
+              greeting.style = 'glass'
+              if (!reaction && state === 'calm') react('curious', 2.0, { body: 'peek' }, 0.68)
+            }
+          }
+        } else {
+          tapLookHold = Math.max(tapLookHold, 0.45)
+          if (moveDist > 220) {
+            hoverGlass.active = false
+            hoverGlass.dwell = 0
+            hoverGlass.noticing = false
+            hoverGlass.cooldown = 25
+            if (!glassTouch.heldByPointer && glassTouch.active && glassTouch.holdRemaining === 0) {
+              glassTouch.holdRemaining = 1.5
+            }
+          }
+        }
+      } else if (hoverGlass.active) {
+        hoverGlass.active = false
+        hoverGlass.dwell = 0
+        hoverGlass.noticing = false
+        hoverGlass.cooldown = 25
+        if (!glassTouch.heldByPointer && glassTouch.active && glassTouch.holdRemaining === 0) {
+          glassTouch.holdRemaining = 1.5
+        }
+      } else if (hoverGlass.dwell > 0) {
+        hoverGlass.dwell = Math.max(0, hoverGlass.dwell - dt * 3.5)
+        if (hoverGlass.dwell === 0) hoverGlass.noticing = false
+      }
       contact.down = down
       contact.pressure += ((down && contact.kind === 'pat_bell' ? 1 : 0) - contact.pressure) * (1 - Math.exp(-dt * 4.8))
       contact.cheek *= Math.exp(-dt * 4)
+
+      // Advance active greeting choreography & mutual acknowledgement window
+      if (greeting.active) {
+        greeting.age += dt
+        if (greeting.age >= greeting.duration) greeting.active = false
+      }
+      if (greeting.ackWindow > 0) {
+        greeting.ackWindow = Math.max(0, greeting.ackWindow - dt)
+      }
+      // Advance continuous thinking-idle envelope (calm / excited / sad)
+      if (thinking.active) {
+        thinking.age += dt
+        const rampIn = still || face.first ? 1 : 1 - Math.exp(-6.5 * dt)
+        thinking.weight += (1 - thinking.weight) * rampIn
+        if (thinking.mode === 'excited' && !still && fxAmbient && simTimeSec - thinking.lastBubbleSec >= 1.15) {
+          thinking.lastBubbleSec = simTimeSec
+          spawnBubble(844 + (rand() - 0.5) * 320, 1420, 0.72)
+        }
+      } else if (thinking.weight > 0) {
+        const rampOut = still || face.first ? 1 : 1 - Math.exp(-8.5 * dt)
+        thinking.weight += (0 - thinking.weight) * rampOut
+        if (thinking.weight < 0.004) {
+          thinking.weight = 0
+          thinking.mode = null
+        }
+      }
+      const thinkSpec = thinking.mode ? THINK_MODES[thinking.mode] : null
+      const thinkW = thinkSpec ? thinking.weight : 0
+
       const name = reaction?.name ?? state
       const mood = { ...EXPRESSIONS[name], ...(reaction?.overrides ?? baseOverrides) }
       if (name === 'overload' && vitals.press > 70) { mood.eye = 'worried'; mood.mouth = 'wavy' }
+      if (thinking.active && thinkSpec) {
+        mood.eye = thinkSpec.eye
+        mood.brow = thinkSpec.brow
+        mood.mouth = thinkSpec.mouth
+        mood.blush = thinkSpec.blush
+        mood.strain = Math.max(mood.strain, thinkSpec.strain)
+        mood.motion = thinkSpec.motion
+        mood.symbol = thinkSpec.symbol
+      }
       const directedAim = reaction?.aimX
       const aimX = directedAim ?? (pointer?.inside ? clamp(pointer.nx, -1, 1) : 0)
       // Choose the side of the acting pose on entry or on a directed touch.
@@ -1707,7 +1995,7 @@ export default function createPerformance(ctx) {
       face.strain += (Math.max(mood.strain, dry * .22, pressure * .68) - face.strain) * ease(5)
       const desiredGaze = name === 'hollow' ? .17 : name === 'blank' ? .25 : 1
       face.gaze += (desiredGaze - face.gaze) * ease(4)
-      const desiredLight = (name === 'hollow' ? .42 : 1) * (vitals.cycle >= 8 ? .88 : vitals.cycle >= 7 ? .94 : 1) * (1 - .22 * dry)
+      const desiredLight = (name === 'hollow' ? .42 : 1) * (vitals.cycle >= 8 ? .88 : vitals.cycle >= 7 ? .94 : 1) * (1 - .22 * dry) * (thinkSpec ? 1 + (thinkSpec.lightScale - 1) * thinkW : 1)
       face.light += (desiredLight - face.light) * ease(3)
       updateEyes(mood, dt)
       const squint = mood.eye === 'live' ? (name === 'drowsy' ? .58 : dry * .19) : 0
@@ -1718,7 +2006,8 @@ export default function createPerformance(ctx) {
         blend[key] += (targetPreset[key] - blend[key]) * lerpRate
       }
 
-      pulsePhase += dt * blend.pulseFreq * (name === 'hollow' ? .55 : 1) * (1 + pressure * .15)
+      const thinkPulseMul = thinkSpec ? 1 + (thinkSpec.pulseScale - 1) * thinkW : 1
+      pulsePhase += dt * blend.pulseFreq * (name === 'hollow' ? .55 : 1) * (1 + pressure * .15) * thinkPulseMul
       for (let i = impulses.length - 1; i >= 0; i--) {
         impulses[i].age += dt
         if (impulses[i].age > 3.2) impulses.splice(i, 1)
@@ -1812,6 +2101,9 @@ export default function createPerformance(ctx) {
         targetNearHand = 1 - smoothstep((distHand - 65) / 185)
       }
       glassTouch.pointerNear += (targetNearHand - glassTouch.pointerNear) * (still ? 1 : 1 - Math.exp(-dt * 5.5))
+      if (greeting.ackWindow > 0 && !greeting.acked && greeting.style === 'glass' && glassTouch.pointerNear > 0.65) {
+        acknowledgeGreeting()
+      }
       const glassKissPulse = glassTouch.kissAge < 1.15
         ? Math.sin(clamp(glassTouch.kissAge / 0.42, 0, 1) * Math.PI) * Math.exp(-glassTouch.kissAge * 1.8)
         : 0
@@ -1834,8 +2126,36 @@ export default function createPerformance(ctx) {
         focusY = clamp(pointer.ny, -1, 1)
       }
       const focus = pointer?.inside ? 1 : smoothstep(tapLookHold / .30)
-      const targetLookX = saccadeX + (focusX - saccadeX) * focus
-      const targetLookY = saccadeY + (focusY - saccadeY) * focus
+      let targetLookX = saccadeX + (focusX - saccadeX) * focus
+      let targetLookY = saccadeY + (focusY - saccadeY) * focus
+      // Thinking-idle eye choreography (gentle recall glance / eager peek / melancholy downcast)
+      if (thinkW > 0.004 && thinkSpec) {
+        const ta = still ? 0.6 : thinking.age
+        let tGX = 0, tGY = 0
+        if (thinking.mode === 'calm') {
+          const driftCycle = Math.sin(ta * 1.15)
+          tGX = (driftCycle >= 0 ? 0.58 : -0.48) * smoothstep(Math.abs(driftCycle) * 2.2) + Math.sin(ta * 1.7) * 0.06
+          tGY = -0.46 + Math.cos(ta * 1.15) * 0.07
+        } else if (thinking.mode === 'excited') {
+          // Alternates between bright upward spark and peeking happily back at the player
+          const peekU = 0.5 + 0.5 * Math.sin(ta * 2.25)
+          const sideSign = Math.sin(ta * 1.12) >= 0 ? 1 : -1
+          tGX = sideSign * 0.44 * peekU
+          tGY = -0.42 * peekU - 0.08 * (1 - peekU)
+        } else if (thinking.mode === 'sad') {
+          tGX = Math.sin(ta * 0.68 + 0.4) * 0.28
+          tGY = 0.72 + Math.sin(ta * 0.95) * 0.08
+        }
+        const gazeHold = pointer?.inside ? 0.72 * thinkW : thinkW
+        targetLookX += (tGX - targetLookX) * gazeHold
+        targetLookY += (tGY - targetLookY) * gazeHold
+      } else if (greeting.active && greeting.style === 'wave') {
+        const gEnv = smoothstep(greeting.age / 0.25) * (1 - smoothstep((greeting.age - 1.85) / 0.45))
+        if (!pointer?.inside) {
+          targetLookX += (greeting.side * 0.14 - targetLookX) * gEnv * 0.85
+          targetLookY += (-0.10 - targetLookY) * gEnv * 0.85
+        }
+      }
       const eyeAlpha = dt === 0 && face.first ? 1 : 1 - Math.exp(-18.5 * dt)
       prevEyeLookX = eyeLookX
       prevEyeLookY = eyeLookY
@@ -1876,10 +2196,33 @@ export default function createPerformance(ctx) {
       }
       prevBlink = blink
 
+      // Thinking & greeting subtle body/head modulation (stays strictly inside safe 2.5D head-turn bounds)
+      const greetWaveEnv = greeting.active && greeting.style === 'wave'
+        ? smoothstep((greeting.age - 0.12) / 0.24) * (1 - smoothstep((greeting.age - 1.98) / 0.52))
+        : 0
+      const greetWavePhase = (greeting.age - 0.12) * 5.6
+      const greetWaveOsc = greetWaveEnv > 0 && !still ? Math.sin(greetWavePhase) : 0
+      const thinkAge = still ? 0.6 : thinking.age
+      const thinkFloatY = thinkSpec
+        ? (thinkSpec.floatY + (thinking.mode === 'excited' && !still ? Math.sin(thinkAge * 3.4) * 4.2 : thinking.mode === 'sad' && !still ? Math.sin(thinkAge * 1.2) * 2.5 : 0)) * thinkW
+        : 0
+      const thinkHeadRoll = thinkSpec
+        ? (thinking.mode === 'calm'
+            ? (4.8 * Math.sin(thinkAge * 1.05 + 0.5))
+            : thinking.mode === 'excited'
+              ? (5.2 * Math.sin(thinkAge * 2.1))
+              : (-4.6 + Math.sin(thinkAge * 0.75) * 1.6)) * thinkW
+        : 0
+      const thinkTuck = thinkSpec
+        ? (thinkSpec.tuck + (thinking.mode === 'excited' && !still ? Math.sin(thinkAge * 4.2) * 1.4 : 0)) * thinkW
+        : 0
+      const thinkShY = thinkSpec ? thinkSpec.shY * thinkW : 0
+      const thinkBellOpen = thinkSpec ? thinkSpec.bellOpen * thinkW : 0
+
       // 1. Core floating body (grounded CG — turns in 3D Yaw rather than tipping forward!) & expressive head
       const ts = posture.tideScale
       const rootX = tide * 5.2 * ts + bodyLookX * 1.8
-      const rootY = -pLift + tideSlow * 2.8 * ts + bodyLookY * 1.6 + posture.floatY + body.floatY
+      const rootY = -pLift + tideSlow * 2.8 * ts + bodyLookY * 1.6 + posture.floatY + body.floatY + thinkFloatY - greetWaveEnv * 7.5
       const rootRot = tide * 0.48 * ts + bodyLookX * 0.14
       const pelvisRot = -tide * 0.26 * ts + posture.pelvisRot
       const waistRot = tide * 0.16 * ts + .07 * body.lean + .28 * posture.chestRot
@@ -1892,20 +2235,22 @@ export default function createPerformance(ctx) {
       // Evaluate torso's exact 2.5D shoulder turn & coaxial shrug ONCE so torso and BOTH arm sockets move pixel-locked!
       const torsoYaw = clamp(bodyLookX * 0.48 + headYaw * 0.36, -1, 1)
       const torsoPitch = clamp(bodyLookY * 0.35 + headPitch * 0.22, -1, 1)
-      const shLiftR = clamp(posture.shRY * 0.40 + body.shoulderY + body.lean * 0.72, -5.5, 5.5)
-      const shLiftL = clamp(posture.shLY * 0.40 + body.shoulderY - body.lean * 0.72, -5.5, 5.5)
+      const shLiftR = clamp(posture.shRY * 0.40 + body.shoulderY + body.lean * 0.72 + thinkShY * 0.45 - (greeting.side < 0 ? greetWaveEnv * 2.2 : 0), -5.5, 5.5)
+      const shLiftL = clamp(posture.shLY * 0.40 + body.shoulderY - body.lean * 0.72 + thinkShY * 0.45 - (greeting.side > 0 ? greetWaveEnv * 2.2 : 0), -5.5, 5.5)
       const evalTorsoTurn = (x, y) => {
         const tx = clamp((x - 842.5) / 147.5, -1.1, 1.1)
         const ty = clamp((y - 758) / 296, 0, 1)
         const yawSign = torsoYaw === 0 ? 0 : Math.sign(torsoYaw)
         const yawAbs = Math.abs(torsoYaw)
         const neckPin = smoothstep(ty / 0.16)
+        // Lock the bottom waist collar (y >= 1036) to 0 slip so torso <-> skirt seam stays pixel-welded
+        const waistPin = smoothstep((1036 - y) / 68)
         const throat = Math.exp(-((tx / 0.55) ** 4)) * (1 - smoothstep((y - 766) / 164))
-        const centerGlide = torsoYaw * (1 - throat) * 12.5 * Math.exp(-1.15 * tx * tx) * (0.55 + 0.45 * neckPin)
+        const centerGlide = torsoYaw * (1 - throat) * 12.5 * Math.exp(-1.15 * tx * tx) * (0.55 + 0.45 * neckPin) * waistPin
         const farU = tx * yawSign
-        const farTuck = farU > 0.2 ? -yawSign * yawAbs * 10.0 * smoothstep((farU - 0.2) / 0.8) * neckPin : 0
-        const nearOpen = farU < -0.2 ? -yawSign * yawAbs * 3.8 * smoothstep((-farU - 0.2) / 0.8) * neckPin : 0
-        const pitchDy = torsoPitch * 5.5 * Math.exp(-0.9 * tx * tx) * smoothstep((0.88 - Math.abs(tx)) / 0.38) * smoothstep((0.88 - ty) / 0.45) * neckPin
+        const farTuck = farU > 0.2 ? -yawSign * yawAbs * 10.0 * smoothstep((farU - 0.2) / 0.8) * neckPin * waistPin : 0
+        const nearOpen = farU < -0.2 ? -yawSign * yawAbs * 3.8 * smoothstep((-farU - 0.2) / 0.8) * neckPin * waistPin : 0
+        const pitchDy = torsoPitch * 5.5 * Math.exp(-0.9 * tx * tx) * smoothstep((0.88 - Math.abs(tx)) / 0.38) * smoothstep((0.88 - ty) / 0.45) * neckPin * waistPin
         const shBandY = smoothstep((y - 778) / 36) * smoothstep((1015 - y) / 115)
         const shSideR = smoothstep((815 - x) / 95)
         const shSideL = smoothstep((x - 870) / 95)
@@ -1922,7 +2267,7 @@ export default function createPerformance(ctx) {
       // Full-strength Abyssa-matched yaw-tilt arc + single clean sustained-tilt budget (no double soft-clamping!)
       const neckTurn = headYaw * 1.45
       const headTurn = headYaw * 3.10
-      const rawSustainedHead = posture.neckRot + posture.headRot + neckTurn + headTurn
+      const rawSustainedHead = posture.neckRot + posture.headRot + neckTurn + headTurn + thinkHeadRoll + greeting.side * greetWaveEnv * 3.6
       const budgetedHead = 8.6 * Math.tanh(rawSustainedHead / 8.6)
       const neckRot = softRange(
         budgetedHead * 0.28 + tide * 0.30 * ts + tapTilt * 0.30 + .12 * body.lean,
@@ -1939,7 +2284,7 @@ export default function createPerformance(ctx) {
       const headWorldRot = parentTilt + headRot
       // Seat head snugly on neck socket during Pitch UP (matches Abyssa's pitchUpSeatY) & keep cranium CG centered over neck!
       const pitchUpSeatY = Math.max(0, -headLookY) * 10.5
-      const headDY = -pBellApex * 1.4 + headLookY * 2.0 + pitchUpSeatY + posture.tuck + body.tuck
+      const headDY = -pBellApex * 1.4 + headLookY * 2.0 + pitchUpSeatY + posture.tuck + body.tuck + thinkTuck
       const headDX = headYaw * 2.4 + posture.headX
       const headShift = canvasDeltaToParentLocal(
         headDX,
@@ -1991,8 +2336,8 @@ export default function createPerformance(ctx) {
         // Interior dome weight: 1 at center cavity behind head, strictly 0 along entire outer silhouette rim!
         const rDome = Math.hypot(rx * 1.02, (ry - 0.48) * 1.35)
         const interiorW = smoothstep((0.88 - rDome) / 0.42)
-        const pOuter = clamp(sampleWave(ry * 0.16) + posture.bellOpen, -0.68, 1.48)
-        const pInner = clamp(sampleWave(ry * 0.16 + phaseLag) * ampScale + posture.bellOpen, -0.68, 1.48)
+        const pOuter = clamp(sampleWave(ry * 0.16) + posture.bellOpen + thinkBellOpen, -0.68, 1.48)
+        const pInner = clamp(sampleWave(ry * 0.16 + phaseLag) * ampScale + posture.bellOpen + thinkBellOpen, -0.68, 1.48)
         const pLocal = pOuter * (1 - interiorW) + pInner * interiorW
         const dragUse = 0.54 * (1 - interiorW) + dragScale * interiorW
         const radialScale = 0.20 + 0.80 * rimW
@@ -2076,33 +2421,102 @@ export default function createPerformance(ctx) {
       const posBead = canvasDeltaToParentLocal(beadShiftX, beadShiftY, bellWorldRest)
 
       // 4. 3D Cylindrical Jelly Skirt Field (front dome vs opposite-parallax rear lining -> legs nested inside!)
+      //    Waist collar (y <= 1054) is strictly zero-deform and bone-welded to spine so torso <-> skirt never cracks open.
       const makeSkirtField = (phaseLag, parallaxX, parallaxY) => (_u, _v, x, y) => {
-        const sy = clamp((y - 1045) / 620, 0, 1)
+        const sy = clamp((y - 1054) / 620, 0, 1)
         const hemW = smoothstep(sy) * sy
         if (hemW <= 1e-4) return [0, 0]
         const sx = (x - 842) / 480
-        const pLocal = clamp(sampleWave(0.15 + sy * 0.18 + phaseLag) + posture.bellOpen * 0.35, -0.75, 1.5)
+        const pLocal = clamp(sampleWave(0.15 + sy * 0.18 + phaseLag) + (posture.bellOpen + thinkBellOpen) * 0.35, -0.75, 1.5)
         const dx = (-sx * pLocal * 40 + parallaxX) * hemW
         const scallopCurl = Math.cos(sx * Math.PI * 2.2) * pLocal * 3.6
         const dy = (pLocal * 14.0 * (0.35 + 0.65 * Math.abs(sx)) - scallopCurl + parallaxY) * hemW
         return [dx, dy]
       }
-      const skirtFrontField = makeSkirtField(0.0, bodyLookX * 5.0 + sampleTide(0.20) * 4.2 * ts, bodyLookY * 2.0)
+      const skirtSwayX = -(sampleTide(0.22) * 0.85 + bodyLookX * 0.45 - pelvisRot * 0.35 - waistRot - spineRot) * 9.0
+      const skirtFrontField = makeSkirtField(0.0, bodyLookX * 5.0 + sampleTide(0.20) * 4.2 * ts + skirtSwayX, bodyLookY * 2.0)
       const skirtLiningField = makeSkirtField(0.05, -bodyLookX * 4.5 - sampleTide(0.25) * 3.6 * ts, -bodyLookY * 1.6)
 
-      // Smooth single-harmonic swimming-cycle arm drift (synced to jellyfish pulse, zero high-frequency jitter!)
+      // Serene fluid underwater jellyfish arm S-wave: calm upper arm + trailing forearm + feathered wrist
+      // (more supple than single-piece original, while keeping click/gaze feedback delicate & zombie-free)
       const armPhase = Math.PI * 2 * pulsePhase - 1.15
-      const drift = still ? 0 : 0.68 * blend.amp * posture.armWaveScale
+      const thinkWaveMul = thinkSpec ? 1 + (thinkSpec.waveScale - 1) * thinkW : 1
+      const drift = still ? 0 : 0.72 * blend.amp * posture.armWaveScale * thinkWaveMul
+      const armTide = still ? 0 : sampleTide(0.24) * ts * posture.armWaveScale * thinkWaveMul
       // Whisper-gentle natural stir while crossfading out (zero twisting or foreshortening distortion!)
       const glassStir = smootherstep(glassTouch.progress / 0.65)
+      // Keep the off-hand extra serene while the right palm is raised against the observation glass
+      const offHandCalm = 1 - glassRaiseEase * 0.50
+      // Active greeting underwater hand-wave (distinct 2-stroke forearm + feathered wrist back-and-forth wave)
+      const greetWaveFore = greetWaveEnv > 0 && !still ? Math.sin(greetWavePhase - 0.45) : 0
+      const greetWaveHand = greetWaveEnv > 0 && !still ? Math.sin(greetWavePhase - 0.95) : 0
+      const greetUR = greeting.side < 0 ? greetWaveEnv * (5.2 + 2.4 * greetWaveOsc) : -greetWaveEnv * 1.4
+      const greetUL = greeting.side > 0 ? greetWaveEnv * (5.2 + 2.4 * greetWaveOsc) : -greetWaveEnv * 1.4
+      const greetFR = greeting.side < 0 ? greetWaveEnv * (4.2 + 6.4 * greetWaveFore) : -greetWaveEnv * 1.0
+      const greetFL = greeting.side > 0 ? greetWaveEnv * (4.2 + 6.4 * greetWaveFore) : -greetWaveEnv * 1.0
+      const greetHR = greeting.side < 0 ? greetWaveEnv * (2.6 + 11.8 * greetWaveHand) : -greetWaveEnv * 1.2
+      const greetHL = greeting.side > 0 ? greetWaveEnv * (2.6 + 11.8 * greetWaveHand) : -greetWaveEnv * 1.2
+      // Thinking-idle arm modulation (calm poise / excited playful micro-flutter / sad relaxed droop)
+      const thinkArmU = thinkSpec ? thinkSpec.armU * thinkW : 0
+      const thinkArmF = thinkSpec ? thinkSpec.armF * thinkW : 0
+      const thinkArmH = thinkSpec ? thinkSpec.armH * thinkW : 0
+      const excFlutterR = thinking.mode === 'excited' && !still ? Math.sin(thinkAge * 5.0) * 2.2 * thinkW : 0
+      const excFlutterL = thinking.mode === 'excited' && !still ? Math.sin(thinkAge * 5.0 - 0.55) * 2.2 * thinkW : 0
+      const excWristR = thinking.mode === 'excited' && !still ? Math.sin(thinkAge * 5.0 - 0.85) * 3.4 * thinkW : 0
+      const excWristL = thinking.mode === 'excited' && !still ? Math.sin(thinkAge * 5.0 - 1.40) * 3.4 * thinkW : 0
+      // Gaze & body-turn asymmetry: gentle buoyant sympathy on the near side without swinging the far arm
+      const gazeSide = clamp(bodyLookX, -1, 1)
+      const armNearL = Math.max(0, gazeSide), armNearR = Math.max(0, -gazeSide)
+      const hoverBoost = !still && pointer.inside ? 1.0 : 0.35
+      // Touch accompaniment: patting bell gently buoys both arms; poking cheek gives a light shoulder/wrist stir
+      const patLift = contact.kind === 'pat_bell' ? contact.pressure : 0
+      const cheekSide = contact.kind === 'poke_cheek' ? contact.cheek : 0
+      const cheekR = cheekSide * (contact.x < 844 ? 1 : 0.15)
+      const cheekL = cheekSide * (contact.x >= 844 ? 1 : 0.15)
       const floatJoint = (spring, poseAngle, amplitude, lag, accent) =>
         spring.step(poseAngle + drift * amplitude * Math.sin(armPhase - lag) + accent, dt)
-      const upperRotR = floatJoint(springs.upperArmR, posture.armUR, 3.6, 0, body.armBloom + glassStir * 3.5)
-      const upperRotL = -floatJoint(springs.upperArmL, posture.armUL, 3.6, .22, body.armBloom)
-      const foreRotR = floatJoint(springs.forearmR, posture.armFR, 3.4, .42, body.armBloom * .58 - glassStir * 6.5)
-      const foreRotL = -floatJoint(springs.forearmL, posture.armFL, 3.4, .64, body.armBloom * .58)
-      const handRotR = floatJoint(springs.handR, posture.handR, 4.6, .82, body.armBloom * .48 - glassStir * 3.5)
-      const handRotL = -floatJoint(springs.handL, posture.handL, 4.6, 1.04, body.armBloom * .48)
+      const upperRotR = floatJoint(
+        springs.upperArmR,
+        posture.armUR * (1 - thinkW) + thinkArmU + greetUR + armNearR * 1.8 * hoverBoost - armNearL * 0.6 * hoverBoost + patLift * 2.0 + cheekR * 1.6 + armTide * 0.8,
+        3.6,
+        0,
+        body.armBloom * 0.45 + glassStir * 2.8,
+      )
+      const upperRotL = -floatJoint(
+        springs.upperArmL,
+        (posture.armUL * (1 - thinkW) + thinkArmU + greetUL + armNearL * 1.8 * hoverBoost - armNearR * 0.6 * hoverBoost + patLift * 2.0 + cheekL * 1.6) * offHandCalm - armTide * 0.8,
+        3.6,
+        0.30,
+        body.armBloom * 0.45 * offHandCalm,
+      )
+      const foreRotR = floatJoint(
+        springs.forearmR,
+        posture.armFR * (1 - thinkW) + thinkArmF + excFlutterR + greetFR + armNearR * 1.5 * hoverBoost - armNearL * 0.4 * hoverBoost + patLift * 1.8 + cheekR * 1.3 + armTide * 1.0,
+        4.8,
+        0.65,
+        body.armBloom * 0.40 - glassStir * 3.8,
+      )
+      const foreRotL = -floatJoint(
+        springs.forearmL,
+        (posture.armFL * (1 - thinkW) + thinkArmF + excFlutterL + greetFL + armNearL * 1.5 * hoverBoost - armNearR * 0.4 * hoverBoost + patLift * 1.8 + cheekL * 1.3) * offHandCalm - armTide * 1.0,
+        4.8,
+        0.95,
+        body.armBloom * 0.40 * offHandCalm,
+      )
+      const handRotR = floatJoint(
+        springs.handR,
+        posture.handR * (1 - thinkW) + thinkArmH + excWristR + greetHR + armNearR * 2.2 * hoverBoost - armNearL * 0.7 * hoverBoost + patLift * 2.6 - cheekR * 2.4 + armTide * 1.5,
+        7.2,
+        1.32,
+        body.armBloom * 0.50 - glassStir * 2.8,
+      )
+      const handRotL = -floatJoint(
+        springs.handL,
+        (posture.handL * (1 - thinkW) + thinkArmH + excWristL + greetHL + armNearL * 2.2 * hoverBoost - armNearR * 0.7 * hoverBoost + patLift * 2.6 - cheekL * 2.4) * offHandCalm - armTide * 1.5,
+        7.2,
+        1.62,
+        body.armBloom * 0.50 * offHandCalm,
+      )
 
       // =========================================================================
       // 6. WORLD-SPACE SILKY UNDERWATER FLUID HAIR (ZERO STEEL-PLATE FK SNAP!)
@@ -2377,7 +2791,16 @@ export default function createPerformance(ctx) {
           scaleY: 1 / Math.sqrt(1 + leftStretch),
         },
 
-        skirt: { rotation: sampleTide(0.22) * 0.85 + bodyLookX * 0.45 - pelvisRot * 0.35 },
+        // Exact 0.00px waist weld: lock skirt's waist collar to spine's world transform (hem sway lives in skirtFrontField)
+        skirt: (() => {
+          const wRad = waistRot * DEG
+          const wsRad = (waistRot + spineRot) * DEG
+          return {
+            x: (210 + 95 * Math.cos(wRad) - 40 * Math.cos(wsRad)) - 265,
+            y: 95 * Math.sin(wRad) - 40 * Math.sin(wsRad),
+            rotation: waistRot + spineRot,
+          }
+        })(),
         skirt_lining: { rotation: sampleTide(0.27) * 0.45 - bodyLookX * 0.35 - pelvisRot * 0.35 },
 
         shoulder_r: { ...shoulderR, rotation: 0 },
@@ -2483,7 +2906,7 @@ export default function createPerformance(ctx) {
         scaleY: glassHandPressScaleY,
       }
 
-      // Smooth deltoid shoulder-cap pin: unwinds upper-arm bone rotation across the top shoulder curve
+      // Smooth deltoid shoulder-cap pin: unwinds upper-arm bone rotation across the top shoulder & armpit crease
       // (y <= yPinTop -> 100% locked to torso shoulder edge; y >= yFree -> 0% so elbow & forearm stay 100% free!)
       const makeShoulderPinField = (pivotX, pivotY, rotDeg, yPinTop, yFree) => {
         const radBase = -rotDeg * DEG
@@ -2494,6 +2917,21 @@ export default function createPerformance(ctx) {
           const dx = x - pivotX, dy = y - pivotY
           const c = Math.cos(a), s = Math.sin(a)
           return [dx * c - dy * s - dx, dx * s + dy * c - dy]
+        }
+      }
+      // Directional elbow/wrist collar pin: unwinds child-segment local rotation across the tucked-in overlap cuff
+      // (s <= sPin -> 100% locked to parent bone with 0px cuff pop-out; s >= sFree -> 0% so palm & fingers stay crisp!)
+      const makeJointPinField = (pivotX, pivotY, dirX, dirY, rotDeg, sPin, sFree) => {
+        const radBase = -rotDeg * DEG
+        const span = sFree - sPin
+        return (_u, _v, x, y) => {
+          const dx = x - pivotX, dy = y - pivotY
+          const s = dx * dirX + dy * dirY
+          const pinW = smoothstep((sFree - s) / span)
+          if (pinW <= 1e-4) return [0, 0]
+          const a = radBase * pinW
+          const c = Math.cos(a), sn = Math.sin(a)
+          return [dx * c - dy * sn - dx, dx * sn + dy * c - dy]
         }
       }
 
@@ -2511,10 +2949,22 @@ export default function createPerformance(ctx) {
         bang_l: { grid: [3, 4], field: bangLField },
       }
       if (Math.abs(upperRotR) > 0.08 && glassOldArmAlpha > 0.01) {
-        deform.arm_r = { grid: [5, 10], field: makeShoulderPinField(680, 875, upperRotR, 835, 935) }
+        deform.arm_r_upper = { grid: [4, 7], field: makeShoulderPinField(680, 875, upperRotR, 855, 980) }
+      }
+      if (Math.abs(foreRotR) > 0.08 && glassOldArmAlpha > 0.01) {
+        deform.arm_r_forearm = { grid: [6, 10], field: makeJointPinField(643, 1127, -0.4194, 0.9078, foreRotR, -8, 52) }
+      }
+      if (Math.abs(handRotR) > 0.08 && glassOldArmAlpha > 0.01) {
+        deform.arm_r_hand = { grid: [8, 6], field: makeJointPinField(503, 1430, -0.8922, 0.4517, handRotR, -8, 38) }
       }
       if (Math.abs(upperRotL) > 0.08) {
-        deform.arm_l = { grid: [5, 10], field: makeShoulderPinField(990, 880, upperRotL, 835, 935) }
+        deform.arm_l_upper = { grid: [4, 7], field: makeShoulderPinField(990, 880, upperRotL, 855, 980) }
+      }
+      if (Math.abs(foreRotL) > 0.08) {
+        deform.arm_l_forearm = { grid: [6, 10], field: makeJointPinField(1051, 1135, 0.4321, 0.9018, foreRotL, -8, 52) }
+      }
+      if (Math.abs(handRotL) > 0.08) {
+        deform.arm_l_hand = { grid: [8, 6], field: makeJointPinField(1184, 1413, 0.8910, 0.4540, handRotL, -8, 38) }
       }
       if (glassArmAlpha > 0.01 && Math.abs(glassUpperRot) > 0.08) {
         deform.arm_r_glass_upper = { grid: [4, 6], field: makeShoulderPinField(680, 875, glassUpperRot, 845, 945) }
@@ -2544,7 +2994,11 @@ export default function createPerformance(ctx) {
         arm_r_glass_forearm: glassArmAlpha,
         arm_r_glass_hand: glassArmAlpha,
       }
-      if (glassOldArmAlpha < 0.999) opacity.arm_r = glassOldArmAlpha
+      if (glassOldArmAlpha < 0.999) {
+        opacity.arm_r_upper = glassOldArmAlpha
+        opacity.arm_r_forearm = glassOldArmAlpha
+        opacity.arm_r_hand = glassOldArmAlpha
+      }
       const clipPolygons = []
       const eye = face.eye
       const eyeId = 'expr_eyes_' + eye

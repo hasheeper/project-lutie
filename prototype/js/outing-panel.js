@@ -42,7 +42,8 @@ export function createOutingPanel(rim, door, read, depart, estimate = outingFore
     door.querySelector('.rooms__door-sub').textContent = sealed ? '舱门已封' : '独行采买 / 提箱同行';
     if (door.disabled) close();
     if (pane.hidden) return;
-    if (mode === 'carry' && !carry.allowed) mode = 'solo';
+    if (mode === 'carry' && !carry.allowed && solo.allowed) mode = 'solo';
+    else if (mode === 'solo' && !solo.allowed && carry.allowed) mode = 'carry';
     for (const button of pane.querySelectorAll('[data-travel-mode]')) {
       const key = button.dataset.travelMode;
       const gate = key === 'carry' ? carry : solo;
@@ -53,10 +54,13 @@ export function createOutingPanel(rim, door, read, depart, estimate = outingFore
     for (const button of pane.querySelectorAll('[data-dest]'))
       button.setAttribute('aria-pressed', String(button.dataset.dest === dest));
     pane.querySelector('.outing-panel__description').textContent = mode === 'solo'
-      ? '由 Yuma 独自出门，露缇留在舱内等候。' : '露缇藏进便携水箱，一起去看看舱门以外的世界。';
+      ? '由 Yuma 顺路独自采买，不占本季切面；带回后可当季携物相处。' : '露缇藏进便携水箱，一起去看看舱门以外的世界。';
     const gate = pane.querySelector('.outing-panel__gate');
-    gate.textContent = carry.allowed ? '' : `提箱同行 · ${carry.reason}`;
-    gate.hidden = carry.allowed;
+    const gateLine = !carry.allowed && !solo.allowed ? `独行采买 · ${solo.reason}；提箱同行 · ${carry.reason}`
+      : !carry.allowed ? `提箱同行 · ${carry.reason}`
+      : !solo.allowed ? `独行采买 · ${solo.reason}` : '';
+    gate.textContent = gateLine;
+    gate.hidden = !gateLine;
     const total = estimate(state,dest,mode);
     pane.querySelector('.outing-panel__cost').innerHTML = forecastRows(state.vitals,total);
     window.Lutie.Vitals.paintPreview();

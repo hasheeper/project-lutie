@@ -1,3 +1,5 @@
+import { DESTINATIONS, OUTING_MODES } from './runtime/game/outings.js';
+
 export const sceneArt = {
   pool: new URL('../../references/game-hud/Koma-3-deep-bay.webp', import.meta.url).href,
   bedroom: new URL('../../references/game-hud/backgrounds/room-bedroom.webp', import.meta.url).href,
@@ -15,14 +17,15 @@ export const openingArt = {
   blueprint: new URL('../../references/game-hud/opening/opening-blueprint.webp', import.meta.url).href,
 };
 export const placeNames = { pool:'主水池', wetdeck:'浅水平台', bedroom:'卧室', office:'错层观察室', support:'维生与培育区', living:'客厅', dining:'餐厨',
-  street:'法叶街生活区', shoal:'西北浅滩', institute:'生物研究所本部' };
+  ...DESTINATIONS };
 
 export function cameraKey(location) {
   return location?.room ?? location?.dest ?? 'pool';
 }
 export function cameraPlace(entry) {
   const key = cameraKey(entry.location), outing = entry.outing;
-  const context = outing ? (outing.mode === 'carry' ? '提箱同行' : '独自采买') + ' · ' + placeNames[outing.dest]
+  const context = outing ? OUTING_MODES[outing.mode] + ' · ' + placeNames[outing.dest]
     : key === 'pool' ? '观察窗' : '设施内';
-  return { place:placeNames[key], context };
+  const windowShot = entry.location?.kind === 'window' && (entry.room !== 'pool' || entry.replay?.sceneId.startsWith('wane-'));
+  return { place:windowShot ? '观察窗' : placeNames[key], context };
 }

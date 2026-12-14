@@ -1,3 +1,4 @@
+import { pressBand } from './readings.ts';
 import { cycleOfV3 } from './season-v3.ts';
 import { AIR, changeVitals, climatePressure, cycleOf } from './state.ts';
 import type { PlacedItem, RoomId, RunState } from './state.ts';
@@ -12,15 +13,32 @@ export type InstituteYear = 3 | 5 | 7;
 export const INSTITUTE_YEARS: readonly InstituteYear[] = [3, 5, 7];
 export const SENSE_GLYPHS = { touch: '◆', light: '○', taste: '△', sound: '≈', ether: '✦' };
 export const CARRY_MIN = 60;
+export const SOLO_PER_YEAR = 2;
 export const DISTANT_WORD: Record<Destination, string> = { street: 'crowd', shoal: 'sea', institute: 'sky' };
 
-export function checkOuting(s: Readonly<Pick<RunState, 'phase' | 'vitals' | 'cycle'>> & { history: readonly Pick<RunState['history'][number], 'outing' | 'slice'>[] }, mode: OutingMode) {
+export function checkOuting(
+  s: Readonly<Pick<RunState, 'phase' | 'vitals' | 'cycle'>> & {
+    slice?: number;
+    history: readonly Pick<RunState['history'][number], 'outing' | 'slice'>[];
+    items?: readonly Pick<PlacedItem, 'mode' | 'slice'>[];
+  },
+  mode: OutingMode,
+) {
   const yearOf = 'runIndex' in s ? cycleOfV3 : cycleOf;
   let reason = '';
   if (!Object.hasOwn(OUTING_MODES, mode)) reason = '未知外出模式';
   else if (s.phase !== 'brief' && s.phase !== 'choose') reason = '本季行动已选';
   else if (s.vitals.hydCap < 100) reason = '体力上限收缩，舱门已封';
-  else if (mode === 'carry' && s.vitals.hyd < CARRY_MIN) reason = '凝润不足，需先回池补水';
+  else if (mode === 'solo') {
+    const band = pressBand(s.vitals);
+    const soloSlices = new Set<number>();
+    for (const h of s.history) if (h.outing?.mode === 'solo') soloSlices.add(h.slice);
+    for (const item of s.items ?? []) if (item.mode === 'solo' && item.slice != null) soloSlices.add(item.slice);
+    if (band === 'strained' || band === 'overload') reason = '她眼下心绪太紧，暂不宜独自出门';
+    else if (s.slice != null && soloSlices.has(s.slice)) reason = '本季已独自外出采买';
+    else if ([...soloSlices].filter((slice) => yearOf(slice) === s.cycle).length >= SOLO_PER_YEAR)
+      reason = '本年独行采买已满两次';
+  } else if (mode === 'carry' && s.vitals.hyd < CARRY_MIN) reason = '凝润不足，需先回池补水';
   else if (
     mode === 'carry' &&
     s.history.some((h) => h.outing?.mode === 'carry' && yearOf(h.slice) === s.cycle)
@@ -34,7 +52,7 @@ const DISTANCE: Record<Destination, { hyd: number; press: number }> = {
   institute: { hyd: 44, press: 40 },
 };
 export function outingCost(s: Readonly<Pick<RunState, 'air' | 'seasonBrief'>>, dest: Destination, mode: OutingMode) {
-  if (mode === 'solo') return { hyd: 0, press: 3 };
+  if (mode === 'solo') return { hyd: 0, press: 8 };
   const trip = DISTANCE[dest];
   // The portable case retains most of its moisture. Air and seasonal weather still affect the journey.
   const airLoss = 0.8 + AIR[s.air].shore * 0.2;
@@ -45,7 +63,8 @@ export function outingCost(s: Readonly<Pick<RunState, 'air' | 'seasonBrief'>>, d
 }
 export function outingForecast(s: RunState, dest: Destination, mode: OutingMode) {
   const entered = changeVitals(s, outingCost(s, dest, mode));
-  const { hyd: hydAt, press: pressAt } = changeVitals(entered, { press: climatePressure(s) }).vitals;
+  const settled = mode === 'solo' ? entered : changeVitals(entered, { press: climatePressure(s) });
+  const { hyd: hydAt, press: pressAt } = settled.vitals;
   return { hyd: hydAt - s.vitals.hyd, press: pressAt - s.vitals.press, hydAt, pressAt };
 }
 type Token = {

@@ -6,12 +6,17 @@ import { roomScript } from "./scripts.js";
 import { ROOMS } from "./state.js";
 import { seasonalStudy } from "./studies.js";
 import { latePresentation, waningScript } from "./waning-scenes.js";
-export function sceneContext(run) {
+export function sceneFocus(run) {
     const turn = run.turn;
     const target = turn.target === 'bud_insight' || turn.target === 'core_reunion' ? 'pool' : turn.target;
-    const live = liveStars(run.web);
     const preferred = target === 'outing' ? turn.outing?.mode === 'solo' ? 'pulse' : 'water' : ROOMS[target].focus;
-    const focus = liveStar(run.web, preferred)?.id ?? live[0]?.id ?? '';
+    const focus = liveStar(run.web, preferred)?.id ?? liveStars(run.web)[0]?.id ?? '';
+    return { target, focus };
+}
+export function sceneContext(run) {
+    const turn = run.turn;
+    const { target, focus } = sceneFocus(run);
+    const live = liveStars(run.web);
     const edges = liveEdges(run.web);
     const nodes = [...new Set([focus, ...edges.filter(edge => edge.ends.includes(focus)).flatMap(edge => edge.ends)])].slice(0, 6);
     const seeds = activeCatalysts(run.web).flatMap(sat => sat.attachment.kind === 'star' && sat.catalyst ? [{
@@ -56,7 +61,7 @@ export function sceneLocation(turn, cycle = 0) {
         return { kind: 'window' };
     return { kind: 'room', room: target };
 }
-// The pool and the observation window share a camera, but only the latter has a pane.
+// Both the default observation window and main pool visits view Lutie through the curved glass pane.
 export function scenePlace({ turn, cycle }) {
     if (!turn)
         return 'window';
@@ -68,6 +73,10 @@ export function scenePlace({ turn, cycle }) {
     if (turn.target === 'pool' && !turn.finale && cycle < 7 && !turn.script?.id.startsWith('wane-'))
         return 'pool';
     return 'window';
+}
+export function hasObservationGlass(run) {
+    const place = scenePlace(run);
+    return place === 'window' || place === 'pool';
 }
 export function sceneSelection(script, index) {
     if (index == null || !script)

@@ -29,9 +29,36 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
   let pendingExpression = null;
   let pendingReaction = null;
   let pendingGlassTouch = null;
+  let pendingThinking = null;
   let settingExpression = false;
+  let thinkingActive = false;
   const subscriptions = [];
   const normalizeMood = (name) => typeof name === 'string' && (!moods || moods.has(name)) ? name : 'calm';
+  const THINK_MODES = new Set(['calm', 'excited', 'sad']);
+  L.resolveThinkingMode = (opts = {}) => {
+    if (typeof opts.think === 'string' && THINK_MODES.has(opts.think)) return opts.think;
+    const mood = normalizeMood(opts.mood ?? L.store.get('mood'));
+    const press = readings?.press ?? 0;
+    const hyd = readings?.hyd ?? 100;
+    if (['teary', 'hollow', 'overload', 'blank', 'drowsy'].includes(mood) || press > 70 || hyd < 28) return 'sad';
+    if (['happy', 'sparkle', 'yummy', 'squeeze'].includes(mood) || opts.tendency === 'bold') return 'excited';
+    return 'calm';
+  };
+  L.setThinking = (mode) => {
+    const next = typeof mode === 'string' && THINK_MODES.has(mode) ? mode : false;
+    thinkingActive = !!next;
+    if (live) live.trigger('think', { mode: next || null });
+    else pendingThinking = next;
+  };
+  L.greetRig = (opts = {}) => {
+    if (disposed || !live || !canFollow() || thinkingActive) return false;
+    if (stage.hasAttribute('data-opening') || stage.dataset.title === 'open' || stage.dataset.title === 'leaving') return false;
+    if (L.Theatre && L.Theatre.phase() !== 'idle') return false;
+    lastGreetAt = performance.now();
+    live.trigger('greet', { allowGlass: !L.Shore?.place?.(), ...opts });
+    L.Hud?.pulseWhisperDock?.();
+    return true;
+  };
   L.setGlassTouch = (active, opts) => {
     const payload = typeof active === 'object' && active !== null
       ? { active: active.active !== false, ...active }
@@ -76,6 +103,81 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
   let disposed = false;
   let pauseTimer = 0;
   let feedTimer = 0;
+  let greetTimer = 0;
+  let idleGreetCheck = 0;
+  let hoverAudioTimer = 0;
+  let hoverWhisperTimer = 0;
+  let hoverAnchor = null;
+  let lastHoverTouchAt = -Infinity;
+  let wasGreetVisible = false;
+  let lastGreetAt = -Infinity;
+  let lastActivityAt = performance.now();
+  const GREET_COOLDOWN_MS = 35000;
+  const IDLE_GREET_MS = 22000;
+  const HOVER_COOLDOWN_MS = 25000;
+
+  function canHoverGlass() {
+    if (!canAutoGreet()) return false;
+    if (L.Shore?.place?.()) return false;
+    if ((readings?.cycle ?? 1) >= 8) return false;
+    return !motion.matches && !L.reducedMotion;
+  }
+
+  function clearHoverWatch() {
+    clearTimeout(hoverAudioTimer);
+    clearTimeout(hoverWhisperTimer);
+    hoverAnchor = null;
+  }
+
+  function trackHoverGlass(pt, holding) {
+    if (holding || !pt || !canHoverGlass()) {
+      clearHoverWatch();
+      return;
+    }
+    const inZone = pt.x >= 380 && pt.x <= 1316 && pt.y >= 460 && pt.y <= 1460;
+    if (!inZone || performance.now() - lastHoverTouchAt < HOVER_COOLDOWN_MS) {
+      clearHoverWatch();
+      return;
+    }
+    if (hoverAnchor && Math.hypot(pt.x - hoverAnchor.x, pt.y - hoverAnchor.y) <= 44) return;
+    clearHoverWatch();
+    hoverAnchor = { x: pt.x, y: pt.y };
+    const cycle = readings?.cycle ?? 1;
+    const delayMs = cycle <= 2 ? 4050 : cycle >= 7 ? 4250 : 3350;
+    hoverAudioTimer = setTimeout(() => {
+      if (!hoverAnchor || !canHoverGlass()) return;
+      lastHoverTouchAt = performance.now();
+      L.Audio?.paneContact(true);
+      L.Hud?.pulseWhisperDock?.();
+      hoverWhisperTimer = setTimeout(() => {
+        if (hoverAnchor && canHoverGlass()) L.onHoverGlassTouch?.();
+      }, 1250);
+    }, delayMs);
+  }
+
+  function canAutoGreet() {
+    if (disposed || !live || !canFollow() || thinkingActive) return false;
+    if (stage.hasAttribute('data-opening') || stage.dataset.title === 'open' || stage.dataset.title === 'leaving') return false;
+    if (stage.hasAttribute('data-ceremony') || stage.hasAttribute('data-memory-replay')) return false;
+    if (L.Theatre && L.Theatre.phase() !== 'idle') return false;
+    const dlg = document.querySelector('#dialog');
+    if (dlg?.dataset.whisper && dlg.dataset.whisper !== 'idle') return false;
+    return true;
+  }
+
+  function scheduleGreet(delayMs = 600) {
+    clearTimeout(greetTimer);
+    if (!canAutoGreet() || performance.now() - lastGreetAt < GREET_COOLDOWN_MS) return;
+    greetTimer = setTimeout(() => {
+      if (canAutoGreet() && performance.now() - lastGreetAt >= GREET_COOLDOWN_MS) {
+        L.greetRig({ allowGlass: true });
+      }
+    }, delayMs);
+  }
+
+  function noteActivity() {
+    lastActivityAt = performance.now();
+  }
 
   subscriptions.push(L.store.on('mood', (mood) => {
     if (settingExpression) return;
@@ -135,20 +237,28 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     // The whole visible port can hold her attention. Only the portrait accepts physical contact.
     const contact = holding && onPortrait ? contactAt(pt) : pt;
     live.setPointer({ x: contact.x, y: contact.y, inside: true, down: holding && onPortrait });
+    trackHoverGlass(contact, holding && onPortrait);
   }
 
   function syncGaze() {
     if (canFollow()) follow(cursor);
-    else clearPointer();
+    else { clearHoverWatch(); clearPointer(); }
   }
 
   function syncPlayback(immediateHide) {
     if (disposed || !live) return;
     clearTimeout(pauseTimer);
     syncGaze();
+    live.trigger('fx', { hoverGlass: canHoverGlass() });
     if (isVisible() && !motion.matches) {
       live.play();
+      const greetable = canAutoGreet();
+      if (greetable && !wasGreetVisible) scheduleGreet(650);
+      wasGreetVisible = greetable;
     } else {
+      wasGreetVisible = false;
+      clearTimeout(greetTimer);
+      clearHoverWatch();
       if (immediateHide || document.hidden || motion.matches) {
         live.pause();
       } else {
@@ -163,6 +273,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
   function onPointerMove(e) {
     if (disposed || !e.isPrimary || (pointerId !== null && e.pointerId !== pointerId)) return;
     if (e.pointerType === 'touch' && e.pointerId !== pointerId) return;
+    noteActivity();
     if (e.pointerType !== 'touch') cursor = {clientX:e.clientX, clientY:e.clientY};
     if (!e.buttons) pointerId = null;
     const holding = pointerId !== null && !e.target.closest?.(controlsSelector);
@@ -206,10 +317,12 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
   const modal = new MutationObserver(syncGaze);
   modal.observe(stage, { attributes:true, attributeFilter:['data-modal'] });
   const route = new MutationObserver(() => syncPlayback(true));
-  route.observe(stage, { attributes:true, attributeFilter:['data-route'] });
+  route.observe(stage, { attributes:true, attributeFilter:['data-route', 'data-title', 'data-opening'] });
   const lutieVis = new MutationObserver(() => syncPlayback(true));
   lutieVis.observe(lutieEl, { attributes:true, attributeFilter:['hidden'] });
   window.addEventListener('pointermove', onPointerMove, { passive:true, capture:true });
+  window.addEventListener('pointerdown', noteActivity, { passive:true, capture:true });
+  window.addEventListener('keydown', noteActivity, { passive:true, capture:true });
   window.addEventListener('blur', forgetPointer);
   document.addEventListener('pointerleave', forgetPointer);
 
@@ -230,8 +343,13 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     disposed = true;
     clearTimeout(pauseTimer);
     clearTimeout(feedTimer);
+    clearTimeout(greetTimer);
+    clearHoverWatch();
+    clearInterval(idleGreetCheck);
     for (const unsubscribe of subscriptions) unsubscribe();
     window.removeEventListener('pointermove', onPointerMove, true);
+    window.removeEventListener('pointerdown', noteActivity, true);
+    window.removeEventListener('keydown', noteActivity, true);
     window.removeEventListener('pointerup', onPointerUp);
     window.removeEventListener('pointercancel', onPointerUp);
     if (L.beginRigTouch === beginRigTouch) delete L.beginRigTouch;
@@ -299,7 +417,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     live = loaded;
     paintAge();
     // Hand ambient room glow, motes, bubbles & glass ripples to the native observation chamber.
-    loaded.trigger('fx', { ambient: false, tapRipple: false, hostPointer: true, still: L.reducedMotion });
+    loaded.trigger('fx', { ambient: false, tapRipple: false, hostPointer: true, hoverGlass: canHoverGlass(), still: L.reducedMotion });
     if (readings) loaded.trigger('vitals', readings);
     // Loading may outlast a line. Restore its held posture without replaying a past accent.
     const current = pendingExpression || { name: L.store.get('mood') };
@@ -311,7 +429,8 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     }
     loaded.trigger('speak', { active: speaking });
     if (pendingGlassTouch) loaded.trigger('glass_touch', pendingGlassTouch);
-    pendingExpression = pendingReaction = pendingGlassTouch = null;
+    if (pendingThinking) loaded.trigger('think', { mode: pendingThinking });
+    pendingExpression = pendingReaction = pendingGlassTouch = pendingThinking = null;
     if (disposed) return;
 
     // mountPerformance has rendered its first pose with autoplay off.
@@ -322,6 +441,19 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     subscriptions.push(L.store.on('view', () => syncPlayback(false), true));
     subscriptions.push(L.store.on('mode', () => syncPlayback(false), true));
     if (L.Shore) subscriptions.push(L.Shore.on(() => syncPlayback(true)));
+    if (L.Theatre?.on) {
+      L.Theatre.on((phase) => {
+        live?.trigger('fx', { hoverGlass: canHoverGlass() });
+        if (phase === 'idle') scheduleGreet(900);
+        else { clearTimeout(greetTimer); clearHoverWatch(); }
+      });
+    }
+    idleGreetCheck = setInterval(() => {
+      const now = performance.now();
+      if (canAutoGreet() && now - lastActivityAt >= IDLE_GREET_MS && now - lastGreetAt >= GREET_COOLDOWN_MS) {
+        L.greetRig({ allowGlass: true });
+      }
+    }, 4000);
 
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);

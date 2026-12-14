@@ -6,7 +6,10 @@ import {compileWriterPreset} from '@koma/protocol'
 import {extension as app} from '../dist-koma/lutie.koma-app/server/index.mjs'
 import {writerAssembly} from '../src/koma-app/text-pipeline.ts'
 import {ROOM_NAMES} from '../src/game/state.ts'
+import * as E from '../src/game/engine-v3.ts'
 import {ages} from '../src/llm/prompts.ts'
+import {lutieState,readMemory} from '../src/llm/state-vfs.ts'
+import {projectState} from '@koma/protocol/state-vfs'
 import {compileRoomSceneContext} from '../src/llm/context.ts'
 
 const books=readLoreBooks(fileURLToPath(new URL('../dist-koma/lutie.koma-app/lorebooks/',import.meta.url)))
@@ -15,6 +18,153 @@ const initial=()=>app.apply(app.initial(),'enterScene',{room:'dining'},'floor').
 const get=(assembly,book,id)=>assembly.loreBooks.find(b=>b.bookId===book).entries.find(e=>e.id===id)
 function room(run) {return writerAssembly('opening',run,compileRoomSceneContext(run),[],'坐下来',undefined,books)}
 const opening={action:'openScene',payload:{},clientRequestId:'a'}
+
+test('GM and Writer read exactly the enabled habitat pages for each year at the window',()=>{
+  const event={action:'whisper',payload:{input:'听得到吗？'}}
+  const call={mode:'whisper',decision:'whisper',presetId:'whisper',brief:null}
+  for(const [index,age] of ages.entries()) {
+    const state=structuredClone(app.initial())
+    state.game.run.cycle=index+1
+    const assembly=writer(state,event,call)
+    const gm=app.agent.projectContext(state,event,books)
+    const notes=['senses','window','year-'+(index+1)].map(id=>get(assembly,'habitat',id))
+    assert.ok(notes[2].content.includes(age))
+    assert.deepEqual(gm.世界书,notes.map(note=>note.content))
+    const text=compileWriterPreset(assembly).messages.map(msg=>msg.content).join('\n')
+    for(const note of notes) assert.equal(text.split(note.content).length,2)
+  }
+  const disabled=books.map(b=>b.scope==='primary'?{...b,enabled:false}:b)
+  assert.deepEqual(app.agent.projectContext(app.initial(),event,disabled).世界书,[])
+})
+
+test('the current whisper leaves both views at the season boundary and open buds stay director-only',()=>{
+  const game=E.recordWhisper(E.startNewRun(),'旧季暗号','旧季回应')
+  const first=E.playScene(E.commitAction(game,{kind:'room',room:'pool'}))
+  const settled=E.enterWebStep(E.settleSlice(E.applyChoice(first,0),[]))
+  const season=app.agent.projectContext({game:settled},{action:'finishSceneSeason',payload:{}},books)
+  assert.equal(JSON.stringify(season).split('旧季暗号').length,2)
+  const state={game:E.commitAction(E.advanceSlice(settled),{kind:'room',room:'dining'})}
+  const run=structuredClone(state.game.run)
+  run.web.buds=[
+    {id:'b1',status:'pending',theme:'导演待办',parentIds:['water','glass'],concept:{name:'波纹'}},
+    {id:'b2',status:'crystallized',theme:'已兑现',parentIds:['name','touch'],concept:{name:'旧约'}},
+  ]
+  const gm=app.agent.projectContext({game:{...state.game,run}},opening,books)
+  assert.deepEqual(gm.本季.星蕾,[run.web.buds[0]])
+  assert.doesNotMatch(JSON.stringify(gm),/旧季暗号|旧季回应|已兑现/)
+  const assembly=room(run)
+  assert.equal(get(assembly,'memory','whispers').active,false)
+  const sent=compileWriterPreset(assembly).messages.map(m=>m.content).join('\n')
+  assert.doesNotMatch(sent,/旧季暗号|旧季回应|导演待办|已兑现/)
+})
+
+test('the last tide is marked only in the negative list, current player input survives masking',()=>{
+  const state=structuredClone(app.initial()), run=state.game.run
+  run.slice=34
+  run.cycle=7
+  run.web.nodes.bell={...run.web.nodes.water,id:'bell',alive:false,name:'银铃'}
+  run.lastDecay={slice:33,extinguishedNodeIds:['bell'],extinguishedSatelliteIds:[]}
+  run.items=[{id:'cup',name:'焦糖布丁',kind:'taste',templateId:'caramel-cup',room:'pool'}]
+  run.whispersThisSlice=[{input:'银铃和焦糖布丁',reply:'银铃'}]
+  const input='刚才说的银铃和焦糖布丁呢？'
+  const assembly=writer(state,{action:'whisper',payload:{input}},{mode:'whisper',decision:'whisper',presetId:'whisper',brief:null})
+  const lost=get(assembly,'memory','lost').content
+  assert.match(lost,/银铃（上次退潮）/)
+  const text=compileWriterPreset(assembly).messages.map(msg=>msg.content).join('\n')
+  assert.ok(text.includes(input))
+  assert.doesNotMatch(text.replace(input,'').replace(lost,''),/银铃|布丁|caramel-cup/)
+})
+
+test('recent episodes replay through current recognition and decay filters without altering the source or player input',()=>{
+  const state=structuredClone(app.initial()), run=state.game.run
+  run.cycle=7
+  run.slice=34
+  run.web.nodes.bell={...run.web.nodes.water,id:'bell',alive:false,name:'银铃'}
+  run.items=[{id:'cup',name:'焦糖布丁',kind:'taste',templateId:'caramel-cup',room:'pool'}]
+  const recent=[{episodeId:'a',digest:'留在桌边的银铃',quote:'那是焦糖布丁。'},
+    {episodeId:'b',digest:'她说「先等等。」',quote:'先等等。'}]
+  const input='还记得银铃和焦糖布丁吗？'
+  const event={action:'whisper',payload:{input}}
+  const call={mode:'whisper',decision:'whisper',presetId:'whisper',brief:null}
+  const assembly=app.agent.projectWriter(state,event,call,books,recent)
+  const shared=get(assembly,'memory','shared').content
+  assert.match(shared,/留在桌边的/)
+  assert.doesNotMatch(shared,/银铃|布丁/)
+  const sent=compileWriterPreset(assembly).messages.map(m=>m.content).join('\n')
+  assert.ok(sent.includes(input))
+  assert.equal(sent.split('先等等。').length,2)
+  const gm=app.agent.projectContext(state,event,books,recent)
+  assert.ok(gm.经历.some(line=>line.includes('留在桌边的银铃') && line.includes('那是焦糖布丁。')))
+  run.recognitions=[{templateId:'caramel-cup',itemId:'cup',memoryId:'m',floorId:'f'}]
+  const after=app.agent.projectWriter(state,event,call,books,recent)
+  assert.match(get(after,'memory','shared').content,/那是焦糖布丁。/)
+  assert.doesNotMatch(get(after,'memory','shared').content,/银铃/)
+})
+
+test('pending links settle in place and expired or superseded hooks stay in LOD 2',()=>{
+  const run=structuredClone(initial().game.run)
+  const edge={id:'edge-test',ends:['name','touch'],status:'pending',createdSlice:5}
+  run.web.edges[edge.id]=edge
+  const path='/hooks/pending/'+edge.id
+  const read=(input,lod)=>projectState(lutieState(run,{input}),{perspective:'gm',lod,paths:new Set([path])})
+  assert.equal(read('',0)[0].value.pending.id,edge.id)
+  edge.status='live'
+  edge.bridgeZh='旧约'
+  assert.deepEqual(read('',0),[])
+  assert.deepEqual(read('',1),[])
+  assert.ok(read('名字',1)[0].value.settled.includes('名字'))
+  for (const status of ['broken','expired','split']) {
+    edge.status=status
+    assert.deepEqual(read('名字',1),[])
+    assert.equal(read('名字',2)[0].value.edge.status,status)
+  }
+})
+
+test('Lens applies only to masked facts and never drops the loss boundary, including in late cycles',()=>{
+  for(const cycle of [7,8]) {
+    const state=structuredClone(initial()),run=state.game.run
+    run.cycle=cycle
+    run.slice=cycle===7?34:39
+    run.web.nodes.bell={...run.web.nodes.water,id:'bell',alive:false,name:'银铃'}
+    run.items=[{id:'cup',name:'焦糖布丁',kind:'taste',templateId:'caramel-cup',room:'dining'}]
+    const recent=[{episodeId:'old',digest:'一场旧事',quote:'银铃旁的焦糖布丁。'}]
+    const call={mode:'opening',decision:'opening',presetId:'opening',brief:{focus:'光',relatedStars:['光'],tone:'轻声',direction:'看杯子'}}
+    const project=lens=>app.agent.projectWriter({...state,zone:{...state.zone,lens}},opening,call,books,recent)
+    const target={target:'episode',id:'old'}
+    const focus=project([{...target,mode:'emphasize',hint:'再看银铃与焦糖布丁'}])
+    const notes=focus.slots.gm_notes.map(n=>n.text).join('')
+    assert.match(notes,/一场旧事/)
+    assert.doesNotMatch(notes,/银铃|布丁/)
+    assert.equal(get(focus,'memory','shared').active,false)
+    const quiet=project([{...target,mode:'de_emphasize'}])
+    assert.match(get(quiet,'memory','shared').content,/背景 · 一场旧事/)
+    assert.equal(get(project([{...target,mode:'suppress'}]),'memory','shared').active,false)
+    const blocked=project([{target:'book',id:'memory',mode:'suppress'}])
+    assert.ok(get(blocked,'memory','lost').content.includes('银铃'))
+    assert.equal(get(blocked,'memory','shared').active,false)
+    assert.equal(get(project([{target:'book',id:'norrens',mode:'select'}]),'norrens','mist-sea').active,true)
+    const huge=Array.from({length:100},(_,i)=>({episodeId:String(i),digest:'旧事'+i,quote:'很长的记忆'.repeat(30)+i}))
+    const memory=readMemory(run,{recent:huge},'writer')
+    assert.ok(memory.used.history<=800)
+    assert.ok(memory.experiences.length<huge.length)
+  }
+})
+
+test('the full directory survives six-node scene framing and uses the same qualitative grades on both sides',()=>{
+  const state=structuredClone(initial()), run=state.game.run
+  const nodes=run.web.nodes
+  nodes.echo={...nodes.light,id:'echo',name:'回声',intrinsic:{p:0,k:0,m:20}}
+  nodes.glass.intrinsic={p:20,k:20,m:0}
+  const gm=app.agent.projectContext(state,opening,books)
+  assert.equal(gm.活星.length,7)
+  const assembly=room(run)
+  const words=get(assembly,'memory','known').content
+  for(const [name,grade] of [['回声','心智觉醒'],['玻璃','熟悉渐丰'],['水','初生朦胧']]) {
+    assert.equal(gm.活星.find(s=>s.名称===name).质地,grade)
+    assert.ok(words.includes(grade+'（'+name))
+  }
+  assert.doesNotMatch(words,/20|intrinsic|echo|spectrum/)
+})
 
 test('installed work sends complete current-room facts once and omits empty memories and objects',()=>{
   const s=initial(),run=s.game.run
@@ -40,7 +190,8 @@ test('installed work sends complete current-room facts once and omits empty memo
   const w=writer(app.initial(),{action:'whisper',payload:{input:'嗯'},clientRequestId:'w'},
     {mode:'whisper',decision:'whisper',presetId:'whisper',brief:null})
   assert.ok(get(w,'habitat','window').active)
-  assert.equal(w.loreBooks.find(b=>b.bookId==='memory').entries.filter(e=>e.active).length,0)
+  assert.deepEqual(w.loreBooks.find(b=>b.bookId==='memory').entries.filter(e=>e.active).map(e=>e.id),['known'])
+  assert.match(get(w,'memory','known').content,/初生朦胧（水、光、触碰、痛、玻璃、名字）/)
   assert.equal(compileWriterPreset(w).messages.filter(m=>m.content.includes(ages[run.cycle-1])).length,1)
   assert.ok(!get(w,'habitat','dining').active)
   const later=room({...run,cycle:5,turn:{...run.turn,target:'living'}})
@@ -91,16 +242,19 @@ test('each room has one physical habitat note, one age note and the matching cam
       assert.equal(text.split(note.content).length,2,key)
     assert.ok(!assembly.slots.character_and_scene.some(item=>item.id==='place'))
     assert.equal(assembly.history.length,0)
-    const gm=app.agent.projectContext(state,opening).场景
+    const projected=app.agent.projectContext(state,opening,books)
+    assert.deepEqual(projected.世界书,notes.map(n=>n.content))
+    const gm=projected.场景
+    const acrossGlass=key==='pool'
     assert.equal(gm.地点,name)
-    assert.equal(gm.隔窗,false)
+    assert.equal(gm.隔窗,acrossGlass)
     const {value,mutation}=assembly.decode(raw)
-    assert.equal(value.beats[0].glassTouch,false)
+    assert.equal(value.beats[0].glassTouch,acrossGlass)
     const opened=app.apply(state,'openScene',{},'start',mutation.prepared).state
     const scene=app.projectView(opened).hud.scene
     assert.equal(scene.where,name)
-    assert.equal(scene.beats[0].glassTouch,false)
-    assert.deepEqual(scene.location,key==='pool'?{kind:'window'}:{kind:'room',room:key})
+    assert.equal(scene.beats[0].glassTouch,acrossGlass)
+    assert.deepEqual(scene.location,acrossGlass?{kind:'window'}:{kind:'room',room:key})
     if(key==='office') {
       assert.equal(gm.同室,true)
       assert.match(get(assembly,'habitat',key).content,/已经离水/)

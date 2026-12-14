@@ -117,7 +117,8 @@ function awakenCore(run: RunV3, web: WebV3, core: Core, place: Place): { web: We
   return node ? { web: next, nodeId: node.id } : null;
 }
 
-export function settleCradle(state: GameV3, initial: WebV3, choice: Frozen<OpeningChoice>, place: Place) {
+export function settleCradle(state: GameV3, initial: WebV3, choice: Frozen<OpeningChoice>, place: Place,
+  resonance = state.run.turn?.resonance) {
   const { run, profile } = state;
   let web = initial;
   const special = run.turn?.special;
@@ -127,7 +128,6 @@ export function settleCradle(state: GameV3, initial: WebV3, choice: Frozen<Openi
     if (slot.status === 'awakened') return slot;
     const core = profile.cabinet.find(entry => entry.id === slot.coreId);
     if (!core) return slot;
-    const resonance = run.turn?.resonance;
     const contacted = resonance?.coreId === core.id ? { ...slot, usedAnchors: [...slot.usedAnchors, resonance.anchor] } : slot;
     const reunion = special?.kind === 'reunion' && special.coreId === core.id && slot.status === 'ready_to_awaken';
     if (reunion || (!special && !core.isMind && run.cycle >= 2 && core.parentAnchors.some(key => anchors.has(key)))) {

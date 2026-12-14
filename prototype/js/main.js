@@ -140,7 +140,6 @@ export function startStage(L, consoleSignals, { deferLoop = false } = {}) {
     tap.lastChild.addEventListener('animationend', () => tap.remove());
     taps.appendChild(tap);
     L.Hud.stir(reaction.mood, reaction.seconds);
-    L.Hud.say(reaction.line);
     if (!L.beginRigTouch || rigTouch === 'tap') L.tapRig?.(e);
   });
 

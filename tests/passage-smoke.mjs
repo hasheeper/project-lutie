@@ -282,16 +282,31 @@ test('leaving the map during decode cancels the pending room and its cost', asyn
 
 for (const [mode, dest, query, room] of [
   ['carry', 'shoal', '', 'shoal'],
-  ['solo', 'street', '', 'pool'],
+  ['solo', 'street', '', 'dining'],
   ['carry', 'institute', '?preview=v3-play&scenario=growth-year3', 'institute'],
 ]) {
-  test(`${mode} to ${dest} uses the scripted camera (${room}) with reduced motion`, async t => {
+  const label = mode === 'solo' ? 'solo street errand selects the purchase on the same map and slice'
+    : `${mode} to ${dest} uses the scripted camera (${room}) with reduced motion`;
+  test(label, async t => {
     const page = await openMap(t, 'reduce', query);
+    const before = mode === 'solo' && await readRun(page);
     await page.locator('[data-map-action="open-outing"]').click();
     await page.locator(`[data-outing-mode="${mode}"]`).click();
     await page.locator(`[data-outing-dest="${dest}"]`).click();
     await page.locator('[data-map-action="depart-outing"]').click();
     await page.locator('[data-answer="accept"]').click();
+    if (mode === 'solo') {
+      const enter = page.locator('[data-map-action="enter-room"]');
+      await enter.waitFor();
+      const run = await readRun(page);
+      assert.equal(run.slice, before.slice);
+      assert.equal(run.turn, null);
+      assert.equal(run.items.length, before.items.length + 1);
+      const item = run.items.at(-1);
+      assert.deepEqual([item.templateId, item.room], ['caramel-cup', room]);
+      assert.ok((await enter.innerText()).includes('携「' + item.name + '」'));
+      return;
+    }
     await assertShot(page, 'prelude', room);
     await page.locator('#dialog').click();
     await assertShot(page, 'act', room);

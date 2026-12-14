@@ -107,9 +107,9 @@
       "sourceIndex": 3,
       "rect": [
         237,
-        0,
+        -11,
         1200,
-        905
+        916
       ],
       "visible": true,
       "opacity": 1,
@@ -170,16 +170,46 @@
       "groupId": "grp_hair_back"
     },
     {
-      "layerId": "arm_r",
-      "name": "手臂",
+      "layerId": "arm_r_hand",
+      "name": "右手掌",
       "groups": [],
-      "texture": "textures/6.png",
-      "sourceIndex": 3,
+      "texture": "textures/arm_r_hand.png",
+      "sourceIndex": 110,
       "rect": [
         300,
-        790,
-        501,
-        772
+        1385,
+        242,
+        178
+      ],
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "layerId": "arm_r_forearm",
+      "name": "右前臂",
+      "groups": [],
+      "texture": "textures/arm_r_forearm.png",
+      "sourceIndex": 111,
+      "rect": [
+        463,
+        1095,
+        222,
+        383
+      ],
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "layerId": "arm_r_upper",
+      "name": "右上臂",
+      "groups": [],
+      "texture": "textures/arm_r_upper.png",
+      "sourceIndex": 112,
+      "rect": [
+        596,
+        812,
+        120,
+        355
       ],
       "visible": true,
       "opacity": 1
@@ -200,16 +230,46 @@
       "opacity": 1
     },
     {
-      "layerId": "arm_l",
-      "name": "手臂",
+      "layerId": "arm_l_upper",
+      "name": "左上臂",
       "groups": [],
-      "texture": "textures/7.png",
-      "sourceIndex": 4,
+      "texture": "textures/arm_l_upper.png",
+      "sourceIndex": 120,
       "rect": [
-        923,
+        922,
         805,
-        444,
-        722
+        169,
+        375
+      ],
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "layerId": "arm_l_forearm",
+      "name": "左前臂",
+      "groups": [],
+      "texture": "textures/arm_l_forearm.png",
+      "sourceIndex": 121,
+      "rect": [
+        1011,
+        1092,
+        209,
+        361
+      ],
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "layerId": "arm_l_hand",
+      "name": "左手掌",
+      "groups": [],
+      "texture": "textures/arm_l_hand.png",
+      "sourceIndex": 122,
+      "rect": [
+        1149,
+        1373,
+        219,
+        155
       ],
       "visible": true,
       "opacity": 1

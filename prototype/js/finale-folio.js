@@ -1,11 +1,13 @@
 import { dialog, heading, folio, pages, mountGlass, scrollEdges, openSummaryDialog, closeSummaryDialog } from './run-folio.js';
 import { coreCanvas, esc, playEnding, printCard, printCores, stamp, titleOf, tube } from './ending-exhibit.js';
 import { beginEndingScene, finalizeRun, previewEnding, startNextRun } from './runtime/game/engine-v3.js';
+import { validSeal } from './runtime/game/endings.js';
+import { cameraKey } from './scene-backgrounds.js';
 
 const intentions = {none:'让潮水自行落定', farewell:'与她道别', keep:'把灯留在家里',
   release:'把提箱朝向海面', reverse:'再一次转动阀门'};
 
-export function installFinale(game, { cradle = false, endingOpening, seasonFlow } = {}) {
+export function installFinale(game, { cradle = false, endingOpening, seasonFlow, hostedFlow } = {}) {
   const L = window.Lutie, primary = folio.querySelector('#restartRun');
   const register = folio.querySelector('.run-folio__register');
   const footer = folio.querySelector('footer');
@@ -35,6 +37,7 @@ export function installFinale(game, { cradle = false, endingOpening, seasonFlow 
     const cores = view.cabinet;
     if (!dialog.open) openSummaryDialog();
     folio.dataset.chapter = chapter;
+    pages.inert = !!(hostedFlow && game.chamber.pendingEnding);
     register.textContent = stamp(view.runIndex)+'　·　观测 '+view.cycle+' 年　·　快照 '+view.snapshotCount+' 段';
     back.hidden = chapter === 'seal';
     if (chapter === 'seal') {
@@ -52,7 +55,9 @@ export function installFinale(game, { cradle = false, endingOpening, seasonFlow 
         '<h2>最后的意向</h2><div class="folio-intents">'+view.finale.intents.map(id=>
           '<button type="button" class="folio-intent" data-intent="'+esc(id)+'" aria-pressed="'+(id===intent)+'"><i class="folio-intent__dot" aria-hidden="true"></i><span>'+esc(intentions[id])+'</span></button>').join('')+'</div>';
       printCores(pages,candidates,game);
-      key(chosen.length ? '封存晶核' : '空封此轮',!game.hosted && game.select(s=>!!previewEnding(s,choice())));
+      const selected = candidates.filter(c => chosen.includes(c.id));
+      const valid = view.finale.intents.includes(intent) && selected.length === chosen.length && validSeal(selected);
+      key(pages.inert ? '继续尾声' : chosen.length ? '封存晶核' : '空封此轮',valid);
     } else if (chapter === 'record') {
       heading.textContent = ending.stage.title;
       back.textContent = '重温尾声';
@@ -89,6 +94,25 @@ export function installFinale(game, { cradle = false, endingOpening, seasonFlow 
     else { pages.scrollTop=0; heading.focus({preventScroll:true}); }
   }
   function show(page) { chapter=page; paint(); }
+  async function beginHostedEnding() {
+    if (hostedFlow.busy) return;
+    const epoch = game.sessionEpoch;
+    primary.disabled = true;
+    closeSummaryDialog();
+    chapter = 'pending';
+    if (!game.chamber.pendingEnding) await hostedFlow.run('reserveEnding',choice());
+    if (epoch !== game.sessionEpoch) return;
+    const pending = game.chamber.pendingEnding;
+    if (pending) {
+      const room = cameraKey(pending.location);
+      const ready = L.Shore.prepare(room);
+      await hostedFlow.run('openEnding',{},async send => {
+        await ready;
+        return send();
+      });
+    }
+    if (epoch === game.sessionEpoch && chapter === 'pending') show('seal');
+  }
   function screenEnding(record) {
     if (L.Passage.busy()) return;
     closeSummaryDialog(); chapter='performance';
@@ -124,6 +148,7 @@ export function installFinale(game, { cradle = false, endingOpening, seasonFlow 
   primary.addEventListener('click',async ()=>{
     if (primary.disabled || L.Passage.busy()) return;
     if (chapter==='seal') {
+      if (hostedFlow) return beginHostedEnding();
       const selection = choice(), createdAt = Date.now();
       if (seasonFlow?.online()) {
         closeSummaryDialog();
@@ -153,12 +178,16 @@ export function installFinale(game, { cradle = false, endingOpening, seasonFlow 
   back.addEventListener('click',()=>chapter==='cradle'?show('record'):screenEnding(game.get().finale.ending));
   dialog.addEventListener('cancel',e=>e.preventDefault());
   dialog.addEventListener('keydown',e=>e.stopPropagation());
-  function sync(v,prev) {
+  function sync(v,prev,events) {
     if (v.phase!=='summary') {
       if (dialog.open) closeSummaryDialog();
       chapter=''; return;
     }
-    if (!game.hosted && game.select(s => !!s.run.pendingEnding)) {
+    const pending = hostedFlow ? game.chamber.pendingEnding : game.select(s => s.run.pendingEnding);
+    if (pending) {
+      intent=pending.choice.intent;
+      chosen=pending.choice.nodeIds;
+      if (hostedFlow && events?.some(e=>e.type==='replace')) queueMicrotask(resume);
       closeSummaryDialog(); chapter='pending'; return;
     }
     if (chapter === 'pending' && v.finale?.ending) { screenEnding(v.finale.ending); return; }
@@ -167,6 +196,11 @@ export function installFinale(game, { cradle = false, endingOpening, seasonFlow 
     L.Console.close();
     show(v.finale.ending ? cradle ? 'cradle':'record' : 'seal');
   }
+  function resume() {
+    if (game.chamber.pendingEnding) return beginHostedEnding();
+    return L.Theatre.begin();
+  }
   game.onSessionReset(() => { chapter=''; });
   game.subscribe(sync); sync(game.get());
+  return resume;
 }

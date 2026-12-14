@@ -67,6 +67,9 @@ export function forecastAction({ run }, action) {
     if (reason)
         return { allowed: false, reason };
     const entered = applyVitalDelta(run.vitals, entryDelta(run, action));
+    if (action.kind === 'outing' && action.mode === 'solo') {
+        return { allowed: true, impact: readImpact(run.vitals, entered) };
+    }
     const settled = applyVitalDelta(entered, climateDelta(run, action.kind === 'room' ? action.room : 'outing'));
     return { allowed: true, impact: readImpact(run.vitals, entered, settled) };
 }

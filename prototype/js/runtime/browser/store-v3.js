@@ -1,5 +1,8 @@
-import { DEMO_START_SLICE, diffAnimations, playScene, readGame, startNewRun, startNextRun } from "../game/engine-v3.js";
-import { sceneBeats, sceneLocation, sceneSelection } from "../game/scenes-v3.js";
+import { DEMO_START_SLICE, diffAnimations, playScene, readGame, restartObservation, startNewRun } from "../game/engine-v3.js";
+import { sceneBeats, sceneLocation, scenePlace, sceneSelection } from "../game/scenes-v3.js";
+import { ROOM_NAMES } from "../game/state.js";
+import { DESTINATIONS } from "../game/outings.js";
+import { endingLocation, endingSheet } from "../game/endings.js";
 import { starMetrics } from "../game/concept-graph.js";
 import { hydBand } from "../game/readings.js";
 import { parseGame } from "../game/save-v3.js";
@@ -10,19 +13,41 @@ export const slotNoteLimit = 28;
 function cleanNote(value) {
     return typeof value === 'string' ? Array.from(value.replace(/[\s\u0000-\u001f\u007f]+/gu, ' ').trim()).slice(0, slotNoteLimit).join('') : '';
 }
+function savePhase(run) {
+    if (run.ending)
+        return '已归档';
+    if (run.pendingEnding)
+        return '尾声已预约';
+    if (run.turn?.finale)
+        return '尾声进行中';
+    switch (run.phase) {
+        case 'summary': return '待凝晶';
+        case 'prelude': return '入场中';
+        case 'theatre': return run.turn?.journalRequested ? '等待结算' : '演出中';
+        case 'settle': return '场后复盘';
+        case 'web_step': return '星图';
+        default: return run.slice === DEMO_START_SLICE && !run.research.claimed.length && !run.whispersThisSlice?.length
+            ? '观测起点' : '本季待行动';
+    }
+}
 export function metadata(state, mode) {
     const { run } = state;
     const turn = run.phase === 'prelude' ? playScene(state).run.turn : run.turn;
-    const shot = turn && sceneLocation(turn);
+    const stage = run.ending?.stage ?? endingSheet(state);
+    const shot = turn ? sceneLocation(turn) : stage && endingLocation(stage);
     const locationKey = shot?.kind === 'room' ? shot.room : shot?.kind === 'outing' ? shot.dest : 'pool';
+    const placeLabel = shot?.kind === 'room' ? ROOM_NAMES[shot.room] : shot?.kind === 'outing' ? DESTINATIONS[shot.dest]
+        : scenePlace(run) === 'pool' ? ROOM_NAMES.pool : '观察窗';
     const script = turn?.script;
     const choice = sceneSelection(script, turn?.choice);
     const line = run.phase === 'theatre' && script && turn ? sceneBeats(script, choice)[turn.beat]?.text.trim() : '';
-    const quote = line || run.snapshots.at(-1)?.quote?.trim() || run.seasonBrief.summary.split(/[，。]/u, 1)[0] + '。';
+    const quote = line || run.ending?.snapshotQuote || run.ending?.beats.at(-1)?.text || stage?.title ||
+        run.snapshots.at(-1)?.quote?.trim() || run.seasonBrief.summary.split(/[，。]/u, 1)[0] + '。';
     const excerpt = Array.from(quote.replaceAll('{cycle}', String(run.cycle).padStart(2, '0'))
         .replaceAll('{room}', script?.where.replace(/^\d+\s*/u, '') ?? '观察窗').replaceAll('{cap}', '已收窄')).slice(0, 34).join('');
     return { runIndex: run.runIndex, cycle: run.cycle, slice: run.slice, seasonTitle: run.seasonBrief.title,
-        locationKey, snapshotCount: run.snapshots.length, mode, excerpt, phase: run.phase, hydKind: hydBand(run.vitals),
+        locationKey, placeLabel, phaseLabel: savePhase(run), ...(stage && { endingTitle: stage.title }),
+        snapshotCount: run.snapshots.length, mode, excerpt, phase: run.phase, hydKind: hydBand(run.vitals),
         hasMind: Object.values(run.web.nodes).some(node => node.alive && starMetrics(run.web, node.id).isMind) };
 }
 function decodeAuto(value) {
@@ -265,7 +290,7 @@ export function createGame({ initial, storage, onError = () => { } } = {}) {
         newObservation() {
             if (port.canReset)
                 return port.reset();
-            const next = current.run.ending ? startNextRun(current, []) : { ...startNewRun(), profile: current.profile };
+            const next = restartObservation(current);
             return restore(pack(next, next.run));
         },
         get currentMeta() { return metadata(current, config.mode); },

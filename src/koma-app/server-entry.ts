@@ -1,13 +1,16 @@
 export { modelSamples } from './model-samples.ts'
 export { inspector } from './inspector.ts'
-import { describePlayer, sceneRecap, settlementDeltas } from './inspector.ts'
+import { describePlayer, settlementDeltas } from './inspector.ts'
+import { guardSceneDelivery } from './scene-settlement.ts'
 import { metadata,slotIds } from '../browser/store-v3.ts'
-import { defaultSceneClosing } from '../game/scenes-v3.ts'
+import { sceneSelection } from '../game/scenes-v3.ts'
+import { endingLocation, endingSheet } from '../game/endings.ts'
 import { ROOM_NAMES, isRoom } from '../game/state.ts'
-import { materialize, sceneAction } from './game-actions.ts'
+import { DESTINATIONS, OUTING_MODES } from '../game/outings.ts'
+import { decision, greetReasonSchema, invalid, materialize, sceneAction, specialTitles } from './game-actions.ts'
 import { director } from './director.ts'
-import { defineKomaApp, z, loreRef, zoneRef, zoneState, type Json } from '@koma/protocol'
-import { startNewRun, startNextRun, selectAir, addLink, advanceSlice, settleSlice, supplySceneSettlement, readGame, type GameV3 } from '../game/engine-v3.ts'
+import { defineKomaApp, z, loreRef, lensEntry, zoneRef, zoneState, type EpisodeStep, type Json } from '@koma/protocol'
+import { startNewRun, startNextRun, restartObservation, selectAir, addLink, advanceSlice, settleSlice, supplySceneSettlement, readGame, canRecallAtWindow, type GameV3 } from '../game/engine-v3.ts'
 import { parseGame } from '../game/save-v3.ts'
 import { guardSceneSettlement, guardSeasonSettlement } from '../llm/cognition-guard.ts'
 const state = z.object({
@@ -21,8 +24,13 @@ const state = z.object({
   zone: zoneState.nullable().optional(),
 })
 type State = z.infer<typeof state>
-function project({ game, prologueSeen }: State) {
+function localEndingId({game,zone}:State) {
+  return 'local/'+(zone?.zoneId ?? game.run.pendingEnding!.createdAt)
+}
+function project(state: State) {
+  const {game,prologueSeen} = state
   const { run } = game
+  const pending = run.pendingEnding && endingSheet(game)
   const {
     slice,
     cycle,
@@ -39,6 +47,7 @@ function project({ game, prologueSeen }: State) {
     research,
     inspiration,
     review,
+    activeEventCue,
   } = run
   return {
     hud: readGame(game),
@@ -61,8 +70,17 @@ function project({ game, prologueSeen }: State) {
       inspirationSpent:run.inspirationSpent, inspirationBonus:run.inspirationBonus, inspirationCarried:run.inspirationCarried,
       seasonEndRequested:!!run.turn?.seasonEndRequested,
       review,
+      activeEventCue,
+      canRecallAtWindow:canRecallAtWindow(run),
       whispersThisSlice: run.whispersThisSlice ?? [],
-      turn: run.turn && isRoom(run.turn.target) && !run.turn.finale ? {
+      proactiveGreetSlice: run.proactiveGreetSlice ?? null,
+      pendingEnding: pending && {...run.pendingEnding, title:pending.title, visualTheme:pending.visualTheme,
+        location:endingLocation(pending), decisionId:localEndingId(state)},
+      turn: run.turn ? {
+        finale:run.turn.finale,
+        special:run.turn.special,
+        outing:run.turn.outing,
+        eventId:run.turn.eventId,
         target:run.turn.target, before:run.turn.before, script:run.turn.script, beat:run.turn.beat, choice:run.turn.choice,
         decisions:run.turn.decisions, presentedItemId:run.turn.presentedItemId, closingDecisionId:run.turn.closingDecisionId,
         externalScript:run.turn.externalScript, journalRequested:run.turn.journalRequested,
@@ -82,9 +100,9 @@ export const extension = defineKomaApp<State>({
   saveSlots:slotIds,
   projectSaveSummary({game}) {
     const meta=metadata(game,'online')
-    const place=meta.phase==='web_step' ? '星图' : meta.phase==='settle' ? '场后复盘'
-      : game.run.turn?.script?.where.replace(/^\d+\s*/u,'') || '观察窗'
-    return {label:'第 '+meta.cycle+' 年 · 第 '+meta.slice+' 切面 · '+place,excerpt:meta.excerpt,meta}
+    const label=['第 '+meta.runIndex+' 周目',meta.placeLabel,meta.phaseLabel,meta.endingTitle,
+      '第 '+meta.cycle+' 年','第 '+meta.slice+' 切面'].filter(Boolean).join(' · ')
+    return {label,excerpt:meta.excerpt,meta}
   },
   state,
   initial: () => ({ game: startNewRun(), prologueSeen: false }),
@@ -93,10 +111,15 @@ export const extension = defineKomaApp<State>({
   agent: director,
   describePlayer,
   requiresModels: ['enterScene'],
-  floorActions: ['enterScene','settleScene','commit_scene_settlement','finishSceneNotesLocally'],
-  internalActions: ['settleScene','advanceSeason','commit_scene_settlement','appendZoneNote','activateLoreEntry'],
+  floorActions: ['reserveEnding','enterScene','settleScene','commit_scene_settlement','finishSceneNotesLocally','completeOuting'],
+  internalActions: ['settleScene','advanceSeason','commit_scene_settlement','appendZoneNote','activateLoreEntry','curateSceneContext'],
   apply(s, action, payload, floorId, prepared, requestId) {
     action = sceneAction(action)
+    if (action === 'curateSceneContext') {
+      if (!s.zone) throw Error('调焦需要激活的场景')
+      const lens = lensEntry.array().parse(prepared)
+      return {state:{...s,zone:{...s.zone,lens}},result:null}
+    }
     if (action === 'activateLoreEntry') {
       const ref=loreRef.parse(prepared)
       if (!s.zone) throw Error('本场没有此导演词条')
@@ -110,36 +133,77 @@ export const extension = defineKomaApp<State>({
       const note = {turn: s.zone.zoneTurn + 1, text}
       return {state: {...s, zone: {...s.zone, injections:[...s.zone.injections, note]}}, result:null}
     }
-    const next=materialize(s.game,action,payload,prepared,requestId,floorId)
+    const local=action==='finishSceneNotesLocally'
+    const localOpening=local && !!s.game.run.pendingEnding
+    if (localOpening && decision.parse(payload).decisionId !== localEndingId(s)) return invalid()
+    const delivery = action==='commit_scene_settlement' && !s.game.run.turn?.finale
+      ? guardSceneDelivery(s.game.run,prepared) : undefined
+    const episodes: EpisodeStep<State>[] = []
+    const next=materialize(s.game,action,payload,prepared,requestId,floorId,delivery?.settlement,
+      (episode,game)=>episodes.push({...episode,after:{...s,game}}))
     if(next) {
-      if(next===s.game) throw new z.ZodError([])
+      if(next===s.game) return invalid()
       const turn=next.run.turn
-      const title=turn && isRoom(turn.target) ? ROOM_NAMES[turn.target] : s.zone?.title
+      if (action === 'claimInstrument') return {state:{...s,game:next},result:null,display:{label:'申领科研仪器'}}
+      if (action === 'lingerReview') return {state:{...s,game:next},result:null,display:{label:'驻留温习'}}
+      if (action === 'departOuting' || action === 'chooseOuting' || action === 'completeOuting') {
+        if (action === 'departOuting' && !turn) {
+          const item = next.run.items.at(-1)
+          if (!item || item.mode !== 'solo' || !item.dest) throw Error('缺少本次独行带回的信物')
+          const route = DESTINATIONS[item.dest] + ' · ' + OUTING_MODES.solo
+          return {
+            state: { ...s, game: next, zone: null },
+            result: { item: { id: item.id, name: item.name, room: item.room, kind: item.kind, ...(item.templateId && { templateId: item.templateId }) } },
+            display: {
+              label: '独行归来',
+              summary: [route + '，带回「' + item.name + '」，已放在' + ROOM_NAMES[item.room] + '。'],
+            },
+          }
+        }
+        if (!turn?.outing || !turn.script?.outingItem) throw Error('缺少本次外出记录')
+        const {dest,mode} = turn.outing
+        const item = turn.script.outingItem
+        const route = DESTINATIONS[dest] + ' · ' + OUTING_MODES[mode]
+        const display = action === 'completeOuting'
+          ? {label: '外出归来', summary: [route + '，带回「' + item.name + '」，已放在' + ROOM_NAMES[item.room] + '。']}
+          : {label: turn.decisions?.at(-1)?.label ?? route}
+        return {state:{...s,game:next,zone:null},result:null,display}
+      }
+      const stage=endingSheet(next) ?? next.run.ending?.stage
+      const title=stage?.title ?? (turn?.special ? specialTitles[turn.special.kind] : turn && isRoom(turn.target) ? ROOM_NAMES[turn.target] : s.zone?.title)
+      const entering=action==='enterScene' || action==='reserveEnding'
+      const opening=action==='openScene' || action==='openEnding'
       const labels:Record<string,string>={enterScene:'前往'+title,openScene:title+'开场',respondScene:'场内回应',
-        completeScene:'手记确认',commit_scene_settlement:'场后复盘',openSceneWeb:'星图',finishSceneSeason:'季末总结',whisper:'观察窗低语'}
+        reserveEnding:'凝晶',openEnding:'尾声开场',
+        completeScene:'手记确认',commit_scene_settlement:'场后复盘',openSceneWeb:'星图',finishSceneSeason:'季末总结',whisper:'观察窗低语',greetWhisper:'露缇主动轻语'}
       const carried=next.run.items.find(i=>i.id===turn?.presentedItemId)
       const localClose=action==='respondSceneLocally'
       const responseTurn=action==='respondScene' || localClose
       const displayText=action==='enterScene' || action==='openScene' ? '前往'+title+(carried?' · 携带'+carried.name:'') :
         action==='whisper' ? z.object({input:z.string()}).parse(payload).input :
+        action==='greetWhisper' ? (greetReasonSchema.parse(payload).reason === 'hover_glass' ? '在玻璃前静停，露缇贴窗开口' : '新季初醒，露缇隔窗打招呼') :
         responseTurn ? turn?.decisions?.at(-1)?.label : undefined
-      const response=action==='whisper' ? z.object({text:z.string()}).parse(prepared).text : undefined
+      const response=action==='whisper' || action==='greetWhisper' ? z.object({text:z.string()}).parse(prepared).text : undefined
       let zone = s.zone
-      if (action === 'enterScene' && floorId && title) {
+      if (entering && floorId && title) {
         zone = {zoneId:floorId, title, zoneTurn:0, injections:[]}
-      } else if (zone && (action === 'openScene' || responseTurn)) {
+      } else if (zone && (opening || responseTurn || localOpening)) {
         zone = {...zone, zoneTurn:zone.zoneTurn + 1}
       } else if (next.run.phase !== 'theatre' && next.run.phase !== 'prelude') {
         zone = null
       }
-      const leaving = responseTurn && !!turn?.closingDecisionId
-      const local=action==='finishSceneNotesLocally'
+      const leaving = localOpening || (responseTurn && !!turn?.closingDecisionId)
       const joined=action==='commit_scene_settlement' || action==='completeScene' || local
       const memory=joined && next.run.phase==='settle' ? next.run.snapshots.find(m=>!s.game.run.snapshots.some(old=>old.id===m.id)) : undefined
+      const ending=next.run.ending
+      const finished=!!memory || (!s.game.run.ending && !!ending)
       const season = action === 'finishSceneSeason' || action === 'finishSceneSeasonLocally'
       const memo = next.run.nextSeasonMemo !== s.game.run.nextSeasonMemo ? next.run.nextSeasonMemo : undefined
-      const recap = action === 'commit_scene_settlement'
-        ? sceneRecap(prepared, (s.game.run.turn?.decisions?.length ?? 0)+1)
+      const recap = stage && (local || action==='commit_scene_settlement')
+        ? {title:stage.title, overview:ending ? ending.gmNote ?? '尾声摘句 · '+(ending.snapshotQuote ?? ending.beats.at(-1)!.text)
+          : turn!.settlement!.gmNote!, episodes:[]}
+        : action === 'commit_scene_settlement'
+        ? delivery?.recap
         : local ? {title:'本场留影',episodes:[{id:'local',title:'本场留影',startTurn:1,
           endTurn:(turn?.decisions?.length ?? 0)+1,summary:'沿用这次演出的手记。',
           ...(memory?.quote && {highlight:memory.quote}),deltas:settlementDeltas(s.game.run,next.run)}]}
@@ -151,13 +215,17 @@ export const extension = defineKomaApp<State>({
         } : undefined
       const result: Json = joined || season ? {
         ...(recap && {recap}),
-        ...(action === 'commit_scene_settlement' && !memory && {awaitingConfirmation:true}),
-        ...(memory && action === 'completeScene' && floorId && {settlementFloorId:floorId}),
-      } : action==='whisper' ? {reply:prepared!} : localClose ? {closingDecisionId:turn!.closingDecisionId!} : null
+        ...(localOpening && {closingDecisionId:localEndingId(s)}),
+        ...(action === 'commit_scene_settlement' && !finished && {awaitingConfirmation:true}),
+        ...(finished && action === 'completeScene' && floorId && {settlementFloorId:floorId}),
+      } : action==='whisper' || action==='greetWhisper' ? {reply:prepared!} : localClose ? {closingDecisionId:turn!.closingDecisionId!} : null
       return {state:{...s,game:next,...(zone !== undefined && {zone:leaving ? null : zone})},result,
+        sceneJoined:joined && finished,
+        source:season ? 'season' : finished && ending ? 'run' : finished ? 'scene' : 'action',
+        ...(episodes.length && {episodes}),
         display:{label:local?'本地手记':localClose?'本地收尾':season?'季末总结':labels[action],
-          ...(localClose && {summary:defaultSceneClosing.beats.map(beat=>beat.text)}),
-          ...(zone && (responseTurn || ['enterScene','openScene'].includes(action)) && {zone:zoneRef.parse(zone)}),
+          ...(localClose && {summary:sceneSelection(turn?.script,turn?.choice)?.then?.map(beat=>beat.text)}),
+          ...(zone && (responseTurn || entering || opening || localOpening) && {zone:zoneRef.parse(zone)}),
           ...(season && {featured:true}),
           ...(displayText && {text:displayText}),...(response && {response})}}
     }
@@ -188,18 +256,19 @@ export const extension = defineKomaApp<State>({
         label = '本场相处留影'
       }
       if (game === s.game) throw new z.ZodError([])
-      return {state:{...s,game,...(action==='settleScene'||action==='advanceSeason'?{zone:null}:{})},result:null,display:{label}}
+      return {state:{...s,game,...(action==='settleScene'||action==='advanceSeason'?{zone:null}:{})},result:null,display:{label},
+        source:action==='advanceSeason'?'season':action==='settleScene'?'scene':'action'}
     }
     if (action === 'nextRun') {
-      const { coreIds } = z.strictObject({ coreIds: z.array(z.string()).max(3) }).parse(payload)
+      const { coreIds } = z.strictObject({ coreIds: z.array(z.string().min(1)).max(3) }).parse(payload)
       const game = startNextRun(s.game, coreIds)
-      if (game === s.game) throw new z.ZodError([])
+      if (game === s.game) return invalid('封存后可从静置柜选择至多三枚不同的晶核')
       return { state: { ...s, game, zone:null }, runStart: true, result: null, display: { label: '下一次观察' } }
     }
     empty.parse(payload)
     if (action === 'continue') return { state: s, result: null, kind: 'read' }
     if (action === 'newObservation') {
-      const game = s.game.run.ending ? startNextRun(s.game,[]) : {...startNewRun(),profile:s.game.profile}
+      const game = restartObservation(s.game)
       return { state: {...s,game,zone:null}, result: null, kind: 'reset' }
     }
     if (action === 'prologueSeen')

@@ -1,7 +1,7 @@
 import type { Config } from '../browser/preferences.ts';
 import type { EndingStageSheet, GameV3 } from '../game/core-types.ts';
 import { sceneBeats } from '../game/scenes-v3.ts';
-import { compileEndingContext, sceneSetting, compileEventChronicle, compilePhysiologyCue, compileSeasonIncrement, compileStarDirectory, lostWords, gmItemContext } from './context.ts';
+import { compileDirectorContext } from './context.ts';
 import { guardSceneSettlement, guardSeasonSettlement } from './cognition-guard.ts';
 import { runTool } from './gm-tools.ts';
 import { isObject, parseEndingArchiveNote, parseSceneBrief, parseSceneSettle, parseSeasonSettlement, parseToolCalls, runWithFormatRepair } from './parser.ts';
@@ -49,30 +49,22 @@ export async function runGmLoop<T>(config: Config, state: GameV3, direction: str
     throw error;
   }
 }
-function sceneInput({run,profile}:GameV3) {
-  const special = run.turn?.special;
-  const core = special?.kind === 'reunion' ? profile.cabinet.find(c => c.id === special.coreId) : null;
-  return {年:run.cycle,切面:run.slice,...sceneSetting(run),工况:run.air,身体:compilePhysiologyCue(run),
-    ...(core && {晶核:core,当下活锚点:Object.values(run.web.nodes).filter(n=>n.alive && core.parentAnchors.includes(n.semanticKey)).map(n=>n.name)}),
-    信物:gmItemContext(run), 待印证:Object.values(run.web.edges).filter(e=>e.status==='pending').map(e=>({id:e.id,星:e.ends.map(id=>run.web.nodes[id].name),创建切面:e.createdSlice})),
-    近期焦点:run.snapshots.slice(-3).map(m=>m.nodeId),活星:compileStarDirectory(run),事件:compileEventChronicle(run,[],'gm'),失词:lostWords(run),备忘:run.nextSeasonMemo};
-}
 export function runSceneOpeningBrief(config:Config,state:GameV3,signal?:AbortSignal,progress?:Progress) {
   const run = state.run;
   const direction = [openingDirection,run.cycle >= 7 && waningDirection,
     run.turn?.special?.kind === 'bud' && budDirection,run.turn?.special?.kind === 'reunion' && reunionDirection].filter(Boolean).join('\n');
-  return runGmLoop(config,state,direction,briefFormat,sceneInput(state),parseSceneBrief,signal,progress);
+  return runGmLoop(config,state,direction,briefFormat,compileDirectorContext(state),parseSceneBrief,signal,progress);
 }
 export async function runSceneSettlement(config:Config,state:GameV3,signal?:AbortSignal,progress?:Progress) {
   const turn=state.run.turn!, script=turn.script!, picked=script.beats.at(-1)?.choices?.[turn.choice!];
-  const result=await runGmLoop(config,state,sceneDirection,settleFormat,{...sceneInput(state),起手:turn.sceneBrief,
+  const result=await runGmLoop(config,state,sceneDirection,settleFormat,{...compileDirectorContext(state,{settlement:true}),
     对白:sceneBeats(script,picked),选择:turn.decisions,留影:picked?.snapshotQuote,手记:script.journal}, parseSceneSettle,signal,progress);
   const {settlement,auditLog}=guardSceneSettlement(state.run,result.value);
   return {value:settlement,diagnostic:{...result.diagnostic,auditLog}};
 }
 export function runEndingOpeningBrief(config: Config, state: GameV3, stage: EndingStageSheet, signal?: AbortSignal, progress?: Progress) {
   return runGmLoop(config,state,openingDirection+'\n'+endingDirection,briefFormat,
-    compileEndingContext(state,stage),parseSceneBrief,signal,progress);
+    compileDirectorContext(state,{stage}),parseSceneBrief,signal,progress);
 }
 export async function runEndingArchiveNote(config: Config, state: GameV3, stage: EndingStageSheet, signal?: AbortSignal, progress?: Progress) {
   const turn = state.run.turn!, script = turn.script!;
@@ -85,9 +77,7 @@ export async function runEndingArchiveNote(config: Config, state: GameV3, stage:
 }
 
 export async function runSeasonProcessing(config:Config,state:GameV3,signal?:AbortSignal,progress?:Progress) {
-  const {run,profile}=state;
-  const result=await runGmLoop(config,state,seasonDirection,seasonFormat,{...sceneInput(state),增量:compileSeasonIncrement(run),
-    酝酿池:run.brewingPool ?? [],星蕾:run.web.buds,摇篮:run.cradle.map(slot=>({...slot,晶核:profile.cabinet.find(c=>c.id===slot.coreId)}))},
+  const result=await runGmLoop(config,state,seasonDirection,seasonFormat,compileDirectorContext(state,{season:true}),
     parseSeasonSettlement,signal,progress);
   const {settlement,auditLog}=guardSeasonSettlement(state,result.value);
   return {value:settlement,diagnostic:{...result.diagnostic,auditLog}};

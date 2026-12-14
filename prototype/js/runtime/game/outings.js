@@ -1,3 +1,4 @@
+import { pressBand } from "./readings.js";
 import { cycleOfV3 } from "./season-v3.js";
 import { AIR, changeVitals, climatePressure, cycleOf } from "./state.js";
 import { matchingSeeds } from "./web-engine.js";
@@ -6,6 +7,7 @@ export const OUTING_MODES = { solo: '独行采买', carry: '提箱同行' };
 export const INSTITUTE_YEARS = [3, 5, 7];
 export const SENSE_GLYPHS = { touch: '◆', light: '○', taste: '△', sound: '≈', ether: '✦' };
 export const CARRY_MIN = 60;
+export const SOLO_PER_YEAR = 2;
 export const DISTANT_WORD = { street: 'crowd', shoal: 'sea', institute: 'sky' };
 export function checkOuting(s, mode) {
     const yearOf = 'runIndex' in s ? cycleOfV3 : cycleOf;
@@ -16,6 +18,22 @@ export function checkOuting(s, mode) {
         reason = '本季行动已选';
     else if (s.vitals.hydCap < 100)
         reason = '体力上限收缩，舱门已封';
+    else if (mode === 'solo') {
+        const band = pressBand(s.vitals);
+        const soloSlices = new Set();
+        for (const h of s.history)
+            if (h.outing?.mode === 'solo')
+                soloSlices.add(h.slice);
+        for (const item of s.items ?? [])
+            if (item.mode === 'solo' && item.slice != null)
+                soloSlices.add(item.slice);
+        if (band === 'strained' || band === 'overload')
+            reason = '她眼下心绪太紧，暂不宜独自出门';
+        else if (s.slice != null && soloSlices.has(s.slice))
+            reason = '本季已独自外出采买';
+        else if ([...soloSlices].filter((slice) => yearOf(slice) === s.cycle).length >= SOLO_PER_YEAR)
+            reason = '本年独行采买已满两次';
+    }
     else if (mode === 'carry' && s.vitals.hyd < CARRY_MIN)
         reason = '凝润不足，需先回池补水';
     else if (mode === 'carry' &&
@@ -30,7 +48,7 @@ const DISTANCE = {
 };
 export function outingCost(s, dest, mode) {
     if (mode === 'solo')
-        return { hyd: 0, press: 3 };
+        return { hyd: 0, press: 8 };
     const trip = DISTANCE[dest];
     // The portable case retains most of its moisture. Air and seasonal weather still affect the journey.
     const airLoss = 0.8 + AIR[s.air].shore * 0.2;
@@ -41,7 +59,8 @@ export function outingCost(s, dest, mode) {
 }
 export function outingForecast(s, dest, mode) {
     const entered = changeVitals(s, outingCost(s, dest, mode));
-    const { hyd: hydAt, press: pressAt } = changeVitals(entered, { press: climatePressure(s) }).vitals;
+    const settled = mode === 'solo' ? entered : changeVitals(entered, { press: climatePressure(s) });
+    const { hyd: hydAt, press: pressAt } = settled.vitals;
     return { hyd: hydAt - s.vitals.hyd, press: pressAt - s.vitals.press, hydAt, pressAt };
 }
 const stock = (templateId, name, kind, room, hostId, target, ...tags) => ({ templateId, name, kind, room, hostId, target, tags: [target, ...tags] });

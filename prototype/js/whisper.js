@@ -6,6 +6,7 @@ const L = window.Lutie;
 let ticket;
 const stage = document.querySelector('#stage');
 const dialog = stage.querySelector('#dialog'), line = dialog.querySelector('#line');
+const dock = stage.querySelector('#whisperDock');
 const field = dialog.querySelector('#whisperInput'), key = dialog.querySelector('.whisper-key');
 const name = dialog.querySelector('#dialogSpeaker'), letters = dialog.querySelector('.whisper-letters');
 const trace = dialog.querySelector('.whisper-trace');
@@ -22,18 +23,30 @@ function firstCharacters(value, limit) {
 let state = 'idle', session = 0, timer, composing = false;
 let previousLine = '', lastSend = -Infinity, sent = [], recent = [];
 let place, slice, previousFocus, touchingGlass = false;
+let proactiveActive = false, proactiveTicket = null, proactiveInFlightSlice = null;
 const effects = new Set();
 
+function abortProactive() {
+  if (proactiveTicket) {
+    proactiveTicket.abort();
+    proactiveTicket = null;
+  }
+  proactiveInFlightSlice = null;
+}
+
 function available() {
+  const run = game.get();
   return !document.hidden && stage.dataset.route !== 'title' && L.store.get('mode') === 'observe' && L.store.get('view') === 'human' &&
-    L.Theatre.phase() === 'idle' && ['brief','choose'].includes(game.get().phase) && !L.Passage.busy() &&
-    !stage.matches('[data-modal],[data-ceremony],[data-memory-replay],.is-passing');
+    L.Theatre.phase() === 'idle' && ['brief','choose','web_step'].includes(run.phase) && !run.seasonEndRequested && !run.turn?.seasonEndRequested &&
+    !L.Passage.busy() &&
+    !stage.matches('[data-title="open"],[data-title="leaving"],[data-modal],[data-ceremony],[data-presence],[data-memory-replay],[data-opening],.is-passing');
 }
 function paint() {
   const free = available();
   dialog.toggleAttribute('data-whisper-free', free);
   field.hidden = state !== 'input';
-  key.hidden = !free || !['idle','input'].includes(state);
+  key.hidden = !free || state !== 'input';
+  if (dock) dock.hidden = !free || state !== 'idle';
   const input = state === 'input';
   const label = input ? '送出低语' : '对露缇低语';
   key.setAttribute('aria-label', label);
@@ -53,38 +66,51 @@ function change(next) {
   letters.replaceChildren();
   state = next;
   dialog.dataset.whisper = next;
+  if (next === 'idle') L.Hud?.setDialogDock?.(false);
+  else if (next !== 'settling') L.Hud?.setDialogDock?.(true);
   paint();
 }
 function restore(giveFocus = false) {
+  abortProactive();
   if (state === 'idle') return;
   ticket?.abort(); ticket = undefined;
   session++;
   if (state === 'responding') L.Hud.stopSpeech();
+  proactiveActive = false;
   if (L.Theatre.phase() === 'idle') {
     name.textContent = 'LUTIE';
   }
   if (touchingGlass) L.setGlassTouch?.(false);
   touchingGlass = false;
+  L.setThinking?.(false);
   delete stage.dataset.whisperGlow;
   field.value = '';
   composing = false;
   line.textContent = previousLine;
   dialog.classList.add('is-idle');
   change('idle');
-  if (giveFocus && available()) (previousFocus?.matches('button') && previousFocus.isConnected ? previousFocus : key).focus({preventScroll:true});
+  if (giveFocus && available()) {
+    const fallback = dock && !dock.hidden ? dock : key;
+    (previousFocus?.matches('button') && previousFocus.isConnected && !previousFocus.hidden ? previousFocus : fallback).focus({preventScroll:true});
+  }
 }
 function sync() {
   if (state === 'error_frozen') { paint(); return; }
+  if (proactiveTicket && (!available() || L.Shore.place() || (proactiveInFlightSlice !== null && proactiveInFlightSlice !== game.get().slice))) {
+    abortProactive();
+  }
   if (state !== 'idle' && (!available() || slice !== game.get().slice || place !== L.Shore.place())) restore();
   paint();
 }
 function open() {
   if (!available() || state !== 'idle') return;
+  abortProactive();
   session++;
   slice = game.get().slice;
   place = L.Shore.place();
   previousFocus = document.activeElement;
-  previousLine = line.textContent || '……';
+  previousLine = '';
+  proactiveActive = false;
   L.Hud.stopSpeech();
   change('input');
   field.placeholder = place ? '在她身边轻声说些什么……' : '隔着玻璃轻声说些什么……';
@@ -93,6 +119,28 @@ function open() {
   field.focus({preventScroll:true});
   const remaining = 2500 - (performance.now() - lastSend);
   if (remaining > 0) timer = setTimeout(paint, remaining);
+}
+function replyToProactive() {
+  if (!available() || state !== 'responding' || !proactiveActive) return;
+  abortProactive();
+  session++;
+  L.Hud.stopSpeech();
+  proactiveActive = false;
+  if (touchingGlass) L.setGlassTouch?.(false);
+  touchingGlass = false;
+  L.setThinking?.(false);
+  delete stage.dataset.whisperGlow;
+  slice = game.get().slice;
+  place = L.Shore.place();
+  previousFocus = dock || document.activeElement;
+  previousLine = '';
+  field.value = '';
+  composing = false;
+  change('input');
+  field.placeholder = place ? '在她身边轻声说些什么……' : '隔着玻璃轻声说些什么……';
+  name.textContent = 'YUMA';
+  animate(name, [{transform:'rotateX(-76deg)',opacity:.3},{transform:'none',opacity:1}],180);
+  field.focus({preventScroll:true});
 }
 function typed() {
   if (state !== 'input' || composing) return;
@@ -108,19 +156,57 @@ function typed() {
 function settle() {
   if (state !== 'responding') return;
   L.Hud.stopSpeech();
+  proactiveActive = false;
   change('settling');
-  timer = setTimeout(() => restore(), motion.matches ? 0 : 400);
+  L.Hud?.setDialogDock?.(false);
+  timer = setTimeout(() => restore(), motion.matches ? 0 : 360);
 }
-function playReply(result, live) {
+function playReply(result, live, holdMs = 3600) {
+  name.textContent = 'LUTIE';
   change('responding');
+  L.setThinking?.(false);
   stage.dataset.whisperGlow = motion.matches ? 'steady' : result.glow || 'steady';
   touchingGlass = !place && !!result.glassTouch;
   L.setExpression?.(result.expression, {body:result.body, glassTouch:touchingGlass,
     pulse:!motion.matches && result.glow==='pulse', quietBody:motion.matches, holdMs:2500});
   if (!place && !motion.matches && result.water && result.water!=='none') L.Water.whisper(result.water);
   L.Hud.say('whisper',{text:result.text,quietMood:true,onComplete() {
-    if (live()) timer = setTimeout(settle,3600);
+    if (live()) timer = setTimeout(settle, holdMs);
   }});
+}
+async function requestProactive(reason) {
+  if (!online?.enabled() || !online.prepareProactive) return false;
+  if (state !== 'idle' || proactiveTicket || !available() || L.Shore.place()) return false;
+  const run = game.get();
+  if (!['brief','choose','web_step'].includes(run.phase) || run.seasonEndRequested || run.turn?.seasonEndRequested) return false;
+  if (run.proactiveGreetSlice === run.slice || proactiveInFlightSlice === run.slice) return false;
+  const startSlice = run.slice;
+  const startEpoch = online.epoch();
+  const controller = new AbortController();
+  proactiveTicket = controller;
+  proactiveInFlightSlice = startSlice;
+  try {
+    const send = online.prepareProactive(reason);
+    const receipt = await send(controller.signal);
+    if (controller.signal.aborted || proactiveTicket !== controller) return false;
+    if (startEpoch !== online.epoch() || state !== 'idle' || !available() || L.Shore.place() || game.get().slice !== startSlice) return false;
+    const rawReply = receipt?.reply;
+    const result = rawReply ? (reason === 'hover_glass' ? { ...rawReply, glassTouch: true } : rawReply) : null;
+    if (!result || typeof result.text !== 'string' || !result.text.trim()) return false;
+    session++;
+    slice = startSlice;
+    place = '';
+    previousLine = '';
+    proactiveActive = true;
+    const token = session;
+    playReply(result, () => token === session && state === 'responding', 5000);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (proactiveTicket === controller) proactiveTicket = null;
+    if (proactiveInFlightSlice === startSlice) proactiveInFlightSlice = null;
+  }
 }
 function send() {
   if (state !== 'input' || composing || !available()) return;
@@ -177,11 +263,12 @@ function send() {
   timer = setTimeout(() => {
     if (!live('sending')) return;
     change('listening');
-    touchingGlass = !place;
-    L.setExpression?.('curious', {glassTouch:touchingGlass, holdMs:850, quietBody:motion.matches});
+    touchingGlass = false;
+    L.setThinking?.(L.resolveThinkingMode?.() || 'calm');
     timer = setTimeout(async () => {
       let response = await outcome;
       while (live('listening') && 'error' in response) {
+        L.setThinking?.(false);
         if (!connected) { restore(); L.Feedback?.banner('archive','archive','低语未能送达'); return; }
         const error = response.error;
         if (error?.name === 'AbortError') { restore(); return; }
@@ -197,6 +284,7 @@ function send() {
           return;
         }
         change('listening');
+        L.setThinking?.(L.resolveThinkingMode?.() || 'calm');
         response = await attempt(!!error.executionId);
       }
       if (!live('listening')) return;
@@ -210,6 +298,7 @@ function send() {
   }, motion.matches ? 0 : 600);
 }
 
+dock?.addEventListener('click', e => { e.stopPropagation(); open(); });
 // Prevent pointer focus from leaving an empty input before a send-button click.
 key.addEventListener('pointerdown', e => { if (state === 'input') e.preventDefault(); });
 key.addEventListener('click', e => { e.stopPropagation(); if (state === 'input') send(); else open(); });
@@ -222,7 +311,10 @@ field.addEventListener('blur', e => {
 dialog.addEventListener('click', e => {
   if (state === 'idle' || e.target.closest('.whisper-key')) return;
   e.stopImmediatePropagation();
-  if (state === 'responding') settle();
+  if (state === 'responding') {
+    if (proactiveActive) replyToProactive();
+    else settle();
+  }
 }, true);
 window.addEventListener('keydown', e => {
   if (e.isComposing || e.keyCode === 229 || composing) return;
@@ -250,12 +342,15 @@ online?.onExternalReply?.(result=>{
   const token=++session;
   slice=game.get().slice;
   place=L.Shore.place();
-  previousLine=line.textContent || '……';
+  previousLine='';
+  proactiveActive=false;
   playReply(result,()=>token===session && state==='responding');
 });
-new MutationObserver(sync).observe(stage,{attributes:true,attributeFilter:['data-route','data-modal','data-ceremony','data-memory-replay','class']});
+new MutationObserver(sync).observe(stage,{attributes:true,attributeFilter:['data-route','data-title','data-modal','data-ceremony','data-presence','data-memory-replay','data-opening','data-place','data-scene','class']});
 document.addEventListener('visibilitychange',sync);
 window.addEventListener('pagehide',() => restore());
+L.openWhisper = open;
+L.requestProactiveWhisper = requestProactive;
 change('idle');
 
 }

@@ -1,18 +1,18 @@
 # Koma Stage × Lutie 双仓集成现状与剩余路线图
 
-更新于 2026-12-12。核对基线为 Lutie `5c9d8e2+`（作品包 **0.5.0**）、Koma Stage `f0ef772+`（`@koma/protocol` **0.5.8**），已完成正式启动器大厅、六槽共享留影簿与「多场地到第二周目」切片 1（四区七房）。
+更新于 2026-12-13。核对基线为 Lutie `a8bd5d6+`（作品包 **0.5.0**）、Koma Stage `79a7c9e+`（`@koma/protocol` **0.5.8**），已完成正式启动器大厅、六槽共享留影簿与「多场地到第二周目」切片 1～5。
 
-**当前可从正式大厅进入多会话存档，在 4312 观察舱连续游玩全部四个分区、七个房间（Cycle 02–06）、星图换季与六槽共享存档。下一项交付是独立作品包与多场地计划切片 2（外出与信物回流）。** [4312 手测入口](http://127.0.0.1:4312/?inspector=open) · [Lutie 适配总案](lutie-adapter.md) · [多场地接入计划](rooms-to-next-run-plan.md) · [宿主架构](../../../koma-stage/docs/architecture.md) · [工作台规范](../../../koma-stage/docs/workbench-ui-spec.md)
+**Hosted 已在同一分支走完两周目。** 新档通过正式命令与 Mock 连续完成 76 个常规切面、20 次退潮与 2 次归档。浏览器另验摇篮选位、三件仪器、六槽跨入口存读、重逢与首周目回放。[4312 手测入口](http://127.0.0.1:4312/?inspector=open) · [Lutie 适配总案](lutie-adapter.md) · [多场地接入计划](rooms-to-next-run-plan.md) · [宿主架构](../../../koma-stage/docs/architecture.md) · [工作台规范](../../../koma-stage/docs/workbench-ui-spec.md)
 
 ## 一、当前能玩到哪里
 
 | 入口 | 已接通 | 还缺什么 |
 | --- | --- | --- |
-| 独立版 | 本地存档、离线规则和在线演出共用 V3 引擎。引擎已包含房间、外出、信物、概念网、退潮、终局与下周目规则。[引擎](../../src/game/engine-v3.ts) · [外出](../../src/game/outings.ts) | 这些规则需要逐项接入 Hosted 的命令、只读投影与游戏界面。 |
-| 4312 观察舱 | 标题、序章、观察窗低语、工况、空间调度、四区七个房间（主水池、浅水平台、错层观察室同室、维生与培育区、客厅、餐厨、卧室）与跨房携物。新局从 Cycle 02、第 5 切面开始。[时间表](../../src/game/season-v3.ts) · [游戏入口](../../prototype/js/v3-play.js) | 三地外出、Cycle 07–08 晚年十潮/驻留温习/星蕾重逢与第 42 切面终局封存尚未在 Hosted 开放（见切片 2～5）。 |
+| 独立版 | 本地存档、离线规则和在线演出共用 V3 引擎。房间、外出、信物、概念网、退潮、终局与下周目规则已在 Hosted 接通。[引擎](../../src/game/engine-v3.ts) · [外出](../../src/game/outings.ts) | 独立版读档合并永久档案，Hosted 读档按检查点恢复。 |
+| 4312 观察舱 | 标题、序章、观察窗低语、工况、空间调度、四区七个房间、三地独行与提箱同行、跨房携物。星图支持驻留温习、倾听星蕾与晶核重逢。Cycle 07–08 按十潮封区，第 42 切面可回望、凝晶、互动及重温尾声。摇篮继承后回到 Cycle 02、第 5 切面，可在 02 错层观察室申领已解锁的仪器。[时间表](../../src/game/season-v3.ts) · [游戏入口](../../prototype/js/v3-play.js) | 两周目回归使用场景感知 Mock。内置静态 Mock 的尾声批注可用本地手记完成。 |
 | 房间剧场 | 进场转场、等待演算、多轮选项与自由输入、独立休止建议、手动合书和明确离场输入。选项最多 3 个。开场与自由输入经 GM，固定选项和低语直达 Writer。经 GM 的轮次需要 GM 与 Writer 同时建议才显示休止气泡。[导演](../../src/koma-app/director.ts) · [剧场](../../prototype/js/theatre.js) | 目前采用弹性串行。观察窗发送后仍等待回复，全量串行开关和连续低语队列待接。 |
 | 散场与换季 | 末页确认与 GM 场结算允许任意先后。分幕归档、回放定位、星图牵线、季末演化与下一季低语已贯通。[结算](../../src/koma-app/game-actions.ts) · [归档](../../../koma-stage/packages/workbench/src/StageZoneCard.vue) | 分幕可阅读、定位，留影与 GM 检索仍以整场为单位。 |
-| 存档与恢复 | SQLite 保存不可变检查点。正式大厅支持多会话目录、选档直达、安全回大厅、分支谱系、重演与游戏内/大厅共享 6 槽留影簿。快速重挂时，旧执行退出后由最新挂载接手同一笔待结算。[账本](../../../koma-stage/packages/server/src/ledger.ts) · [游戏内恢复](../../prototype/js/hosted-flow.js) | 待凝晶、尾声中与已归档状态的存档摘要待切片 4～5 补齐。 |
+| 存档与恢复 | SQLite 保存不可变检查点。正式大厅支持多会话目录、选档直达、安全回大厅、分支谱系、重演与游戏内/大厅共享 6 槽留影簿。摘要按检查点展示周目、地点和阶段。已验证跨周目读档、重置到本周目起点、切支及新会话隔离。[账本](../../../koma-stage/packages/server/src/ledger.ts) · [游戏内恢复](../../prototype/js/hosted-flow.js) | 已验证 0.5.0 同版本旧档副本。跨版本发现和迁移尚待验证。 |
 
 ## 二、已有的宿主与创作能力
 
@@ -29,13 +29,12 @@
 | 三 · 选档直达与安全退出 | **已落地。** `entryIntent`（`title \| resume`）、`ui.launcher` 与安全切出重挂已接入宿主与桥接。[挂载接口](../../../koma-stage/packages/server/src/http.ts) · [桥接](../../src/hosted/bridge-client.ts) | 新档进标题、进度档直达原现场，读取历史点自动分叉，返回大厅回收挂载。 |
 | 四 · 独立作品包 | **待收官。** 包内已有服务端、共享模块、世界书与展示规则，缺少入口页及完整前端资源。4312 仍依赖 `--surface ../project-lutie`。[构建脚本](../../scripts/build-koma.ts) | 在干净目录仅传 `--app` 启动，断外网用 Mock 验证页面、切景、字体、Rig、音频与 AudioWorklet，纳入发布检查。 |
 
-### 完整 Hosted 作品还需三项
+### 完整 Hosted 作品还需两项
 
 | 项目 | 通过条件 |
 | --- | --- |
 | 全量串行与连续低语 | 可切换每轮经 GM。连续三条低语按出队时最新检查点依次提交，刷新可读，切换挂载后旧队列失效。[低语](../../prototype/js/whisper.js) |
-| 多场地与完整周目 | **切片 1（四区七房）已落码**；剩余切片 2～5（六种外出、Cycle 07–08 退潮/温习/星蕾/重逢、第 42 切面终局、选晶核与两周目回归）按计划推进。[分步接入计划](rooms-to-next-run-plan.md) · [全案与 Demo 范围](../design/游戏全案设计总纲（v3.0）.md) |
-| 分幕记忆与长聊折叠 | 分幕可独立检索。让 GM 和 Writer 按分支与视角消费摘要，在 17 轮长聊和跨季请求中核对已覆盖明细确实退出上下文。目前 `summaries` 仅有表结构。[记忆检索](../../src/llm/gm-tools.ts) · [数据库](../../../koma-stage/packages/server/src/database.ts) |
+| 分幕记忆与长聊折叠 | 分幕可独立检索。让 GM 和 Writer 按分支与视角消费摘要，在 17 轮长聊和跨季请求中核对已覆盖明细确实退出上下文。目前 `summaries` 仅有表结构。远期演进方向（State VFS × 双向分幕账本 × 三级 LOD × Lens + 阈值 Compaction）见 [记忆制度与微内核规划](../design/memory-and-context-architecture.md) · [引擎 RFC](../../../koma-stage/docs/memory-microkernel-rfc.md)。[记忆检索](../../src/llm/gm-tools.ts) · [数据库](../../../koma-stage/packages/server/src/database.ts) |
 
 ## 四、2026-12-12 复验记录
 

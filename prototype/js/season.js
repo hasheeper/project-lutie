@@ -157,6 +157,7 @@ async function play(next, prev, events) {
     delete layer.dataset.step;
     delete stage.dataset.ceremony;
     react();
+    if (current()) setTimeout(() => { if (current()) void L.requestProactiveWhisper?.('season'); }, 220);
     if (hadFocus && current()) document.querySelector('#mapEntry').focus({ preventScroll: true });
   }
 }

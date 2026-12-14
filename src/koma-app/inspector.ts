@@ -1,5 +1,6 @@
-import { recapEpisode, z, type PlayerMessage, type Recap, type TaskEvent } from '@koma/protocol'
-import { closeSceneLabel, entrySchema, sceneAction, pickSchema, inputSchema, type WorkState } from './game-actions.ts'
+import { type PlayerMessage, type TaskEvent } from '@koma/protocol'
+import { closeSceneLabel, entrySchema, greetReasonSchema, sceneAction, pickSchema, inputSchema, specialTitles, type WorkState } from './game-actions.ts'
+import { LOOKBACK_INTENT } from '../game/engine-v3.ts'
 import type { RunV3 } from '../game/core-types.ts'
 
 import { ROOM_NAMES } from '../game/state.ts'
@@ -11,6 +12,7 @@ export function describePlayer({game}: WorkState, {action, payload}: TaskEvent):
     const parsed = pickSchema.safeParse(payload)
     if (!parsed.success) return
     const pick = parsed.data.pick
+    if (typeof pick !== 'number' && pick.kind === 'lookback') return {text:LOOKBACK_INTENT,playerOrigin:{method:'action'}}
     if (typeof pick !== 'number') return pick.kind === 'close'
       ? {text:closeSceneLabel,playerOrigin:{method:'action'}}
       : {text:pick.text,playerOrigin:{method:'free_text',channel:roomChannel}}
@@ -21,9 +23,21 @@ export function describePlayer({game}: WorkState, {action, payload}: TaskEvent):
     const parsed = inputSchema.safeParse(payload)
     if (parsed.success) return {text: parsed.data.input, playerOrigin: {method: 'free_text', channel: {id:'whisper', label:'观察窗低语'}}}
   }
+  if (action === 'greetWhisper') {
+    const parsed = greetReasonSchema.safeParse(payload)
+    if (parsed.success) return {
+      text: parsed.data.reason === 'hover_glass' ? '隔窗静候对望' : '新季来到观察窗前',
+      playerOrigin: { method: 'action', channel: { id: 'whisper', label: '观察窗低语' } },
+    }
+  }
+  if (action === 'reserveEnding') {
+    const sealed = payload && typeof payload === 'object' && !Array.isArray(payload) && Array.isArray(payload.nodeIds) && payload.nodeIds.length
+    return {text:sealed ? '封存晶核' : '空封此轮',playerOrigin:{method:'action'}}
+  }
   if (action === 'enterScene') {
     const parsed = entrySchema.safeParse(payload)
     if (!parsed.success) return
+    if (!('room' in parsed.data)) return {text:'前往'+('budId' in parsed.data ? specialTitles.bud : specialTitles.reunion), playerOrigin:{method:'action'}}
     const { room, itemId } = parsed.data
     const item = game.run.items.find(i => i.id === itemId)
     return {text: '前往' + ROOM_NAMES[room] + (item ? ' · 携带' + item.name : ''), playerOrigin: {method:'action'}}
@@ -33,7 +47,7 @@ export function describePlayer({game}: WorkState, {action, payload}: TaskEvent):
 export const inspector = {
   title: '光与水的孩子',
   stream: {
-    actions:['enterScene','openScene','respondScene','respondSceneLocally','whisper','commit_scene_settlement','finishSceneNotesLocally','finishSceneSeason','finishSceneSeasonLocally',
+    actions:['reserveEnding','openEnding','enterScene','openScene','respondScene','respondSceneLocally','whisper','greetWhisper','completeOuting','commit_scene_settlement','finishSceneNotesLocally','finishSceneSeason','finishSceneSeasonLocally',
       'enterDining','openDining','respondDining','respondDiningLocally','finishDiningNotesLocally','finishDiningSeason','finishDiningSeasonLocally'],
     settlement:{submit:'commit_scene_settlement', confirm:'completeScene', localSubmit:'finishSceneNotesLocally', legacyQuotePrefix:'留影 · '},
     recapRulesFile:'presentation/scene-recap.json',
@@ -42,6 +56,10 @@ export const inspector = {
   tools: {
     activate_lore_entry:'点亮世界书词条',
     add_zone_note: '追加本场场记',
+    inspect_state: '查阅状态与变更',
+    read_episode: '回看分幕',
+    read_record: '核对交接原文',
+    curate_scene_context: '调整本场记忆',
     inspect_stars: '查阅星图',
     trace_links: '追溯星线',
     recall_snapshots: '翻阅留影',
@@ -59,35 +77,18 @@ export const inspector = {
     openDining: { label:'前往餐厨', featured:true, entryAction:'enterDining' },
     respondDining: { label:'场内回应', reroll:true },
     enterScene: { label: '进入场景', featured: true },
+    reserveEnding: { label:'凝晶', featured:true },
+    openEnding: { label:'尾声开场' },
     openScene: { label: '进入场景', featured: true, entryAction: 'enterScene' },
     respondScene: { label: '场内回应', reroll:true },
     respondSceneLocally: { label:'本地收尾' },
+    completeOuting: { label:'外出归来', summary:true },
     whisper: { label: '观察窗低语', reroll:true },
+    greetWhisper: { label: '露缇主动轻语' },
     commit_scene_settlement: { label: '场后复盘', summary: true, recapTool:'commit_scene_settlement' },
     finishSceneSeason: { label: '季末总结', featured: true, summary: true, recapTool:'advance_season' },
     finishSceneSeasonLocally: { label:'季末总结',featured:true,summary:true },
   },
-}
-const nonempty = z.string().trim().min(1)
-export const sceneRecapProposal = z.object({
-  title: nonempty,
-  overview: nonempty.optional(),
-  episodes: recapEpisode.extend({startTurn:z.int(),endTurn:z.int(),summary:nonempty}).strict().array().min(1),
-})
-
-// Only the anchors are repaired. Each episode keeps its own narrative and proposed changes.
-export function sceneRecap(prepared:unknown, turns:number): Recap | undefined {
-  const parsed = sceneRecapProposal.safeParse(prepared)
-  if (!parsed.success) return
-  const {episodes, ...heading} = parsed.data
-  const ordered = [...episodes].sort((a,b)=>a.startTurn-b.startTurn || a.endTurn-b.endTurn).slice(0,turns)
-  let start=1
-  return {...heading, episodes:ordered.map((episode,i)=>{
-    const end=i===ordered.length-1 ? turns : Math.max(start,Math.min(turns-(ordered.length-i-1),episode.endTurn))
-    const range = {...episode, startTurn:start, endTurn:end}
-    start=end+1
-    return range
-  })}
 }
 export function settlementDeltas(before: RunV3, after: RunV3) {
   const lines: {label:string; value:string}[] = []

@@ -175,6 +175,14 @@
   background: radial-gradient(118% 96% at 50% 40%, transparent 42%, rgba(8, 5, 3, 0.66) 100%);
 }
 
+/* The three daytime backdrops put bright sky or windows behind the readings. */
+.stage:is([data-room="street"], [data-room="shoal"], [data-room="institute"]) .shore__light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(23% 27% at 3% 3%, rgba(var(--pad), .75), rgba(var(--pad), .49) 38%, transparent);
+}
+
 /* Said by the stand-in, in a corner, until there is a drawing. */
 .shore__slot {
   position: absolute;
@@ -305,7 +313,7 @@
 
 .stage[data-place="shore"] .w-dialog__tag {
   left: 59px;
-  top: 23px;
+  top: 20px;
   width: auto !important;
   height: 27px !important;
   gap: 9px;
@@ -328,17 +336,17 @@
 }
 .stage[data-place="shore"] .w-dialog[data-speaker="yuma"] .label { color: #f5decb; }
 
-/* Top-left anchored AVG dialogue aligned cleanly to the speaker axis (zero vertical jump on wrap) */
+/* Match the inline loading baseline and keep the same height for pagination. */
 .stage[data-place="shore"] .w-dialog__whisper {
   inset: 55px 64px 15px 59px;
   display: block;
   text-align: left;
   text-wrap: normal;
   font-family: var(--font-dialog);
-  font-size: 21px;
+  font-size: 18.5px;
   font-weight: var(--font-dialog-weight);
-  line-height: 1.62;
-  letter-spacing: 0.08em;
+  line-height: 1.48;
+  letter-spacing: 0.05em;
 }
 
 .stage[data-place="shore"][data-scene="prelude"] .w-dialog__whisper {

@@ -2,7 +2,7 @@ import { compareId, liveStars, starMetrics } from './concept-graph.ts';
 import type { EndingRecord, EndingBeat, EndingIntent, EndingStageSheet, FinaleChoice, GameV3, SceneLocation, StageId, StageSnapshot } from './core-types.ts';
 import { validBeat } from './providers.ts';
 import { buildCore } from './profile-v3.ts';
-import { sceneBeats } from './scenes-v3.ts';
+import { sceneBeats, sceneSelection } from './scenes-v3.ts';
 import { EPS } from './spectrum.ts';
 
 type Stage = {
@@ -108,6 +108,10 @@ export function finaleOptions(state: GameV3) {
   return { intents: awaitingEnding(state) ? intents : [], candidates, ending: run.ending };
 }
 
+export function validSeal(cores: readonly { isMind: boolean }[]) {
+  return !cores.length || (cores.length === 1 ? cores[0].isMind : cores.length <= 3 && cores.every(core => !core.isMind));
+}
+
 function selectedCores(state: GameV3, choice: FinaleChoice, at: number) {
   if (!awaitingEnding(state) || !Number.isFinite(at) || at < 0 || !Array.isArray(choice?.nodeIds) ||
       !finaleOptions(state).intents.includes(choice.intent) || choice.nodeIds.length > 3 ||
@@ -115,9 +119,7 @@ function selectedCores(state: GameV3, choice: FinaleChoice, at: number) {
   const cores = choice.nodeIds.map(id => buildCore(state.run, id, at));
   if (cores.some(core => !core)) return null;
   const valid = cores.filter(core => core !== null);
-  if (!valid.length || (valid.length === 1 && valid[0].isMind) ||
-    (valid.length >= 2 && valid.every(core => !core.isMind))) return valid;
-  return null;
+  return validSeal(valid) ? valid : null;
 }
 
 function snapshotCards({ run }: GameV3, nodeId: string | undefined, stage: Stage): EndingStageSheet['keySnapshots'] {
@@ -146,13 +148,15 @@ function routeEnding(state: GameV3, choice: FinaleChoice): EndingStageSheet {
     subtitle = (anchoredWild ? anchored[0] : wild[0]).node;
   }
   const stage = stages[stageId];
-  return {
+  const sheet: EndingStageSheet = {
     stageId, isWild: stageId === 'UNCLASSIFIED', title: stage.title,
     subtitleNode: subtitle ? { id: subtitle.id, name: subtitle.name } : null,
     visualTheme: stage.theme, toneGuardrail: '保留露缇的选择与感官经验，让告别、照护及干预各自承担情感重量。',
     keySnapshots: snapshotCards(state, subtitle?.id, stage),
     fallbackBeats: stage.beats,
   };
+  if (endingLocation(sheet).kind === 'window') return sheet;
+  return { ...sheet, fallbackBeats: stage.beats.map(({glassTouch, ...beat}) => beat) };
 }
 
 export function previewEnding(state: GameV3, choice: FinaleChoice): EndingStageSheet | null {
@@ -193,7 +197,7 @@ export function finalizeRun(state: GameV3, choice: FinaleChoice, createdAt: numb
 export function finishEndingScene(state: GameV3): GameV3 {
   const turn = state.run.turn;
   if (state.run.phase !== 'theatre' || !turn?.finale || !turn.script || turn.choice === null || !turn.settlement) return state;
-  const branch = turn.script.beats.at(-1)?.choices?.[turn.choice];
+  const branch = sceneSelection(turn.script, turn.choice);
   if (!branch || !turn.decisions?.length) return state;
   const beats = sceneBeats(turn.script, branch);
   if (turn.beat !== beats.length - 1) return state;

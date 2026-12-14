@@ -51,7 +51,7 @@ test('native observation window, settings recovery, load/title cancellation and 
   const editing=page.locator('form.sys-form');
   async function send(input) {
     if(await dialog.getAttribute('data-whisper')==='responding')await dialog.click();
-    await dialog.locator('.whisper-key').click();
+    await page.locator('#whisperDock').click();
     await page.locator('#whisperInput').fill(input);
     await page.locator('#whisperInput').press('Enter');
   }
@@ -71,7 +71,7 @@ test('native observation window, settings recovery, load/title cancellation and 
   await settings();
   const card=page.getByRole('region',{name:'低语调试'});
   assert.match(await card.innerText(),/HTTP 503/);
-  const blurCount=await page.evaluate(()=>[...document.querySelectorAll('#stage .glass__body, #actionConfirm *, .sys-diagnostic')]
+  const blurCount=await page.evaluate(()=>[...document.querySelectorAll('#stage .glass__body, #whisperDock, #actionConfirm *, .sys-diagnostic')]
     .filter(el=>getComputedStyle(el).backdropFilter.includes('blur(')).length);
   assert.equal(blurCount,0);
   await page.keyboard.press('Escape');

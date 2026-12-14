@@ -4,6 +4,7 @@ import { extension as app } from '../dist-koma/lutie.koma-app/server/index.mjs';
 import { compileWriterPreset } from '@koma/protocol';
 import { parsePresentation } from '../src/koma-app/text-pipeline.ts';
 import { DEFAULT_WRITER_PRESET } from '../src/llm/preset.ts';
+import { compileDirectorContext, compileSeasonIncrement } from '../src/llm/context.ts';
 import { galgameStyle, roomVoice } from '../src/llm/prompts.ts';
 
 const options = '<choices>[{"label":"碰一下杯沿","hint":"听声音"}]</choices>';
@@ -31,13 +32,142 @@ function fixture() {
       calls.push({lane:policy.lane,presetId:mode,messages:compileWriterPreset(preset).messages});
       prepared=preset.decode(raw ?? texts[mode]).mutation.prepared;
     } else if(policy.lane==='agent') {
-      prepared=app.agent.tools[policy.stopAfter].execute(state,{focusStar:'光'},event).mutation.prepared;
+      const input=action==='commit_scene_settlement' ? {focusStar:'光',title:'窗边',
+        episodes:[{id:'ep-1',title:'窗边',startTurn:1,endTurn:state.game.run.turn.decisions.length+1,
+          summary:'她放下杯子。',deltas:[]}]} : {};
+      prepared=app.agent.tools[policy.stopAfter].execute(state,input,event).mutation.prepared;
     }
     state=app.state.parse(JSON.parse(JSON.stringify(app.apply(state,action,payload,'floor-'+id,prepared,id).state)));
     return state.game.run;
   }
   return {issue,calls,get run(){return state.game.run}};
 }
+test('Hosted carry outings lock one paid script and one local decision through checkpoint restores',()=>{
+  const start=app.initial();
+  const apply=(state,action,payload={})=> {
+    assert.equal(app.agent.dispatch(state,{action,payload}).lane,'reducer');
+    const result=app.apply(state,action,payload);
+    return app.state.parse(JSON.parse(JSON.stringify(result.state)));
+  };
+  for (const dest of ['street','shoal','institute']) {
+    const trip={dest,mode:'carry'};
+    const paid=apply(start,'departOuting',trip);
+    const {turn}=app.projectView(paid).chamber;
+    assert.deepEqual(turn.outing,trip);
+    assert.equal(paid.game.run.turn.rules,'narrative');
+    assert.equal(turn.script.id,'outing-'+dest+'-carry');
+    assert.throws(()=>apply(paid,'departOuting',trip));
+    assert.throws(()=>apply(paid,'completeOuting'));
+    assert.throws(()=>app.agent.dispatch(paid,{action:'respondScene',payload:{pick:0}}));
+    for (const pick of [-1,2,0.5,{kind:'close'},{kind:'custom',text:'自由输入'}]) {
+      assert.throws(()=>apply(paid,'chooseOuting',{pick}));
+    }
+    for (const pick of [0,1]) {
+      const selected=apply(paid,'chooseOuting',{pick});
+      assert.throws(()=>apply(selected,'chooseOuting',{pick}));
+      const settled=apply(selected,'completeOuting');
+      const {items,history,snapshots}=settled.game.run;
+      assert.deepEqual(items,[turn.script.outingItem]);
+      assert.equal(history[0].itemId,items[0].id);
+      assert.equal(snapshots[0].replay.choice.index,pick);
+      assert.equal(snapshots[0].quote,turn.script.beats.at(-1).choices[pick].snapshotQuote);
+      assert.equal(snapshots[0].location.kind,'outing');
+      assert.throws(()=>apply(settled,'completeOuting'));
+      const web=apply(settled,'openSceneWeb');
+      const next=apply(web,'finishSceneSeasonLocally');
+      assert.equal(next.game.run.slice,start.game.run.slice+1);
+      assert.deepEqual(next.game.run.items,items);
+      assert.throws(()=>apply(next,'departOuting',trip));
+    }
+  }
+});
+test('Hosted solo outings run as same-slice errands with annual cap and immediate carry into rooms',async()=>{
+  const start=app.initial();
+  const apply=(state,action,payload={})=> {
+    assert.equal(app.agent.dispatch(state,{action,payload}).lane,'reducer');
+    const result=app.apply(state,action,payload);
+    return { state: app.state.parse(JSON.parse(JSON.stringify(result.state))), result: result.result };
+  };
+  for (const [dest,templateId,room] of [['street','caramel-cup','dining'],['shoal','sand-glass','office'],['institute','mimic-sample','support']]) {
+    const {state:brought,result}=apply(start,'departOuting',{dest,mode:'solo'});
+    const run=brought.game.run;
+    assert.equal(run.phase,start.game.run.phase);
+    assert.equal(run.slice,start.game.run.slice);
+    assert.equal(run.turn,null);
+    assert.equal(run.vitals.hyd,start.game.run.vitals.hyd);
+    assert.equal(run.vitals.press,start.game.run.vitals.press+8);
+    assert.equal(run.items.length,1);
+    assert.equal(run.items[0].templateId,templateId);
+    assert.equal(run.items[0].room,room);
+    assert.equal(result.item.id,run.items[0].id);
+    assert.equal(run.web.nodes.pulse?.alive,true);
+    assert.ok(Object.values(run.web.satellites).some(s=>s.status==='attached' && s.name==='等门外的脚步'));
+    assert.equal(Object.values(run.web.satellites).some(s=>s.catalyst),false);
+    // Same slice cannot run a second solo errand.
+    assert.throws(()=>apply(brought,'departOuting',{dest:'shoal',mode:'solo'}));
+    // Immediately carrying the brought item into its room in the same slice succeeds.
+    const {state:entered}=apply(brought,'enterScene',{room,itemId:run.items[0].id});
+    assert.equal(entered.game.run.phase,'prelude');
+    assert.equal(entered.game.run.turn.presentedItemId,run.items[0].id);
+  }
+  // Annual cap: at most 2 solo outings per cycle, reset in next cycle.
+  const f=fixture();
+  const advanceOne=async()=>{
+    await f.issue('enterScene',{room:'pool'});
+    await f.issue('openScene');
+    await f.issue('respondScene',{pick:{kind:'close'}},'close-'+f.run.slice);
+    await f.issue('commit_scene_settlement',{decisionId:'close-'+f.run.slice},'settle-'+f.run.slice);
+    await f.issue('completeScene',{decisionId:'close-'+f.run.slice},'done-'+f.run.slice);
+    await f.issue('openSceneWeb',{},'web-'+f.run.slice);
+    await f.issue('finishSceneSeasonLocally',{},'next-'+f.run.slice);
+  };
+  await f.issue('departOuting',{dest:'street',mode:'solo'},'solo-1');
+  assert.equal(f.run.items.length,1);
+  // Carrying the same-slice brought item keeps Writer masked until recognized, while GM sees the errand.
+  await f.issue('enterScene',{room:'dining',itemId:f.run.items[0].id},'enter-1');
+  const gmBeforeOpen=compileDirectorContext({version:3,run:f.run,profile:{cabinet:[],researchFacts:[],canonArchive:{},wildArchive:[]}});
+  assert.equal(gmBeforeOpen.本季.本季独行?.带回,'法叶街的焦糖布丁');
+  await f.issue('openScene',{},'open-1');
+  assert.doesNotMatch(JSON.stringify(f.calls.at(-1).messages),/焦糖布丁|caramel-cup/);
+  await f.issue('respondScene',{pick:{kind:'close'}},'close-1');
+  await f.issue('commit_scene_settlement',{decisionId:'close-1'},'settle-1');
+  await f.issue('completeScene',{decisionId:'close-1'},'done-1');
+  assert.equal(compileSeasonIncrement(f.run).外出?.带回,'法叶街的焦糖布丁');
+  await f.issue('openSceneWeb',{},'web-1');
+  await f.issue('finishSceneSeasonLocally',{},'next-1');
+  // Slice 6 (still cycle 2): 2nd solo errand allowed.
+  await f.issue('departOuting',{dest:'shoal',mode:'solo'},'solo-2');
+  assert.equal(f.run.items.length,2);
+  await advanceOne();
+  // Slice 7 (still cycle 2): 3rd solo errand rejected by yearly cap.
+  assert.equal(f.run.cycle,2);
+  await assert.rejects(f.issue('departOuting',{dest:'institute',mode:'solo'},'solo-3'));
+  while (f.run.cycle === 2) await advanceOne();
+  // Cycle 3: yearly quota resets.
+  assert.equal(f.run.cycle,3);
+  await f.issue('departOuting',{dest:'institute',mode:'solo'},'solo-4');
+  assert.equal(f.run.items.length,3);
+});
+test('Hosted departure enforces route, carrier, strain and sealed hatch rules before charging',()=>{
+  const start=app.initial();
+  const depart=(mode,dest='shoal')=>app.apply(start,'departOuting',{mode,dest});
+  assert.throws(()=>depart('solo','__proto__'));
+  assert.throws(()=>depart('double'));
+  const {vitals}=start.game.run;
+  vitals.hyd=59;
+  assert.throws(()=>depart('carry'));
+  assert.ok(depart('solo'));
+  vitals.press=75;
+  assert.throws(()=>depart('solo'));
+  vitals.press=6;
+  vitals.hyd=60;
+  assert.ok(depart('carry'));
+  vitals.hydCap=85;
+  assert.throws(()=>depart('solo'));
+  assert.throws(()=>depart('carry'));
+  assert.equal(vitals.hyd,60);
+  assert.equal(start.game.run.items.length,0);
+});
 test('Hosted depth placements preserve source order, current user and literal input',()=>{
   const node=(placement,role,text)=>({id:text,title:text,kind:'text',placement,role,text});
   const preset={schemaVersion:1,presetId:'test',codecRef:'plain',sequence:[
@@ -142,4 +272,46 @@ for(const notesFirst of [false,true]) test('餐厨同一决定跨反序列化汇
   await f.issue(second,payload);assert.equal(f.run.phase,'settle');assert.equal(f.run.snapshots.length,1);
   assert.equal(f.run.snapshots[0].quote,'下次见。');
   await assert.rejects(f.issue(second,payload));
+});
+
+test('greetWhisper uses fast whisper lane at most once per slice, keeps old saves valid, and choices expose think', async () => {
+  const f = fixture();
+  // Legacy saves without proactiveGreetSlice remain valid
+  const legacy = JSON.parse(JSON.stringify(app.initial()));
+  delete legacy.game.run.proactiveGreetSlice;
+  assert.ok(app.state.parse(legacy));
+
+  const rawWhisper = '<lutie>……你的手，一直在外面。</lutie><cue>{"expr":"happy","body":"open","glow":"pulse","water":"ripple","glass":"true"}</cue>';
+  const greeted = await f.issue('greetWhisper', { reason: 'hover_glass' }, 'greet-1', { raw: rawWhisper });
+  assert.equal(f.calls.at(-1).lane, 'direct_writer');
+  assert.equal(f.calls.at(-1).presetId, 'whisper');
+  assert.match(f.calls.at(-1).messages.at(-1).content, /<lutie>/);
+  assert.equal(greeted.proactiveGreetSlice, greeted.slice);
+  assert.equal(greeted.whispersThisSlice.at(-1).input, '（Yuma 把手静静停在观察窗玻璃外侧没有移开）');
+  assert.equal(greeted.whispersThisSlice.at(-1).reply, '……你的手，一直在外面。');
+  // Second proactive greet in the same slice must be rejected
+  await assert.rejects(f.issue('greetWhisper', { reason: 'season' }, 'greet-2', { raw: rawWhisper }));
+
+  // Follow-up player whisper shares the proactive greet in live multi-turn chat_history
+  await f.issue('whisper', { input: '在等你贴过来。' }, 'follow-up-whisper', { raw: '<cue expr="happy" body="nod"/>嗯，贴上了。' });
+  const followMessages = f.calls.at(-1).messages;
+  assert.ok(followMessages.some(m => m.role === 'user' && m.content.includes('静停在观察窗玻璃外侧')));
+  assert.ok(followMessages.some(m => m.role === 'assistant' && m.content === '<lutie>……你的手，一直在外面。</lutie>'));
+  assert.equal(f.run.whispersThisSlice.at(-1).reply, '嗯，贴上了。');
+
+  // Choice think tone passes through opening into RunView
+  const rawOpening = '<beat speaker="inner">我坐到桌旁。</beat><beat speaker="lutie">光在动。</beat>' +
+    '<choices>[{"label":"拿杯子映光","hint":"一起玩光斑","tendency":"bold","think":"excited"}]</choices>';
+  await f.issue('enterScene', { room: 'dining' }, 'enter-think');
+  const opened = await f.issue('openScene', {}, 'open-think', { raw: rawOpening });
+  assert.equal(opened.turn.script.beats.at(-1).choices[0].think, 'excited');
+
+  // Whispers remain available during web_step at the observation window before season close
+  await f.issue('respondScene', { pick: { kind: 'close' } }, 'close-think');
+  await f.issue('commit_scene_settlement', { decisionId: 'close-think' }, 'settle-think');
+  await f.issue('completeScene', { decisionId: 'close-think' }, 'done-think');
+  const webStep = await f.issue('openSceneWeb', {}, 'web-think');
+  assert.equal(webStep.phase, 'web_step');
+  const webWhisper = await f.issue('whisper', { input: '星图收起后还能听见吗？' }, 'whisper-web', { raw: rawWhisper });
+  assert.equal(webWhisper.whispersThisSlice.at(-1).input, '星图收起后还能听见吗？');
 });

@@ -9,12 +9,18 @@ import { ROOMS, type SeedSat } from './state.ts';
 import { seasonalStudy } from './studies.ts';
 import { latePresentation, waningScript } from './waning-scenes.ts';
 
-export function sceneContext(run: RunV3): SliceContext {
+export function sceneFocus(run: RunV3) {
   const turn = run.turn!;
   const target = turn.target === 'bud_insight' || turn.target === 'core_reunion' ? 'pool' : turn.target;
-  const live = liveStars(run.web);
   const preferred = target === 'outing' ? turn.outing?.mode === 'solo' ? 'pulse' : 'water' : ROOMS[target].focus;
-  const focus = liveStar(run.web, preferred)?.id ?? live[0]?.id ?? '';
+  const focus = liveStar(run.web, preferred)?.id ?? liveStars(run.web)[0]?.id ?? '';
+  return { target, focus };
+}
+
+export function sceneContext(run: RunV3): SliceContext {
+  const turn = run.turn!;
+  const { target, focus } = sceneFocus(run);
+  const live = liveStars(run.web);
   const edges = liveEdges(run.web);
   const nodes = [...new Set([focus, ...edges.filter(edge => edge.ends.includes(focus)).flatMap(edge => edge.ends)])].slice(0, 6);
   const seeds: SeedSat[] = activeCatalysts(run.web).flatMap(sat =>
@@ -59,7 +65,7 @@ export function sceneLocation(turn: SceneTurn, cycle = 0): SceneLocation {
   return { kind: 'room', room: target };
 }
 
-// The pool and the observation window share a camera, but only the latter has a pane.
+// Both the default observation window and main pool visits view Lutie through the curved glass pane.
 export function scenePlace({ turn, cycle }: RunV3) {
   if (!turn) return 'window';
   const shot = sceneLocation(turn, cycle);
@@ -67,6 +73,11 @@ export function scenePlace({ turn, cycle }: RunV3) {
   if (shot.kind === 'outing') return shot.dest;
   if (turn.target === 'pool' && !turn.finale && cycle < 7 && !turn.script?.id.startsWith('wane-')) return 'pool';
   return 'window';
+}
+
+export function hasObservationGlass(run: RunV3) {
+  const place = scenePlace(run);
+  return place === 'window' || place === 'pool';
 }
 
 export function sceneSelection(script: Frozen<SliceScript> | null | undefined, index: number | null | undefined) {

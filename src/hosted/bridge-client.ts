@@ -13,6 +13,7 @@ import {
   type failure,
 } from '@koma/protocol'
 import type { SurfaceView } from '../koma-app/server-entry.ts'
+import { diffViewAnimations } from '../game/view-v3.ts'
 import { defaults, type Settings } from '../browser/preferences.ts'
 
 type Listener = (value: SurfaceView['hud'], previous: SurfaceView['hud'], events: unknown[]) => void
@@ -158,9 +159,11 @@ export async function connectHosted() {
         focus = null
         cancel(m.completed?.clientRequestId)
       }
+      const continuous = !replace && m.revision === snapshot.revision + 1 && previous.hud.runIndex === next.hud.runIndex
+      const events = continuous ? [{type:'commit'}, ...diffViewAnimations(previous.hud, next.hud)] : [{type:'replace'}]
       snapshot = m
       view = next
-      for (const fn of listeners) fn(view.hud, previous.hud, [{ type: replace ? 'replace' : 'commit' }])
+      for (const fn of listeners) fn(view.hud, previous.hud, events)
       if (m.completed) finish(m.completed)
       return
     }
@@ -206,7 +209,7 @@ export async function connectHosted() {
       type: 'command', ...scope(), clientRequestId: id,
       expectedCheckpointId: snapshot.checkpointId, action, payload,
     }
-    const timeout = ['openScene','respondScene','finishSceneSeason','whisper'].includes(action) ? 1_200_000 : 15_000
+    const timeout = ['openScene','openEnding','respondScene','finishSceneSeason','whisper','greetWhisper','lingerReview'].includes(action) ? 1_200_000 : 15_000
     return (signal?: AbortSignal, fresh=false): Promise<Receipt> => {
       if (epoch !== localEpoch) return Promise.reject(new DOMException('已切换观测', 'AbortError'))
       if (fresh) id=crypto.randomUUID()

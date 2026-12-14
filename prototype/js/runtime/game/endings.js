@@ -1,7 +1,7 @@
 import { compareId, liveStars, starMetrics } from "./concept-graph.js";
 import { validBeat } from "./providers.js";
 import { buildCore } from "./profile-v3.js";
-import { sceneBeats } from "./scenes-v3.js";
+import { sceneBeats, sceneSelection } from "./scenes-v3.js";
 import { EPS } from "./spectrum.js";
 const stages = {
     STILL_WATER: {
@@ -99,6 +99,9 @@ export function finaleOptions(state) {
     }) : [];
     return { intents: awaitingEnding(state) ? intents : [], candidates, ending: run.ending };
 }
+export function validSeal(cores) {
+    return !cores.length || (cores.length === 1 ? cores[0].isMind : cores.length <= 3 && cores.every(core => !core.isMind));
+}
 function selectedCores(state, choice, at) {
     if (!awaitingEnding(state) || !Number.isFinite(at) || at < 0 || !Array.isArray(choice?.nodeIds) ||
         !finaleOptions(state).intents.includes(choice.intent) || choice.nodeIds.length > 3 ||
@@ -108,10 +111,7 @@ function selectedCores(state, choice, at) {
     if (cores.some(core => !core))
         return null;
     const valid = cores.filter(core => core !== null);
-    if (!valid.length || (valid.length === 1 && valid[0].isMind) ||
-        (valid.length >= 2 && valid.every(core => !core.isMind)))
-        return valid;
-    return null;
+    return validSeal(valid) ? valid : null;
 }
 function snapshotCards({ run }, nodeId, stage) {
     const related = run.snapshots.slice().reverse().find(entry => entry.nodeId === nodeId);
@@ -139,13 +139,16 @@ function routeEnding(state, choice) {
         subtitle = (anchoredWild ? anchored[0] : wild[0]).node;
     }
     const stage = stages[stageId];
-    return {
+    const sheet = {
         stageId, isWild: stageId === 'UNCLASSIFIED', title: stage.title,
         subtitleNode: subtitle ? { id: subtitle.id, name: subtitle.name } : null,
         visualTheme: stage.theme, toneGuardrail: '保留露缇的选择与感官经验，让告别、照护及干预各自承担情感重量。',
         keySnapshots: snapshotCards(state, subtitle?.id, stage),
         fallbackBeats: stage.beats,
     };
+    if (endingLocation(sheet).kind === 'window')
+        return sheet;
+    return { ...sheet, fallbackBeats: stage.beats.map(({ glassTouch, ...beat }) => beat) };
 }
 export function previewEnding(state, choice) {
     return selectedCores(state, choice, 0) ? routeEnding(state, choice) : null;
@@ -180,7 +183,7 @@ export function finishEndingScene(state) {
     const turn = state.run.turn;
     if (state.run.phase !== 'theatre' || !turn?.finale || !turn.script || turn.choice === null || !turn.settlement)
         return state;
-    const branch = turn.script.beats.at(-1)?.choices?.[turn.choice];
+    const branch = sceneSelection(turn.script, turn.choice);
     if (!branch || !turn.decisions?.length)
         return state;
     const beats = sceneBeats(turn.script, branch);

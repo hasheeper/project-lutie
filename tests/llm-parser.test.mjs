@@ -67,7 +67,8 @@ test('perceived memories join by slice, include season promotions, and distingui
   assert.equal(ctx.共同经历.length,2);assert.match(ctx.共同经历[0],/观察窗.*振动/);
   assert.doesNotMatch(ctx.共同经历[0],/街头灯海/);assert.match(ctx.共同经历[1],/提箱.*浅滩.*回声/);
   assert.doesNotMatch(JSON.stringify([ctx.共同经历,ctx.这一季说过的话]),/银铃/);
-  assert.ok(ctx.已经想不起的词.includes('银铃'));assert.deepEqual(ctx.想起的词,['回声']);
+  assert.ok(ctx.已经想不起的词.includes('银铃'));
+  assert.deepEqual(ctx.想起的词,['初生朦胧（水、光、触碰、痛、玻璃、名字、回声）']);
   assert.match(ctx.身边的东西[0],/振动/);assert.deepEqual(compileEventChronicle(run),ctx.共同经历);
   assert.equal(parseWhisper('<lutie>银铃</lutie>').text,'银铃');
 });
@@ -128,6 +129,15 @@ test('layered writer preset, Depth-0 cadence anchors, scene_plan parsing, and cl
   assert.equal(recovered.beats[0].text, '……在。');
   assert.equal(recovered.beats[0].expression, 'happy');
 
+  const inlineMentionsInThink = cleanModelText(
+    '<think>Format `<beat>` strict. Place au `<planning>` et au texte en chinois.\n</think>\n<planning>【角色演出】</planning>\n<beat speaker="lutie"><text>……光还在。</text><exp-think>轻声确认</exp-think><cue expr="curious" body="peek" glass="true"/></beat><choices>[{"label":"靠近玻璃","hint":"顺着光看过去","tendency":"gentle"}]</choices>',
+    [],
+  ).text;
+  assert.doesNotMatch(inlineMentionsInThink, /<\/?think\b/i);
+  const parsedWithMentions = parseWriterTurn(inlineMentionsInThink, true);
+  assert.equal(parsedWithMentions.kind, 'continue');
+  assert.equal(parsedWithMentions.beats[0].text, '……光还在。');
+
   const openAnchor = buildOpeningAnchor('隔着玻璃试探温度', 2);
   assert.match(openAnchor, /<depth_anchor>/);
   assert.match(openAnchor, /隔着玻璃试探温度/);
@@ -168,5 +178,30 @@ test('layered writer preset, Depth-0 cadence anchors, scene_plan parsing, and cl
     ] }],
   });
   assert.deepEqual(extracted, [{ name: '视觉小说文风', content: '<Writing_style>短句口述感</Writing_style>' }]);
+});
+
+test('choices parse optional think tone and silently ignore invalid values without triggering format repair', () => {
+  const raw = `<beat speaker="lutie"><text>……光还在晃。</text><cue expr="curious"/></beat>
+<choices>[
+  {"label":"陪她看一会儿","hint":"安静守在旁边","tendency":"gentle","think":"calm"},
+  {"label":"拿勺子逗光斑","hint":"试试新玩法","tendency":"bold","think":"excited"},
+  {"label":"轻声提离别的事","hint":"慢慢说起退潮","tendency":"guide","think":"sad"},
+  {"label":"多余选项测试","hint":"非法字段忽略","think":"invalid_tone"}
+]</choices>`;
+  const parsed = parseWriterTurn(raw, true, false);
+  assert.equal(parsed.kind, 'continue');
+  const choices = parsed.beats.at(-1).choices;
+  assert.equal(choices[0].think, 'calm');
+  assert.equal(choices[1].think, 'excited');
+  assert.equal(choices[2].think, 'sad');
+  assert.equal(choices[3].think, undefined);
+
+  // Cue-accompanied whisper tolerates omitted <lutie> wrapper while preserving strict errors on bare or broken tags
+  assert.deepEqual(
+    parseWhisper('<cue expr="curious" body="nestle"/>Yuma。……手，在等什么？'),
+    { text: 'Yuma。……手，在等什么？', expression: 'curious', body: 'nestle', glow: 'steady', water: 'none', glassTouch: false },
+  );
+  assert.throws(() => parseWhisper('纯裸文本缺少任何标签'), SyntaxError);
+  assert.throws(() => parseWhisper('<cue expr="calm"/><lutie>未闭合'), SyntaxError);
 });
 

@@ -1,0 +1,85 @@
+import { NODES } from "../game/catalog.js";
+import { itemTemplate } from "../game/outings.js";
+import { hydBand, pressBand } from "../game/readings.js";
+import { hydCues, pressureCues } from "./prompts.js";
+export const airLabels = {
+    still: '静水恒温（室内平稳安静）',
+    mist: '水雾弥漫（空气湿润、视线微朦）',
+    tide: '潮汐涌动（海流与以太波动较活跃）',
+};
+export function lostWords(run) {
+    if (run.cycle < 7)
+        return [];
+    const nodes = Object.values(run.web.nodes), satellites = Object.values(run.web.satellites);
+    const remembered = new Set([...nodes.filter(n => n.alive), ...satellites.filter(s => s.status === 'attached')].map(n => n.name));
+    return [...new Set([...nodes.filter(n => !n.alive), ...satellites.filter(s => s.status === 'lost')]
+            .map(n => n.name).filter(name => name && !remembered.has(name)))].sort((a, b) => b.length - a.length);
+}
+export function compilePhysiologyCue(run) {
+    return [hydCues[hydBand(run.vitals)], pressureCues[pressBand(run.vitals)]];
+}
+const senses = {
+    touch: '指腹能试出边缘和表面的纹理', light: '转过一点，映在水面的亮斑就挪了一点',
+    taste: '靠近时，水里有一丝味道', sound: '轻轻碰一下，细小的振动顺着水传过来',
+    ether: '靠近它，身体里有一处跟着微微发亮',
+};
+const conceptNames = new Map(NODES.map(n => [n.id, n.zh]));
+export const recognized = (run, item) => run.recognitions?.some(r => r.templateId === item.templateId);
+export function compileItemSensory(item, run) {
+    const sensation = itemTemplate(item.templateId)?.sensory ?? senses[item.kind] ?? '一件陌生的东西';
+    return recognized(run, item) ? item.name + ' · ' + sensation : sensation;
+}
+// Director notes, replay lines and old whispers are input evidence. The current player's own words bypass this projection.
+export function writerText(run, text) {
+    return maskWriterWords(text, hiddenWords(run));
+}
+export function loreTextFilter(run) {
+    const hidden = hiddenWords(run), lost = new Set(lostWords(run));
+    const negative = hidden.filter(word => !lost.has(word));
+    return (text, field) => maskWriterWords(text, field === '已经想不起的词' ? negative : hidden);
+}
+function hiddenWords(run) {
+    const concealed = new Set(lostWords(run));
+    for (const item of run.items) {
+        if (recognized(run, item))
+            continue;
+        const template = itemTemplate(item.templateId);
+        for (const word of [item.name, template?.name, item.templateId, item.id])
+            if (word)
+                concealed.add(word);
+        if (template) {
+            for (const alias of template.aliases)
+                concealed.add(alias);
+            const concept = conceptNames.get(template.target);
+            if (!run.web.nodes[template.target]?.alive && !run.recognitions?.some(r => itemTemplate(r.templateId)?.target === template.target)) {
+                concealed.add(template.target);
+                if (concept)
+                    concealed.add(concept);
+            }
+        }
+    }
+    return [...concealed].sort((a, b) => b.length - a.length);
+}
+function maskWriterWords(text, words) {
+    for (const word of words) {
+        if (/^[\w-]+$/u.test(word)) {
+            text = text.replace(new RegExp('(?<![\\w-])' + word + '(?![\\w-])', 'giu'), '……');
+        }
+        else
+            text = text.replaceAll(word, '……');
+    }
+    return text;
+}
+export function writerFields(run, fields) {
+    const words = hiddenWords(run);
+    function project(value) {
+        if (typeof value === 'string')
+            return maskWriterWords(value, words);
+        if (Array.isArray(value))
+            return value.map(project);
+        if (value && typeof value === 'object')
+            return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, k === '已经想不起的词' || k === '上次退潮刚失去的词' ? v : project(v)]));
+        return value;
+    }
+    return project(fields);
+}

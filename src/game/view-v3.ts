@@ -1,5 +1,5 @@
 import { applyVitalDelta, climateDelta, readImpact } from './action-cost.ts';
-import { findConcept, liveEdges, liveStars, starMetrics } from './concept-graph.ts';
+import { findConcept, liveStars, starMetrics } from './concept-graph.ts';
 import type { AnimationEvent, GameV3, GrowthContext, RunView, Star, StarView, WebV3 } from './core-types.ts';
 import { previewNextDecay, reviewAvailable } from './decay-v3.ts';
 import { finaleOptions } from './endings.ts';
@@ -56,7 +56,7 @@ function readScene(state: GameV3): RunView['scene'] {
       const chosen = applyVitalDelta(run.vitals, { hyd: choice.hyd, press });
       const settled = applyVitalDelta(chosen, climateDelta(run, turn.target));
       return {
-        index, label: choice.label, ...(choice.tendency ? {tendency:choice.tendency} : {}), hint: choice.hint.split('·').map(part => part.trim())
+        index, label: choice.label, ...(choice.tendency ? {tendency:choice.tendency} : {}), ...(choice.think ? {think:choice.think} : {}), hint: choice.hint.split('·').map(part => part.trim())
           .filter(part => !/(凝润|压力|灵感)\s*[+−-]?\d/u.test(part)).join(' · '),
         impact: readImpact(run.vitals, chosen, settled),
       };
@@ -92,7 +92,7 @@ export function readGame(state: GameV3): RunView {
       hitNodeIds: decay.hitNodeIds, extinguishedNodeIds: decay.extinguishedNodeIds, hitSatelliteIds: decay.hitSatelliteIds,
       extinguishedSatelliteIds: decay.extinguishedSatelliteIds, brokenEdgeIds: decay.brokenEdgeIds, resetInstinctIds: decay.resetInstinctIds,
     },
-    reviewAvailable: reviewAvailable(state),
+    lastDecay: run.lastDecay, reviewAvailable: reviewAvailable(state),
     memories: run.snapshots.map(({ id, slice, nodeId, room, quote, location, outing, replay }) => ({
       id, cycle: cycleOfV3(slice), nodeId, room, quote, location: location ?? null, outing: outing ?? null, replay: replay ?? null,
     })),
@@ -100,10 +100,10 @@ export function readGame(state: GameV3): RunView {
     metaUnlocked: run.runIndex > 1 || !!run.ending || profile.cabinet.length > 0 ||
       profile.wildArchive.length > 0 || Object.values(profile.canonArchive).some(records => records.length > 0),
     cabinet: profile.cabinet.map(({ id, name, runIndex, isMind, isWild, parentAnchors, spectrum, snapshot }) => ({ id, name, runIndex, isMind, isWild, parentAnchors, spectrum, snapshot })),
-    cradle: run.cradle.map(({ coreId, status, awakenedNodeId }) => {
+    cradle: run.cradle.map(({ coreId, status, awakenedNodeId, usedAnchors }) => {
       const core = profile.cabinet.find(entry => entry.id === coreId);
       return {
-        coreId, status, awakenedNodeId, name: core?.name ?? '',
+        coreId, status, awakenedNodeId, name: core?.name ?? '', usedAnchorCount: usedAnchors.length,
         litAnchorNodeIds: liveStars(web).filter(node => core?.parentAnchors.includes(node.semanticKey)).map(node => node.id),
         reunionAvailable: actionOpen && run.cycle >= 4 && status === 'ready_to_awaken' &&
           findConcept(web, core?.name ?? '')?.alive !== false,
@@ -119,19 +119,44 @@ export function readGame(state: GameV3): RunView {
 
 export function diffAnimations(previous: GameV3, next: GameV3): readonly AnimationEvent[] {
   if (previous === next || previous.run.runIndex !== next.run.runIndex) return [];
-  const before = previous.run;
-  const after = next.run;
+  return changes(previous.run, next.run);
+}
+
+type AnimationState = {
+  web: {
+    nodes: Record<string, Pick<Star, 'id' | 'alive'>>;
+    satellites: Record<string, RunView['satellites'][number]>;
+    edges: WebV3['edges'];
+    buds: readonly Pick<WebV3['buds'][number], 'id' | 'status'>[];
+  };
+  cradle: GameV3['run']['cradle'] | RunView['cradle'];
+  lastDecay: RunView['lastDecay'];
+  ending: GameV3['run']['ending'];
+};
+function animationState(view: RunView): AnimationState {
+  const byId = <T extends {id: string}>(items: readonly T[]) => Object.fromEntries(items.map(item => [item.id, item]));
+  return {
+    web: {nodes:byId(view.nodes), satellites:byId(view.satellites), edges:byId(view.edges), buds:view.buds},
+    cradle:view.cradle, lastDecay:view.lastDecay, ending:view.finale?.ending ?? null,
+  };
+}
+export function diffViewAnimations(previous: RunView, next: RunView): readonly AnimationEvent[] {
+  if (previous === next || previous.runIndex !== next.runIndex) return [];
+  return changes(animationState(previous), animationState(next));
+}
+
+function changes(before: AnimationState, after: AnimationState) {
   const events: AnimationEvent[] = [];
   const a = before.web;
   const b = after.web;
   const decay = after.lastDecay && after.lastDecay.slice !== before.lastDecay?.slice ? after.lastDecay : null;
   if (a !== b) {
-    const bornNodeIds = liveStars(b).filter(node => !Object.hasOwn(a.nodes, node.id)).map(node => node.id);
+    const bornNodeIds = Object.values(b.nodes).filter(node => node.alive && !Object.hasOwn(a.nodes, node.id)).map(node => node.id);
     const bornSatelliteIds = Object.values(b.satellites).filter(sat => sat.status === 'attached' && !Object.hasOwn(a.satellites, sat.id)).map(sat => sat.id);
     const lostSatelliteIds = Object.values(b.satellites).filter(sat => sat.status === 'lost' && a.satellites[sat.id]?.status === 'attached' &&
       !decay?.extinguishedSatelliteIds.includes(sat.id)).map(sat => sat.id);
-    const addedEdgeIds = liveEdges(b).filter(edge => a.edges[edge.id]?.status !== 'live').map(edge => edge.id);
-    const removedEdgeIds = liveEdges(a).filter(edge => b.edges[edge.id]?.status !== 'live' &&
+    const addedEdgeIds = Object.values(b.edges).filter(edge => edge.status === 'live' && a.edges[edge.id]?.status !== 'live').map(edge => edge.id);
+    const removedEdgeIds = Object.values(a.edges).filter(edge => edge.status === 'live' && b.edges[edge.id]?.status !== 'live' &&
       !decay?.brokenEdgeIds.includes(edge.id)).map(edge => edge.id);
     const promotions = Object.values(b.satellites).flatMap(sat => sat.promotedTo && a.satellites[sat.id]?.status === 'attached'
       ? [{ satelliteId: sat.id, nodeId: sat.promotedTo }] : []);
@@ -142,10 +167,11 @@ export function diffAnimations(previous: GameV3, next: GameV3): readonly Animati
     if (ids.length) events.push({ type: 'bud_ready', ids });
   }
   if (decay) events.push({ type: 'decay_applied', outcome: decay });
+  const used = (slot: AnimationState['cradle'][number]) => 'usedAnchors' in slot ? slot.usedAnchors.length : slot.usedAnchorCount;
   for (const slot of after.cradle) {
     const old = before.cradle.find(entry => entry.coreId === slot.coreId);
     if (!old) continue;
-    if (slot.usedAnchors.length > old.usedAnchors.length) events.push({ type: 'core_resonance', coreId: slot.coreId, kind: 'deja_vu' });
+    if (used(slot) > used(old)) events.push({ type: 'core_resonance', coreId: slot.coreId, kind: 'deja_vu' });
     if (slot.status === 'awakened' && old.status !== 'awakened') events.push({ type: 'core_resonance', coreId: slot.coreId, kind: 'awakened' });
   }
   if (after.ending && !before.ending) events.push({ type: 'ending_ready', stageId: after.ending.stage.stageId });

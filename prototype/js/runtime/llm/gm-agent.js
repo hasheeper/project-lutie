@@ -1,5 +1,5 @@
 import { sceneBeats } from "../game/scenes-v3.js";
-import { compileEndingContext, sceneSetting, compileEventChronicle, compilePhysiologyCue, compileSeasonIncrement, compileStarDirectory, lostWords, gmItemContext } from "./context.js";
+import { compileDirectorContext } from "./context.js";
 import { guardSceneSettlement, guardSeasonSettlement } from "./cognition-guard.js";
 import { runTool } from "./gm-tools.js";
 import { isObject, parseEndingArchiveNote, parseSceneBrief, parseSceneSettle, parseSeasonSettlement, parseToolCalls, runWithFormatRepair } from "./parser.js";
@@ -52,29 +52,21 @@ export async function runGmLoop(config, state, direction, format, context, parse
         throw error;
     }
 }
-function sceneInput({ run, profile }) {
-    const special = run.turn?.special;
-    const core = special?.kind === 'reunion' ? profile.cabinet.find(c => c.id === special.coreId) : null;
-    return { 年: run.cycle, 切面: run.slice, ...sceneSetting(run), 工况: run.air, 身体: compilePhysiologyCue(run),
-        ...(core && { 晶核: core, 当下活锚点: Object.values(run.web.nodes).filter(n => n.alive && core.parentAnchors.includes(n.semanticKey)).map(n => n.name) }),
-        信物: gmItemContext(run), 待印证: Object.values(run.web.edges).filter(e => e.status === 'pending').map(e => ({ id: e.id, 星: e.ends.map(id => run.web.nodes[id].name), 创建切面: e.createdSlice })),
-        近期焦点: run.snapshots.slice(-3).map(m => m.nodeId), 活星: compileStarDirectory(run), 事件: compileEventChronicle(run, [], 'gm'), 失词: lostWords(run), 备忘: run.nextSeasonMemo };
-}
 export function runSceneOpeningBrief(config, state, signal, progress) {
     const run = state.run;
     const direction = [openingDirection, run.cycle >= 7 && waningDirection,
         run.turn?.special?.kind === 'bud' && budDirection, run.turn?.special?.kind === 'reunion' && reunionDirection].filter(Boolean).join('\n');
-    return runGmLoop(config, state, direction, briefFormat, sceneInput(state), parseSceneBrief, signal, progress);
+    return runGmLoop(config, state, direction, briefFormat, compileDirectorContext(state), parseSceneBrief, signal, progress);
 }
 export async function runSceneSettlement(config, state, signal, progress) {
     const turn = state.run.turn, script = turn.script, picked = script.beats.at(-1)?.choices?.[turn.choice];
-    const result = await runGmLoop(config, state, sceneDirection, settleFormat, { ...sceneInput(state), 起手: turn.sceneBrief,
+    const result = await runGmLoop(config, state, sceneDirection, settleFormat, { ...compileDirectorContext(state, { settlement: true }),
         对白: sceneBeats(script, picked), 选择: turn.decisions, 留影: picked?.snapshotQuote, 手记: script.journal }, parseSceneSettle, signal, progress);
     const { settlement, auditLog } = guardSceneSettlement(state.run, result.value);
     return { value: settlement, diagnostic: { ...result.diagnostic, auditLog } };
 }
 export function runEndingOpeningBrief(config, state, stage, signal, progress) {
-    return runGmLoop(config, state, openingDirection + '\n' + endingDirection, briefFormat, compileEndingContext(state, stage), parseSceneBrief, signal, progress);
+    return runGmLoop(config, state, openingDirection + '\n' + endingDirection, briefFormat, compileDirectorContext(state, { stage }), parseSceneBrief, signal, progress);
 }
 export async function runEndingArchiveNote(config, state, stage, signal, progress) {
     const turn = state.run.turn, script = turn.script;
@@ -86,9 +78,7 @@ export async function runEndingArchiveNote(config, state, stage, signal, progres
     return runWithFormatRepair(config, initial, parseEndingArchiveNote, format, signal);
 }
 export async function runSeasonProcessing(config, state, signal, progress) {
-    const { run, profile } = state;
-    const result = await runGmLoop(config, state, seasonDirection, seasonFormat, { ...sceneInput(state), 增量: compileSeasonIncrement(run),
-        酝酿池: run.brewingPool ?? [], 星蕾: run.web.buds, 摇篮: run.cradle.map(slot => ({ ...slot, 晶核: profile.cabinet.find(c => c.id === slot.coreId) })) }, parseSeasonSettlement, signal, progress);
+    const result = await runGmLoop(config, state, seasonDirection, seasonFormat, compileDirectorContext(state, { season: true }), parseSeasonSettlement, signal, progress);
     const { settlement, auditLog } = guardSeasonSettlement(state, result.value);
     return { value: settlement, diagnostic: { ...result.diagnostic, auditLog } };
 }

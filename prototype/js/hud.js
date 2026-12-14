@@ -66,17 +66,52 @@ import { hydBand } from './runtime/game/readings.js';
 
   function seasonReaction(run, newYear) {
     const key = !run.web.litNodes.length ? 'silent' : hydBand(run.vitals) === 'critical' ? 'dry' : newYear ? 'year' : run.seasonBrief.id;
-    const [text, face] = SEASON_LINES[key] || SEASON_LINES['calm-sea'];
+    const [, face] = SEASON_LINES[key] || SEASON_LINES['calm-sea'];
     if (L.setExpression) L.setExpression(face, { quietBody: L.reducedMotion });
     else stir(face, 4);
-    say('season', { text, quietMood: true });
+    pulseWhisperDock();
+  }
+
+  function cueReaction(kind) {
+    if (L.Theatre && L.Theatre.phase() !== 'idle') return;
+    const cues = LINE_CUES[kind];
+    if (!cues?.length) return;
+    cursor[kind] = ((cursor[kind] === undefined ? -1 : cursor[kind]) + 1) % cues.length;
+    const cue = cues[cursor[kind]];
+    if (cue && L.setExpression) L.setExpression(cue.name, cue);
   }
 
   const PAUSE = { '…': 80, '，': 140, '、': 110, '。': 170, '？': 170, '！': 170 };
 
   let dialogEl = null;
   let lineEl = null;
+  let dockEl = null;
   let typing = 0;
+  let jellyTimer = 0;
+  let pulseTimer = 0;
+
+  function setDialogDock(open, { instant = false } = {}) {
+    if (!dialogEl) return;
+    const next = open ? 'open' : 'collapsed';
+    const wasCollapsed = dialogEl.dataset.dock === 'collapsed';
+    dialogEl.dataset.dock = next;
+    clearTimeout(jellyTimer);
+    dialogEl.classList.remove('is-jelly-in');
+    if (open && wasCollapsed && !instant && !L.reducedMotion) {
+      void dialogEl.offsetWidth;
+      dialogEl.classList.add('is-jelly-in');
+      jellyTimer = setTimeout(() => dialogEl.classList.remove('is-jelly-in'), 460);
+    }
+  }
+
+  function pulseWhisperDock() {
+    if (!dockEl || dockEl.hidden || L.reducedMotion) return;
+    clearTimeout(pulseTimer);
+    dockEl.classList.remove('is-pulsing');
+    void dockEl.offsetWidth;
+    dockEl.classList.add('is-pulsing');
+    pulseTimer = setTimeout(() => dockEl.classList.remove('is-pulsing'), 1400);
+  }
 
   let typeTimer;
   let streaming = false;
@@ -159,29 +194,14 @@ import { hydBand } from './runtime/game/readings.js';
   function initDialog(stage) {
     dialogEl = L.$('#dialog');
     lineEl = L.$('#line');
+    dockEl = L.$('#whisperDock', stage);
+    lineEl.textContent = '';
+    dialogEl.dataset.dock = 'collapsed';
+    dialogEl.classList.add('is-idle');
     dialogEl.addEventListener('click', () => {
       if (stage.hasAttribute('data-opening')) return;
-      if (!L.Theatre || L.Theatre.phase() === 'idle') say('idle');
+      if (!L.Theatre || L.Theatre.phase() === 'idle') L.openWhisper?.();
     });
-    const scheduleOpening = () => {
-      setTimeout(() => {
-        if (typing === 0 && !stage.hasAttribute('data-opening') && stage.dataset.title !== 'open' && stage.dataset.title !== 'leaving'
-            && (!L.Theatre || L.Theatre.phase() === 'idle')) {
-          say('idle', { quietMood: true });
-        }
-      }, 1900);
-    };
-    if (stage.dataset.title === 'open' || stage.dataset.title === 'leaving') {
-      const obs = new MutationObserver(() => {
-        if (stage.dataset.title !== 'open' && stage.dataset.title !== 'leaving') {
-          obs.disconnect();
-          scheduleOpening();
-        }
-      });
-      obs.observe(stage, { attributes: true, attributeFilter: ['data-title'] });
-    } else {
-      scheduleOpening();
-    }
   }
 
   /* ── Mood ─────────────────────────────────────────────── */
@@ -232,7 +252,7 @@ import { hydBand } from './runtime/game/readings.js';
       const { mood, line } = lightFeedback(L.store.get('light'));
       clearTimeout(moodTimer);
       if (!L.Theatre || L.Theatre.phase() === 'idle') L.store.set('mood', mood);
-      say(line);
+      cueReaction(line);
     }
 
     dial.addEventListener('pointerdown', (e) => {
@@ -360,7 +380,7 @@ import { hydBand } from './runtime/game/readings.js';
           L.Water.surge();
           L.Web.light(reaction.discovery);
           stir(reaction.mood, reaction.seconds);
-          say(reaction.line);
+          cueReaction(reaction.line);
           break;
         case 'feed': {
           const jelly = document.createElement('i');
@@ -368,7 +388,7 @@ import { hydBand } from './runtime/game/readings.js';
           jelly.addEventListener('animationend', () => jelly.remove());
           L.$('.offerings').appendChild(jelly);
           stir(reaction.mood, reaction.seconds);
-          setTimeout(() => say(reaction.line), reaction.lineDelay);
+          setTimeout(() => cueReaction(reaction.line), reaction.lineDelay);
           break;
         }
       }
@@ -423,5 +443,5 @@ import { hydBand } from './runtime/game/readings.js';
     L.$('#viewSwitch').addEventListener('click', L.Sense.toggle);
   }
 
-  L.Hud = { init, attach, say, appendStream, finishStream, stopSpeech, stir, seasonReaction };
+  L.Hud = { init, attach, say, appendStream, finishStream, stopSpeech, stir, seasonReaction, setDialogDock, pulseWhisperDock };
 })(window.Lutie);

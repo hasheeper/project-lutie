@@ -32,7 +32,7 @@ import { createItemLedger, createOutingPanel } from './outing-panel.js';
 
    The workbench supplies the projection. The game state supplies access
    and the forecast printed beside the chosen room.                          */
-export function installRooms(L, game, { canVisit, chooseAction, commitAction, forecast, depart, outingEstimate }) {
+export function installRooms(L, game, { canVisit, chooseAction, commitAction, forecast, depart, outingEstimate, showEventCue = () => false }) {
 
   // The four model floors own the callouts. Subrooms share the floor's access rules.
   const zones = [
@@ -282,12 +282,18 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     season.querySelector('.season__forecast').innerHTML = forecastRows(run.vitals, estimate);
     if (!root) return;
     showItems(run.items);
+    const activeCue = showEventCue() && ['brief', 'choose'].includes(run.phase) ? run.activeEventCue : null;
+    const cueZone = activeCue ? zoneOf(activeCue.room) : -1;
     ROOMS.forEach((_, i) => {
       names[i].setAttribute('aria-pressed', String(i === chosen));
       names[i].setAttribute('aria-disabled', String(shut[i]));
       const need = ROOM_ACCESS[ROOMS[i].key].need;
       const reason = run.vitals.hydCap < need ? '区域已封锁 · 她的容器已经收窄' : '凝润偏低，请先回池休养';
       names[i].title = shut[i] ? reason : '';
+      const cued = i === cueZone && !shut[i];
+      names[i].classList.toggle('has-cue', cued);
+      if (cued) names[i].dataset.cueKind = activeCue.kind;
+      else delete names[i].dataset.cueKind;
       for (const el of [names[i], leaders[i], pips[i]]) {
         el.classList.toggle('is-chosen', i === chosen);
         el.classList.toggle('is-shut', shut[i]);

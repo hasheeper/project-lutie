@@ -1,5 +1,5 @@
 import type { Concept, GameV3, GrowthProposal, RunV3, Satellite, SceneSettlement, SeasonSettlement, WebV3 } from '../game/core-types.ts';
-import { findConcept, liveStar, nodeWord, linkPoints, validRatio, semanticKey, validName } from '../game/concept-graph.ts';
+import { connect, findConcept, lightSeed, liveStar, nodeWord, linkPoints, reinforce, validRatio, semanticKey, validName } from '../game/concept-graph.ts';
 import { itemTemplate } from '../game/outings.ts';
 import { applyGrowth, placeOf, resolveLive } from '../game/growth.ts';
 import { addBud } from '../game/loops.ts';
@@ -7,6 +7,13 @@ import { clampPoints, totalPoints, validPoints } from '../game/spectrum.ts';
 import { validBrewingEntry } from '../game/save-v3.ts';
 import { validInspirationDelta } from '../game/season-v3.ts';
 import { isObject } from './codec.ts';
+import { writerText } from './context.ts';
+
+export function reviewWord(run: RunV3, value: unknown) {
+  const word = nodeWord(value);
+  if (!word || !/^\p{L}{2,5}$/u.test(word) || writerText(run, word) !== word) return;
+  return word;
+}
 
 type Raw = Record<string, unknown>;
 const name = (v: unknown) => validName(v) ? v.trim() : undefined;
@@ -30,21 +37,32 @@ function satellite(web: WebV3, ref: unknown, host?: unknown): Satellite | undefi
   });
   if (matches.length===1) return matches[0];
 }
-function guard(run: RunV3, raw: Raw, game?: GameV3) {
+export function sceneGuardContext(run: RunV3) {
+  return {
+    web:run.web, quota:{...(run.turn?.growthQuota ?? {added:0,promoted:false})},
+    reinforced:new Set<string>(), recognized:new Set(run.recognitions?.map(r=>r.templateId)),
+  };
+}
+type SceneGuardContext = ReturnType<typeof sceneGuardContext>;
+
+function guard(run: RunV3, raw: Raw, game?: GameV3, scene?: SceneGuardContext) {
   const auditLog: string[] = [];
   const audit = (field: string, why: string) => auditLog.push(field + ' · ' + why);
   const allowed = ['reinforce','satellites','links','newLinks','inspirationDelta',...(game
     ? ['promote','rename','notes','brewingPool','bud','reunion','nextSeasonMemo']
     : ['focusStar','pressureDelta','gmNote','recognizedItemId','title','overview','episodes'])];
   for (const field of Object.keys(raw)) if (!allowed.includes(field)) audit(field,'此阶段不接收此字段');
-  function list(key: string, accept: (value: unknown) => boolean) {
+  function list(key: string, accept: (value: unknown) => boolean | string) {
     const values = raw[key];
     if (values === undefined) return;
     if (!Array.isArray(values)) { audit(key,'需要列表'); return; }
-    values.forEach((v,i)=>{ if (!accept(v)) audit(key+'['+i+']','目标、数值或当前资格无效'); });
+    values.forEach((v,i)=>{
+      const res = accept(v);
+      if (res !== true) audit(key+'['+i+']', typeof res === 'string' ? res : '目标、数值或当前资格无效');
+    });
   }
-  let web = run.web;
-  const quota = { ...(run.turn?.growthQuota ?? { added:0, promoted:Object.values(web.satellites)
+  let web = scene?.web ?? run.web;
+  const quota = scene?.quota ?? { ...(run.turn?.growthQuota ?? { added:0, promoted:Object.values(web.satellites)
     .some(s=>s.status==='promoted' && s.promotedTo && web.nodes[s.promotedTo]?.bornSlice===run.slice) }) };
   const resolve = (value: unknown) => resolveLive(web, name(value));
   const reinforce: string[] = [], satellites: NonNullable<SceneSettlement['satellites']>[number][] = [];
@@ -56,20 +74,25 @@ function guard(run: RunV3, raw: Raw, game?: GameV3) {
     web = next;
     return true;
   }
-  list('reinforce', v=>{
-    const id = resolve(v);
+  function strengthen(id?: string) {
     if (!id) return false;
-    reinforce.push(id); return apply({kind:'reinforce',nodeId:id});
-  });
+    if (scene?.reinforced.has(id)) return '本场已巩固此活星';
+    if (!apply({kind:'reinforce',nodeId:id})) return false;
+    reinforce.push(id);
+    scene?.reinforced.add(id);
+    return true;
+  }
+  list('reinforce', v=>strengthen(resolve(v)));
   list('satellites', v=>{
     if (!isObject(v)) return false;
-    const nodeId = resolve(v.host), c = concept(v,10,15);
-    if (!nodeId || !c) return false;
+    const nodeId = resolve(v.host);
+    if (!nodeId) return '宿主活星未点亮';
+    if (!nodeWord(v.name)) return '伴星名须为凝练短词（2～5 字优先，≤16 字且无长句标点）';
+    const c = concept(v,10,15);
+    if (!c) return '光谱数值无效';
     const existing = findConcept(web,c.name);
-    if (existing?.alive) {
-      reinforce.push(existing.id); return apply({kind:'reinforce',nodeId:existing.id});
-    }
-    if (!apply({kind:'add_satellite',nodeId,concept:c})) return false;
+    if (existing?.alive) return strengthen(existing.id);
+    if (!apply({kind:'add_satellite',nodeId,concept:c})) return '同类伴星已存在或超出本场配额';
     satellites.push({nodeId,concept:c}); return true;
   });
   if (game) list('promote', v=>{
@@ -92,27 +115,40 @@ function guard(run: RunV3, raw: Raw, game?: GameV3) {
     if (!isObject(v)) return false;
     const from = resolve(v.from), to = resolve(v.to), bridgeZh = nodeWord(v.bridgeZh);
     const ratio = 'points' in v ? v.points : ['p','k','m'].some(axis => axis in v) ? v : undefined;
-    if (!from || !to || !bridgeZh || (ratio !== undefined && !validRatio(ratio))) return false;
+    if (!from || !to) return '起点或终点活星未点亮';
+    if (!bridgeZh) return 'bridgeZh 须为凝练短词（2～5 字优先，≤16 字且无长句标点）';
+    if (ratio !== undefined && !validRatio(ratio)) return '光谱数值无效';
     const link = {from,to,bridgeZh,...(ratio !== undefined && {points:linkPoints(web,from,to,ratio)})};
-    if (!apply({kind:'add_link',...link})) return false;
+    if (!apply({kind:'add_link',...link})) return '同端点已有生效实线或超出本场配额';
     links.push(link); return true;
   });
   const common = { ...(reinforce.length && {reinforce}), ...(satellites.length && {satellites}), ...(links.length && {links}),
     ...(validInspirationDelta(raw.inspirationDelta) && {inspirationDelta:raw.inspirationDelta}) };
   if (raw.inspirationDelta !== undefined && !validInspirationDelta(raw.inspirationDelta)) audit('inspirationDelta','需要非负整数');
+  if (scene) scene.web = web;
   return {web, resolve, auditLog, audit, list, common, growth};
 }
-export function guardSceneSettlement(run: RunV3, raw: Raw) {
-  const {common, resolve, audit, auditLog} = guard(run,raw);
+export function guardSceneSettlement(run: RunV3, raw: Raw, scene?: SceneGuardContext) {
+  const {common, resolve, audit, auditLog} = guard(run,raw,undefined,scene);
   const nodeId = resolve(raw.focusStar);
   if (raw.focusStar !== undefined && !nodeId) audit('focusStar','焦点未点亮');
   if (raw.pressureDelta !== undefined && !Number.isFinite(raw.pressureDelta)) audit('pressureDelta','需要有限数');
   if (raw.gmNote !== undefined && (typeof raw.gmNote!=='string' || !raw.gmNote.trim())) audit('gmNote','需要非空文字');
-  const selected = run.turn?.rules === 'narrative' && run.turn.presentedItemId
-    ? run.items.find(i => i.id === run.turn!.presentedItemId) : undefined;
-  const recognized = selected && itemTemplate(selected.templateId) && selected.id === raw.recognizedItemId;
-  if (raw.recognizedItemId !== undefined && !recognized) audit('recognizedItemId','本场未展示此信物');
-  const settlement: SceneSettlement = {...common, ...(recognized && {recognizedItemId:selected.id}), ...(nodeId && {nodeId}), ...(Number.isFinite(raw.pressureDelta) && {pressureDelta:Number(raw.pressureDelta)}),
+  const presented = run.turn?.rules === 'narrative' ? run.turn.presentedItemId : undefined;
+  const selected = presented && presented === raw.recognizedItemId ? run.items.find(i => i.id === presented) : undefined;
+  const shown = itemTemplate(selected?.templateId);
+  const recognizedItemId = shown && !scene?.recognized.has(shown.templateId) ? presented : undefined;
+  if (shown && recognizedItemId) {
+    scene?.recognized.add(shown.templateId);
+    if (scene && run.cycle < 7) {
+      const grown = lightSeed(scene.web, shown.target, run.slice, placeOf(run.turn?.target));
+      scene.web = grown !== scene.web
+        ? (liveStar(grown, shown.hostId) ? connect(grown, shown.hostId, shown.target, undefined, undefined, run.slice) : grown)
+        : (liveStar(scene.web, shown.target) ? reinforce(scene.web, shown.target) : scene.web);
+    }
+  }
+  if (raw.recognizedItemId !== undefined && !recognizedItemId) audit('recognizedItemId',shown ? '此信物已经认识' : '本场未展示此信物');
+  const settlement: SceneSettlement = {...common, ...(recognizedItemId && {recognizedItemId}), ...(nodeId && {nodeId}), ...(Number.isFinite(raw.pressureDelta) && {pressureDelta:Number(raw.pressureDelta)}),
     ...(typeof raw.gmNote === 'string' && raw.gmNote.trim() && {gmNote:raw.gmNote.trim()})};
   return {settlement,auditLog};
 }
@@ -124,6 +160,7 @@ export function guardSeasonSettlement(game: GameV3, raw: Raw) {
     if (!isObject(v)) return false;
     const sat = satellite(web,v.satellite ?? v.satelliteId,v.host), label = nodeWord(v.name);
     if (!label || !sat || sat.catalyst || sat.attachment.kind!=='star' || !['event','review','old_dream'].includes(sat.source)) return false;
+    if (sat.source === 'review' && !reviewWord(run, label)) return false;
     rename.push({satelliteId:sat.id,name:label}); return true;
   });
   list('notes', v=>{

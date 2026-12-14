@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../src/game/engine-v3.ts';
+import { EVENT_CARDS, eventById, FIXED_EVENT_COOLDOWN, rollSliceCue } from '../src/game/event-director.ts';
+import { parseGame } from '../src/game/save-v3.ts';
+import { compileDirectorContext, compileRoomSceneContext } from '../src/llm/context.ts';
+import { briefOf, capOf } from '../src/game/state.ts';
+
+function settleNarrativeRoom(state, room, itemId) {
+  let s = E.commitAction(state, { kind: 'room', room, ...(itemId && { itemId }) }, 'narrative');
+  s = E.playScene(s);
+  const afterBeat = s.run.turn.script.beats.length - 1;
+  s = E.setBeat(s, afterBeat);
+  s = E.applyChoice(s, 0, {
+    kind: 'close',
+    afterBeat,
+    beats: [{ speaker: 'lutie', text: '嗯。', expression: 'calm' }],
+    snapshotQuote: '微光落下来。',
+    journal: { entry: '安静地度过这一季。' },
+    settlement: {},
+  });
+  return E.settleSlice(s);
+}
+
+test('event catalog loads curated fixed and incident cards with unique ids and deterministic map cues', () => {
+  const fixed = EVENT_CARDS.filter((c) => c.kind === 'fixed');
+  const incidents = EVENT_CARDS.filter((c) => c.kind === 'incident');
+  assert.ok(fixed.length >= 6);
+  assert.ok(incidents.length >= 5);
+  assert.equal(new Set(EVENT_CARDS.map((c) => c.id)).size, EVENT_CARDS.length);
+
+  const a = E.startNewRun();
+  const b = E.startNewRun();
+  assert.deepEqual(a.run.activeEventCue, b.run.activeEventCue);
+  assert.ok(a.run.activeEventCue);
+  assert.equal(a.run.activeEventCue.kind, 'fixed');
+  assert.deepEqual(parseGame(E.serializeGame(a)), JSON.parse(JSON.stringify(a)));
+
+  // Legacy saves without event fields still parse cleanly.
+  const legacy = JSON.parse(E.serializeGame(a));
+  delete legacy.run.activeEventCue;
+  delete legacy.run.seenIncidentIds;
+  delete legacy.run.lastEventSlice;
+  delete legacy.profile.seenEventIds;
+  assert.ok(parseGame(JSON.stringify(legacy)));
+});
+
+test('skipping a cued room keeps the fixed event unconsumed; completing it consumes it once across runs and enforces cooldown', () => {
+  const start = E.startNewRun();
+  const cue = start.run.activeEventCue;
+  assert.ok(cue && cue.kind === 'fixed');
+
+  // Skipping the cued room does not consume the event.
+  const otherRoom = cue.room === 'pool' ? 'living' : 'pool';
+  const skipped = settleNarrativeRoom(start, otherRoom);
+  assert.equal(skipped.run.turn.eventId, undefined);
+  assert.equal(skipped.profile.seenEventIds, undefined);
+
+  // Offline visits never consume LLM event cards.
+  const offline = E.settleSlice(E.applyChoice(E.playScene(E.commitAction(start, { kind: 'room', room: cue.room })), 0));
+  assert.equal(offline.run.turn.eventId, undefined);
+  assert.equal(offline.profile.seenEventIds, undefined);
+
+  // Entering the cued room in narrative mode activates the event for GM only (never leaked to Writer).
+  const entered = E.commitAction(start, { kind: 'room', room: cue.room }, 'narrative');
+  assert.equal(entered.run.turn.eventId, cue.eventId);
+  const gmCtx = compileDirectorContext(entered);
+  assert.equal(gmCtx.本季.本场事件?.id, cue.eventId);
+  assert.equal(gmCtx.本季.本场事件?.预告, cue.teaser);
+  const writerCtx = compileRoomSceneContext(entered.run);
+  assert.equal('本场事件' in writerCtx, false);
+
+  // Settling consumes the fixed event permanently into profile.seenEventIds and clears activeEventCue.
+  const settled = settleNarrativeRoom(start, cue.room);
+  assert.deepEqual(settled.profile.seenEventIds, [cue.eventId]);
+  assert.equal(settled.run.lastEventSlice?.fixed, start.run.slice);
+  assert.equal(settled.run.activeEventCue, undefined);
+  assert.deepEqual(parseGame(E.serializeGame(settled)), JSON.parse(JSON.stringify(settled)));
+
+  // Next slice is a guaranteed breathing slice (no back-to-back events).
+  const next1 = E.advanceSlice(E.enterWebStep(settled), {});
+  assert.equal(next1.run.activeEventCue, undefined);
+
+  // Within fixed cooldown window, fixed events stay on cooldown (may roll an incident instead).
+  let cur = next1;
+  for (let i = 0; i < FIXED_EVENT_COOLDOWN - 1; i++) {
+    const done = settleNarrativeRoom(cur, 'pool');
+    cur = E.advanceSlice(E.enterWebStep(done), {});
+  }
+  assert.notEqual(cur.run.activeEventCue?.kind, 'fixed');
+
+  // Across startNextRun, consumed fixed events stay in profile.seenEventIds and never roll again.
+  const cap = capOf(42);
+  const base42 = {
+    ...settled,
+    run: {
+      ...settled.run,
+      slice: 42,
+      cycle: 8,
+      phase: 'brief',
+      turn: null,
+      seasonBrief: briefOf(42),
+      vitals: { ...settled.run.vitals, hydCap: cap, pressCap: cap, hyd: cap, press: 0, basePress: 0 },
+    },
+  };
+  const endReady = {
+    ...base42,
+    run: { ...base42.run, phase: 'summary', lastDecay: E.previewNextDecay(base42) },
+  };
+  const sealed = E.finalizeRun(endReady, { intent: 'none', nodeIds: [] }, 123);
+  assert.ok(sealed.run.ending);
+  const run2 = E.startNextRun(sealed, []);
+  assert.deepEqual(run2.profile.seenEventIds, [cue.eventId]);
+  assert.notEqual(run2.run.activeEventCue?.eventId, cue.eventId);
+  assert.equal(run2.run.seenIncidentIds, undefined);
+});
+
+test('carrying an unrecognized item yields unrelated cues, while item-bound fixed events fuse seamlessly without leaking item names', () => {
+  // Bring an item without a bound fixed event (shoal -> sand-glass in office).
+  let s = E.soloOuting(E.startNewRun(), 'shoal', 'narrative');
+  const glass = s.run.items[0];
+  assert.equal(glass.templateId, 'sand-glass');
+  // Force an unrelated map cue onto office to verify yield.
+  const forcedCue = { eventId: 'fixed-institute-letter', room: 'office', kind: 'fixed', teaser: '书桌角搁着一封信' };
+  s = { ...s, run: { ...s.run, activeEventCue: forcedCue } };
+  const carryUnrelated = E.commitAction(s, { kind: 'room', room: 'office', itemId: glass.id }, 'narrative');
+  assert.equal(carryUnrelated.run.turn.eventId, undefined);
+
+  // Bring caramel-cup (street -> dining), which has bound fixed card fixed-faye-street-amber.
+  const withPudding = E.soloOuting(E.startNewRun(), 'street', 'narrative');
+  const cup = withPudding.run.items[0];
+  assert.equal(cup.templateId, 'caramel-cup');
+  const carryBound = E.commitAction(withPudding, { kind: 'room', room: 'dining', itemId: cup.id }, 'narrative');
+  assert.equal(carryBound.run.turn.eventId, 'fixed-faye-street-amber');
+  // Writer remains strictly masked for unrecognized caramel-cup!
+  const writerView = JSON.stringify(compileRoomSceneContext(carryBound.run));
+  assert.doesNotMatch(writerView, /焦糖布丁|布丁|caramel-cup/);
+  // GM sees both the bound fixed event and the same-slice errand.
+  const gmView = compileDirectorContext(carryBound);
+  assert.equal(gmView.本季.本场事件?.id, 'fixed-faye-street-amber');
+});
+
+test('incidents record per-run only and reset on next run', () => {
+  const base = E.startNewRun();
+  const incident = eventById('incident-rain-moth-on-glass');
+  assert.ok(incident);
+  const cued = {
+    ...base,
+    run: {
+      ...base.run,
+      activeEventCue: { eventId: incident.id, room: 'pool', kind: 'incident', teaser: incident.teaser },
+    },
+  };
+  const settled = settleNarrativeRoom(cued, 'pool');
+  assert.deepEqual(settled.run.seenIncidentIds, [incident.id]);
+  assert.equal(settled.run.lastEventSlice?.incident, base.run.slice);
+  assert.equal(settled.profile.seenEventIds, undefined);
+  // Once seen in this run, the same incident cannot match again.
+  const later = { ...settled, run: { ...settled.run, slice: 12, cycle: 3, phase: 'brief', turn: null } };
+  const rolled = rollSliceCue(later);
+  assert.notEqual(rolled?.eventId, incident.id);
+});
