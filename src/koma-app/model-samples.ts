@@ -18,6 +18,9 @@ const opening = {
   },
 }
 
+const whisperSample =
+  '<lutie>我听到了。窗上的水纹还在动。</lutie><cue>{"expr":"curious","glow":"steady"}</cue>'
+
 export const modelSamples = {
   gm: {
     openScene: opening,
@@ -39,8 +42,8 @@ export const modelSamples = {
     fast: '<review_word>余温</review_word>',
     opening: roomScene,
     continue: roomScene,
-    whisper:
-      '<lutie>我听到了。窗上的水纹还在动。</lutie><cue>{"expr":"curious","glow":"steady"}</cue>',
+    whisper: whisperSample,
+    whisper_writer: whisperSample,
     close:
       '<beat speaker="lutie"><text>明天再来看它，好吗？</text></beat><snapshot>明天再来看它，好吗？</snapshot><journal>她向我挥了挥手。</journal>',
   },

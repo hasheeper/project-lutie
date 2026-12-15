@@ -1,6 +1,6 @@
 import type { AssemblyItem, LoreCatalog, Json, ReadingBlock, SequenceNode, WriterAssembly, ZoneState } from '@koma/protocol'
 import { cleanModelText, extractXmlBlocks, parseWhisper, parseWriterTurn } from '../llm/codec.ts'
-import { DEFAULT_WRITER_PRESET } from '../llm/preset.ts'
+import { DEFAULT_WRITER_PRESET, WHISPER_ANTI_CLICHE } from '../llm/preset.ts'
 import { galgameStyle, expRule, lutieExamples, statusGuidance, roomVoice, whisperPrompt,
   reviewDirection, budDirection, reunionDirection, waningDirection, endingDirection } from '../llm/prompts.ts'
 import type { RunV3 } from '../game/core-types.ts'
@@ -66,10 +66,10 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
     input:[star.名称, ...star.印象, ...context.共同经历].join('\n'),
   }
 }
-const beatFormat = '<beat speaker="inner|lutie|yuma|npc"><text>正文</text><exp-think>简析</exp-think><cue expr="calm"/></beat> 可多幕交错。仅当场景确有外部人物在场搭话（如外出市集/浅滩/研究所，或事件卡明确有来客）时，克制使用 speaker="npc" name="简短称呼" silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"，仅隔门传声可省略 silhouette）；室内双人独处严禁无故加入 NPC。'
+const beatFormat = '<beat speaker="inner|lutie|yuma|npc"><text>正文</text><exp-think>简析</exp-think><cue expr="calm" body="rest" glow="steady" pulse="false" glass="false"/></beat> 可多幕交错。仅当场景确有外部人物在场搭话（如外出市集/浅滩/研究所，或事件卡明确有来客）时，克制使用 speaker="npc" name="简短称呼" silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"，仅隔门传声可省略 silhouette）；室内双人独处严禁无故加入 NPC。'
 const interactionFormat = '阶段：ongoing。'+beatFormat+'末尾附 <choices>[{"label":"4～10字简要意图","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"}]</choices>（2～3 项，均紧扣当前正在聊的这一个话题，给出不同的行动方式、回应态度或切入角度；think 为玩家选该项后露缇思考回应时的情绪底色；若画面已进入安静余韵，则转为轻声回味或柔和收整）。当眼前这件小事已经抵达值得记住的温暖落点时，放慢收气并在末尾附 <suggest_close>true</suggest_close>。'
 export const formats = {
-  whisper:'<lutie>只放露缇说的话</lutie>。可另附 <cue expr="calm" body="peek"/>。',
+  whisper:'用 1 个 <lutie>放露缇说的一两句自然轻语</lutie>（仅当情境明确适合轻停半拍再补一句极短追问或尾音时，最多拆成 2 个 <lutie>…</lutie>；绝不写旁白、舞台动作或替 Yuma 说话）。另附一个 <cue expr="calm" body="peek" glow="steady" water="none" glass="false"/>。',
   opening:interactionFormat,
   continue:interactionFormat,
   close:'阶段：closing。'+beatFormat+'末尾附 <snapshot>留影原句</snapshot><journal>观察手记</journal>。',
@@ -81,7 +81,7 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     placement:SequenceNode['placement']=relative):SequenceNode => ({id,title,role,kind:'marker',marker:id,placement})
   const cotLayer = DEFAULT_WRITER_PRESET.find(p => p.enabled && p.id === 'twoStepCot')
   const voice = mode === 'whisper'
-    ? [layer('whisper','观察窗声线',whisperPrompt(run.cycle,'',false))]
+    ? [layer('whisper','观察窗声线',whisperPrompt(run.cycle,'',false)), layer('whisper-anti-cliche','防八股与自然口语',WHISPER_ANTI_CLICHE)]
     : [
         ...DEFAULT_WRITER_PRESET.filter(p=>p.enabled && p.id!=='eventCadence' && p.id!=='twoStepCot')
           .map(p=>layer(p.id,p.name,p.content)),
@@ -105,8 +105,8 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
         ? '<depth_anchor>本轮指定 continue。你们已经聊了一阵，在玩家方向内按实际停笔点弹性决定幕数（可三五幕短切，方向清晰时也可十来幕舒展演透，单幕保持短句轻快，不必对齐上轮幕数）；如果眼前这件事刚好落在一个舒服、值得记住的瞬间，就顺势放慢收气并在末尾附 <suggest_close>true</suggest_close>，还没聊透就继续自然往下走。末尾选项紧扣当前话题，给出不同的行动或回应角度。</depth_anchor>'
         : '<depth_anchor>本轮指定 continue。在玩家给出的方向内按实际停笔点弹性决定幕数（可三五幕利落短切，方向清晰时也可十来幕舒展演透，单幕保持短句轻快，不必对齐上轮幕数）；末尾选项紧扣当前话题，给出不同的行动或回应角度。</depth_anchor>'
       : mode === 'whisper'
-        ? '<depth_anchor>本轮指定 whisper。务必用 <lutie>只放露缇说的话</lutie> 包裹台词，可另附 <cue expr="calm" body="peek"/>。</depth_anchor>'
-        : '<depth_anchor>本轮指定 '+mode+'。遵循本轮格式。</depth_anchor>'
+        ? '<depth_anchor>本轮指定 whisper。平时用 1 个 <lutie>自然轻柔的完整应答</lutie>；仅在迎门好奇或留有轻呼吸尾音时最多拆成 2 个短 <lutie>…</lutie>（避免滥用省略号或破折号硬拼电报碎片），另附一个 <cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
+        : '<depth_anchor>本轮指定 close。温和收束当前互动，每幕保留完整表演差分（<cue expr="..." body="..." glow="..." pulse="..." glass="..."/>），末尾只附 <snapshot> 与 <journal>，不出 <choices>。</depth_anchor>'
   const slots:WriterAssembly['slots'] = {character_and_scene:sceneText(context),gm_notes:(special === 'reunion' ? [] : zone?.injections ?? []).map((note,i)=>({
     id:'note-'+i,title:'第 '+note.turn+' 轮场记',role:'system',turn:note.turn,text:writerText(run,note.text),
   }))}
@@ -123,21 +123,24 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
       role:'user',placement:{kind:'user_suffix'}},
     ...(mode !== 'whisper' && cotLayer ? [layer(cotLayer.id, cotLayer.name, cotLayer.content)] : []),
   ]
-  return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,loreBooks:projectBooks(catalog,run,context,mode==='whisper',zone),history,input,format:formats[mode]}
+  return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(mode==='whisper'&&{generationProfileRef:'whisper_writer'}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,loreBooks:projectBooks(catalog,run,context,mode==='whisper',zone),history,input,format:formats[mode]}
 }
 
 /** Works on the committed codec value and also reads releases that predate published pages. */
 export function displayReading(presetId:string, value:Json): ReadingBlock[] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return []
-  const frames = presetId === 'whisper' ? [value] : value.beats
+  const followUp: Record<string, Json>[] = presetId === 'whisper' && typeof value.followUp === 'string' && value.followUp.trim()
+    ? [{ speaker: 'lutie', text: value.followUp.trim() }] : []
+  const frames: unknown = presetId === 'whisper' ? [value, ...followUp] : value.beats
   if (!Array.isArray(frames)) return []
   return frames.flatMap(frame => {
     if (!frame || typeof frame !== 'object' || Array.isArray(frame) || typeof frame.text !== 'string') return []
+    const record = frame as Record<string, unknown>
     const cues:Record<string,string> = {}
     for (const key of ['name','silhouette','expression','body','glow','water','pulse','glassTouch']) {
-      if (Object.hasOwn(frame,key)) cues[key] = typeof frame[key] === 'object' ? JSON.stringify(frame[key]) : String(frame[key])
+      if (Object.hasOwn(record,key)) cues[key] = typeof record[key] === 'object' ? JSON.stringify(record[key]) : String(record[key])
     }
-    return [{speaker:typeof frame.speaker === 'string' ? frame.speaker : 'lutie', text:frame.text,cues}]
+    return [{speaker:typeof record.speaker === 'string' ? record.speaker : 'lutie', text:frame.text,cues}]
   })
 }
 export function serializeWhisperHistory(run: RunV3): WriterAssembly['history'] {

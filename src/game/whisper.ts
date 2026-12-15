@@ -18,6 +18,7 @@ export interface WhisperContext {
 }
 export interface WhisperReply {
   text: string;
+  followUp?: string;
   expression: Beat['expression'];
   body?: Beat['body'];
   glassTouch?: boolean;

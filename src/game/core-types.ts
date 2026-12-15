@@ -148,6 +148,7 @@ export type SceneTurn = Frozen<Omit<CurrentTurn, 'target' | 'script'> & {
 }> & Readonly<{ sceneBrief?: SceneBrief }>;
 export type BrewingEntry = Readonly<{ id: Id; nodeIds: readonly Id[]; note: string }>;
 export type WhisperEntry = Readonly<{ input: string; reply: string }>;
+export type ProactiveGreetSlots = Readonly<{ slice: number; pre?: boolean; post?: boolean; outing?: boolean }>;
 export type ChoicePick = number | Readonly<{ kind: 'custom'; text: string }>;
 export type ChoiceResolution = Frozen<{
   then: Beat[]; close: Beat[]; snapshotQuote: string; journal: { entry: string | string[] };
@@ -188,6 +189,8 @@ export type RunV3 = Frozen<Omit<RunState,
   'version' | 'web' | 'turn' | 'snapshots' | 'history'> & {
   brewingPool?: readonly BrewingEntry[]; nextSeasonMemo?: string; whispersThisSlice?: readonly WhisperEntry[];
   proactiveGreetSlice?: number;
+  proactiveGreetSlots?: ProactiveGreetSlots;
+  companionship?: number;
   inspirationCarried: number; inspirationBonus: number;
   runIndex: number; web: WebV3;
   snapshots: readonly Memory[];

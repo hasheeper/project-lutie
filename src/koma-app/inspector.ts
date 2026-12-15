@@ -1,6 +1,6 @@
 import { type PlayerMessage, type TaskEvent } from '@koma/protocol'
 import { closeSceneLabel, entrySchema, greetReasonSchema, sceneAction, pickSchema, inputSchema, specialTitles, type WorkState } from './game-actions.ts'
-import { LOOKBACK_INTENT } from '../game/engine-v3.ts'
+import { LOOKBACK_INTENT, type ProactiveGreetReason } from '../game/engine-v3.ts'
 import type { RunV3 } from '../game/core-types.ts'
 
 import { ROOM_NAMES } from '../game/state.ts'
@@ -25,9 +25,17 @@ export function describePlayer({game}: WorkState, {action, payload}: TaskEvent):
   }
   if (action === 'greetWhisper') {
     const parsed = greetReasonSchema.safeParse(payload)
-    if (parsed.success) return {
-      text: parsed.data.reason === 'hover_glass' ? '隔窗静候对望' : '新季来到观察窗前',
-      playerOrigin: { method: 'action', channel: { id: 'whisper', label: '观察窗低语' } },
+    if (parsed.success) {
+      const labels: Record<ProactiveGreetReason, string> = {
+        season: '新季来到观察窗前',
+        hover_glass: '隔窗静候对望',
+        outing_return: '独行归来，回到观察窗前',
+        after_scene: '场后余韵，回到观察窗前',
+      }
+      return {
+        text: labels[parsed.data.reason],
+        playerOrigin: { method: 'action', channel: { id: 'whisper', label: '观察窗低语' } },
+      }
     }
   }
   if (action === 'reserveEnding') {

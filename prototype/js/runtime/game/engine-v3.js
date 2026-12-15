@@ -7,7 +7,7 @@ import { applyGrowth, auditSettlement, eventPoints, localGrowth, placeOf, promot
 import { addBud, crystallizeBud, eligibleLoops, isEmergenceCatalyzed, localLoopVerdicts, matureFruits, reviewLoops } from "./loops.js";
 import { DISTANT_WORD, drawOutingItem, itemTemplate, itemSeed, placement } from "./outings.js";
 import { branchAnchors, newProfile, prepareResonance, recordResearch, researchFor, settleCradle } from "./profile-v3.js";
-import { pressBand } from "./readings.js";
+import { hydBand, pressBand } from "./readings.js";
 import { parseGame, prepareSceneSettlement, validBeat, validBrewingEntry, validJournal, validSceneBrief, validScript } from "./save-v3.js";
 import { prepareScene, sceneBeats, sceneContext, sceneLocation, sceneSelection } from "./scenes-v3.js";
 import { AIR, ROOMS, basePressure, briefOf, capOf, startNewRun as initialV2 } from "./state.js";
@@ -28,6 +28,7 @@ function newRun(runIndex, profile, coreIds, nursery) {
         runIndex, slice: DEMO_START_SLICE, cycle: cycleOfV3(DEMO_START_SLICE), phase: base.phase, vitals: base.vitals, air: base.air,
         seasonBrief: briefOf(DEMO_START_SLICE), inspiration: 0, inspirationSpent: 0, inspirationCarried: 0, inspirationBonus: 0, institute: base.institute,
         web: newWeb(nursery), turn: null, items: [], snapshots: [], history: [], peakNodes: base.peakNodes, caseRecalled: false,
+        companionship: DEFAULT_COMPANIONSHIP,
         cradle: coreIds.map(coreId => ({ coreId, status: 'submerged', usedAnchors: [] })),
         research: researchFor(profile), review: null, lastDecay: null, ending: null,
     };
@@ -130,7 +131,10 @@ export function soloOuting(state, dest, rules) {
                 web = seedCompanion(web, catalyst.hostId, catalyst.nodeId);
         }
     }
-    next = updateRun(withWeb(next, web), { items: [...next.run.items, item] });
+    next = updateRun(withWeb(next, web), {
+        items: [...next.run.items, item],
+        companionship: clampCompanionship(companionshipOf(next.run) + 10),
+    });
     if (rules === 'narrative' && !next.run.activeEventCue) {
         const cue = itemEventCue(next, item.templateId, item.room);
         if (cue)
@@ -586,8 +590,13 @@ export function settleSlice(state, growth, floorId, onEpisode) {
     const firstInsight = !run.web.completedLoops.length && web.completedLoops.length > 0;
     const milestone = firstInsight || promotedBetween(run.web, web);
     const bonus = run.inspirationBonus + Number(milestone) + (settlement?.inspirationDelta ?? 0);
+    const decisions = turn.decisions ?? [];
+    const recognizedNow = (next.run.recognitions?.length ?? 0) > (run.recognitions?.length ?? 0);
+    const companionshipGain = (decisions.length >= 2 ? 10 : 0) + (decisions.some(d => d.custom) ? 8 : 0) +
+        (gained.length > 0 || recognizedNow || milestone ? 8 : 0);
     const settled = updateRun(withWeb(next, web), {
         inspirationBonus: bonus, inspiration: Math.max(0, inspirationSupply({ ...run, inspirationBonus: bonus }) - run.inspirationSpent),
+        companionship: clampCompanionship(companionshipOf(next.run) + companionshipGain),
         phase: 'settle', activeEventCue: undefined, turn: { ...turn, ...(episodes && { settlement }), ...(resonance && { resonance }), growthQuota: quota }, snapshots: [...run.snapshots, { ...memory, location: sceneLocation(turn), replay }],
         history: [...run.history, { ...memory, ...(turn.presentedItemId !== undefined && { presentedItemId: turn.presentedItemId }), choice: choice.label, gained, lost, changes,
                 ...(item ? { itemId: item.id } : {}) }],
@@ -621,24 +630,115 @@ export function collectEligibleLoops(state, source = 'local') {
     const ids = [...new Set(candidates.flatMap(loop => loop.nodeIds))];
     return { place: selectedPlace(run), candidates, nodes: ids.map(id => readStar(run.web, run.web.nodes[id])) };
 }
+export const DEFAULT_COMPANIONSHIP = 40;
+export const clampCompanionship = (value) => Math.max(0, Math.min(100, Math.round(value)));
+export const companionshipOf = (run) => typeof run.companionship === 'number' && Number.isFinite(run.companionship) ? clampCompanionship(run.companionship) : DEFAULT_COMPANIONSHIP;
+export const PROACTIVE_GREET_REASONS = ['season', 'hover_glass', 'outing_return', 'after_scene'];
+const proactiveGreetLabels = {
+    season: '（新的观测切面开始，Yuma 走回观察窗前）',
+    hover_glass: '（Yuma 把手静静停在观察窗玻璃外侧没有移开）',
+    outing_return: '（Yuma 独自出门带回新信物，回到观察窗前）',
+    after_scene: '（本季相处刚结束，Yuma 回到观察窗前）',
+};
+const proactiveLabelSet = new Set(Object.values(proactiveGreetLabels));
 export function recordWhisper(state, input, reply) {
     if (!['brief', 'choose', 'web_step'].includes(state.run.phase) || state.run.turn?.seasonEndRequested || typeof input !== 'string' ||
         !input.trim() || typeof reply !== 'string' || !reply.trim())
         return state;
-    return updateRun(state, { whispersThisSlice: [...(state.run.whispersThisSlice ?? []), { input, reply }] });
+    const playerCount = (state.run.whispersThisSlice ?? []).filter(entry => !proactiveLabelSet.has(entry.input)).length;
+    const gain = playerCount < 2 ? 14 : 6;
+    return updateRun(state, {
+        companionship: clampCompanionship(companionshipOf(state.run) + gain),
+        whispersThisSlice: [...(state.run.whispersThisSlice ?? []), { input, reply }],
+    });
 }
-export const PROACTIVE_GREET_REASONS = ['season', 'hover_glass'];
-const proactiveGreetLabels = {
-    season: '（新的观测切面开始，Yuma 走回观察窗前）',
-    hover_glass: '（Yuma 把手静静停在观察窗玻璃外侧没有移开）',
-};
+export function proactiveSlotsOf(run) {
+    if (run.proactiveGreetSlots && run.proactiveGreetSlots.slice === run.slice)
+        return run.proactiveGreetSlots;
+    return { slice: run.slice, ...(run.proactiveGreetSlice === run.slice ? { pre: true } : {}) };
+}
+export function canProactiveGreet(run, reason) {
+    if (!PROACTIVE_GREET_REASONS.includes(reason) || run.seasonEndRequested || run.turn?.seasonEndRequested)
+        return false;
+    const slots = proactiveSlotsOf(run);
+    switch (reason) {
+        case 'season':
+            return actionPhase(run.phase) && !slots.pre;
+        case 'hover_glass':
+            return (actionPhase(run.phase) && !slots.pre) || (run.phase === 'web_step' && !slots.post);
+        case 'outing_return':
+            return actionPhase(run.phase) && !slots.outing && run.items.some(item => item.mode === 'solo' && item.slice === run.slice);
+        case 'after_scene':
+            return run.phase === 'web_step' && !slots.post && run.history.some(entry => entry.slice === run.slice);
+    }
+}
+function proactiveRoll(runIndex, slice, reason) {
+    const key = `${runIndex}:${slice}:${reason}`;
+    let h = 0x811c9dc5;
+    for (let i = 0; i < key.length; i++) {
+        h ^= key.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+    }
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+    return (h >>> 0) / 0x100000000;
+}
+export function shouldProactiveGreet(run, reason) {
+    if (!canProactiveGreet(run, reason))
+        return { trigger: false, probability: 0, pity: false };
+    if (reason === 'hover_glass' || reason === 'outing_return')
+        return { trigger: true, probability: 1, pity: false };
+    const hyd = hydBand(run.vitals);
+    const press = pressBand(run.vitals);
+    let score = companionshipOf(run);
+    if ((hyd === 'brim' || hyd === 'steady') && (press === 'calm' || press === 'lively'))
+        score += 8;
+    if (hyd === 'parched' || press === 'strained')
+        score -= 18;
+    if (hyd === 'critical' || press === 'overload')
+        score -= 30;
+    if (run.cycle >= 7)
+        score -= 15;
+    if (reason === 'after_scene')
+        score += 6;
+    const normalized = Math.max(0, Math.min(100, score)) / 100;
+    let probability = 0.25 + normalized * (0.78 - 0.25);
+    let prevSlice;
+    for (let i = run.history.length - 1; i >= 0; i--) {
+        if (run.history[i].slice < run.slice) {
+            prevSlice = run.history[i].slice;
+            break;
+        }
+    }
+    const slots = proactiveSlotsOf(run);
+    const lastGreetSlice = run.proactiveGreetSlice ?? 0;
+    const quietTwoSlots = prevSlice !== undefined && lastGreetSlice < prevSlice && (reason === 'season' || !slots.pre);
+    const pity = quietTwoSlots && hyd !== 'critical' && press !== 'overload';
+    if (pity)
+        probability = Math.max(probability, 0.86);
+    const roll = proactiveRoll(run.runIndex, run.slice, reason);
+    return { trigger: roll < probability, probability, pity };
+}
 export function recordProactiveWhisper(state, reason, reply) {
     const { run } = state;
-    if (!['brief', 'choose', 'web_step'].includes(run.phase) || run.turn?.seasonEndRequested || run.proactiveGreetSlice === run.slice ||
-        !PROACTIVE_GREET_REASONS.includes(reason) || typeof reply !== 'string' || !reply.trim())
+    if (!canProactiveGreet(run, reason) || typeof reply !== 'string' || !reply.trim())
         return state;
+    const prev = proactiveSlotsOf(run);
+    const isPre = reason === 'season' || (reason === 'hover_glass' && run.phase !== 'web_step');
+    const isPost = reason === 'after_scene' || (reason === 'hover_glass' && run.phase === 'web_step');
+    const slots = {
+        ...prev,
+        ...(isPre ? { pre: true } : {}),
+        ...(isPost ? { post: true } : {}),
+        ...(reason === 'outing_return' ? { outing: true } : {}),
+    };
     return updateRun(state, {
-        proactiveGreetSlice: run.slice,
+        proactiveGreetSlots: slots,
+        ...(isPre || isPost ? { proactiveGreetSlice: run.slice } : {}),
+        ...(reason === 'hover_glass' ? { companionship: clampCompanionship(companionshipOf(run) + 4) } : {}),
         whispersThisSlice: [...(run.whispersThisSlice ?? []), { input: proactiveGreetLabels[reason], reply: reply.trim() }],
     });
 }
@@ -735,6 +835,10 @@ export function advanceSlice(state, input) {
         if (ctx)
             next = reviewLoops(next, ctx.place, ctx.candidates, input ?? localLoopVerdicts(ctx));
     }
+    if (next.run.proactiveGreetSlots !== undefined) {
+        const { proactiveGreetSlots: _, ...withoutSlots } = next.run;
+        next = { ...next, run: withoutSlots };
+    }
     if (run.slice === 42)
         return updateRun(next, { phase: 'summary', turn: null, activeEventCue: undefined, whispersThisSlice: undefined });
     const slice = run.slice + 1;
@@ -748,6 +852,8 @@ export function advanceSlice(state, input) {
         auditSettlement('inspirationDelta', 'invalid inspiration amount');
     const supply = { cycle, air: run.air, inspirationCarried: carryForward(run),
         inspirationBonus: Number(earnedPromotionBonus) + (validInspirationDelta(delta) ? delta : 0) };
-    return withSliceCue(updateRun(next, { slice, ...supply, phase: 'brief', turn: null, review: null, vitals, ...(run.whispersThisSlice ? { whispersThisSlice: [] } : {}),
+    return withSliceCue(updateRun(next, { slice, ...supply, phase: 'brief', turn: null, review: null, vitals,
+        companionship: clampCompanionship(Math.round(companionshipOf(next.run) * 0.65 + 10)),
+        ...(run.whispersThisSlice ? { whispersThisSlice: [] } : {}),
         seasonBrief: briefOf(slice), inspiration: inspirationSupply(supply), inspirationSpent: 0 }));
 }

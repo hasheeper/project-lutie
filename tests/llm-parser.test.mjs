@@ -244,4 +244,32 @@ test('writer parser supports npc beats with custom name, silhouette presence and
   assert.equal(validBeat({ speaker: 'npc', name: '访客', silhouette: 'bad', text: 'hi', expression: 'calm' }), false);
 });
 
+test('parseWhisper supports up to two breathing lutie segments, deduplicates identical followUp, and rejects unclosed tags', () => {
+  const two = parseWhisper(
+    '<lutie>刚才门响了一下，你带了什么回来吗？</lutie>' +
+    '<lutie>水面上好像飘过来一点不一样的味道。</lutie>' +
+    '<cue expr="curious" body="peek" glow="pulse" water="ripple" glass="false"/>',
+  );
+  assert.deepEqual(two, {
+    text: '刚才门响了一下，你带了什么回来吗？',
+    followUp: '水面上好像飘过来一点不一样的味道。',
+    expression: 'curious',
+    body: 'peek',
+    glow: 'pulse',
+    water: 'ripple',
+    glassTouch: false,
+  });
+
+  const three = parseWhisper('<lutie>第一句。</lutie><lutie>第二句。</lutie><lutie>第三句会被截断。</lutie>');
+  assert.equal(three.text, '第一句。');
+  assert.equal(three.followUp, '第二句。');
+
+  const duplicate = parseWhisper('<lutie>你在呀。</lutie><lutie>你在呀。</lutie>');
+  assert.equal(duplicate.text, '你在呀。');
+  assert.equal(duplicate.followUp, undefined);
+
+  assert.throws(() => parseWhisper('<lutie>第一句。</lutie><lutie>忘了闭合'), SyntaxError);
+});
+
+
 

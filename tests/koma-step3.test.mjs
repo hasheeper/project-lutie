@@ -40,7 +40,7 @@ function fixture() {
     state=app.state.parse(JSON.parse(JSON.stringify(app.apply(state,action,payload,'floor-'+id,prepared,id).state)));
     return state.game.run;
   }
-  return {issue,calls,get run(){return state.game.run}};
+  return {issue,calls,get run(){return state.game.run},get state(){return state}};
 }
 test('Hosted carry outings lock one paid script and one local decision through checkpoint restores',()=>{
   const start=app.initial();
@@ -368,3 +368,133 @@ test('NPC beats preserve speaker name and silhouette across opening, chat histor
   assert.match(historyMsgs, /研究所收发员：Yuma，这是档案室托我转交的回执。/);
   assert.doesNotMatch(historyMsgs, /露缇：Yuma，这是档案室托我转交的回执。/);
 });
+
+test('whisper routes to writer profile with anti-cliche guidance while review stays on fast and close preserves full cue template', async () => {
+  const { reviewAssembly } = await import('../src/koma-app/text-pipeline.ts');
+  const f = fixture();
+  const whisperAssembly = app.agent.projectWriter(
+    f.state,
+    { action: 'whisper', payload: { input: '听得见吗？' } },
+    { presetId: 'whisper', mode: 'whisper', decision: 'whisper', brief: null },
+  );
+  assert.equal(whisperAssembly.preset.generationProfileRef, 'whisper_writer');
+  assert.ok(whisperAssembly.preset.sequence.some(n => n.id === 'whisper-anti-cliche'));
+
+  const reviewSpec = reviewAssembly(f.run, 'water');
+  assert.equal(reviewSpec.preset.generationProfileRef, 'fast');
+
+  await f.issue('enterScene', { room: 'dining' }, 'enter-cue-check');
+  await f.issue('openScene', {}, 'open-cue-check');
+  const closeAssembly = app.agent.projectWriter(
+    f.state,
+    { action: 'respondScene', payload: { pick: { kind: 'close' } } },
+    { presetId: 'close', mode: 'close', decision: 'close', brief: null },
+  );
+  assert.match(closeAssembly.format, /body="rest" glow="steady"/);
+  const tail = closeAssembly.preset.sequence.find(n => n.id === 'direction');
+  assert.match(tail?.text ?? '', /每幕保留完整表演差分/);
+});
+
+test('proactive whisper supports outing_return sensory masking, pre/outing/post three slots, two-segment followUp, and hidden companionship probability', async () => {
+  const { canProactiveGreet, shouldProactiveGreet, companionshipOf } = await import('../src/game/engine-v3.ts');
+  const { displayReading } = await import('../src/koma-app/text-pipeline.ts');
+  const f = fixture();
+  assert.equal(companionshipOf(f.run), 40);
+
+  // Before solo outing or scene settle, outing_return and after_scene are unavailable
+  await assert.rejects(f.issue('greetWhisper', { reason: 'outing_return' }, 'no-outing'));
+  await assert.rejects(f.issue('greetWhisper', { reason: 'after_scene' }, 'no-after'));
+
+  // Use the pre-scene slot first (season)
+  await f.issue('greetWhisper', { reason: 'season' }, 'greet-pre', {
+    raw: '<lutie>水里今天很安静，你来了。</lutie><cue expr="happy" body="peek"/>',
+  });
+  assert.equal(f.run.proactiveGreetSlots?.pre, true);
+  await assert.rejects(f.issue('greetWhisper', { reason: 'hover_glass' }, 'dup-pre'));
+
+  // Player whispers and solo outing raise hidden companionship; outing_return unlocks its own independent slot
+  await f.issue('whisper', { input: '我去法叶街转一圈马上回来。' }, 'w-1', { raw: '<lutie>好，我会听着门响。</lutie>' });
+  assert.equal(f.run.companionship, 54);
+  await f.issue('departOuting', { dest: 'street', mode: 'solo' }, 'solo-1');
+  assert.equal(f.run.companionship, 64);
+  const soloItem = f.run.items.at(-1);
+  assert.ok(soloItem && soloItem.mode === 'solo');
+
+  const twoBeatRaw =
+    '<lutie>刚才听见门响了一下，你手里带着什么回来啦？</lutie>' +
+    '<lutie>隔着玻璃好像都飘过来一点不一样的味道。</lutie>' +
+    '<cue expr="curious" body="peek" glow="pulse" water="ripple" glass="false"/>';
+  await f.issue('greetWhisper', { reason: 'outing_return' }, 'greet-outing', { raw: twoBeatRaw });
+  const outingMessages = f.calls.at(-1).messages.map(m => m.content).join('\n');
+  // Strict unrecognized item masking: template name / id must never leak to Writer
+  assert.ok(!outingMessages.includes(soloItem.name), `unrecognized item name leaked: ${soloItem.name}`);
+  if (soloItem.templateId) assert.ok(!outingMessages.includes(soloItem.templateId));
+  assert.match(outingMessages, /绝不要凭空猜出还没人教过你的正式名称/);
+  assert.equal(f.run.proactiveGreetSlots?.outing, true);
+  assert.equal(
+    f.run.whispersThisSlice.at(-1).reply,
+    '刚才听见门响了一下，你手里带着什么回来啦？ 隔着玻璃好像都飘过来一点不一样的味道。',
+  );
+  // Duplicate outing_return in same slice rejected
+  await assert.rejects(f.issue('greetWhisper', { reason: 'outing_return' }, 'dup-outing', { raw: twoBeatRaw }));
+
+  // displayReading renders 2 blocks for followUp whisper
+  const blocks = displayReading('whisper', {
+    text: '第一句。',
+    followUp: '第二句。',
+    expression: 'curious',
+  });
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].text, '第一句。');
+  assert.equal(blocks[1].text, '第二句。');
+
+  // Complete a multi-turn custom-input scene so companionship rises and after_scene post slot unlocks
+  await f.issue('enterScene', { room: 'dining' }, 'enter-post');
+  await f.issue('openScene', {}, 'open-post');
+  await f.issue('respondScene', { pick: { kind: 'custom', text: '把杯子轻轻推近一点' } }, 'turn-custom-1');
+  await f.issue('respondScene', { pick: { kind: 'close' } }, 'close-post');
+  await f.issue('commit_scene_settlement', { decisionId: 'close-post' }, 'settle-post');
+  await f.issue('completeScene', { decisionId: 'close-post' }, 'done-post');
+  await f.issue('openSceneWeb', {}, 'web-post');
+  assert.ok(f.run.companionship > 64);
+  assert.equal(canProactiveGreet(f.run, 'after_scene'), true);
+
+  // ProjectView keeps companionship out of public HUD while giving chamber proactive slots
+  const view = app.projectView(f.state);
+  assert.equal('companionship' in view.hud, false);
+  assert.equal(view.chamber.companionship, f.run.companionship);
+  assert.equal(view.chamber.proactiveGreetSlots?.outing, true);
+
+  await f.issue('greetWhisper', { reason: 'after_scene' }, 'greet-post', {
+    raw: '<lutie>刚才那会儿，水里的光一直在跟着晃。</lutie><cue expr="calm" body="sway" water="warm"/>',
+  });
+  assert.equal(f.run.proactiveGreetSlots?.post, true);
+  await assert.rejects(f.issue('greetWhisper', { reason: 'after_scene' }, 'dup-post'));
+  await assert.rejects(f.issue('greetWhisper', { reason: 'hover_glass' }, 'dup-post-hover'));
+
+  // Advancing slice decays companionship and resets per-slice proactive slots
+  const beforeAdvance = f.run.companionship;
+  await f.issue('finishSceneSeasonLocally', {}, 'next-slice');
+  assert.equal(f.run.companionship, Math.round(beforeAdvance * 0.65 + 10));
+  assert.equal(f.run.proactiveGreetSlots, undefined);
+  assert.equal(canProactiveGreet(f.run, 'season'), true);
+
+  // Deterministic probability bounds & 2-quiet-slot pity bump (0.86)
+  const quietRun = {
+    ...f.run,
+    slice: f.run.slice + 1,
+    companionship: 10,
+    proactiveGreetSlice: f.run.slice - 1,
+    proactiveGreetSlots: undefined,
+    history: [...f.run.history, { slice: f.run.slice, room: 'dining', nodeId: 'water', quote: '光', anchorKeys: [], choice: '看', gained: [], lost: [], changes: [] }],
+  };
+  const pityCheck = shouldProactiveGreet(quietRun, 'season');
+  assert.equal(pityCheck.pity, true);
+  assert.equal(pityCheck.probability, 0.86);
+  assert.deepEqual(shouldProactiveGreet(quietRun, 'season'), pityCheck);
+
+  const normalCheck = shouldProactiveGreet({ ...quietRun, proactiveGreetSlice: f.run.slice }, 'season');
+  assert.equal(normalCheck.pity, false);
+  assert.ok(normalCheck.probability >= 0.25 && normalCheck.probability <= 0.78);
+});
+

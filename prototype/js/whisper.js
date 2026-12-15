@@ -1,3 +1,4 @@
+import { canProactiveGreet, shouldProactiveGreet } from './runtime/game/engine-v3.js';
 import { hydBand, pressBand } from './runtime/game/readings.js';
 import { LocalWhisperProvider } from './runtime/game/whisper.js';
 
@@ -23,10 +24,13 @@ function firstCharacters(value, limit) {
 let state = 'idle', session = 0, timer, composing = false;
 let previousLine = '', lastSend = -Infinity, sent = [], recent = [];
 let place, slice, previousFocus, touchingGlass = false;
-let proactiveActive = false, proactiveTicket = null, proactiveInFlightSlice = null;
+let proactiveActive = false, proactiveTicket = null, proactiveInFlightKey = null;
+let proactiveDelayTimer = 0, proactiveDelayKey = '';
+const checkedProactiveKeys = new Set();
+const attemptedProactiveKeys = new Set();
 const MAX_QUEUE = 6;
 const whisperQueue = [];
-let queueCompose = false, replyDone = false, pendingHoldMs = 3600;
+let queueCompose = false, replyDone = false, waitingFollowUp = false, pendingHoldMs = 3600;
 const effects = new Set();
 
 const canQueue = () => ['sending', 'listening', 'responding'].includes(state);
@@ -44,12 +48,21 @@ function normalizeInput(raw) {
   return online?.enabled() ? value : firstCharacters(value.trim(), 28).join('');
 }
 
+function clearProactiveDelay() {
+  if (proactiveDelayTimer) {
+    clearTimeout(proactiveDelayTimer);
+    proactiveDelayTimer = 0;
+  }
+  proactiveDelayKey = '';
+}
+
 function abortProactive() {
+  clearProactiveDelay();
   if (proactiveTicket) {
     proactiveTicket.abort();
     proactiveTicket = null;
   }
-  proactiveInFlightSlice = null;
+  proactiveInFlightKey = null;
 }
 
 function available() {
@@ -97,7 +110,10 @@ function change(next) {
   for (const animation of effects) animation.cancel();
   effects.clear();
   letters.replaceChildren();
-  if (next !== 'responding') replyDone = false;
+  if (next !== 'responding') {
+    replyDone = false;
+    waitingFollowUp = false;
+  }
   if (next === 'error_frozen' && queueCompose) {
     queueCompose = false;
     delete dialog.dataset.whisperCompose;
@@ -139,16 +155,58 @@ function restore(giveFocus = false) {
     (previousFocus?.matches('button') && previousFocus.isConnected && !previousFocus.hidden ? previousFocus : fallback).focus({preventScroll:true});
   }
 }
+function scheduleAutoProactive() {
+  if (!online?.enabled() || !online.prepareProactive || state !== 'idle' || proactiveTicket || !available() || L.Shore.place()) {
+    clearProactiveDelay();
+    return;
+  }
+  const run = game.get();
+  const epoch = online.epoch();
+  const outingKey = `${epoch}:${run.slice}:outing_return`;
+  if (canProactiveGreet(run, 'outing_return') && !attemptedProactiveKeys.has(outingKey)) {
+    if (proactiveDelayKey !== outingKey) {
+      clearProactiveDelay();
+      proactiveDelayKey = outingKey;
+      proactiveDelayTimer = setTimeout(() => {
+        proactiveDelayTimer = 0;
+        proactiveDelayKey = '';
+        void requestProactive('outing_return');
+      }, motion.matches ? 150 : 650);
+    }
+    return;
+  }
+  const afterKey = `${epoch}:${run.slice}:after_scene`;
+  if (canProactiveGreet(run, 'after_scene') && !checkedProactiveKeys.has(afterKey)) {
+    if (!shouldProactiveGreet(run, 'after_scene').trigger) {
+      checkedProactiveKeys.add(afterKey);
+      clearProactiveDelay();
+      return;
+    }
+    if (proactiveDelayKey !== afterKey) {
+      clearProactiveDelay();
+      proactiveDelayKey = afterKey;
+      proactiveDelayTimer = setTimeout(() => {
+        proactiveDelayTimer = 0;
+        proactiveDelayKey = '';
+        void requestProactive('after_scene', { force: true });
+      }, motion.matches ? 300 : 1800);
+    }
+    return;
+  }
+  clearProactiveDelay();
+}
 function sync() {
-  if (state === 'error_frozen') { paint(); return; }
-  if (proactiveTicket && (!available() || L.Shore.place() || (proactiveInFlightSlice !== null && proactiveInFlightSlice !== game.get().slice))) {
+  if (state === 'error_frozen') { clearProactiveDelay(); paint(); return; }
+  const currentSlice = game.get().slice;
+  if (proactiveTicket && (!available() || L.Shore.place() || (proactiveInFlightKey !== null && !proactiveInFlightKey.includes(`:${currentSlice}:`)))) {
     abortProactive();
   }
-  if (state !== 'idle' && (!available() || slice !== game.get().slice || place !== L.Shore.place())) restore();
-  else if (whisperQueue.length && (!available() || whisperQueue[0].epoch !== online?.epoch() || whisperQueue[0].slice !== game.get().slice || whisperQueue[0].place !== L.Shore.place())) {
+  if (state !== 'idle' && (!available() || slice !== currentSlice || place !== L.Shore.place())) restore();
+  else if (whisperQueue.length && (!available() || whisperQueue[0].epoch !== online?.epoch() || whisperQueue[0].slice !== currentSlice || whisperQueue[0].place !== L.Shore.place())) {
     clearQueue();
   }
   paint();
+  scheduleAutoProactive();
 }
 function open() {
   if (!available() || state !== 'idle') return;
@@ -302,7 +360,9 @@ function settle() {
 }
 function playReply(result, live, holdMs = 3600) {
   replyDone = false;
+  waitingFollowUp = false;
   pendingHoldMs = holdMs;
+  const followUp = typeof result.followUp === 'string' && result.followUp.trim() ? result.followUp.trim() : '';
   if (!queueCompose) name.textContent = 'LUTIE';
   change('responding');
   L.setThinking?.(false);
@@ -311,24 +371,51 @@ function playReply(result, live, holdMs = 3600) {
   L.setExpression?.(result.expression, {body:result.body, glassTouch:touchingGlass,
     pulse:!motion.matches && result.glow==='pulse', quietBody:motion.matches, holdMs:2500});
   if (!place && !motion.matches && result.water && result.water!=='none') L.Water.whisper(result.water);
-  L.Hud.say('whisper',{text:result.text,quietMood:true,onComplete() {
+  const finishAll = () => {
+    waitingFollowUp = false;
     if (!live()) return;
     replyDone = true;
     if (queueCompose) return;
     timer = setTimeout(settle, whisperQueue.length ? (motion.matches ? 0 : 900) : holdMs);
+  };
+  L.Hud.say('whisper',{text:result.text,quietMood:true,onComplete() {
+    if (!live()) return;
+    if (followUp && !whisperQueue.length) {
+      waitingFollowUp = true;
+      timer = setTimeout(() => {
+        waitingFollowUp = false;
+        if (!live()) return;
+        if (whisperQueue.length) {
+          finishAll();
+          return;
+        }
+        L.Hud.say('whisper', { text: followUp, quietMood: true, onComplete: finishAll });
+      }, motion.matches ? 300 : 1400);
+      return;
+    }
+    finishAll();
   }});
 }
-async function requestProactive(reason) {
+async function requestProactive(reason, { force = false } = {}) {
   if (!online?.enabled() || !online.prepareProactive) return false;
   if (state !== 'idle' || proactiveTicket || !available() || L.Shore.place()) return false;
   const run = game.get();
-  if (!['brief','choose','web_step'].includes(run.phase) || run.seasonEndRequested || run.turn?.seasonEndRequested) return false;
-  if (run.proactiveGreetSlice === run.slice || proactiveInFlightSlice === run.slice) return false;
+  if (!canProactiveGreet(run, reason)) return false;
   const startSlice = run.slice;
   const startEpoch = online.epoch();
+  const key = `${startEpoch}:${startSlice}:${reason}`;
+  if (proactiveInFlightKey === key) return false;
+  if ((reason === 'season' || reason === 'after_scene') && !force) {
+    if (checkedProactiveKeys.has(key)) return false;
+    checkedProactiveKeys.add(key);
+    if (!shouldProactiveGreet(run, reason).trigger) return false;
+  }
+  if (reason === 'after_scene') checkedProactiveKeys.add(key);
+  if (reason === 'outing_return') attemptedProactiveKeys.add(key);
+  clearProactiveDelay();
   const controller = new AbortController();
   proactiveTicket = controller;
-  proactiveInFlightSlice = startSlice;
+  proactiveInFlightKey = key;
   try {
     const send = online.prepareProactive(reason);
     const receipt = await send(controller.signal);
@@ -349,7 +436,7 @@ async function requestProactive(reason) {
     return false;
   } finally {
     if (proactiveTicket === controller) proactiveTicket = null;
-    if (proactiveInFlightSlice === startSlice) proactiveInFlightSlice = null;
+    if (proactiveInFlightKey === key) proactiveInFlightKey = null;
   }
 }
 function sendInput(rawInput) {
@@ -437,9 +524,10 @@ function sendInput(rawInput) {
       if (!live('listening')) return;
       const {reply: result, diagnostic} = response.value;
       if (connected && online.gate) online.gate.record(diagnostic,token,input);
-      game.recordWhisper?.(input,result.text);
+      const combined = result.followUp?.trim() ? `${result.text.trim()} ${result.followUp.trim()}` : result.text;
+      game.recordWhisper?.(input, combined);
       if (!live('listening')) return;
-      if (!connected) recent = [...recent.slice(-5), result.text];
+      if (!connected) recent = [...recent.slice(-5), combined];
       playReply(result,()=>live('responding'));
     }, 720);
   }, motion.matches ? 0 : 600);
@@ -474,7 +562,8 @@ function queueWhisper(raw) {
     return drainQueue();
   }
   if (!enqueue(input)) return false;
-  if (state === 'responding' && replyDone && !queueCompose) {
+  if (state === 'responding' && (replyDone || waitingFollowUp) && !queueCompose) {
+    waitingFollowUp = false;
     clearTimeout(timer);
     if (motion.matches) settle();
     else timer = setTimeout(settle, 480);
@@ -535,7 +624,12 @@ L.Shore.on(sync);
 L.store.on('mode',sync,true);
 L.store.on('view',sync,true);
 game.subscribe(sync);
-online?.onReset(() => { restore(); recent = []; sent = []; lastSend = -Infinity; });
+online?.onReset(() => {
+  restore();
+  checkedProactiveKeys.clear();
+  attemptedProactiveKeys.clear();
+  recent = []; sent = []; lastSend = -Infinity;
+});
 online?.onExternalReply?.(result=>{
   if (!available() || !['idle','error_frozen','responding'].includes(state)) return;
   restore();

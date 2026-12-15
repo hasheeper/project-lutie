@@ -68,7 +68,18 @@ export function normalizeBeat(attrs, text) {
 }
 export function parseWhisper(text) {
     const cueMatch = /<cue(?=[\s/>])([^>]*?)(?:\/>|>([\s\S]*?)<\/cue\s*>)/i.exec(text);
-    let body = /<lutie\s*>([\s\S]*?)<\/lutie\s*>/i.exec(text)?.[1].trim();
+    const openCount = [...text.matchAll(/<lutie\s*>/gi)].length;
+    const closeCount = [...text.matchAll(/<\/lutie\s*>/gi)].length;
+    const lutieBlocks = [...text.matchAll(/<lutie\s*>([\s\S]*?)<\/lutie\s*>/gi)]
+        .map(m => m[1].trim())
+        .filter(Boolean);
+    if ((openCount || closeCount) && (openCount !== closeCount || !lutieBlocks.length)) {
+        throw new SyntaxError('低语正文缺失或损坏。');
+    }
+    let body = lutieBlocks[0];
+    let followUp = lutieBlocks[1];
+    if (followUp && followUp === body)
+        followUp = undefined;
     if (!body && cueMatch && !/<\/?lutie\b/i.test(text)) {
         const bare = text
             .replace(/<exp-think\b[^>]*>[\s\S]*?<\/exp-think\s*>/gi, '')
@@ -77,7 +88,8 @@ export function parseWhisper(text) {
         if (bare && !/<\/?(?:lutie|cue|think|exp-think|beat)\b|[<>]/i.test(bare))
             body = bare;
     }
-    if (!body || /<\/?(?:lutie|cue|think|exp-think|beat)\b/i.test(body))
+    const badTag = /<\/?(?:lutie|cue|think|exp-think|beat)\b/i;
+    if (!body || badTag.test(body) || (followUp && badTag.test(followUp)))
         throw new SyntaxError('低语正文缺失或损坏。');
     const cue = {};
     if (cueMatch) {
@@ -87,8 +99,15 @@ export function parseWhisper(text) {
     }
     const movement = member(BODY_CUES, cue.body);
     const glass = cue.glass ?? cue.glasstouch;
-    return { text: body, expression: member(EXPRESSIONS, cue.expr ?? cue.expression) ?? 'calm', ...(movement && { body: movement }),
-        glow: member(WHISPER_GLOWS, cue.glow) ?? 'steady', water: member(WATERS, cue.water) ?? 'none', glassTouch: glass === 'true' };
+    return {
+        text: body,
+        ...(followUp ? { followUp } : {}),
+        expression: member(EXPRESSIONS, cue.expr ?? cue.expression) ?? 'calm',
+        ...(movement && { body: movement }),
+        glow: member(WHISPER_GLOWS, cue.glow) ?? 'steady',
+        water: member(WATERS, cue.water) ?? 'none',
+        glassTouch: glass === 'true',
+    };
 }
 export function extractXmlBlocks(text, tag) {
     if (!/^[a-z_]+$/i.test(tag))

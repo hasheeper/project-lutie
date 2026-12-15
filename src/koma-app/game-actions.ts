@@ -17,6 +17,7 @@ import {
   requestSeasonEnd,
   advanceSlice,
   claimInstrument,
+  PROACTIVE_GREET_REASONS,
   recordWhisper,
   recordProactiveWhisper,
   type EpisodeObserver,
@@ -62,7 +63,10 @@ const seal = z.strictObject({
   nodeIds:z.array(z.string().min(1)).max(3),
 })
 export const inputSchema = z.strictObject({ input: z.string().refine((x) => !!x.trim()) })
-export const greetReasonSchema = z.strictObject({ reason: z.enum(['season', 'hover_glass']) })
+export const greetReasonSchema = z.strictObject({ reason: z.enum(PROACTIVE_GREET_REASONS) })
+export const whisperReplySchema = z.object({ text: z.string(), followUp: z.string().optional() })
+export const whisperCombinedText = (reply: { text: string; followUp?: string }) =>
+  reply.followUp?.trim() ? `${reply.text.trim()} ${reply.followUp.trim()}` : reply.text.trim()
 export const entrySchema = z.union([
   z.strictObject({room: z.custom<import('../game/state.ts').RoomId>(isRoom), itemId: z.string().min(1).optional()}),
   z.strictObject({budId:z.string().min(1)}),
@@ -264,7 +268,7 @@ export function materialize(
       return recordWhisper(
         game,
         inputSchema.parse(input).input,
-        z.object({ text: z.string() }).parse(prepared).text,
+        whisperCombinedText(whisperReplySchema.parse(prepared)),
       )
     }
     case 'greetWhisper': {
@@ -272,7 +276,7 @@ export function materialize(
       return recordProactiveWhisper(
         game,
         greetReasonSchema.parse(input).reason,
-        z.object({ text: z.string() }).parse(prepared).text,
+        whisperCombinedText(whisperReplySchema.parse(prepared)),
       )
     }
   }

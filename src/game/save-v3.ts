@@ -310,6 +310,11 @@ function validEnd(end: unknown, stageId?: string): boolean {
       (card.location === undefined || validLocation(card.location)));
 }
 
+function validProactiveSlots(value: unknown, slice: number): boolean {
+  if (!record(value) || !integer(value.slice, 1) || value.slice > slice) return false;
+  return (['pre', 'post', 'outing'] as const).every(key => value[key] === undefined || typeof value[key] === 'boolean');
+}
+
 function validSave(input: unknown): input is GameV3 {
   if (!record(input) || input.version !== 3 || !record(input.run) || !record(input.profile)) return false;
   const { run, profile } = input;
@@ -327,7 +332,9 @@ function validSave(input: unknown): input is GameV3 {
       (run.brewingPool !== undefined && !validPool(run.brewingPool,id => Object.hasOwn((run.web as GameV3['run']['web']).nodes,id))) ||
       (run.whispersThisSlice !== undefined && (!Array.isArray(run.whispersThisSlice) ||
         !run.whispersThisSlice.every(e => record(e) && text(e.input) && text(e.reply)))) ||
-      (run.proactiveGreetSlice !== undefined && (!integer(run.proactiveGreetSlice, 1) || run.proactiveGreetSlice > run.slice))) return false;
+      (run.proactiveGreetSlice !== undefined && (!integer(run.proactiveGreetSlice, 1) || run.proactiveGreetSlice > run.slice)) ||
+      (run.proactiveGreetSlots !== undefined && !validProactiveSlots(run.proactiveGreetSlots, run.slice)) ||
+      (run.companionship !== undefined && (!integer(run.companionship, 0) || run.companionship > 100))) return false;
   const supply = { cycle: run.cycle, air: run.air as keyof typeof AIR,
     inspirationCarried: run.inspirationCarried, inspirationBonus: run.inspirationBonus };
   if (run.inspiration !== Math.max(0, inspirationSupply(supply) - run.inspirationSpent) ||

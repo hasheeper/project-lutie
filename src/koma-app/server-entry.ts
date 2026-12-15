@@ -7,10 +7,10 @@ import { sceneSelection } from '../game/scenes-v3.ts'
 import { endingLocation, endingSheet } from '../game/endings.ts'
 import { ROOM_NAMES, isRoom } from '../game/state.ts'
 import { DESTINATIONS, OUTING_MODES } from '../game/outings.ts'
-import { decision, greetReasonSchema, invalid, materialize, sceneAction, specialTitles } from './game-actions.ts'
+import { decision, greetReasonSchema, invalid, materialize, sceneAction, specialTitles, whisperCombinedText, whisperReplySchema } from './game-actions.ts'
 import { director } from './director.ts'
 import { defineKomaApp, z, loreRef, lensEntry, zoneRef, zoneState, type EpisodeStep, type Json } from '@koma/protocol'
-import { startNewRun, startNextRun, restartObservation, selectAir, addLink, advanceSlice, settleSlice, supplySceneSettlement, readGame, canRecallAtWindow, type GameV3 } from '../game/engine-v3.ts'
+import { startNewRun, startNextRun, restartObservation, selectAir, addLink, advanceSlice, settleSlice, supplySceneSettlement, readGame, canRecallAtWindow, companionshipOf, type GameV3, type ProactiveGreetReason } from '../game/engine-v3.ts'
 import { parseGame } from '../game/save-v3.ts'
 import { guardSceneSettlement, guardSeasonSettlement } from '../llm/cognition-guard.ts'
 const state = z.object({
@@ -74,6 +74,8 @@ function project(state: State) {
       canRecallAtWindow:canRecallAtWindow(run),
       whispersThisSlice: run.whispersThisSlice ?? [],
       proactiveGreetSlice: run.proactiveGreetSlice ?? null,
+      proactiveGreetSlots: run.proactiveGreetSlots ?? null,
+      companionship: companionshipOf(run),
       pendingEnding: pending && {...run.pendingEnding, title:pending.title, visualTheme:pending.visualTheme,
         location:endingLocation(pending), decisionId:localEndingId(state)},
       turn: run.turn ? {
@@ -179,11 +181,17 @@ export const extension = defineKomaApp<State>({
       const carried=next.run.items.find(i=>i.id===turn?.presentedItemId)
       const localClose=action==='respondSceneLocally'
       const responseTurn=action==='respondScene' || localClose
+      const greetDisplayTexts: Record<ProactiveGreetReason, string> = {
+        season: '新季初醒，露缇隔窗打招呼',
+        hover_glass: '在玻璃前静停，露缇贴窗开口',
+        outing_return: '独行带回新信物，露缇游近窗边开口',
+        after_scene: '场后回到窗前，露缇轻声补话',
+      }
       const displayText=action==='enterScene' || action==='openScene' ? '前往'+title+(carried?' · 携带'+carried.name:'') :
         action==='whisper' ? z.object({input:z.string()}).parse(payload).input :
-        action==='greetWhisper' ? (greetReasonSchema.parse(payload).reason === 'hover_glass' ? '在玻璃前静停，露缇贴窗开口' : '新季初醒，露缇隔窗打招呼') :
+        action==='greetWhisper' ? greetDisplayTexts[greetReasonSchema.parse(payload).reason] :
         responseTurn ? turn?.decisions?.at(-1)?.label : undefined
-      const response=action==='whisper' || action==='greetWhisper' ? z.object({text:z.string()}).parse(prepared).text : undefined
+      const response=action==='whisper' || action==='greetWhisper' ? whisperCombinedText(whisperReplySchema.parse(prepared)) : undefined
       let zone = s.zone
       if (entering && floorId && title) {
         zone = {zoneId:floorId, title, zoneTurn:0, injections:[]}
