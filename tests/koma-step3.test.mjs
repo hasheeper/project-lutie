@@ -342,3 +342,29 @@ test('fullSerial routes fixed choices through GM agent lane with double-gated su
   assert.equal(f.calls.at(-1).presetId, 'close');
   assert.equal(f.run.turn.closingDecisionId, 'serial-close');
 });
+
+test('NPC beats preserve speaker name and silhouette across opening, chat history serialization and performance projection', async () => {
+  const f = fixture();
+  const npcRaw = '<beat speaker="npc" name="研究所收发员" silhouette="courier"><text>Yuma，这是档案室托我转交的回执。</text><cue expr="curious" body="peek"/></beat>' +
+    '<beat speaker="lutie"><text>……有人敲门。</text><cue expr="puzzled" body="pause"/></beat>' +
+    '<beat speaker="inner" silhouette="none"><text>收发员放下信封，轻手轻脚地退了出去。</text><cue expr="calm" body="rest"/></beat>' +
+    '<choices>[{"label":"拆开回执看看","hint":"顺手念给她听","tendency":"guide"}]</choices>';
+
+  await f.issue('enterScene', { room: 'living' }, 'enter-npc');
+  const opened = await f.issue('openScene', {}, 'open-npc', { raw: npcRaw });
+  const [npcBeat, lutieBeat, exitBeat] = opened.turn.script.beats;
+  assert.equal(npcBeat.speaker, 'npc');
+  assert.equal(npcBeat.name, '研究所收发员');
+  assert.equal(npcBeat.silhouette, 'courier');
+  assert.equal(lutieBeat.speaker, 'lutie');
+  assert.equal(exitBeat.silhouette, 'none');
+
+  const projected = app.agent.projectPerformance({ beats: opened.turn.script.beats });
+  assert.deepEqual(projected[0], { speaker: 'npc', name: '研究所收发员', text: 'Yuma，这是档案室托我转交的回执。' });
+
+  // Next Writer turn receives chat_history with NPC name prefix instead of mislabeling as Lutie.
+  await f.issue('respondScene', { pick: 0 }, 'continue-npc');
+  const historyMsgs = f.calls.at(-1).messages.map(m => m.content).join('\n');
+  assert.match(historyMsgs, /研究所收发员：Yuma，这是档案室托我转交的回执。/);
+  assert.doesNotMatch(historyMsgs, /露缇：Yuma，这是档案室托我转交的回执。/);
+});

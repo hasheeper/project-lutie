@@ -205,3 +205,43 @@ test('choices parse optional think tone and silently ignore invalid values witho
   assert.throws(() => parseWhisper('<cue expr="calm"/><lutie>未闭合'), SyntaxError);
 });
 
+test('writer parser supports npc beats with custom name, silhouette presence and none dismissal', async () => {
+  const { validBeat } = await import('../src/game/providers.ts');
+  const raw = `<beat speaker="npc" name="法叶街摊主" silhouette="vendor">
+<text>刚烤好的焦糖布丁，还烫手呢。</text>
+<exp-think>陌生人递来热气腾腾的小瓷杯，她好奇歪头盯着杯口白雾。</exp-think>
+<cue expr="curious" body="peek" glow="warm" glass="false"/>
+</beat>
+<beat speaker="lutie">
+<text>……好香。</text>
+<cue expr="yummy" body="nod" glow="warm" glass="false"/>
+</beat>
+<beat speaker="npc" silhouette="unknown_type">
+<text>慢慢拿好，小心别洒了。</text>
+<cue expr="calm"/>
+</beat>
+<beat speaker="inner" silhouette="none">
+<text>摊主笑着朝我们点点头，转身忙下一位客人去了。</text>
+<cue expr="calm" body="rest"/>
+</beat>
+<choices>[{"label":"递给她闻一闻","hint":"轻轻靠近","tendency":"gentle"}]</choices>`;
+
+  const parsed = parseWriterTurn(raw, true, true, false);
+  assert.equal(parsed.kind, 'continue');
+  assert.equal(parsed.beats.length, 4);
+  assert.deepEqual(
+    { speaker: parsed.beats[0].speaker, name: parsed.beats[0].name, silhouette: parsed.beats[0].silhouette },
+    { speaker: 'npc', name: '法叶街摊主', silhouette: 'vendor' },
+  );
+  assert.equal(parsed.beats[2].speaker, 'npc');
+  assert.equal(parsed.beats[2].name, '来客');
+  assert.equal(parsed.beats[2].silhouette, undefined);
+  assert.equal(parsed.beats[3].speaker, 'inner');
+  assert.equal(parsed.beats[3].silhouette, 'none');
+
+  for (const beat of parsed.beats) assert.equal(validBeat(beat), true);
+  assert.equal(validBeat({ speaker: 'npc', name: '   ', text: 'hi', expression: 'calm' }), false);
+  assert.equal(validBeat({ speaker: 'npc', name: '访客', silhouette: 'bad', text: 'hi', expression: 'calm' }), false);
+});
+
+

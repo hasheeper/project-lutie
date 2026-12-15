@@ -52,7 +52,7 @@ export const inspector = {
     settlement:{submit:'commit_scene_settlement', confirm:'completeScene', localSubmit:'finishSceneNotesLocally', legacyQuotePrefix:'留影 · '},
     recapRulesFile:'presentation/scene-recap.json',
   },
-  speakers: { inner: '旁白', lutie: '露缇', yuma: 'Yuma' },
+  speakers: { inner: '旁白', lutie: '露缇', yuma: 'Yuma', npc: '来客' },
   tools: {
     activate_lore_entry:'点亮世界书词条',
     add_zone_note: '追加本场场记',

@@ -152,7 +152,7 @@ Positionnement des personnages :
 
 【协议锁】
    - 停笔点与幕数尺度：先定清顺着玩家方向演到哪一幕才出现真正值得交还选择权的分叉口（或温暖落点），据此自主选择短切（三五幕利落交权）或舒展连演（十来幕一气呵成演透），不必对齐上轮幕数；若抵达值得记住的温暖落点则放慢收气并附 <suggest_close>true</suggest_close>；末尾 <choices> 紧扣停笔处当前话题给出不同行动或回应角度（4～10 字简要意图）
-   - 确认每幕严格使用 <beat speaker="inner|yuma|lutie"><text>...</text><exp-think>...</exp-think><cue .../></beat>，第一人称「我」为 Yuma、对面为露缇，遵循当前房间有无水池与玻璃的条件
+   - 确认每幕严格使用 <beat speaker="inner|yuma|lutie|npc"><text>...</text><exp-think>...</exp-think><cue .../></beat>（仅场景确有外部来客时克制用 npc 并附 name 与可选 silhouette），第一人称「我」为 Yuma、对面为露缇，遵循当前房间有无水池与玻璃的条件
 </planning>`,
   },
 ];
@@ -193,7 +193,7 @@ export function buildTurnAnchor(opts: {
     `当前状态：第 ${turnIndex} 轮互动（第 ${cycle} 年${isEnding ? ' · 终局尾声' : ''}）。`,
     ...(direction ? [`本场焦点小事：${direction}`] : []),
     `节奏与主动权：${cadenceHint}`,
-    '格式锁：先完成两步思维链（法语 <think> → 中文 <planning> 含露缇废案矫正与协议锁）；接着输出 <beat speaker="inner|yuma|lutie"><text>...</text><exp-think>...</exp-think><cue .../></beat>（inner 严禁夹带引号台词且限 1～2 句短句；yuma/lutie 严禁夹带动作描写；严格遵守当前房间「场景」有无水池与玻璃的物理事实）；ongoing 末尾附 2～3 个不同维度（gentle/guide/bold）的 4～10 字简要意图 <choices>（严禁同质化或写细碎动作），closing 末尾只附 <snapshot> 与 <journal>。',
+    '格式锁：先完成两步思维链（法语 <think> → 中文 <planning> 含露缇废案矫正与协议锁）；接着输出 <beat speaker="inner|yuma|lutie|npc"><text>...</text><exp-think>...</exp-think><cue .../></beat>（inner 严禁夹带引号台词且限 1～2 句短句；yuma/lutie/npc 严禁夹带动作描写；仅场景确有外部人物在场时克制用 npc 并附 name 与可选 silhouette；严格遵守当前房间「场景」有无水池与玻璃的物理事实）；ongoing 末尾附 2～3 个不同维度（gentle/guide/bold）的 4～10 字简要意图 <choices>（严禁同质化或写细碎动作），closing 末尾只附 <snapshot> 与 <journal>。',
     '</depth_anchor>',
   ].join('\n');
 }

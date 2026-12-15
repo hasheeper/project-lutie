@@ -302,8 +302,8 @@ export const director: AgentExtension<WorkState> = {
     return lutieState(projected,{...scope, lens:call && sceneLens(state,event)})
   },
   projectPerformance(value) {
-    const reply = value as {beats?: {speaker:string; text:string}[]; text?:string}
-    if (reply?.beats) return reply.beats.map(({speaker,text})=>({speaker,text}))
+    const reply = value as {beats?: {speaker:string; name?:string; text:string}[]; text?:string}
+    if (reply?.beats) return reply.beats.map(({speaker,name,text})=>({speaker,...(name && {name}),text}))
     return reply?.text ?? value
   },
   projectAnchor({game,zone},catalog) {

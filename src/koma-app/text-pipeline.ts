@@ -66,7 +66,7 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
     input:[star.名称, ...star.印象, ...context.共同经历].join('\n'),
   }
 }
-const beatFormat = '<beat speaker="inner|lutie|yuma"><text>正文</text><exp-think>简析</exp-think><cue expr="calm"/></beat> 可多幕交错。'
+const beatFormat = '<beat speaker="inner|lutie|yuma|npc"><text>正文</text><exp-think>简析</exp-think><cue expr="calm"/></beat> 可多幕交错。仅当场景确有外部人物在场搭话（如外出市集/浅滩/研究所，或事件卡明确有来客）时，克制使用 speaker="npc" name="简短称呼" silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"，仅隔门传声可省略 silhouette）；室内双人独处严禁无故加入 NPC。'
 const interactionFormat = '阶段：ongoing。'+beatFormat+'末尾附 <choices>[{"label":"4～10字简要意图","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"}]</choices>（2～3 项，均紧扣当前正在聊的这一个话题，给出不同的行动方式、回应态度或切入角度；think 为玩家选该项后露缇思考回应时的情绪底色；若画面已进入安静余韵，则转为轻声回味或柔和收整）。当眼前这件小事已经抵达值得记住的温暖落点时，放慢收气并在末尾附 <suggest_close>true</suggest_close>。'
 export const formats = {
   whisper:'<lutie>只放露缇说的话</lutie>。可另附 <cue expr="calm" body="peek"/>。',
@@ -134,7 +134,7 @@ export function displayReading(presetId:string, value:Json): ReadingBlock[] {
   return frames.flatMap(frame => {
     if (!frame || typeof frame !== 'object' || Array.isArray(frame) || typeof frame.text !== 'string') return []
     const cues:Record<string,string> = {}
-    for (const key of ['expression','body','glow','water','pulse','glassTouch']) {
+    for (const key of ['name','silhouette','expression','body','glow','water','pulse','glassTouch']) {
       if (Object.hasOwn(frame,key)) cues[key] = typeof frame[key] === 'object' ? JSON.stringify(frame[key]) : String(frame[key])
     }
     return [{speaker:typeof frame.speaker === 'string' ? frame.speaker : 'lutie', text:frame.text,cues}]
@@ -159,9 +159,9 @@ export function serializeHistoryTurn(run:RunV3):WriterAssembly['history'] {
   if (!t?.script) return []
   const turns:WriterAssembly['history']=[]
   let start=0, round=1
-  const speakerLine=(speaker:string, text:string)=>speaker==='inner' ? text : (speaker==='yuma' ? 'Yuma：' : '露缇：') + text
+  const speakerLine=(beat:{speaker:string; name?:string}, text:string)=>beat.speaker==='inner' ? text : (beat.speaker==='yuma' ? 'Yuma：' : beat.speaker==='npc' ? (beat.name || '来客') + '：' : '露缇：') + text
   const append=(end:number)=>{
-    const lines=t.script!.beats.slice(start,end).map(b=>speakerLine(b.speaker, writerText(run,b.text)))
+    const lines=t.script!.beats.slice(start,end).map(b=>speakerLine(b, writerText(run,b.text)))
     if (lines.length) turns.push({role:'assistant',turn:round,content:lines.join('\n')})
     start=end
   }

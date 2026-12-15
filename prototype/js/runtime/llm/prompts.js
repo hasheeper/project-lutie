@@ -84,7 +84,7 @@ Narrative Style:
   - Let Lutie show spontaneous curiosity, tiny everyday misunderstandings, or attention shifting to nearby objects so the scene moves gently forward.
   - Ground every line in tangible physical details (warmth, steam, sound, light, touch, movement).
 Format Hygiene:
-  - Keep narration (<beat speaker="inner">) free of quoted dialogue, and keep spoken lines (<beat speaker="yuma"> / <beat speaker="lutie">) as pure speech without stage brackets.
+  - Keep narration (<beat speaker="inner">) free of quoted dialogue, and keep spoken lines (<beat speaker="yuma"> / <beat speaker="lutie"> / <beat speaker="npc">) as pure speech without stage brackets.
   - Vary rhythm and beat structure from previous turns, ending on a concrete line or visual moment that leaves room for the player.
 </galgame_style>`;
 export const expRule = `<exp_rule>
@@ -94,7 +94,8 @@ export const expRule = `<exp_rule>
    - speaker="inner"：纯旁白与 Yuma 简短念头，保持轻快短句，一幕聚焦一个清晰镜头。
    - speaker="yuma"：Yuma 说出口的纯台词。
    - speaker="lutie"：露缇说出口的纯台词。
-   - inner 与 yuma 幕同样实时驱动露缇立绘——当 Yuma 说话、递东西或室内有动静时，可在当幕通过 <cue> 让露缇做出倾听、歪头或微反应。
+   - speaker="npc"：仅在场景确有外部人物（外出摊主/船员/同僚，或事件卡明确安排的访客）开口时克制使用，需附 name="简短称呼"，在场露面时附 silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"；仅隔门传声可省略 silhouette）。室内双人独处严禁无故塞入 NPC。
+   - inner、yuma 与 npc 幕同样实时驱动露缇立绘——当 Yuma 或来客说话、递东西或室内有动静时，可在当幕通过 <cue> 让露缇做出倾听、歪头或微反应。
 3. 情绪转折即拆幕：连续台词或动作的情绪发生变化时拆成多幕，分别切换表情与动作。
 4. 先正文，后思考，再选差分：每幕依次输出 <text>、<exp-think>（简析即时情绪与选词理由，不向玩家展示）和 <cue .../>（取自 <matrix> 白名单）。
 </exp_rule>`;

@@ -2,7 +2,7 @@ import { choiceHint, bindForecastIntent, tendencyPreview } from './forecast-disp
 import { yearStamp, seasonStamp } from './season-brief.js';
 import { renderLedger, flyLedger, skipLedgerFlight } from './settle-ledger.js';
 import { formatBeatText } from './memory-record.js';
-import { placeNames } from './scene-backgrounds.js';
+import { placeNames, guestArt } from './scene-backgrounds.js';
 import { sceneChoiceIndices } from './runtime/game/providers.js';
 import { sceneSelection } from './runtime/game/scenes-v3.js';
 
@@ -105,17 +105,17 @@ export function installTheatre(L, game, {
       : placeNames[L.Shore.place() || 'pool'] ?? scene().where.replace(/^\d+\s*/, '');
     backlog.querySelector('.dialog-backlog__scene').textContent = place + ' · 第 ' + pad(L.Vitals.get().cycle) + ' 年';
     lines.replaceChildren();
-    const append = (who,text) => {
+      const append = (who, text, name) => {
       const row = document.createElement('p'), label = document.createElement('small');
       row.dataset.speaker = who;
-      label.textContent = { inner: '—', yuma: 'YUMA', lutie: 'LUTIE', choice: '✦ 抉择' }[who];
+      label.textContent = who === 'npc' ? (name || '来客') : { inner: '—', yuma: 'YUMA', lutie: 'LUTIE', choice: '✦ 抉择' }[who];
       row.append(label, document.createTextNode(text));
       lines.append(row);
     };
     for (const [i,b] of beats.slice(0,index+1).entries()) {
       const text = i === index && !ready && phase !== 'choice'
         ? activeSpans.filter(span=>span.classList.contains('is-on')).map(span=>span.textContent).join('') : streamedLines.get(i) ?? fill(b.text);
-      if (text) append(b.speaker, text);
+      if (text) append(b.speaker, text, b.name);
       if (decisions.has(i)) append('choice', decisions.get(i));
     }
     backlogLocked = Array.from(stage.children).filter(el => el !== backlog && el.id !== 'actionConfirm' && !el.inert);
@@ -157,6 +157,7 @@ export function installTheatre(L, game, {
     setHudHidden(false);
   }
   let stage = null;
+  let guestEl = null, guestArtEl = null, guestKey = '';
   let dialogEl = null;
   let dialogSpeakerEl = null;
   let whisperEl = null;
@@ -284,10 +285,40 @@ export function installTheatre(L, game, {
     scheduleAuto();
   }
 
-  function setSpeaker(who) {
+  function setSpeaker(who, name) {
     dialogEl.dataset.speaker = who || 'lutie';
-    const label = who === 'yuma' ? 'YUMA' : 'LUTIE';
+    const label = who === 'yuma' ? 'YUMA' : who === 'npc' ? (name || '来客') : 'LUTIE';
     if (dialogSpeakerEl) dialogSpeakerEl.textContent = label;
+  }
+
+  function resolveGuest(list, upTo) {
+    let key = '';
+    const end = Math.min(upTo, list.length - 1);
+    for (let i = 0; i <= end; i++) {
+      const sil = list[i]?.silhouette;
+      if (sil === 'none') key = '';
+      else if (sil && guestArt[sil]) key = sil;
+    }
+    return key;
+  }
+
+  function setGuest(key, speaking) {
+    if (!guestEl) return;
+    const active = key && guestArt[key] ? key : '';
+    if (!active) {
+      delete stage.dataset.guest;
+      delete stage.dataset.guestFocus;
+      guestEl.classList.remove('is-present', 'is-speaking');
+      return;
+    }
+    if (guestKey !== active) {
+      guestKey = active;
+      guestArtEl.src = guestArt[active];
+    }
+    stage.dataset.guest = active;
+    stage.dataset.guestFocus = speaking ? 'speak' : 'listen';
+    guestEl.classList.add('is-present');
+    guestEl.classList.toggle('is-speaking', !!speaking);
   }
 
   function paintHead() {
@@ -517,6 +548,7 @@ export function installTheatre(L, game, {
     heard = 0;
     lastHeard = 0;
     closeChoices();
+    setGuest('', false);
     setSpeaker('inner');
     L.$$('i', dotsEl).forEach(dot => dot.classList.remove('is-heard'));
     setPhase('prelude');
@@ -593,9 +625,10 @@ export function installTheatre(L, game, {
     presentBeat(beat, instant, () => arrive(beat));
   }
 
-  function presentBeat(beat, instant, onDone) {
+  function presentBeat(beat, instant, onDone, sequence = beats, at = index) {
     setReady(false);
-    setSpeaker(beat.speaker);
+    setSpeaker(beat.speaker, beat.name);
+    setGuest(resolveGuest(sequence, at), beat.speaker === 'npc');
     stage.dataset.glow = beat.glow || 'steady';
     const expression = beat.expression || L.store.get('mood');
     if (L.setExpression) L.setExpression(expression, {
@@ -763,6 +796,7 @@ export function installTheatre(L, game, {
     clear();
     typing += 1;
     closeChoices();
+    setGuest('', false);
     setPhase('settle');
     if (!instant) L.Passage.cue('journal');
     setReady(false);
@@ -780,6 +814,7 @@ export function installTheatre(L, game, {
     clearInterval(tick);
     typing += 1;
     closeChoices();
+    setGuest('', false);
     whisperEl.textContent = '';
     setSpeaker('lutie');
     stage.dataset.glow = 'steady';
@@ -860,7 +895,7 @@ export function installTheatre(L, game, {
     L.$('#memoryReplayPage', replayHead).textContent = `${pad(replay.index + 1)} / ${pad(replay.beats.length)}`;
     replay.onBeat?.(replay.index);
     whisperEl.scrollTop = 0;
-    presentBeat(beat, false, () => setReady(true));
+    presentBeat(beat, false, () => setReady(true), replay.beats, replay.index);
   }
 
   function replayMemory(memory, origin) {
@@ -891,6 +926,7 @@ export function installTheatre(L, game, {
     delete stage.dataset.endingTheme;
     stage.removeAttribute('data-memory-replay');
     replayDecision.hidden = true;
+    setGuest('', false);
     dialogEl.tabIndex = -1;
     L.Shore.restore('');
     quiet();
@@ -1175,6 +1211,8 @@ export function installTheatre(L, game, {
 
   function init(stageEl) {
     stage = stageEl;
+    guestEl = L.$('#guest', stage);
+    guestArtEl = guestEl ? L.$('.guest__art', guestEl) : null;
     dialogEl = L.$('#dialog');
     initReadingControls();
     dialogSpeakerEl = L.$('#dialogSpeaker');

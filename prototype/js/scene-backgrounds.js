@@ -16,6 +16,13 @@ export const openingArt = {
   infant: new URL('../../references/game-hud/opening/opening-infant.webp', import.meta.url).href,
   blueprint: new URL('../../references/game-hud/opening/opening-blueprint.webp', import.meta.url).href,
 };
+export const guestArt = {
+  researcher: new URL('../../references/game-hud/guests/researcher.webp', import.meta.url).href,
+  courier: new URL('../../references/game-hud/guests/courier.webp', import.meta.url).href,
+  vendor: new URL('../../references/game-hud/guests/vendor.webp', import.meta.url).href,
+  felinid: new URL('../../references/game-hud/guests/felinid.webp', import.meta.url).href,
+  envoy: new URL('../../references/game-hud/guests/envoy.webp', import.meta.url).href,
+};
 export const placeNames = { pool:'主水池', wetdeck:'浅水平台', bedroom:'卧室', office:'错层观察室', support:'维生与培育区', living:'客厅', dining:'餐厨',
   ...DESTINATIONS };
 

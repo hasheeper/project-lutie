@@ -60,8 +60,21 @@ export type Effect =
   | { kind: 'seed' | 'promote'; hostId: string; nodeId: string }
   | { kind: 'charge'; hostId: string };
 
+export const GUEST_SILHOUETTES = [
+  'researcher',
+  'courier',
+  'vendor',
+  'felinid',
+  'envoy',
+] as const;
+export type GuestSilhouette = (typeof GUEST_SILHOUETTES)[number];
+export const GUEST_SILHOUETTE_STATES = [...GUEST_SILHOUETTES, 'none'] as const;
+export type GuestSilhouetteState = (typeof GUEST_SILHOUETTE_STATES)[number];
+
 export interface Beat {
-  speaker: 'inner' | 'yuma' | 'lutie';
+  speaker: 'inner' | 'yuma' | 'lutie' | 'npc';
+  name?: string;
+  silhouette?: GuestSilhouetteState;
   text: string;
   expression: (typeof EXPRESSIONS)[number];
   body?: (typeof BODY_CUES)[number];
@@ -74,7 +87,9 @@ export function validBeat(value: unknown): value is Omit<Beat, 'choices'> & { ch
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const b = value as Partial<Beat>;
   const touch = b.glassTouch;
-  return typeof b.text === 'string' && !!b.text.trim() && ['inner', 'yuma', 'lutie'].includes(b.speaker ?? '') &&
+  return typeof b.text === 'string' && !!b.text.trim() && ['inner', 'yuma', 'lutie', 'npc'].includes(b.speaker ?? '') &&
+    (b.name === undefined || (typeof b.name === 'string' && !!b.name.trim() && [...b.name.trim()].length <= 24)) &&
+    (b.silhouette === undefined || GUEST_SILHOUETTE_STATES.includes(b.silhouette)) &&
     !!b.expression && EXPRESSIONS.includes(b.expression) && (b.body === undefined || BODY_CUES.includes(b.body)) &&
     (b.glow === undefined || typeof b.glow === 'string') && (b.pulse === undefined || typeof b.pulse === 'boolean') &&
     (touch === undefined || typeof touch === 'boolean' || (!!touch && typeof touch === 'object' && !Array.isArray(touch) &&

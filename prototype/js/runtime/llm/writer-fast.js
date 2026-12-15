@@ -23,10 +23,15 @@ export async function requestReviewWord(config, run, nodeId, signal) {
     }, signal);
     return runWithFormatRepair(config, initial, parseReviewWord, format, signal);
 }
-const sceneFormat = '<beat speaker="inner|yuma|lutie" expr="calm" body="rest" glow="soft" glass="false">一幕正文</beat> 可重复。互动时最后附 <choices>[{"label":"回应","hint":"提示","tendency":"gentle|guide|bold"}]</choices>。';
+const sceneFormat = '<beat speaker="inner|yuma|lutie|npc" expr="calm" body="rest" glow="soft" glass="false">一幕正文</beat> 可重复（仅场景确有外部人物插话时用 speaker="npc" name="称呼" silhouette="researcher|courier|vendor|felinid|envoy"，离场时附 silhouette="none"）。互动时最后附 <choices>[{"label":"回应","hint":"提示","tendency":"gentle|guide|bold"}]</choices>。';
 export function serializeBeatsXml(beats, visible = (s) => s) {
     const blocks = beats.map(beat => {
         const glass = typeof beat.glassTouch === 'object' ? beat.glassTouch.active : beat.glassTouch;
+        const beatAttrs = [
+            'speaker="' + beat.speaker + '"',
+            ...(beat.name ? ['name="' + visible(beat.name) + '"'] : []),
+            ...(beat.silhouette ? ['silhouette="' + beat.silhouette + '"'] : []),
+        ].join(' ');
         const cueAttrs = [
             'expr="' + beat.expression + '"',
             ...(beat.body ? ['body="' + beat.body + '"'] : []),
@@ -34,7 +39,7 @@ export function serializeBeatsXml(beats, visible = (s) => s) {
             ...(beat.pulse !== undefined ? ['pulse="' + beat.pulse + '"'] : []),
             ...(glass !== undefined ? ['glass="' + glass + '"'] : []),
         ].join(' ');
-        return '<beat speaker="' + beat.speaker + '">\n<text>' + visible(beat.text) + '</text>\n<cue ' + cueAttrs + '/>\n</beat>';
+        return '<beat ' + beatAttrs + '>\n<text>' + visible(beat.text) + '</text>\n<cue ' + cueAttrs + '/>\n</beat>';
     });
     const lastChoices = beats.at(-1)?.choices;
     if (lastChoices?.length) {

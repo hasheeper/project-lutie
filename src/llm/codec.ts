@@ -1,5 +1,5 @@
 import type { RegexRule } from '../browser/preferences.ts';
-import { BODY_CUES, EXPRESSIONS, isSceneExitChoice, MAX_SCENE_CHOICES, THINK_MODES, type Beat } from '../game/providers.ts';
+import { BODY_CUES, EXPRESSIONS, GUEST_SILHOUETTE_STATES, isSceneExitChoice, MAX_SCENE_CHOICES, THINK_MODES, type Beat } from '../game/providers.ts';
 import { nodeWord, validName } from '../game/concept-graph.ts';
 import type { WhisperReply } from '../game/whisper.ts';
 
@@ -52,11 +52,15 @@ function mergeCueJson(target: Record<string, string>, raw: string) {
 }
 
 export function normalizeBeat(attrs: Record<string, string>, text: string): Beat {
-  const speaker = member(['inner', 'yuma', 'lutie'] as const, attrs.speaker);
+  const speaker = member(['inner', 'yuma', 'lutie', 'npc'] as const, attrs.speaker);
   if (!speaker || !text.trim()) throw new SyntaxError('幕缺少说话者或正文。');
+  const rawName = (attrs.name ?? attrs.npc ?? '').trim();
+  const name = speaker === 'npc' ? ([...(rawName || '来客')].slice(0, 24).join('')) : undefined;
+  const silhouette = member(GUEST_SILHOUETTE_STATES, attrs.silhouette ?? attrs.guest);
   const body = member(BODY_CUES, attrs.body), glow = member(beatGlows, attrs.glow);
   const glass = attrs.glass ?? attrs.glasstouch;
-  return { speaker, text: text.trim(), expression: member(EXPRESSIONS, attrs.expr ?? attrs.expression) ?? 'calm',
+  return { speaker, ...(name && { name }), ...(silhouette && { silhouette }), text: text.trim(),
+    expression: member(EXPRESSIONS, attrs.expr ?? attrs.expression) ?? 'calm',
     ...(body && { body }), ...(glow && { glow }),
     ...(['true', 'false'].includes(attrs.pulse) && { pulse: attrs.pulse === 'true' }),
     ...(['true', 'false'].includes(glass) && { glassTouch: glass === 'true' }) };

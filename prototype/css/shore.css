@@ -288,14 +288,16 @@
   gap: 9px;
 }
 .stage[data-place="shore"] .w-dialog__drop {
-  width: 10px;
-  height: 14px;
+  width: 11px;
+  height: 15px;
   margin: 0;
   fill: #e0f5ef;
   filter: none;
 }
-.stage[data-place="shore"] .w-dialog__drop circle { fill: #85acab; }
+.stage[data-place="shore"] .w-dialog__drop .w-dialog__core { fill: #85acab; }
 .stage[data-place="shore"] .w-dialog[data-speaker="yuma"] .w-dialog__drop { fill: #f3dec5; }
+.stage[data-place="shore"] .w-dialog[data-speaker="yuma"] .w-dialog__slit { stroke: var(--room-deep); }
+.stage[data-place="shore"] .w-dialog[data-speaker="npc"] .w-dialog__drop { fill: #d0d8de; }
 .stage[data-place="shore"] .w-dialog__tag .label {
   margin: 0;
   color: #e2f2ef;
@@ -304,6 +306,12 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
 }
 .stage[data-place="shore"] .w-dialog[data-speaker="yuma"] .label { color: #f5decb; }
+.stage[data-place="shore"] .w-dialog[data-speaker="npc"] .label {
+  color: #dfe5ea;
+  font-size: var(--font-speaker-size);
+  letter-spacing: .12em;
+  max-width: 360px;
+}
 
 /* Match the inline loading baseline and keep the same height for pagination. */
 .stage[data-place="shore"] .w-dialog__whisper {
@@ -328,6 +336,7 @@
 }
 
 .stage[data-place="shore"] .w-dialog[data-speaker="yuma"] .w-dialog__whisper,
+.stage[data-place="shore"] .w-dialog[data-speaker="npc"] .w-dialog__whisper,
 .stage[data-place="shore"] .w-dialog[data-speaker="inner"] .w-dialog__whisper {
   color: #fcf9f4;
   text-shadow: 0 1px 3px rgba(10, 9, 8, 0.85);
@@ -702,3 +711,18 @@
   --veil-ink: color-mix(in srgb, var(--veil-base) 91%, transparent);
 }
 .stage[data-place="shore"] .dialog-backlog__lines [data-speaker="lutie"] { color: #f6f2e8; }
+/* Gentle height contrast indoors: visitor sits slightly taller without looming. */
+.stage[data-place="shore"] .guest {
+  left: 29%;
+  bottom: -22px;
+  width: 690px;
+  height: 920px;
+  margin-left: -345px;
+}
+.stage[data-place="shore"][data-mode="observe"][data-view="human"][data-play][data-guest]:not([data-scene="settle"]) .lutie {
+  translate: 138px calc(var(--portrait-y, 15px) + 22px);
+  scale: 1;
+}
+.stage[data-place="shore"][data-mode="observe"][data-view="human"][data-play] .guest.is-present.is-speaking {
+  filter: drop-shadow(0 0 18px rgba(var(--room-light), 0.14)) drop-shadow(0 10px 26px rgba(8, 6, 6, 0.56));
+}

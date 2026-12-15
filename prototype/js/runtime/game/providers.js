@@ -36,12 +36,22 @@ export const BODY_CUES = [
     'shake',
     'brace',
 ];
+export const GUEST_SILHOUETTES = [
+    'researcher',
+    'courier',
+    'vendor',
+    'felinid',
+    'envoy',
+];
+export const GUEST_SILHOUETTE_STATES = [...GUEST_SILHOUETTES, 'none'];
 export function validBeat(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value))
         return false;
     const b = value;
     const touch = b.glassTouch;
-    return typeof b.text === 'string' && !!b.text.trim() && ['inner', 'yuma', 'lutie'].includes(b.speaker ?? '') &&
+    return typeof b.text === 'string' && !!b.text.trim() && ['inner', 'yuma', 'lutie', 'npc'].includes(b.speaker ?? '') &&
+        (b.name === undefined || (typeof b.name === 'string' && !!b.name.trim() && [...b.name.trim()].length <= 24)) &&
+        (b.silhouette === undefined || GUEST_SILHOUETTE_STATES.includes(b.silhouette)) &&
         !!b.expression && EXPRESSIONS.includes(b.expression) && (b.body === undefined || BODY_CUES.includes(b.body)) &&
         (b.glow === undefined || typeof b.glow === 'string') && (b.pulse === undefined || typeof b.pulse === 'boolean') &&
         (touch === undefined || typeof touch === 'boolean' || (!!touch && typeof touch === 'object' && !Array.isArray(touch) &&

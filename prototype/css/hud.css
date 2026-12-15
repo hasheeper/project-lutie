@@ -976,8 +976,22 @@
   filter: drop-shadow(0 0 7px rgba(218, 234, 255, 0.95));
 }
 
-.w-dialog__drop circle {
+.w-dialog__drop .w-dialog__core {
   fill: #9db8e6;
+}
+
+.w-dialog__mark {
+  display: none;
+}
+
+.w-dialog:not([data-speaker="yuma"]):not([data-speaker="npc"]) .w-dialog__mark--lutie,
+.w-dialog[data-speaker="yuma"] .w-dialog__mark--yuma,
+.w-dialog[data-speaker="npc"] .w-dialog__mark--npc {
+  display: inline;
+}
+
+.w-dialog__slit {
+  stroke: rgba(24, 30, 44, 0.82);
 }
 
 .w-dialog__tag .label {
