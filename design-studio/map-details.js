@@ -1,5 +1,4 @@
 import * as T from './vendor/three.module.js';
-import { createContour, setContourCenter } from './contours.js';
 
 export function createMapDetails(M,groups) {
   function part(geometry,material,x,y,z,group){
@@ -8,76 +7,49 @@ export function createMapDetails(M,groups) {
     return mesh;
   }
 
+  // A soft contact patch follows the footprint, including on the two
+  // recessed decks. All patches share one draw after the floors.
+  const shade=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:`
+      varying vec2 place;
+      void main(){
+        place=uv*2.-1.;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 place;
+      void main(){
+        float shadow=1.-smoothstep(.18,1.,length(place));
+        gl_FragColor=vec4(.004,.017,.026,.55*shadow);
+      }`,
+  });
+  function contact(x,z,y,width,depth){
+    const foot=part(new T.PlaneGeometry(width,depth),shade,x,y+.008,z,'structure');
+    foot.rotation.x=-Math.PI/2;
+    foot.castShadow=foot.receiveShadow=false;
+    foot.renderOrder=-4;
+  }
+
   // A turned instrument fitting. Each (radius, height) pair is a change in the machined profile.
   function turned(x,z,y,profile,material,group='equipment'){
     const geometry=new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),40);
     return part(geometry,material,x,y,z,group);
   }
 
-  // Sheet stock, boards and frame members retain their measured square ends.
-  function stock(x,z,y,w,d,h,material,group='furniture'){
-    const mesh=part(new T.BoxGeometry(w,h,d),material,x,y+h/2,z,group);
-    mesh.userData.plainFace=true;return mesh;
+  // A frosted strip under a brushed hood. Only the downward light reaches the furnishings.
+  function lamp(x,z,y,r){
+    turned(x,z,y,[[0,0],[r*.84,0],[r*.9,.016],[r*.89,r*.45],[0,r*.45]],M.warm,'furniture');
+    turned(x,z,y+r*.4,[[r,0],[r,.016],[r*.62,r*.51],[r*.48,r*.54],[0,r*.54]],M.metal,'furniture');
+    const light=new T.SpotLight(0xffc886,2.6,2.,1.36,.92,1);
+    light.position.set(x,y-.035,z);
+    light.target.position.set(x,y-1,z);
+    groups.furniture.add(light,light.target);
   }
 
-  function livingShell(capFinish,rimFinish){
-    const outer=.065, inner=.035, east=6.25, south=4, bedroom=2.65, front=2.10, bath=4.45;
-    const insideEast=east-outer, insideSouth=south-outer;
-    const doorLeft=2.76, doorWidth=.90, doorRight=doorLeft+doorWidth;
-    const bathStart=.8+inner, bathEnd=1.58;
-
-    // Each footprint includes its own corners. The last edge can end against a taller wall.
-    function wallRun(name,plan,height,weight,exposedFaces,partition=false){
-      const shape=new T.Shape(plan.map(([x,z])=>new T.Vector2(x,-z)));
-      const body=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:height+.15,bevelEnabled:false}),M.wall);
-      body.rotation.x=-Math.PI/2;body.position.y=-.15;body.castShadow=body.receiveShadow=true;
-      body.name=name;groups.structure.add(body);
-      const cap=new T.Mesh(new T.ShapeGeometry(shape),capFinish);
-      cap.rotation.x=-Math.PI/2;cap.position.y=height+.002;cap.renderOrder=7;groups.wallCaps.add(cap);
-      const path=[];
-      for(let i=0;i<plan.length-(partition?1:0);i++){
-        const [x,z]=plan[i],[nextX,nextZ]=plan[(i+1)%plan.length];
-        path.push(x,height+.005,z,nextX,height+.005,nextZ,weight);
-      }
-      // The visible side of a glass sheet has one foot line. Adjacent faces share their corner post.
-      const posts=new Set();
-      for(const i of exposedFaces){
-        const next=(i+1)%plan.length,[x,z]=plan[i],[nextX,nextZ]=plan[next];
-        path.push(x,.012,z,nextX,.012,nextZ,.62*weight);
-        posts.add(i);posts.add(next);
-      }
-      for(const i of posts){
-        const [x,z]=plan[i];
-        path.push(x,.012,z,x,height+.005,z,.85*weight);
-      }
-      const rim=createContour(path,rimFinish);
-      setContourCenter(rim,[0,-3,0]);rim.renderOrder=8;groups.wallCaps.add(rim);
-    }
-    wallRun('living-cutaway',[
-      [-1,south+outer],[east+outer,south+outer],[east+outer,-4],[insideEast,-4],
-      [insideEast,insideSouth],[-1,insideSouth],
-    ],1.1,1,[3,4]);
-    const cut=.84;
-    wallRun('bedroom-kitchen-wall',[
-      [bedroom-inner,insideSouth],[bedroom-inner,front-inner],[doorLeft,front-inner],
-      [doorLeft,front+inner],[bedroom+inner,front+inner],[bedroom+inner,insideSouth],
-    ],cut,.4,[0,1],true);
-    wallRun('bedroom-bath-wall',[
-      [insideEast,front+inner],[doorRight,front+inner],[doorRight,front-inner],
-      [bath-inner,front-inner],[bath-inner,bathEnd],[bath+inner,bathEnd],
-      [bath+inner,front-inner],[insideEast,front-inner],
-    ],cut,.4,[1,2,3,4,6],true);
-    wallRun('bath-service-wall',[
-      [insideEast,.8-inner],[bath-inner,.8-inner],[bath-inner,bathStart],[insideEast,bathStart],
-    ],cut,.4,[0,1],true);
-
-    stock(doorLeft+doorWidth/2,front,.002,doorWidth,2*inner,.012,M.metal).name='bedroom-threshold';
-    stock(bath,(bathStart+bathEnd)/2,.002,2*inner,bathEnd-bathStart,.012,M.metal);
-    // Hinge at the kitchen-side jamb. The leaf swings into the free strip at the foot of the bed.
-    const angle=83*Math.PI/180, leaf=doorWidth-.025;
-    const door=stock(doorLeft+.018+Math.cos(angle)*leaf/2,front+Math.sin(angle)*leaf/2,.018,
-      leaf,.032,cut-.035,M.wood);
-    door.rotation.y=-angle;door.name='bedroom-door';
+  // Sheet stock, boards and frame members retain their measured square ends.
+  function stock(x,z,y,w,d,h,material,group='furniture'){
+    return part(new T.BoxGeometry(w,h,d),material,x,y+h/2,z,group);
   }
 
   function pad(x,z,y,w,d,h,material){
@@ -122,17 +94,17 @@ export function createMapDetails(M,groups) {
   }
 
   function sofa(){
-    stock(0,.005,.14,2.44,.79,.14,M.wood).name='sofa-base';
+    stock(0,.005,.14,2.44,.79,.14,M.dark).name='sofa-base';
     for(const x of [-1.08,1.08])for(const z of [-.28,.28])stock(x,z,.002,.075,.075,.145,M.wood);
-    stock(0,.346,.275,2.42,.115,.53,M.soft).name='sofa-back';
+    stock(0,.346,.275,2.42,.115,.53,M.panel).name='sofa-back';
     for(const side of [-1,1]){
       const arm=pad(side*1.145,-.01,.277,.17,.80,.34,M.soft);
       arm.name=side<0?'arm-left':'arm-right';
-      pad(side*.532,-.075,.283,1.046,.61,.179,M.soft).name='seat-cushion';
-      const back=pad(side*.532,.213,.455,1.048,.145,.35,M.soft);
+      pad(side*.532,-.075,.283,1.046,.61,.179,M.linen).name='seat-cushion';
+      const back=pad(side*.532,.213,.455,1.048,.145,.35,M.linen);
       back.rotation.x=.12;back.name='back-cushion';
     }
-    const throwPillow=pillowcase(-.85,.598,.075,.34,.32,.082,M.linen);
+    const throwPillow=pillowcase(-.85,.598,.075,.34,.32,.082,M.soft);
     throwPillow.rotation.set(-1.18,-.18,.13);
   }
 
@@ -166,10 +138,14 @@ export function createMapDetails(M,groups) {
     }
   }
 
-  function columnFittings(x,z,y){
-    turned(x,z,y,[[0,0],[.37,0],[.44,.035],[.44,.095],[.422,.125],[.385,.14],[0,.14]],M.metal);
-    turned(x,z,y+2.975,[[.37,0],[.408,0],[.434,.025],[.434,.072],[.40,.098],[.34,.112],[.30,.112],[.288,.082]],M.metal);
-    turned(x,z,y+3.045,[[0,0],[.301,0],[.30,.035],[.265,.049],[0,.049]],M.brass);
+  function cultureColumn(x,z,y){
+    contact(x,z,y,1.19,1.19);
+    for(const h of [.065,3.035]){
+      part(new T.CylinderGeometry(.433,.433,.13,40),M.collar,x,y+h,z,'equipment');
+    }
+    const vessel=part(new T.CylinderGeometry(.405,.405,2.85,40,1,true),M.cultureGlass,x,y+1.555,z,'glass');
+    vessel.castShadow=vessel.receiveShadow=false;
+    vessel.renderOrder=2;
   }
 
   function serviceBay(wellFloor,returnColumn){
@@ -192,13 +168,14 @@ export function createMapDetails(M,groups) {
     // The jacketed circulation tank stands at the head of the well. Its dished ends and
     // open skirt leave daylight below the shell, as in the support room illustration.
     const x=4.64,z=-.33;
+    contact(x,z,0,1.29,1.13);
     const tank=turned(x,z,0,[
       [0,.17],[.12,.17],[.23,.21],[.335,.30],[.372,.39],[.372,1.10],
     ],M.metal);
     turned(x,z,0,[
       [.372,1.085],[.382,1.095],[.382,1.135],[.359,1.145],[.346,1.20],[.294,1.28],
       [.216,1.345],[.108,1.39],[.079,1.40],[.079,1.47],[0,1.47],
-    ],M.brass);
+    ],M.metal);
     tank.name='circulation-tank';
     for(const offset of [-.215,.215]){
       stock(x+offset,z,0,.065,.32,.285,M.metal,'equipment');
@@ -252,5 +229,5 @@ export function createMapDetails(M,groups) {
     stock(bx+w/2-.035,bz,top-.17,.105,d-.055,.17,M.panel,'equipment');
   }
 
-  return {livingShell,stock,chairFrame,sofa,bed,turned,columnFittings,serviceBay};
+  return {stock,contact,chairFrame,sofa,bed,lamp,cultureColumn,serviceBay};
 }

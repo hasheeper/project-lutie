@@ -188,7 +188,7 @@
       paint(target, 'fx-self', (g) => g.drawImage(body, SELF.pad, SELF.pad, SELF.w, SELF.h));
     };
     body.onerror = () => { selfRequested = false; };
-    body.src = new URL('../../characters/lutie/extra/portrait-transparent.png', import.meta.url).href;
+    body.src = new URL('../../references/game-hud/portrait-transparent.webp', import.meta.url).href;
   }
 
   /** The view opens out of the crystal, so anchor the reveal to its centre. */

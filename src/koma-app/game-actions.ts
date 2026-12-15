@@ -46,6 +46,7 @@ export const pickSchema = z.strictObject({
     z.strictObject({ kind: z.literal('close') }),
     z.strictObject({ kind: z.literal('lookback') }),
   ]),
+  fullSerial: z.boolean().optional(),
 })
 export const closeSceneLabel = '合上手记'
 const empty = z.strictObject({})

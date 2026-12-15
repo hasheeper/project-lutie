@@ -470,7 +470,6 @@ export function installVitals(L, game, { changeVitals, forecast: predict, previe
     buildAtmosphere();
     L.deepen(L.$('.w-env'));
     L.deepen(L.$('.w-cycle'));
-    L.deepen(L.$('#choices'));
     stage.dataset.air = state.air;
 
     // Water given by hand goes into the vein too, as far as the gate.

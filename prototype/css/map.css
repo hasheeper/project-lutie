@@ -91,7 +91,7 @@
 
 .leader path {
   fill: none;
-  stroke: var(--ice-3);
+  stroke: rgba(190, 226, 236, 0.53);
   stroke-width: 1;
   transition: stroke 0.4s var(--ease);
 }
@@ -102,7 +102,7 @@
 }
 
 .leader.is-hot path {
-  stroke: var(--ice-2);
+  stroke: var(--ice);
 }
 
 /* How big the place is: a line along each near side of the plate, a tick at
@@ -150,22 +150,22 @@
   position: relative;
   display: block;
   font-size: var(--type-row);
-  font-weight: 300;
-  letter-spacing: 0.16em;
+  font-weight: 400;
+  letter-spacing: 0.13em;
   line-height: 1;
-  color: var(--ice-2);
-  text-shadow: 0 0 12px rgba(var(--cyan-rgb), 0.3);
+  color: rgba(224, 245, 250, .89);
+  text-shadow: var(--ink-shadow);
   transition: color 0.4s var(--ease);
 }
 
 .callout__name em {
-  margin-right: 0.62em;
+  margin-right: 0.76em;
   font-style: normal;
   letter-spacing: 0.1em;
 }
 
 .callout.is-hot .callout__name {
-  color: var(--ice);
+  color: #fff;
 }
 
 .callout__sub {
@@ -325,8 +325,8 @@
 }
 
 .stage[data-mode="map"] .map__pip.is-hot {
-  opacity: 1;
-  scale: 1;
+  opacity: .82;
+  scale: .82;
   transition: opacity 0.32s var(--ease), scale 0.36s var(--ease);
 }
 

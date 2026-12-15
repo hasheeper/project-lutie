@@ -53,11 +53,13 @@ async function checkRoom(width, height, room) {
     assert.deepEqual(await rail.getByRole('button').allTextContents().then(names => names.map(name => name.trim())), ['回看','自动','隐屏']);
     const geometry = await rail.evaluate(el => {
       const rect = el.getBoundingClientRect(), dialog = document.querySelector('#dialog'), box = dialog.getBoundingClientRect();
-      return { below: rect.top >= box.bottom - .5, inside: rect.right <= box.right, visible: rect.bottom <= innerHeight,
+      const text = document.querySelector('#whisper').getBoundingClientRect();
+      const tag = document.querySelector('.w-dialog__tag').getBoundingClientRect();
+      return { above: rect.bottom <= text.top, inside: rect.right <= box.right && rect.left >= tag.right, visible: rect.top >= 0,
         w: dialog.offsetWidth, h: dialog.offsetHeight, x: getComputedStyle(document.querySelector('#whisper')).left,
         y: getComputedStyle(document.querySelector('#whisper')).top, blur: getComputedStyle(el).backdropFilter };
     });
-    assert.ok(geometry.below && geometry.inside && geometry.visible, JSON.stringify(geometry));
+    assert.ok(geometry.above && geometry.inside && geometry.visible, JSON.stringify(geometry));
     assert.equal(geometry.blur, 'none');
     if (room !== 'pool') assert.deepEqual([geometry.w, geometry.h, geometry.x, geometry.y], [856, 164, '59px', '55px']);
     await shot('rail');

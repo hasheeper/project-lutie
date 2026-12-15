@@ -6,7 +6,7 @@
 
   const CONSOLE_MODES = new Set(['map', 'web', 'archive']);
   const rightWingSizes = {
-    map: { w: 356, h: 688 },
+    map: { w: 436, h: 752 },
     web: { w: 452, h: 756, sillInset: 62 },
     archive: { w: 624, h: 696 },
   };
@@ -124,8 +124,8 @@
       'Z',
     ].join(' ');
 
-    // Allow for the wings' projected shoulders as well as the bay's outward bow.
-    const mapBay = roundedBay(386, 152, W - 418, 882, 56, 8, 12);
+    // The wings overlap the rim at their shoulders and recede beside the model.
+    const mapBay = roundedBay(400, 154, W - 436, 880, 72, 10, 12);
 
     const midBot = outerHull[Math.floor(outerHull.length / 2)];
     const botY = midBot ? midBot.y - 3 : 938;
@@ -138,14 +138,13 @@
    * into a crisp 2x static transparent optical Canvas (0 runtime blur, 0 misaligned secondary paths!).
    */
   function getWingCanvas(side, w, h, sillInset = 0, mode = 'map') {
-    const material = mode === 'web' ? 'web' : 'clear';
-    const key = `${side}-${w}x${h}-${sillInset}-${material}`;
+    const key = `${side}-${w}x${h}-${sillInset}-${mode}`;
     if (wingCache.has(key)) return wingCache.get(key);
 
     const f = (n) => n.toFixed(1);
     const r = 40;
-    const waist = 17;
-    const outerBow = 12;
+    const waist = mode === 'map' ? 48 : 17;
+    const outerBow = mode === 'map' ? 17 : 12;
 
     let outer;
 
@@ -153,15 +152,29 @@
       const ix = w - 2;
       const wx = w - 2 - waist;
       outer = [
-        `M ${r + 8} 6`,
-        `C ${f(w * 0.42)} -2, ${f(w * 0.78)} 8, ${f(ix - 22)} 18`,
-        `C ${f(ix + 4)} 28, ${f(ix + 3)} 64, ${f(ix - 4)} 104`,
-        `C ${f(wx - 4)} ${f(h * 0.34)}, ${f(wx - 4)} ${f(h * 0.66)}, ${f(ix - 4)} ${f(h - 112)}`,
-        `C ${f(ix + 3)} ${f(h - 62)}, ${f(ix + 2)} ${f(h - 24)}, ${f(ix - 26)} ${f(h - 14)}`,
-        `C ${f(w * 0.68)} ${f(h - 2)}, ${f(w * 0.32)} ${f(h + 2)}, ${r + 8} ${f(h - 10)}`,
-        `C 14 ${f(h - 18)}, 10 ${f(h - 44)}, 10 ${f(h - 86)}`,
-        `C ${10 - outerBow} ${f(h * 0.5)}, 10 92, 10 86`,
-        `C 10 38, 16 14, ${r + 8} 6`,
+        'M 79 32',
+        `C ${f(w * .43)} 24, ${f(w * .74)} -8, ${ix - 52} 8`,
+        `C ${ix + 8} 24, ${ix + 8} 82, ${ix - 9} 159`,
+        `C ${wx - 8} ${f(h * .52)}, ${wx} ${f(h * .62)}, ${ix - 14} ${h - 144}`,
+        `C ${ix + 5} ${h - 58}, ${ix - 6} ${h - 3}, ${ix - 70} ${h - 7}`,
+        `C ${f(w * .51)} ${h - 13}, 132 ${h - 26}, 80 ${h - 39}`,
+        `C 28 ${h - 52}, 14 ${h - 94}, 9 ${h - 164}`,
+        `C -2 ${f(h * .54)}, 4 212, 12 120`,
+        'C 17 62, 35 36, 79 32',
+        'Z',
+      ].join(' ');
+    } else if (mode === 'map') {
+      // A high shoulder over the picture, with the lower lip reaching in under the actions.
+      outer = [
+        `M ${w - 88} 10`,
+        `C ${f(w * .6)} -5, 170 21, 72 29`,
+        'C 3 35, -6 80, 12 165',
+        `C ${waist + 5} ${f(h * .47)}, ${waist + 5} ${f(h * .59)}, 10 ${h - 155}`,
+        `C -6 ${h - 73}, 2 ${h - 2}, 71 ${h - 6}`,
+        `C 178 ${h - 12}, ${w - 144} ${h - 22}, ${w - 85} ${h - 42}`,
+        `C ${w - 26} ${h - 62}, ${w - 20} ${h - 105}, ${w - 13} ${h - 174}`,
+        `C ${w - 10 + outerBow} ${f(h * .48)}, ${w - 8} 172, ${w - 14} 104`,
+        `C ${w - 19} 40, ${w - 43} 16, ${w - 88} 10`,
         'Z',
       ].join(' ');
     } else {
@@ -188,10 +201,10 @@
       h,
       ratio: 2,
       outer,
-      tint: material === 'web'
+      tint: mode === 'web'
         ? ['rgba(11,36,52,.74)', 'rgba(6,24,38,.70)', 'rgba(5,20,33,.78)']
         : ['rgba(12,40,58,.58)', 'rgba(7,27,41,.52)', 'rgba(6,23,36,.62)'],
-      centerClear: material === 'web' ? .05 : .09,
+      centerClear: mode === 'web' ? .05 : .09,
       grainAlpha: .018,
       drawInterior(ctx, cut) {
         const wall = ctx.createLinearGradient(0, 0, w, h);
@@ -208,6 +221,16 @@
         glint.addColorStop(1, 'rgba(188,232,242,0)');
         ctx.fillStyle = glint;
         ctx.fill(cut);
+
+        if (mode === 'map') {
+          // Soften the bright hull arc behind the controls at the foot of each wing.
+          const shade = ctx.createLinearGradient(0, h * .59, 0, h);
+          shade.addColorStop(0, 'rgba(5,22,34,0)');
+          shade.addColorStop(.64, 'rgba(5,22,34,.63)');
+          shade.addColorStop(1, 'rgba(5,22,34,.85)');
+          ctx.fillStyle = shade;
+          ctx.fill(cut);
+        }
       },
       uniformBevel: { inset: 7, thickness: .85, alphaTop: .22, alphaMid: .04, alphaBot: .13 },
       edgeAbsorb: .42, edgeWidth: 24, innerEdgeLight: .045, sheenAlpha: .055,
@@ -228,7 +251,7 @@
   function layoutWings(mode) {
     for (const wing of pages[mode].querySelectorAll('.console-wing')) {
       const left = wing.classList.contains('console-wing--left');
-      const { w, h, sillInset } = left ? { w: 326, h: 626 } : rightWingSizes[wing.dataset.wingMode];
+      const { w, h, sillInset } = left ? { w: 398, h: 704 } : rightWingSizes[wing.dataset.wingMode];
       const { canvas, outer } = getWingCanvas(left ? 'left' : 'right', w, h, sillInset, wing.dataset.wingMode);
       wing.style.width = w + 'px';
       wing.style.height = h + 'px';
@@ -258,7 +281,7 @@
       const etched = document.createElement('div');
       etched.className = 'bp__map-etched';
       etched.setAttribute('aria-hidden', 'true');
-      etched.innerHTML = '<div class="bp__map-title"><b>设施空间视图</b><i>FACILITY OVERVIEW</i><span>100 m²</span></div>';
+      etched.innerHTML = '<div class="bp__map-title"><b>设施空间视图</b><i>OVERVIEW</i><span>100 m²</span></div>';
       inset.replaceChildren(mapInset, etched);
     } else {
       const rim = L.ConsoleOptics.bakeInset({ w: W, h: H, ratio: 1.25, inner: p.webInner });
@@ -477,6 +500,8 @@
   function init(stageEl, { navigate = open, back = close, watch, finish } = {}) {
     stage = stageEl;
     stage.style.setProperty('--web-wing-width', rightWingSizes.web.w + 'px');
+    stage.style.setProperty('--map-wing-width', rightWingSizes.map.w + 'px');
+    stage.style.setProperty('--map-wing-height', rightWingSizes.map.h + 'px');
     backplaneEl = L.$('#consoleBackplane', stage);
     mapEntry = L.$('#mapEntry', stage);
     webEntry = L.$('#webEntry', stage);

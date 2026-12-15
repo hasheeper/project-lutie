@@ -71,18 +71,21 @@ function sceneTask(s:WorkState, goal:string) {
   if (s.zone) policy.tools.push('add_zone_note','activate_lore_entry','inspect_state','read_episode','curate_scene_context')
   return policy
 }
-function response({ game }: WorkState, event: TaskEvent) {
+function response({ game }: WorkState, event: TaskEvent): {
+  text: string; mode: 'continue' | 'close'; freeText?: boolean; lookback?: boolean; fullSerial?: boolean
+} {
   const t = room(game, 'theatre')
   const options = t.script?.beats.at(-1)?.choices
   if (t.choice !== null || !options || t.beat !== t.script!.beats.length - 1) return invalid()
-  const { pick } = pickSchema.parse(event.payload)
+  const { pick, fullSerial } = pickSchema.parse(event.payload)
+  const serial = fullSerial === true
   if (typeof pick !== 'number' && pick.kind === 'lookback') {
     if (!canRecallAtWindow(game.run)) return invalid()
-    return { text:LOOKBACK_INTENT, mode:'continue' as const, lookback:true }
+    return { text:LOOKBACK_INTENT, mode:'continue' as const, lookback:true, ...(serial && { fullSerial:true }) }
   }
   if (typeof pick !== 'number') return pick.kind === 'close'
-    ? { text:closeSceneLabel, mode:'close' as const }
-    : { text:pick.text, mode:requestsSceneClose(pick.text) ? 'close' as const : 'continue' as const, freeText:true }
+    ? { text:closeSceneLabel, mode:'close' as const, ...(serial && { fullSerial:true }) }
+    : { text:pick.text, mode:requestsSceneClose(pick.text) ? 'close' as const : 'continue' as const, freeText:true, ...(serial && { fullSerial:true }) }
   const choice = options[pick]
   if (!choice) return invalid()
   // Old receipts may reference the former explicit exit at its saved index.
@@ -90,6 +93,7 @@ function response({ game }: WorkState, event: TaskEvent) {
   return {
     text: choice.label,
     mode: choice.intent === 'close' ? ('close' as const) : ('continue' as const),
+    ...(serial && { fullSerial:true }),
   }
 }
 function lookup(name: string, description: string, schema: z.ZodObject): GameTool<WorkState> {
@@ -252,13 +256,14 @@ export const director: AgentExtension<WorkState> = {
         room(s.game, 'prelude')
         return sceneTask(s,'玩家带露缇进入'+sceneSetting(s.game.run).地点+'。结合场地日常物件、工况、在场信物或待印证连线，给出一个平实具体的开场简报并调用 run_writer。')
       case 'respondScene': {
-        const { mode, freeText } = response(s, event)
-        if (!freeText) return fast(mode)
+        const { mode, freeText, fullSerial } = response(s, event)
+        if (!freeText && !fullSerial) return fast(mode)
         if (mode === 'close') return {
           ...task('玩家已明确要求结束本场，直接调用 run_writer({presetId: "close", mode: "close", decision: "close", brief: null}) 交付温和收束。','run_writer'),
           tools: ['run_writer'],
         }
-        return sceneTask(s,'玩家提交了自由回应。判断本场当前节奏，按需使用 add_zone_note 或 activate_lore_entry，随后调用 run_writer（presetId、mode、decision 均为 continue）；仅当话题自然落定时附 gmSuggestClose: true。')
+        const lead = freeText ? '玩家提交了自由回应。' : '当前处于全量串行调度，玩家选定了一项回应。'
+        return sceneTask(s, lead + '判断本场当前节奏，按需使用 add_zone_note 或 activate_lore_entry，随后调用 run_writer（presetId、mode、decision 均为 continue）；仅当话题自然落定时附 gmSuggestClose: true。')
       }
       case 'whisper':
         inputSchema.parse(event.payload)
@@ -413,7 +418,7 @@ export const director: AgentExtension<WorkState> = {
         : '玩家仍在互动，导演只能委派 continue 并给出休止建议')
       text = choice.freeText ? choice.text : writerText(run,choice.text)
       lookback = choice.lookback === true
-      viaGM = choice.freeText === true
+      viaGM = choice.freeText === true || choice.fullSerial === true
     } else return invalid()
     const turn = pending && stage ? endingTurn(run,stage,pending.choice,pending.createdAt) : run.turn
     const projected = lookback ? {...run,caseRecalled:true} : sceneBrief && turn ? { ...run, turn: { ...turn, sceneBrief } } : run

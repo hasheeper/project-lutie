@@ -24,7 +24,25 @@ let state = 'idle', session = 0, timer, composing = false;
 let previousLine = '', lastSend = -Infinity, sent = [], recent = [];
 let place, slice, previousFocus, touchingGlass = false;
 let proactiveActive = false, proactiveTicket = null, proactiveInFlightSlice = null;
+const MAX_QUEUE = 6;
+const whisperQueue = [];
+let queueCompose = false, replyDone = false, pendingHoldMs = 3600;
 const effects = new Set();
+
+const canQueue = () => ['sending', 'listening', 'responding'].includes(state);
+
+function clearQueue() {
+  whisperQueue.length = 0;
+  queueCompose = false;
+  delete dialog.dataset.whisperCompose;
+  delete key.dataset.queueCount;
+  delete dialog.dataset.whisperQueue;
+}
+
+function normalizeInput(raw) {
+  const value = String(raw ?? '');
+  return online?.enabled() ? value : firstCharacters(value.trim(), 28).join('');
+}
 
 function abortProactive() {
   if (proactiveTicket) {
@@ -43,15 +61,30 @@ function available() {
 }
 function paint() {
   const free = available();
+  const input = state === 'input' || queueCompose;
+  const queueable = canQueue();
   dialog.toggleAttribute('data-whisper-free', free);
-  field.hidden = state !== 'input';
-  key.hidden = !free || state !== 'input';
+  field.hidden = !input;
+  key.hidden = !free || (!input && !queueable);
   if (dock) dock.hidden = !free || state !== 'idle';
-  const input = state === 'input';
-  const label = input ? '送出低语' : '对露缇低语';
+  if (whisperQueue.length > 0) {
+    key.dataset.queueCount = String(whisperQueue.length);
+    dialog.dataset.whisperQueue = String(whisperQueue.length);
+  } else {
+    delete key.dataset.queueCount;
+    delete dialog.dataset.whisperQueue;
+  }
+  const full = whisperQueue.length >= MAX_QUEUE;
+  const label = input
+    ? (queueCompose ? '加入低语队列' : '送出低语')
+    : (queueable ? (whisperQueue.length ? `继续低语（待发送 ${whisperQueue.length}）` : '继续低语') : '对露缇低语');
   key.setAttribute('aria-label', label);
   key.title = input ? label : label + '（T）';
-  key.setAttribute('aria-disabled', String(input && (!field.value.trim() || (!online?.enabled() && performance.now() - lastSend < 2500))));
+  key.setAttribute('aria-disabled', String(
+    input
+      ? (!field.value.trim() || (queueCompose && full) || (!queueCompose && !online?.enabled() && performance.now() - lastSend < 2500))
+      : (queueable && full)
+  ));
 }
 function animate(el, frames, timing) {
   if (motion.matches) return;
@@ -64,6 +97,14 @@ function change(next) {
   for (const animation of effects) animation.cancel();
   effects.clear();
   letters.replaceChildren();
+  if (next !== 'responding') replyDone = false;
+  if (next === 'error_frozen' && queueCompose) {
+    queueCompose = false;
+    delete dialog.dataset.whisperCompose;
+    field.value = '';
+    composing = false;
+    field.blur();
+  }
   state = next;
   dialog.dataset.whisper = next;
   if (next === 'idle') L.Hud?.setDialogDock?.(false);
@@ -72,7 +113,11 @@ function change(next) {
 }
 function restore(giveFocus = false) {
   abortProactive();
-  if (state === 'idle') return;
+  clearQueue();
+  if (state === 'idle') {
+    paint();
+    return;
+  }
   ticket?.abort(); ticket = undefined;
   session++;
   if (state === 'responding') L.Hud.stopSpeech();
@@ -100,6 +145,9 @@ function sync() {
     abortProactive();
   }
   if (state !== 'idle' && (!available() || slice !== game.get().slice || place !== L.Shore.place())) restore();
+  else if (whisperQueue.length && (!available() || whisperQueue[0].epoch !== online?.epoch() || whisperQueue[0].slice !== game.get().slice || whisperQueue[0].place !== L.Shore.place())) {
+    clearQueue();
+  }
   paint();
 }
 function open() {
@@ -119,6 +167,59 @@ function open() {
   field.focus({preventScroll:true});
   const remaining = 2500 - (performance.now() - lastSend);
   if (remaining > 0) timer = setTimeout(paint, remaining);
+}
+function openQueueCompose() {
+  if (!available() || !canQueue() || whisperQueue.length >= MAX_QUEUE) return;
+  queueCompose = true;
+  dialog.dataset.whisperCompose = '1';
+  field.value = '';
+  composing = false;
+  field.placeholder = whisperQueue.length
+    ? `继续排队低语（待发送 ${whisperQueue.length}/${MAX_QUEUE}）……`
+    : '继续低语（本句结束后依次送出）……';
+  name.textContent = 'YUMA';
+  paint();
+  field.focus({preventScroll:true});
+}
+function closeQueueCompose(refocus = false) {
+  if (!queueCompose) return;
+  queueCompose = false;
+  delete dialog.dataset.whisperCompose;
+  field.value = '';
+  composing = false;
+  field.blur();
+  if (state !== 'input' && L.Theatre.phase() === 'idle') name.textContent = 'LUTIE';
+  paint();
+  if (refocus && !key.hidden) key.focus({preventScroll:true});
+  if (state === 'responding' && replyDone) {
+    clearTimeout(timer);
+    if (whisperQueue.length) {
+      if (motion.matches) settle();
+      else timer = setTimeout(settle, 480);
+    } else {
+      timer = setTimeout(settle, motion.matches ? 0 : Math.min(pendingHoldMs, 1600));
+    }
+  }
+}
+function enqueue(raw) {
+  if (!available() || whisperQueue.length >= MAX_QUEUE) return false;
+  const input = normalizeInput(raw);
+  if (!input.trim()) return false;
+  whisperQueue.push({
+    input,
+    epoch: online?.epoch(),
+    slice: game.get().slice,
+    place: L.Shore.place(),
+  });
+  paint();
+  return true;
+}
+function submitQueueCompose() {
+  if (!queueCompose || composing || !available()) return;
+  const raw = field.value;
+  if (!raw.trim() || whisperQueue.length >= MAX_QUEUE) return;
+  enqueue(raw);
+  closeQueueCompose(false);
 }
 function replyToProactive() {
   if (!available() || state !== 'responding' || !proactiveActive) return;
@@ -143,7 +244,7 @@ function replyToProactive() {
   field.focus({preventScroll:true});
 }
 function typed() {
-  if (state !== 'input' || composing) return;
+  if ((state !== 'input' && !queueCompose) || composing) return;
   if (!online?.enabled()) {
     const chars = firstCharacters(field.value,29);
     if (chars.length > 28) field.value = chars.slice(0,28).join('');
@@ -153,16 +254,56 @@ function typed() {
   for (const a of trace.getAnimations()) a.cancel();
   animate(trace, [{transform:'scaleX(.04)',opacity:0},{opacity:.68,offset:.23},{transform:'scaleX(1)',opacity:0}],420);
 }
+function drainQueue() {
+  if (queueCompose) return false;
+  while (whisperQueue.length) {
+    const next = whisperQueue.shift();
+    const sameContext = available() &&
+      next.epoch === online?.epoch() &&
+      next.slice === game.get().slice &&
+      next.place === L.Shore.place();
+    if (!sameContext) continue;
+    if (!online?.enabled()) {
+      const remaining = 2500 - (performance.now() - lastSend);
+      if (remaining > 0) {
+        whisperQueue.unshift(next);
+        paint();
+        clearTimeout(timer);
+        timer = setTimeout(drainQueue, remaining);
+        return true;
+      }
+    }
+    L.Hud.stopSpeech();
+    proactiveActive = false;
+    if (touchingGlass) L.setGlassTouch?.(false);
+    touchingGlass = false;
+    delete stage.dataset.whisperGlow;
+    session++;
+    slice = game.get().slice;
+    place = L.Shore.place();
+    previousLine = '';
+    paint();
+    return sendInput(next.input);
+  }
+  paint();
+  return false;
+}
 function settle() {
-  if (state !== 'responding') return;
+  if (state !== 'responding' || queueCompose) return;
   L.Hud.stopSpeech();
   proactiveActive = false;
+  if (whisperQueue.length && drainQueue()) return;
   change('settling');
   L.Hud?.setDialogDock?.(false);
-  timer = setTimeout(() => restore(), motion.matches ? 0 : 360);
+  timer = setTimeout(() => {
+    if (whisperQueue.length && drainQueue()) return;
+    restore();
+  }, motion.matches ? 0 : 360);
 }
 function playReply(result, live, holdMs = 3600) {
-  name.textContent = 'LUTIE';
+  replyDone = false;
+  pendingHoldMs = holdMs;
+  if (!queueCompose) name.textContent = 'LUTIE';
   change('responding');
   L.setThinking?.(false);
   stage.dataset.whisperGlow = motion.matches ? 'steady' : result.glow || 'steady';
@@ -171,7 +312,10 @@ function playReply(result, live, holdMs = 3600) {
     pulse:!motion.matches && result.glow==='pulse', quietBody:motion.matches, holdMs:2500});
   if (!place && !motion.matches && result.water && result.water!=='none') L.Water.whisper(result.water);
   L.Hud.say('whisper',{text:result.text,quietMood:true,onComplete() {
-    if (live()) timer = setTimeout(settle, holdMs);
+    if (!live()) return;
+    replyDone = true;
+    if (queueCompose) return;
+    timer = setTimeout(settle, whisperQueue.length ? (motion.matches ? 0 : 900) : holdMs);
   }});
 }
 async function requestProactive(reason) {
@@ -208,12 +352,12 @@ async function requestProactive(reason) {
     if (proactiveInFlightSlice === startSlice) proactiveInFlightSlice = null;
   }
 }
-function send() {
-  if (state !== 'input' || composing || !available()) return;
+function sendInput(rawInput) {
+  if (!available()) return false;
   const connected = online?.enabled(), epoch = online?.epoch();
-  const input = connected ? field.value : firstCharacters(field.value.trim(),28).join('');
+  const input = normalizeInput(rawInput);
   const now = performance.now();
-  if (!input.trim() || (!connected && now - lastSend < 2500)) return;
+  if (!input.trim() || (!connected && now - lastSend < 2500)) return false;
   const token = session;
   function localReply() {
     lastSend = now;
@@ -230,6 +374,7 @@ function send() {
   }
   ticket = new AbortController();
   const signal = ticket.signal;
+  // Bind expectedCheckpointId only when dequeued and actually dispatched so queued whispers never collide with HEAD_STALE.
   const request = connected && (online.prepareRequest?.(input) ?? (signal => online.request(input,place,signal)));
   function attempt(fresh=false) {
     // Observe immediate rejections while the listening prelude is still playing.
@@ -239,8 +384,10 @@ function send() {
   const live = expected => token === session && state === expected && !signal.aborted && epoch === online?.epoch() && available();
   const outcome = attempt();
   change('sending');
-  field.value = '';
-  name.textContent = 'LUTIE';
+  if (!queueCompose) {
+    field.value = '';
+    name.textContent = 'LUTIE';
+  }
   if (!motion.matches) {
     const chars = firstCharacters(input,28);
     const end = Math.min(360, (chars.length - 1) * 40);
@@ -296,21 +443,66 @@ function send() {
       playReply(result,()=>live('responding'));
     }, 720);
   }, motion.matches ? 0 : 600);
+  return true;
+}
+function send() {
+  if (state !== 'input' || composing || !available()) return;
+  sendInput(field.value);
+}
+function queueWhisper(raw) {
+  if (!available()) return false;
+  const input = normalizeInput(raw);
+  if (!input.trim()) return false;
+  if (state === 'idle') {
+    abortProactive();
+    session++;
+    slice = game.get().slice;
+    place = L.Shore.place();
+    previousFocus = document.activeElement;
+    previousLine = '';
+    proactiveActive = false;
+    L.Hud.stopSpeech();
+    return sendInput(input);
+  }
+  if (state === 'input') {
+    if (!field.value.trim()) return sendInput(input);
+    return enqueue(input);
+  }
+  if (state === 'settling') {
+    if (!enqueue(input)) return false;
+    clearTimeout(timer);
+    return drainQueue();
+  }
+  if (!enqueue(input)) return false;
+  if (state === 'responding' && replyDone && !queueCompose) {
+    clearTimeout(timer);
+    if (motion.matches) settle();
+    else timer = setTimeout(settle, 480);
+  }
+  return true;
 }
 
 dock?.addEventListener('click', e => { e.stopPropagation(); open(); });
 // Prevent pointer focus from leaving an empty input before a send-button click.
-key.addEventListener('pointerdown', e => { if (state === 'input') e.preventDefault(); });
-key.addEventListener('click', e => { e.stopPropagation(); if (state === 'input') send(); else open(); });
+key.addEventListener('pointerdown', e => { if (state === 'input' || queueCompose) e.preventDefault(); });
+key.addEventListener('click', e => {
+  e.stopPropagation();
+  if (state === 'input') send();
+  else if (queueCompose) submitQueueCompose();
+  else if (canQueue()) openQueueCompose();
+  else open();
+});
 field.addEventListener('compositionstart', () => { composing = true; });
 field.addEventListener('compositionend', () => { composing = false; typed(); });
 field.addEventListener('input', typed);
 field.addEventListener('blur', e => {
   if (state === 'input' && !field.value.trim() && !composing && e.relatedTarget !== key) restore();
+  else if (queueCompose && !field.value.trim() && !composing && e.relatedTarget !== key) closeQueueCompose();
 });
 dialog.addEventListener('click', e => {
-  if (state === 'idle' || e.target.closest('.whisper-key')) return;
+  if (state === 'idle' || e.target.closest('.whisper-key, #whisperInput')) return;
   e.stopImmediatePropagation();
+  if (queueCompose) return;
   if (state === 'responding') {
     if (proactiveActive) replyToProactive();
     else settle();
@@ -318,16 +510,24 @@ dialog.addEventListener('click', e => {
 }, true);
 window.addEventListener('keydown', e => {
   if (e.isComposing || e.keyCode === 229 || composing) return;
-  if (state === 'input' && (e.target === field || e.target === key)) {
+  if ((state === 'input' || queueCompose) && (e.target === field || e.target === key)) {
     if (e.key === 'Escape' || (e.key === 'Enter' && !e.repeat)) {
       e.preventDefault(); e.stopImmediatePropagation();
-      if (e.key === 'Escape') restore(true); else send();
+      if (e.key === 'Escape') {
+        if (queueCompose) closeQueueCompose(true);
+        else restore(true);
+      } else if (queueCompose) submitQueueCompose();
+      else send();
     }
     return;
   }
   if (e.key.toLowerCase() !== 't' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
-      e.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || !available() || state !== 'idle') return;
-  e.preventDefault(); e.stopImmediatePropagation(); open();
+      e.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || !available()) return;
+  if (state === 'idle') {
+    e.preventDefault(); e.stopImmediatePropagation(); open();
+  } else if (canQueue() && !queueCompose) {
+    e.preventDefault(); e.stopImmediatePropagation(); openQueueCompose();
+  }
 }, true);
 field.addEventListener('keydown', e => e.stopPropagation());
 L.Theatre.on(sync);
@@ -350,6 +550,9 @@ new MutationObserver(sync).observe(stage,{attributes:true,attributeFilter:['data
 document.addEventListener('visibilitychange',sync);
 window.addEventListener('pagehide',() => restore());
 L.openWhisper = open;
+L.queueWhisper = queueWhisper;
+L.whisperQueueLength = () => whisperQueue.length;
+L.clearWhisperQueue = clearQueue;
 L.requestProactiveWhisper = requestProactive;
 change('idle');
 

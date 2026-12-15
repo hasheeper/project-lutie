@@ -335,11 +335,17 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
       // Online multi-turn Writer options carry dialogue intent rather than per-choice vital deltas;
       // climate settles once when the scene closes (already previewed on the MAP card).
       if (c.tendency || (game.hosted ? !scene.outing : !!getRun().turn?.externalScript)) return;
-      for(const [key,label] of [['hydration','凝润'],['pressure','心绪']]) {
-        if(!c.impact[key+'Magnitude']) continue;
-        host.append(' · '+label+c.impact[key].label);
-        host.insertAdjacentHTML('beforeend',beads({level:c.impact[key+'Magnitude'],tone:c.impact[key].kind}));
+      const effects = document.createElement('span');
+      effects.className = 'choice__effects';
+      for (const [key, label] of [['hydration', '凝润'], ['pressure', '心绪']]) {
+        const level = c.impact[key + 'Magnitude'];
+        if (!level) continue;
+        const change = document.createElement('span');
+        change.textContent = label + c.impact[key].label;
+        change.insertAdjacentHTML('beforeend', beads({level, tone: c.impact[key].kind}));
+        effects.append(change);
       }
+      if (effects.childElementCount) host.append(effects);
     }});
   const chamber = startStage(L,{watch(fn){
     const draw=()=>{const v=game.get(), r=getRun();

@@ -10,6 +10,7 @@ const pending = [], ceremonies = [], visible = [];
 const skins = new Map();
 const settings = stage.querySelector('#sysEntry');
 const folioEntry = stage.querySelector('#folioEntry');
+const entries = stage.querySelector('.hud__entries');
 const facility = stage.querySelector('#mapEntry');
 const slots = Array.from({ length: 3 }, () => {
   const el = document.createElement('div');
@@ -42,8 +43,7 @@ function placement() {
   return stage.dataset.place === 'shore' ? 'shore' : 'window';
 }
 
-// The window leaves a clear lane for the shortcut bubbles. Ashore the same
-// register sits further out, opposite the room name and its vital readings.
+// Leave the right-hand shortcuts and their captions clear.
 function arrange() {
   if (!visible.length) return;
   const site = placement();
@@ -57,8 +57,9 @@ function arrange() {
     top = (lane.bottom - box.top) * k + (lane.height ? 8 : 0);
   } else if (site === 'window') {
     right = facility.offsetLeft - 12;
-    // Leave both bubble captions clear of the notification lane.
     top = Math.max(settings.offsetTop + settings.offsetHeight, folioEntry.offsetTop + folioEntry.offsetHeight) + 22;
+  } else if (site === 'shore') {
+    right = entries.offsetLeft - 12;
   }
   const placed = [];
   for (const el of visible) {

@@ -398,13 +398,44 @@
     optics: lobes3.optics,
   };
 
-  /* What the hand may do in an act (theatre.js): a drop on the near side of
-     the glass, long enough for a short sentence and a line of small print. */
+  // A shallow lens with a soft waist, cut from the same glass as the dialogue.
   const choice = {
-    w: 300,
-    h: 68,
-    parts: [tube([[34, 35, 26], [110, 33.4, 23.5], [190, 35.2, 24], [266, 34, 26]]), bead(9, 59, 4, { k: 0 })],
-    optics: { ...lobes3.optics, edge: 13, line: 0.6 },
+    w: 364, h: 84,
+    parts: [tube([[42, 43, 37], [110, 42, 33], [187, 42, 32], [273, 42, 33], [324, 41, 35]])],
+    inner: [tube([[45, 43, 29], [147, 42, 28], [252, 42, 28], [320, 41, 28]])],
+    optics: {
+      ...dialog.optics, edge: 10, bend: 4, blur: 0, spec: .46, sheen: .18,
+      arcs: [[.55, .76, .92, 1], [.24, .78, .91, -1]],
+      skin: [.155, .018], near: [26, 18, 310, .45], shadow: [.24, 5, 7],
+    },
+  };
+  const sceneInput = {
+    w: 364, h: 62,
+    parts: [tube([[33, 31, 27], [140, 31, 24], [254, 31, 24], [330, 31, 28]])],
+    inner: [tube([[291, 31, 19], [329, 31, 21]])],
+    optics: { ...dialog.optics, edge: 7, bend: 0, spec: .22, skin: [.32, .022], shadow: [.2, 4, 6] },
+  };
+  const voiceKey = {
+    w: 44, h: 44,
+    parts: [bead(22, 22, 18.5)],
+    optics: { ...AIR, edge: 12, bend: 0, spec: .58, shadow: [.25, 4, 5], contact: [.28, 2, 3] },
+  };
+  const whisperDock = {
+    w: 214, h: 68,
+    parts: [tube([[34, 34, 29], [83, 34, 24], [147, 33, 23], [184, 32, 25]])],
+    inner: [bead(34, 34, 21)],
+    optics: { ...nameTag.optics, edge: 11, bend: 6, blur: 0, skin: [.32, .024], spec: .62 },
+  };
+  const dialogTools = {
+    w: 238, h: 38,
+    parts: [tube([[20, 19, 16], [116, 19, 15.5], [218, 19, 16]])],
+    optics: { ...nameTag.optics, edge: 6, bend: 0, spec: .22, shadow: [.18, 3, 5] },
+  };
+  const shoreGauge = {
+    w: 382, h: 116,
+    parts: [tube([[58, 58, 53], [134, 56, 44], [268, 55, 43], [337, 53, 39]])],
+    inner: [bead(58, 58, 44)],
+    optics: { ...dialog.optics, bend: 0, spec: .32, skin: [.27, .02], near: [39, 14, 315, .37] },
   };
 
   /* The drop on the port's rim, beside the map's views, that goes into the room chosen for the quarter (rooms.js). */
@@ -440,6 +471,6 @@
     folioSheet, folioTongue, FOLIO_NAV, folioNav0: folioNav[0], folioNav1: folioNav[1], folioNav2: folioNav[2], entryFolio, entryMusic,
     tracks, thumb, lobes2,
     entryMap, lobes3, pip,
-    lobesAir, choice, roomGo,
+    lobesAir, choice, sceneInput, voiceKey, whisperDock, dialogTools, shoreGauge, roomGo,
   };
 })(window.Lutie);

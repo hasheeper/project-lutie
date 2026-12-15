@@ -262,11 +262,10 @@
 }
 .stage[data-mode="map"][data-modal="confirm"]:has(.confirm-layer[data-placement="wing"]) #consoleMapRightSlot { visibility: hidden; }
 .confirm-layer[data-placement="wing"] .confirm-sheet {
-  position: absolute; right: 42px; top: 176px; width: 356px; height: 688px; translate: none;
-  transform-origin: right center; transform: rotateY(-6.5deg);
+  position: absolute; width: var(--map-wing-width); height: var(--map-wing-height); translate: none;
 }
 .confirm-layer[data-placement="wing"] :is(.confirm-rim,.optics-canvas) { display: none; }
-.confirm-layer[data-placement="wing"] .confirm-print { height: 100%; padding: 38px 34px 30px 44px; }
+.confirm-layer[data-placement="wing"] .confirm-print { height: 100%; }
 .confirm-layer[data-placement="wing"] .confirm-title-row { margin-top: 14px; gap: 12px; }
 .confirm-layer[data-placement="wing"] .confirm-sheet[data-preview="on"] .confirm-title-row { gap: 0; }
 .confirm-layer[data-placement="wing"] h2 { font-size: 23px; line-height: 1.3; }

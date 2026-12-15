@@ -47,7 +47,6 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
   ];
   const ROOMS = zones.map(group => group[0]);
   const zoneOf = key => zones.findIndex(group => group.some(room => room.key === key));
-  const WALL = 2.4;
   const GLYPH = {
     touch: '<path d="M0 -6L6 0L0 6L-6 0Z"/>',
     light: '<circle r="4.6"/><circle class="token__dot" r="1.2"/>',
@@ -368,13 +367,16 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     if (!root) return;
     const { w, h } = L.Map.BOX;
 
-    // A zone that has gone is shaded as a whole: its floor, and the height of what stands on it.
+    // Follow the cut walls and the actual floor levels, including the recessed cultivation well.
     ROOMS.forEach((_, i) => {
       if (!shut[i]) return;
-      const [x0, z0, x1, z1] = m.rooms[i].bounds;
-      const corners = [];
-      for (const y of [floors[i], floors[i] + WALL]) {
-        for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) corners.push(m.project(x, y, z));
+      const { id, bounds: [x0, z0, x1, z1] } = m.rooms[i];
+      const corners = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => m.project(x, m.site.cutHeight, z));
+      for (const { room, x, y, z, w, d } of m.floors) {
+        if (room !== id) continue;
+        for (const side of [x - w / 2, x + w / 2]) {
+          corners.push(m.project(side, y, z - d / 2), m.project(side, y, z + d / 2));
+        }
       }
       const outline = hull(corners);
       const clip = `polygon(${outline.map((p) => `${fix(p[0])}px ${fix(p[1])}px`).join(',')})`;

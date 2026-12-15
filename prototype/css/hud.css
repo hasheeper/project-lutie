@@ -943,12 +943,13 @@
   top: 748px;
   margin-left: -418px;
   cursor: pointer;
+  --dialog-film:
+    linear-gradient(180deg, rgba(226, 236, 255, 0.08), transparent 32%),
+    linear-gradient(180deg, rgba(14, 19, 32, 0.72), rgba(8, 12, 22, 0.84));
 }
 
 .w-dialog > .glass__body {
-  background:
-    linear-gradient(180deg, rgba(226, 236, 255, 0.08), transparent 32%),
-    linear-gradient(180deg, rgba(14, 19, 32, 0.72), rgba(8, 12, 22, 0.84));
+  background: var(--dialog-film);
 }
 
 /* Her name, on a paler capsule laid across the upper-left edge. */
@@ -1091,15 +1092,30 @@
   cursor: pointer; opacity: .61; border-radius: 50%; transition: opacity .16s;
 }
 .hud #dialog .whisper-key[hidden], #dialog .whisper-input[hidden] { display: none; }
-.whisper-key svg { width: 18px; height: 18px; stroke-width: 1.65; }
+.whisper-key svg { position: relative; width: 19px; height: 19px; stroke-width: 1.5; }
+.whisper-key .glass__body {
+  backdrop-filter: none;
+  background: linear-gradient(150deg, rgba(142, 227, 228, .28), rgba(21, 60, 76, .54));
+}
+.hud #dialog:is([data-whisper="input"], [data-whisper-compose="1"]) .whisper-key {
+  right: 42px;
+  bottom: 46px;
+}
 .whisper-key::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; opacity: 0; border: 1px solid currentColor; pointer-events: none; }
-.hud #dialog .whisper-key:is(:hover,:focus-visible), .hud #dialog[data-whisper="input"] .whisper-key[aria-disabled="false"] { opacity: 1; }
+.hud #dialog .whisper-key:is(:hover,:focus-visible), .hud #dialog:is([data-whisper="input"],[data-whisper-compose="1"]) .whisper-key[aria-disabled="false"] { opacity: 1; }
 .hud #dialog .whisper-key:focus-visible { outline: 1px solid currentColor; outline-offset: -6px; }
-#dialog[data-whisper="input"] .whisper-key[aria-disabled="true"] { opacity: .35; }
-.whisper-send, [data-whisper="input"] .whisper-wave { display: none; }
-[data-whisper="input"] .whisper-send { display: block; }
-#dialog[data-whisper="input"] .w-dialog__drop { opacity: 0; }
-#dialog[data-whisper="input"] .w-dialog__tag::after {
+#dialog:is([data-whisper="input"],[data-whisper-compose="1"]) .whisper-key[aria-disabled="true"] { opacity: .35; }
+.whisper-key[data-queue-count]::before {
+  z-index: 1;
+  content: attr(data-queue-count); position: absolute; top: 3px; right: 3px; min-width: 15px; height: 15px; padding: 0 4px;
+  box-sizing: border-box; border-radius: 999px; display: grid; place-items: center;
+  background: rgba(16, 46, 62, 0.92); border: 1px solid rgba(186, 240, 244, 0.56);
+  color: #e8fbfc; font: 600 10px/1 var(--font-label); letter-spacing: 0; pointer-events: none;
+}
+.whisper-send, :is([data-whisper="input"],[data-whisper-compose="1"]) .whisper-wave { display: none; }
+:is([data-whisper="input"],[data-whisper-compose="1"]) .whisper-send { display: block; }
+#dialog:is([data-whisper="input"],[data-whisper-compose="1"]) .w-dialog__drop { opacity: 0; }
+#dialog:is([data-whisper="input"],[data-whisper-compose="1"]) .w-dialog__tag::after {
   content: '∿'; position: absolute; left: 23px; color: var(--voice-ink); font: 22px/1 var(--font-label);
 }
 #dialog .whisper-input, #dialog .whisper-letters {
@@ -1108,15 +1124,21 @@
   font: var(--font-dialog-weight) 18.5px/1.48 var(--font-dialog); letter-spacing: .05em;
   color: #e4f2f1; caret-color: var(--voice-ink); text-shadow: 0 1px 3px #061018bd;
 }
-#dialog .whisper-input { width: calc(100% - 149px); }
-.whisper-input::placeholder { color: #c0d6d7; opacity: .68; }
+#dialog .whisper-input { width: calc(100% - 176px); }
+.stage[data-place="window"] #dialog :is(.whisper-input, .whisper-letters) {
+  top: 52px;
+  right: 104px;
+  font-weight: 400;
+  text-shadow: none;
+}
+.whisper-input::placeholder { color: #acc5d0; opacity: .92; }
 .whisper-trace { position: absolute; pointer-events: none; top: 4px; left: 12%; right: 12%; height: 1px;
   background: linear-gradient(90deg, transparent,var(--voice-ink),transparent); opacity: 0; transform-origin: var(--voice-origin, 15%) center; }
 .whisper-letters { pointer-events: none; white-space: pre; }
 .whisper-letters span { display: inline-block; }
 .whisper-letters i { position: absolute; top: 6px; opacity: 0; width: 5px; height: 6px; border: 1px solid #b8e9e2; border-radius: 50%; }
 #dialog #line { transition: opacity .16s ease-out; }
-#dialog:is([data-whisper="input"],[data-whisper="sending"],[data-whisper="listening"]) #line { opacity: 0; }
+#dialog:is([data-whisper="input"],[data-whisper="sending"],[data-whisper="listening"],[data-whisper-compose="1"]) #line { opacity: 0; }
 #dialog[data-whisper="settling"] #line { opacity: .4; transition-duration: .4s; }
 #dialog[data-whisper="listening"] .w-dialog__dots { opacity: 1; }
 #dialog[data-whisper="listening"] .w-dialog__dots i { background: var(--voice-ink); border-color: transparent; opacity: .6; }
@@ -1164,90 +1186,57 @@
 
 .hud .whisper-dock {
   left: 50%;
-  top: 806px;
-  transform: translateX(-50%);
-  height: 42px;
-  padding: 0 18px 0 16px;
-  border-radius: 999px;
-  display: inline-flex;
+  top: 792px;
+  translate: -50% 0;
+  display: flex;
   align-items: center;
-  gap: 9px;
-  color: #e6f7f8;
+  justify-content: space-between;
+  box-sizing: border-box;
+  padding: 0 24px 0 22px;
+  border-radius: 40px;
+  color: #e1f4f5;
+  transition: transform .32s var(--ease-pop);
+}
+.hud .whisper-dock[hidden] { display: none; }
+.whisper-dock .glass__body {
   background:
-    radial-gradient(120% 150% at 22% 0%, rgba(196, 244, 248, 0.22), transparent 58%),
-    linear-gradient(180deg, rgba(16, 40, 56, 0.72), rgba(8, 22, 34, 0.84));
-  border: 1px solid rgba(176, 236, 242, 0.34);
-  box-shadow:
-    inset 0 1px 0 rgba(232, 252, 255, 0.34),
-    inset 0 -1px 0 rgba(78, 178, 194, 0.16),
-    0 8px 22px rgba(3, 10, 18, 0.42),
-    0 0 18px rgba(124, 232, 238, 0.12);
-  cursor: pointer;
-  transition: transform .28s cubic-bezier(.34, 1.56, .64, 1), border-color .22s ease, box-shadow .26s ease, opacity .22s ease;
+    radial-gradient(ellipse 40% 100% at 22% 50%, rgba(102, 208, 213, .25), transparent),
+    linear-gradient(165deg, rgba(26, 62, 79, .72), rgba(9, 28, 46, .86));
 }
-.hud .whisper-dock[hidden] {
-  display: none;
-}
-.hud .whisper-dock:hover,
-.hud .whisper-dock:focus-visible {
-  transform: translateX(-50%) translateY(-2px) scale(1.03);
-  border-color: rgba(198, 248, 252, 0.62);
-  box-shadow:
-    inset 0 1px 0 rgba(240, 254, 255, 0.5),
-    0 10px 26px rgba(3, 10, 18, 0.5),
-    0 0 24px rgba(138, 242, 246, 0.26);
-}
-.hud .whisper-dock:focus-visible {
-  outline: 1px solid rgba(203, 235, 233, 0.8);
-  outline-offset: 3px;
-}
-.hud .whisper-dock:active {
-  transform: translateX(-50%) translateY(0) scale(0.97, 0.94);
-}
+.hud .whisper-dock:is(:hover, :focus-visible) { transform: translateY(-2px) scale(1.035); }
+.hud .whisper-dock:focus-visible { outline: 1px solid var(--ice-2); outline-offset: 2px; }
+.hud .whisper-dock:active { transform: scale(.97, .94); }
 .whisper-dock__icon {
-  width: 17px;
-  height: 17px;
-  stroke-width: 1.7;
-  color: #bceef0;
-  flex: none;
+  position: relative;
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.4;
+  color: #c4fbf4;
 }
 .whisper-dock__label {
-  font-family: var(--font-dialog);
-  font-size: 14.5px;
-  font-weight: 400;
-  letter-spacing: 0.14em;
-  color: #eef9fa;
-  text-shadow: 0 1px 4px rgba(4, 12, 20, 0.85);
-  white-space: nowrap;
+  position: relative;
+  font: 400 17px/1.4 var(--font-dialog);
+  letter-spacing: .18em;
+  text-shadow: 0 1px 2px rgba(4, 12, 20, .6);
 }
 .whisper-dock__key {
-  margin-left: 2px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  border: 1px solid rgba(186, 238, 242, 0.28);
-  background: rgba(164, 232, 238, 0.08);
-  font-family: var(--font-label);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: rgba(214, 244, 246, 0.78);
-  line-height: 1.4;
+  position: relative;
+  padding-left: 13px;
+  border-left: 1px solid rgba(186, 238, 242, .26);
+  font: 400 13px/1.16 var(--font-label);
+  color: rgba(214, 244, 246, .76);
 }
 .whisper-dock__ring {
   position: absolute;
-  inset: -2px;
-  border-radius: inherit;
-  border: 1px solid rgba(154, 244, 246, 0.72);
+  inset: 12px auto auto 12px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(154, 244, 246, .72);
   opacity: 0;
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .hud .whisper-dock.is-pulsing {
-    border-color: rgba(176, 248, 250, 0.72);
-    box-shadow:
-      inset 0 1px 0 rgba(240, 254, 255, 0.52),
-      0 8px 24px rgba(3, 10, 18, 0.45),
-      0 0 28px rgba(132, 244, 246, 0.34);
-  }
   .hud .whisper-dock.is-pulsing .whisper-dock__ring {
     animation: whisper-dock-ripple 1.35s cubic-bezier(.16, .84, .34, 1) forwards;
   }

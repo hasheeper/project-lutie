@@ -1,7 +1,181 @@
 import * as T from './vendor/three.module.js';
 
+// The HUD displays a depth diagram on glass. The backplate, partitions
+// and samples share the console's sea tint, with a single bright upper lip.
+function displayGlass(tint,opacity,{base=false}={}) {
+  return new T.ShaderMaterial({
+    defines:base?{GLASS_BASE:1}:{},
+    transparent:true,depthWrite:false,
+    uniforms:{tint:{value:new T.Color(tint)},density:{value:opacity}},
+    vertexShader:`
+      varying vec3 facing;
+      varying vec2 local;
+      varying vec3 world;
+      void main(){
+        world=(modelMatrix*vec4(position,1.)).xyz;
+        // A pane's narrow top face is often less than one pixel across.
+        // Give it one value instead of compressing the full lip into that pixel.
+        local=abs(normal.y)>.99 ? vec2(.5) : uv;
+        facing=normalMatrix*normal;
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 facing;
+      varying vec2 local;
+      varying vec3 world;
+      uniform vec3 tint;
+      uniform float density;
+      void main(){
+        float angle=1.-abs(normalize(facing).z);
+        float wash=.5+.5*cos(.83*world.x+.51*world.z-.42*world.y);
+        float gleam=pow(wash,9.);
+        float lip=pow(local.y,19.);
+        float edge=pow(angle,3.);
+        float alpha=density+.13*edge+.16*lip;
+        vec3 light=tint*(.66+.36*wash+.31*local.y);
+        light+=vec3(.25,.52,.58)*(.12*edge+(.13+.58*gleam)*lip);
+        #ifdef GLASS_BASE
+          // Fade the rear edge under the upper rooms so it never cuts across a floor.
+          float distanceToRim=min(6.45-abs(world.x),4.2-abs(world.z));
+          float bevel=smoothstep(-2.5,-2.335,world.y);
+          light*=.30+.67*bevel;
+          light+=vec3(.014,.034,.037)*gleam;
+          float rim=exp(-18.*max(0.,distanceToRim));
+          light+=vec3(.06,.135,.17)*rim*bevel;
+          alpha+=rim*.27;
+          float back=min(6.45-world.x,4.2-world.z);
+          float front=min(6.45+world.x,4.2+world.z);
+          alpha*=mix(1.,smoothstep(0.,2.4,back),smoothstep(.6,2.5,front));
+          float returnLight=exp(-125.*abs(distanceToRim-.095));
+          light+=vec3(.13,.33,.36)*returnLight*bevel*(.24+.76*gleam);
+          light+=vec3(.047,.088,.092)*exp(-front*2.2)*bevel*wash;
+        #else
+          // Fade towards the foot and catch more light near the ends.
+          float ends=pow(abs(2.*local.x-1.),3.);
+          alpha*=.51+.39*smoothstep(0.,.94,local.y)+.16*ends;
+          light*=.76+.26*ends;
+        #endif
+        gl_FragColor=vec4(light,alpha);
+      }`,
+  });
+}
+
+// The two end plates carry the same fine circular marks as the console.
+// Draw the transparent liquid and the outline in a single pass between them.
+function cultureGlass({plate=false}={}) {
+  return new T.ShaderMaterial({
+    defines:plate?{PLATE:1}:{},
+    transparent:true,depthWrite:plate,
+    vertexShader:`
+      varying vec3 viewNormal;
+      varying vec2 surface;
+      void main(){
+        viewNormal=normalMatrix*normal;
+        surface=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 viewNormal;
+      varying vec2 surface;
+      float stroke(float distanceToLine,float width){
+        float aa=max(.0001,fwidth(distanceToLine)*.58);
+        return 1.-smoothstep(width-aa,width+aa,abs(distanceToLine));
+      }
+      void main(){
+        vec3 n=normalize(viewNormal);
+        float h=surface.y;
+        const vec3 ice=vec3(.48,.84,.87);
+        const vec3 mint=vec3(.23,1.,.86);
+        #ifdef PLATE
+          vec2 p=surface*2.-1.;
+          float r=length(p);
+          float ring=stroke(r-.78,.018);
+          float rim=stroke(r-.98,.02);
+          if(dot(n,viewMatrix[1].xyz)>.95){
+            vec3 face=mix(vec3(.042,.159,.193),vec3(.083,.239,.273),smoothstep(.34,.82,r));
+            face+=ice*(.57*rim+.16*ring+.10*smoothstep(.76,.81,r));
+            float arc=smoothstep(.29,.45,p.y-p.x);
+            face+=mint*(ring*arc+.04*smoothstep(-.6,1.35,p.y-p.x));
+            gl_FragColor=vec4(face,.83);
+          }else{
+            vec3 side=vec3(.055,.145,.179)+ice*(.09*h+.13*pow(abs(n.x),6.));
+            gl_FragColor=vec4(side,.74);
+          }
+        #else
+          float chord=sqrt(max(0.,1.-n.x*n.x));
+          float edge=1.-chord;
+          float level=.91-.017*edge;
+          float filled=1.-smoothstep(level-.012,level,h);
+          float foot=exp(-8.*h);
+          float top=exp(-13.*(1.-h));
+          vec3 sea=mix(vec3(.024,.10,.16),vec3(.021,.236,.275),chord*filled);
+          sea+=mint*(.53*foot+.32*top);
+          float line=.44*stroke(h-level,.003)
+                    +.72*stroke(h-.986,.004)
+                    +stroke(h-.007,.005);
+          sea+=ice*(.58*edge*edge+.07*edge)+mint*line;
+          gl_FragColor=vec4(sea,.35+.09*filled+.26*edge+.19*foot+line*.19);
+        #endif
+      }`,
+  });
+}
+
+// Differentiate upper faces and shaded sides with the same soft edge
+// treatment on the furniture and the service equipment.
+function frostLight(material) {
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float elevation;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nelevation=(modelMatrix*vec4(transformed,1.)).y;'
+    );
+    shader.fragmentShader='varying float elevation;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float side=dot(normal,viewMatrix[1].xyz);
+      float crown=smoothstep(.4,1.,side);
+      float skim=pow(max(0.,1.-abs(dot(normal,geometryViewDir))),3.);
+      float height=smoothstep(.04,.88,elevation);
+      vec3 shade=mix(vec3(.62,.75,.84),vec3(1.,1.,.96),crown);
+      outgoingLight*=shade*(.76+.22*height);
+      outgoingLight+=vec3(.47,.7,.75)*.46*skim;
+      #include <opaque_fragment>
+    `);
+  };
+}
+
+function displayFinishes(physical,screen) {
+  // Frosted silhouettes stay readable against either a bright or dark room.
+  const frost={transparent:true,opacity:.72,roughness:.9,specularIntensity:.055,emissive:0x719fab,emissiveIntensity:.08};
+  const deck={roughness:.68,specularIntensity:.16,transparent:true,opacity:.5,
+    emissive:0x286776,emissiveIntensity:.14};
+  const M={
+    base:displayGlass(0x46798c,.36,{base:true}),
+    floor:physical(0x304c57,deck),
+    wet:physical(0x497482,deck),
+    pool:physical(0x2a626f,{...deck,opacity:.78}),
+    slab:physical(0x375869,{...deck,opacity:.76}),
+    panel:physical(0x3c5867,{...frost,opacity:.76}),
+    wood:physical(0xb4c1bc,{...frost,opacity:.84}),
+    soft:physical(0x99b8b7,{...frost,opacity:.91}),
+    linen:physical(0xdedbce,{...frost,opacity:.93}),
+    white:physical(0xb5cbca,frost),
+    metal:physical(0x7796a0,{...frost,opacity:.85}),
+    brass:physical(0xb1a997,{...frost,opacity:.83}),
+    dark:physical(0x253945,{...frost,opacity:.87}),
+    screen:physical(0xffffff,{map:screen,roughness:.6,emissive:0xffffff,emissiveMap:screen,emissiveIntensity:.72}),
+    warm:physical(0xb99565,{roughness:.86,emissive:0xffc076,emissiveIntensity:2.35}),
+    glass:displayGlass(0x6eabb3,.082),
+    wall:displayGlass(0x66a4b2,.135),
+    vessel:displayGlass(0x7fb4b8,.18),
+    cultureGlass:cultureGlass(),
+    collar:cultureGlass({plate:true}),
+    sample:createHologramMaterial(0x92ffe3,{body:1.08,rim:3.1,power:1.35,opacity:.85}),
+  };
+  for(const [name,material] of Object.entries(M))material.name=name;
+  for(const material of [M.metal,M.brass,M.soft,M.linen,M.panel,M.white,M.wood,M.dark])frostLight(material);
+  return M;
+}
+
 // Local, deterministic surface textures: no image downloads or canvas dependency.
-export function createFinishes() {
+export function createFinishes({map=false}={}) {
   const textures=new Set(),materials=new Set();
   const texture=(size,sample,color=false)=>{
     const pixels=new Uint8Array(size*size*4);
@@ -11,12 +185,6 @@ export function createFinishes() {
     if(color)map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true;textures.add(map);return map;
   };
   const noise=(x,y)=>{const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n);};
-  const grain=texture(128,(x,y)=>{const v=160+Math.round(noise(x,y)*65);return [v,v,v,255];});
-  grain.repeat.set(7,7);
-  const weave=texture(128,(x,y)=>{const v=150+(x%4<2?28:0)+(y%4<2?28:0)+noise(x,y)*15;return [v,v,v,255];});
-  weave.repeat.set(5,5);
-  const brushed=texture(128,(x,y)=>{const v=150+Math.round(noise(0,y)*70+noise(x,y)*15);return [v,v,v,255];});
-  brushed.repeat.set(2,5);
   const screen=texture(256,(x,y,size)=>{
     const u=x/size,v=y/size,r=Math.hypot((u-.29)*1.8,v-.5);
     const ring=Math.abs(r-.27)<.007||Math.abs(r-.21)<.003;
@@ -25,6 +193,11 @@ export function createFinishes() {
     return ring||graph?[89,192,213,255]:grid?[22,66,83,255]:[7,27,38,255];
   },true);
   const physical=(color,options={})=>{const material=new T.MeshPhysicalMaterial({color,roughness:.5,envMapIntensity:.65,specularIntensity:.8,...options});materials.add(material);return material;};
+  if(map)return {M:displayFinishes(physical,screen),textures,materials};
+  const grain=texture(128,(x,y)=>{const v=160+Math.round(noise(x,y)*65);return [v,v,v,255];});
+  grain.repeat.set(7,7);
+  const brushed=texture(128,(x,y)=>{const v=150+Math.round(noise(0,y)*70+noise(x,y)*15);return [v,v,v,255];});
+  brushed.repeat.set(2,5);
   // The building is cast glass, cool and clear; what people use is frosted and pale, lit a little from within;
   // only three things give light of their own — samples (glow), screens, and lamps (warm).
   const M={
@@ -135,25 +308,64 @@ export function createSparkMaterial(color,{size=3}={}) {
 }
 
 // A studio of large luminous panels supplies real specular reflections to PBR materials.
-export function createReflectionEnvironment(renderer) {
+export function createReflectionEnvironment(renderer,{map=false}={}) {
   const environment=new T.Scene();environment.background=new T.Color(0x102e40);
   const cards=[];
   function card(color,intensity,w,h,position,target){
     const material=new T.MeshBasicMaterial({color,side:T.DoubleSide});material.color.multiplyScalar(intensity);
     const mesh=new T.Mesh(new T.PlaneGeometry(w,h),material);mesh.position.set(...position);mesh.lookAt(...target);environment.add(mesh);cards.push(mesh);
   }
-  card(0xcbeff5,3.6,11,5,[-6,10,-6],[0,0,0]);
-  card(0xffe9c9,2,9,5,[1,8,9],[0,0,0]);
-  card(0x96e9ef,2.2,3,7,[8,3,-5],[0,0,0]);
+  if(map){
+    // The broad skylight and narrow window returns show up at different angles on the metalwork.
+    environment.background.set(0x27414b);
+    card(0xc1ecf7,3.2,17,6,[2,8,6],[0,0,0]);
+    card(0x9adce6,2.6,13,2,[0,2,-8],[0,0,0]);
+    card(0xffe0bf,1.8,5,4,[-8,3,1],[0,0,0]);
+    card(0x73bcd3,1.8,4,8,[8,1,-3],[0,0,0]);
+  }else{
+    card(0xcbeff5,3.6,11,5,[-6,10,-6],[0,0,0]);
+    card(0xffe9c9,2,9,5,[1,8,9],[0,0,0]);
+    card(0x96e9ef,2.2,3,7,[8,3,-5],[0,0,0]);
+  }
   const generator=new T.PMREMGenerator(renderer),target=generator.fromScene(environment,.025,.1,50);
   generator.dispose();for(const mesh of cards){mesh.geometry.dispose();mesh.material.dispose();}
   return target;
 }
 
-export function createWaterTextures() {
+// Project light through the same ripples that break up the surface reflection.
+// Where neighbouring rays converge the bottom brightens. Bake this once per pool.
+function poolLight(size,normals,caustics){
+  const energy=new Float32Array(size*size);
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    const u=i/size*Math.PI*2,v=j/size*Math.PI*2;
+    const swell=Math.cos(4*u+3*v+1.5*Math.sin(u-3*v));
+    const cross=Math.cos(5*u-6*v+1.9*Math.sin(2*u+v));
+    const ripple=Math.cos(3*u+10*v+2.1*Math.sin(4*u-v));
+    const fine=Math.cos(12*u-4*v+2.4*Math.cos(5*v));
+    const dx=.21*swell+.14*cross+.04*ripple+.085*fine;
+    const dz=.16*swell-.17*cross+.14*ripple-.028*fine;
+    const length=Math.hypot(dx,dz,1);
+    normals.set([127.5*(1-dx/length),127.5*(1-dz/length),127.5*(1+1/length),255],4*(j*size+i));
+
+    const x=i+size*(1+.105*dx),y=j+size*(1+.105*dz);
+    const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy;
+    const row=(iy%size)*size,next=((iy+1)%size)*size;
+    energy[row+ix%size]+=(1-fx)*(1-fy);
+    energy[row+(ix+1)%size]+=fx*(1-fy);
+    energy[next+ix%size]+=(1-fx)*fy;
+    energy[next+(ix+1)%size]+=fx*fy;
+  }
+  for(let i=0;i<energy.length;i++){
+    const light=Math.min(1,Math.max(0,(energy[i]-.88)*.18));
+    caustics.set([157,240,233,Math.round(light*255)],i*4);
+  }
+}
+
+export function createWaterTextures({map=false}={}) {
   const size=256,normalPixels=new Uint8Array(size*size*4),causticPixels=new Uint8Array(size*size*4);
   const fract=n=>n-Math.floor(n),hash=(x,y,s)=>fract(Math.sin(((x%8+8)%8)*127.1+((y%8+8)%8)*311.7+s)*43758.5453);
-  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+  if(map)poolLight(size,normalPixels,causticPixels);
+  else for(let j=0;j<size;j++)for(let i=0;i<size;i++){
     const u=i/size*Math.PI*2,v=j/size*Math.PI*2,k=(j*size+i)*4;
     const dx=.32*Math.cos(u*3+Math.sin(v*2))+.16*Math.cos(u*7-v*4);
     const dz=.29*Math.cos(v*4+Math.sin(u*2))-.16*Math.cos(u*7-v*4);

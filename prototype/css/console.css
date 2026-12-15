@@ -65,8 +65,8 @@
 /* Delicate etched caption inside the top-left of MAP's central recessed bay ("凹槽") */
 .bp__map-etched {
   position: absolute;
-  left: 416px;
-  top: 168px;
+  left: 462px;
+  top: 172px;
   display: flex;
   align-items: flex-start;
   pointer-events: none;
@@ -76,7 +76,7 @@
 .bp__map-title {
   display: inline-flex;
   align-items: baseline;
-  gap: 12px;
+  gap: 9px;
   padding-bottom: 7px;
   border-bottom: 1px solid rgba(214, 242, 252, 0.16);
 }
@@ -94,7 +94,7 @@
   font-family: var(--console-latin);
   font-size: 8.5px;
   font-weight: 300;
-  letter-spacing: 0.28em;
+  letter-spacing: 0.16em;
   color: rgba(214, 240, 250, 0.62);
 }
 
@@ -104,7 +104,6 @@
   font-weight: 300;
   letter-spacing: 0.08em;
   color: rgba(226, 246, 255, 0.78);
-  margin-left: 4px;
 }
 
 /* ── 2 · Console Frame Layer (Integrated Wave-Crest Tabs + 3D Cockpit Stage) ── */
@@ -410,21 +409,25 @@
 }
 
 .console-wing--left {
-  left: 42px;
-  top: 184px;
-  width: 326px;
-  height: 626px;
+  left: 8px;
+  top: 148px;
   transform-origin: left center;
-  transform: rotateY(6.5deg);
+  transform: rotateY(5deg);
 }
 
 .console-wing--right {
   right: 42px;
   top: 176px;
-  width: 356px;
-  height: 688px;
   transform-origin: right center;
   transform: rotateY(-6.5deg);
+}
+
+.console-wing[data-wing-mode="map"],
+.confirm-layer[data-placement="wing"] .confirm-sheet {
+  right: 10px;
+  top: 135px;
+  transform-origin: right center;
+  transform: rotateY(-5deg);
 }
 
 /* The star inspector can also open and close within a settled WEB page. */
@@ -561,11 +564,16 @@
 }
 
 .console-wing--left .cwing__body {
-  padding: 38px 46px 34px 36px;
+  padding: 58px 64px 58px 42px;
 }
 
 .console-wing--right .cwing__body {
   padding: 40px 36px 36px 46px;
+}
+
+#consoleMapRightSlot,
+.confirm-layer[data-placement="wing"] .confirm-print {
+  padding: 54px 44px 66px 64px;
 }
 
 /* Archive left directory zone — cleanly inset INSIDE the curved panoramic bevel (ZERO corner collision!) */
@@ -649,11 +657,12 @@
 
 .cslot-zone--left {
   justify-content: flex-start;
-  gap: 24px;
+  gap: 30px;
 }
 
 .cslot-zone--right {
   gap: 16px;
+  min-height: 0;
 }
 
 /* Unified graduated single-line section index (matches .notes__index & .confirm-index) */
@@ -711,15 +720,13 @@
 .cslot-brief-thumb {
   position: relative;
   width: 100%;
-  height: 86px;
+  box-sizing: border-box;
+  height: 128px;
   flex: none;
-  border-radius: 12px;
+  border-radius: 26px 14px 22px 14px;
   overflow: hidden;
   border: 1px solid rgba(188, 236, 244, 0.24);
   background: rgba(4, 18, 30, 0.62);
-  box-shadow:
-    inset 0 1px 0 rgba(228, 250, 255, 0.24),
-    0 6px 16px rgba(2, 12, 22, 0.36);
 }
 
 .cslot-brief-thumb img {
@@ -755,7 +762,7 @@
 
 .cslot-brief-copy b {
   font-family: var(--font-journal, var(--console-serif));
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 400;
   letter-spacing: 0.06em;
   color: #eef7f3;
@@ -765,21 +772,19 @@
 .cslot-brief-copy p {
   margin: 0;
   font-family: var(--console-sans);
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 400;
   line-height: 1.56;
   letter-spacing: 0.03em;
   color: rgba(196, 222, 228, 0.84);
 }
 
-/* 3 Structured Telemetry Rows inside Settlement-grade Recessed Optical Well */
+/* Let the three readings share the glass with the seasonal brief. */
 .cslot-telem {
   display: flex;
   flex-direction: column;
-  padding: 4px 14px;
-  border-radius: 15px;
-  background: linear-gradient(163deg, rgba(2, 19, 27, 0.50), rgba(2, 19, 27, 0.24) 60%, rgba(2, 19, 27, 0.12));
-  box-shadow: inset 1px 2px 4px rgba(2, 19, 27, 0.62), inset -1px -1px 0 rgba(188, 236, 244, 0.19);
+  padding: 0 4px;
+  border-block: 1px solid rgba(188, 236, 244, 0.14);
 }
 
 .cslot-telem__row {
@@ -796,11 +801,11 @@
 .cslot-telem__label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
+  gap: 10px;
+  font-size: 13.5px;
   font-weight: 400;
   letter-spacing: 0.06em;
-  color: rgba(186, 218, 226, 0.82);
+  color: rgba(206, 232, 238, 0.9);
 }
 
 .cslot-telem__label .ico {
@@ -919,7 +924,7 @@
   gap: 16px;
 }
 .cslot-zone--left:has(.cslot-brief-foot) .cslot-brief-thumb {
-  height: 64px;
+  height: 80px;
 }
 .cslot-zone--left:has(.cslot-brief-foot) .cslot-telem__row {
   height: 32px;
@@ -931,27 +936,24 @@
 .cslot-climate-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 20px;
-  background: linear-gradient(180deg, rgba(2, 18, 27, 0.46), rgba(4, 22, 33, 0.22) 70%, rgba(188, 236, 244, 0.04));
-  box-shadow: inset 0 1px 3px rgba(2, 14, 22, 0.58), inset 0 -1px 0 rgba(188, 236, 244, 0.18);
+  gap: 7px;
+  padding: 2px 0;
 }
 
 .console-frame .cslot-climate-pill {
   position: relative;
   width: 100%;
-  height: 54px;
+  height: 58px;
   padding: 0 14px 0 13px;
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 11px;
-  border-radius: 15px;
-  border: 1px solid transparent;
-  background: transparent;
+  gap: 14px;
+  border-radius: 19px;
+  border: 1px solid rgba(180, 226, 236, 0.12);
+  background: rgba(4, 22, 33, 0.24);
   box-shadow: none;
-  color: rgba(196, 224, 232, 0.76);
+  color: rgba(206, 234, 240, 0.88);
   text-align: left;
   cursor: pointer;
   transition: border-color 0.28s var(--ease), background 0.28s var(--ease), box-shadow 0.28s var(--ease), color 0.28s var(--ease);
@@ -1023,7 +1025,7 @@
   font-size: 11.5px;
   font-weight: 400;
   letter-spacing: 0.03em;
-  color: rgba(182, 214, 224, 0.58);
+  color: rgba(188, 222, 232, 0.76);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1064,8 +1066,12 @@
 }
 
 .cslot-section--detail {
-  gap: 14px;
+  gap: 18px;
   min-height: 0;
+}
+
+.cslot-section--detail.has-tray {
+  gap: 12px;
 }
 
 .cslot-section--outing {
@@ -1125,9 +1131,9 @@
 
 .cslot-thumb {
   position: relative;
-  height: 158px;
+  height: 212px;
   flex: none;
-  border-radius: 14px;
+  border-radius: 16px 26px 16px 16px;
   overflow: hidden;
   border: 1px solid rgba(176, 224, 236, .18);
   background: rgba(4, 18, 30, 0.62);
@@ -1135,8 +1141,12 @@
   transition: height 0.28s var(--ease);
 }
 
+.cslot-section--detail:has(.cslot-room-cue, .cslot-room-risk) .cslot-thumb {
+  height: 184px;
+}
+
 .cslot-section--detail.has-tray .cslot-thumb {
-  height: 138px;
+  height: 182px;
 }
 
 .cslot-thumb img {
@@ -1155,7 +1165,6 @@
   pointer-events: none;
   border-radius: inherit;
   background: linear-gradient(180deg, transparent 32%, rgba(2, 16, 26, .34));
-  box-shadow: inset 0 2px 6px rgba(1, 10, 18, .56), inset 0 -1px 0 rgba(196, 238, 248, .16);
 }
 
 .cslot-thumb.is-shut img {
@@ -1165,7 +1174,7 @@
 .cslot-room-editorial {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 9px;
   padding: 0 2px;
 }
 
@@ -1173,12 +1182,12 @@
   margin: 0;
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 11px;
   font-family: var(--font-journal, var(--console-serif));
-  font-size: 21px;
+  font-size: 23px;
   font-weight: 400;
   letter-spacing: 0.04em;
-  color: #d8eae8;
+  color: #e3f5f2;
   line-height: 1.28;
 }
 
@@ -1194,7 +1203,7 @@
 .cslot-room-poem {
   margin: 0;
   font-family: var(--console-sans);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.65;
   letter-spacing: 0.03em;
@@ -1597,32 +1606,26 @@
   .console-frame .cslot-dest, .cslot-dest img { transition: none; }
 }
 
-/* Unified Recessed Dual-Button Cradle on MAP Right Wing (mirrors Wing Confirm Sheet) */
+/* MAP actions share the lower lip of the wing. */
 #consoleMapRightSlot .cslot-cta-stack {
   margin-top: auto;
-  padding: 6px;
-  border-radius: 26px;
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  background: linear-gradient(180deg, rgba(2, 18, 27, 0.38), rgba(5, 24, 35, 0.20) 68%, rgba(188, 236, 244, 0.05));
-  box-shadow: inset 0 1px 3px rgba(2, 14, 22, 0.54), inset 0 -1px 0 rgba(188, 236, 244, 0.20);
+  gap: 10px;
 }
 
 .console-frame #consoleMapRightSlot .cslot-cta {
   width: 100%;
-  height: 44px;
-  min-height: 44px;
+  height: 52px;
+  min-height: 52px;
   padding: 0 16px;
   border-radius: 999px;
   border: 1px solid rgba(178, 238, 248, 0.38);
   background: linear-gradient(166deg, rgba(142, 220, 234, 0.28) 0%, rgba(22, 78, 94, 0.74) 50%, rgba(9, 40, 56, 0.86) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(228, 250, 255, 0.44),
-    inset 0 -1px 0 rgba(3, 18, 28, 0.55),
-    0 6px 16px rgba(2, 12, 22, 0.36);
+  box-shadow: inset 0 1px 0 rgba(228, 250, 255, 0.34);
   color: #eefaff;
-  gap: 8px;
+  gap: 12px;
   justify-content: center;
 }
 
@@ -1637,8 +1640,8 @@
 }
 
 .console-frame #consoleMapRightSlot .cslot-cta--ghost {
-  height: 36px;
-  min-height: 36px;
+  height: 40px;
+  min-height: 40px;
   border-color: rgba(182, 232, 244, 0.18);
   background: linear-gradient(180deg, rgba(12, 42, 58, 0.32), rgba(5, 22, 34, 0.42));
   box-shadow: inset 0 1px 0 rgba(212, 244, 252, 0.12);
@@ -1673,7 +1676,7 @@
 
 #consoleMapRightSlot .cslot-cta__label {
   font-family: var(--console-sans);
-  font-size: 14px;
+  font-size: 15.5px;
   font-weight: 400;
   letter-spacing: 0.06em;
   white-space: nowrap;

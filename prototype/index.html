@@ -210,6 +210,32 @@
 
   <!-- ─────────── Instruments ─────────── -->
   <div class="hud">
+    <!-- Shared room colours need the stage's palette even when a sheet hides the dialogue. -->
+    <svg width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="sf-ink" x2=".94" y2=".38">
+          <stop class="sf-ink-near" stop-opacity=".95"/>
+          <stop class="sf-ink-deep" offset=".53" stop-opacity=".91"/>
+          <stop class="sf-ink-deep" offset="1" stop-opacity=".76"/>
+        </linearGradient>
+        <linearGradient id="sf-rim">
+          <stop class="sf-light" stop-opacity=".25"/>
+          <stop class="sf-light" offset=".14" stop-opacity=".85"/>
+          <stop class="sf-light" offset=".57" stop-opacity=".12"/>
+          <stop class="sf-light" offset=".87" stop-opacity=".38"/>
+          <stop class="sf-light" offset="1" stop-opacity=".06"/>
+        </linearGradient>
+        <linearGradient id="sf-return">
+          <stop class="sf-light" stop-opacity="0"/>
+          <stop offset=".09" stop-color="#d6f6f5" stop-opacity=".6"/>
+          <stop class="sf-light" offset=".26" stop-opacity=".56"/>
+          <stop offset=".48" stop-color="#efffff" stop-opacity=".8"/>
+          <stop class="sf-light" offset=".64" stop-opacity=".48"/>
+          <stop class="sf-light" offset=".88" stop-opacity=".61"/>
+          <stop class="sf-light" offset="1" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+    </svg>
 
     <!-- The map of the facility: printed on the pane while the observation steps
          back, with no surface of its own. Drawn and built by map.js. -->
@@ -244,8 +270,17 @@
           <button type="button" class="confirm-key" id="ledgerEnter" data-glass="ledgerKey"><span>进入概念网</span></button>
         </footer>
       </section>
-      <!-- Ashore compact top-left moisture & pressure indicator (shore.js) -->
-      <div class="damp" id="damp" data-human></div>
+      <div class="damp glass" id="damp" data-glass="shoreGauge" data-human>
+        <div class="damp__dial" aria-hidden="true">
+          <i class="damp__level"></i><i class="damp__ghost"></i>
+        </div>
+        <div class="damp__where"><span class="damp__room"></span><span class="damp__cycle"></span></div>
+        <div class="damp__read">
+          <span>凝润</span><strong class="damp__hyd"></strong>
+          <i class="damp__ember" aria-hidden="true"></i>
+          <span>心绪</span><strong class="damp__mind"></strong>
+        </div>
+      </div>
       <nav class="w demo" id="demo" aria-label="Prototype states"></nav>
     </div>
 
@@ -390,57 +425,49 @@
       <!-- The chamber's three conditions, one touch each (vitals.js) -->
       <div class="w w-air" id="air"></div>
 
-      <!-- In one act of a play: what the hand may do (theatre.js) -->
-      <nav class="choices" id="choices" aria-label="Choose what to do">
-        <button class="w choice glass" type="button" data-glass="choice"><span class="choice__text" data-human></span><span class="choice__hint" data-human></span></button>
-        <button class="w choice glass" type="button" data-glass="choice"><span class="choice__text" data-human></span><span class="choice__hint" data-human></span></button>
-        <button class="w choice glass" type="button" data-glass="choice"><span class="choice__text" data-human></span><span class="choice__hint" data-human></span></button>
-      </nav>
-
-      <div id="sceneSuggestion" class="scene-suggestion" inert>
-        <button type="button" aria-label="合上手记（休止建议）">
-          <span>水波渐平，此刻可以稍歇。</span>
-          <strong>合上手记</strong>
-        </button>
+      <div class="w scene-replies">
+        <div id="sceneSuggestion" class="scene-suggestion glass reply-film" inert>
+          <button type="button" aria-label="合上手记（休止建议）" aria-describedby="sceneSuggestionText">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#dialog-book"/></svg>
+            <span id="sceneSuggestionText">水波渐平，此刻可以稍歇。</span>
+            <strong>合上手记</strong>
+          </button>
+        </div>
+        <nav class="choices" id="choices" aria-label="选择回应">
+          <button class="choice" type="button">
+            <span class="choice__text" data-human></span>
+            <span class="choice__hint" data-human></span>
+          </button>
+        </nav>
+        <form id="sceneInputForm" class="scene-input" hidden>
+          <input aria-label="自由回应" placeholder="此刻，我想……" autocomplete="off">
+          <button id="sceneLookback" type="button" hidden>提箱回望</button>
+          <button type="submit" disabled>回应</button>
+        </form>
       </div>
-
-      <form id="sceneInputForm" class="scene-input" hidden>
-        <input aria-label="自由回应" placeholder="此刻，我想……" autocomplete="off">
-        <button id="sceneLookback" type="button" hidden>提箱回望</button>
-        <button type="submit" disabled>回应</button>
-      </form>
 
       <!-- Speech: liquid-glass cell at the window; soft rounded fine-line frame ashore -->
       <section class="w w-dialog glass" id="dialog" data-glass="dialog" aria-label="Dialogue" tabindex="-1">
-        <!-- A shallow pool of room light. The upper reflection follows the sill;
-             the speaker and the entire reading column sit inside the ink. -->
+        <!-- Keep the returning reflection inside the same rim that holds the ink. -->
         <svg class="shore-frame" viewBox="0 0 856 164" aria-hidden="true" focusable="false">
           <defs>
-            <linearGradient id="sf-ink" x2=".94" y2=".38">
-              <stop class="sf-ink-near" stop-opacity=".95"/>
-              <stop class="sf-ink-deep" offset=".53" stop-opacity=".91"/>
-              <stop class="sf-ink-deep" offset="1" stop-opacity=".76"/>
-            </linearGradient>
-            <linearGradient id="sf-rim">
-              <stop class="sf-light" stop-opacity=".25"/>
-              <stop class="sf-light" offset=".14" stop-opacity=".85"/>
-              <stop class="sf-light" offset=".57" stop-opacity=".12"/>
-              <stop class="sf-light" offset=".87" stop-opacity=".38"/>
-              <stop class="sf-light" offset="1" stop-opacity=".06"/>
-            </linearGradient>
+            <clipPath id="sf-clip"><use href="#sf-sill"/></clipPath>
           </defs>
-          <path fill="url(#sf-ink)" stroke="url(#sf-rim)" d="M32 16 Q96 10 180 13 C380 20 623 15 811 11 Q841 10 841 37 L841 126 Q841 146 816 148 C587 157 264 143 48 151 Q15 152 15 128 L15 39 Q15 20 32 16Z"/>
-          <g fill="none" stroke="url(#sf-rim)" stroke-linecap="round">
-            <path d="M31 20 Q83 14 146 16 T283 20 M535 149 Q709 152 822 144"/>
-            <path class="sf-reflection" d="M42 17 Q96 13 156 14 T249 17"/>
-          </g>
+          <path id="sf-sill" fill="url(#sf-ink)" stroke="url(#sf-rim)"
+                d="M15 47 Q15 12 51 9 C87 6 130 6 160 8 C202 11 204 21 252 23
+                   C349 27 443 18 531 20 C582 21 584 11 628 9 C687 6 749 5 801 9
+                   Q841 12 841 47 L841 126 Q841 146 816 148 C587 157 264 143 48 151 Q15 152 15 128Z"/>
+          <path fill="none" stroke="url(#sf-return)" clip-path="url(#sf-clip)"
+                d="M21 55 Q21 17 59 14 C107 10 148 10 187 18 C222 25 231 29 280 29
+                   C329 29 377 13 427 14 C482 15 505 31 554 26 C586 23 597 15 634 14
+                   C685 12 740 10 797 14 Q835 17 835 55"/>
         </svg>
 
         <div class="w-dialog__tag glass" data-glass="nameTag">
           <svg class="w-dialog__drop" viewBox="0 0 16 20" aria-hidden="true"><path d="M8 2 C8 2 2.8 8.8 2.8 12.8 a5.2 5.2 0 0 0 10.4 0 C13.2 8.8 8 2 8 2 Z"/><circle cx="8" cy="13" r="2.5"/></svg>
           <span class="label" id="dialogSpeaker" data-human>LUTIE</span>
         </div>
-        <div class="dialog-tools" role="group" aria-label="剧场控制">
+        <div class="dialog-tools glass" role="group" aria-label="剧场控制" data-glass="dialogTools">
           <button type="button" data-dialog-log aria-haspopup="dialog" aria-keyshortcuts="L" title="回看（L）">
             <svg class="is-glyph" viewBox="0 0 24 24" aria-hidden="true"><defs><path id="mclgp" d="m4.079 10.915l1.275-.332l.321-.031a1.1 1.1 0 0 1 .883 1.687l-.096.13l-2.252 2.587c-.208.219-.494.373-.802.377c-1.117.017-1.222-1.234-1.329-2.062a9.6 9.6 0 0 1-.074-1.618a10.05 10.05 0 0 1 4.96-8.293a9.7 9.7 0 0 1 3.066-1.166c5.117-.999 10.066 2 11.566 6.993a9.8 9.8 0 0 1 .34 3.931c-.593 4.997-4.805 8.896-9.89 8.882c-1.939-.005-3.879-.547-5.504-1.619l-.684-.487c-.385-.304-.889-.627-.936-1.169c-.065-.753.736-1.312 1.42-.992c.236.11.666.522.77.603l.549.386a8.05 8.05 0 0 0 5.079 1.244c4.477-.414 7.752-4.503 7.199-8.956a8.07 8.07 0 0 0-2.176-4.559a8 8 0 0 0-3.694-2.178c-4.695-1.258-9.286 1.878-9.991 6.642m8.921.671l2.707 2.707c.359.409.404 1.01 0 1.414s-1.005.359-1.414 0l-3-3l-.159-.207c-.101-.175-.121-.302-.134-.5V7c.03-.451.288-.844.741-.966c.656-.176 1.217.327 1.259.966Z"/><mask id="mclgm" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mclgp" fill="#fff" stroke="#000" stroke-width="0.38" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-core" href="#mclgp" mask="url(#mclgm)"/></svg>回看
           </button>
@@ -451,14 +478,14 @@
             <svg class="is-glyph" viewBox="0 0 24 24" aria-hidden="true"><defs><path id="mchdp" d="m15.528 15.302l.414 1.547l.034.259c.001.872-1.09 1.324-1.707.707c-.142-.142-.195-.26-.258-.448l-.41-1.528a10 10 0 0 1-3.202 0l-.41 1.528c-.063.188-.116.306-.258.448c-.617.617-1.708.165-1.708-.707l.035-.259l.414-1.547c-1.009-.376-1.884-.97-2.704-1.657l-1.193 1.194c-.149.13-.254.206-.448.258c-.843.226-1.561-.71-1.125-1.466l.159-.207l1.272-1.272c-.595-.865-1.1-1.806-1.379-2.826l-.052-.256c-.052-.754.757-1.3 1.436-.969c.514.251.569.822.758 1.301l.284.635q.296.592.696 1.12c1.368 1.809 3.572 2.816 5.824 2.816s4.456-1.007 5.824-2.816q.399-.528.696-1.12l.284-.635c.189-.479.244-1.05.757-1.301c.68-.331 1.489.215 1.436.969c-.018.265-.296.972-.317 1.025c-.281.739-.667 1.409-1.113 2.057l1.272 1.272l.159.207c.436.756-.282 1.692-1.125 1.466c-.194-.052-.299-.128-.448-.258l-1.193-1.194c-.82.687-1.696 1.281-2.704 1.657"/><mask id="mchdm" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mchdp" fill="#fff" stroke="#000" stroke-width="0.38" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-core" href="#mchdp" mask="url(#mchdm)"/></svg>隐屏
           </button>
           <button type="button" data-dialog-leave aria-label="主动合上手记" title="合上手记" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6a2 2 0 0 1 0-4h12M6 4a2 2 0 0 0-2 2v12m5-10h6"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path id="dialog-book" d="M6 4h12v16H6a2 2 0 0 1 0-4h12M6 4a2 2 0 0 0-2 2v12m5-10h6"/></svg>
           </button>
         </div>
         <p class="w-dialog__line" id="line" aria-live="polite" data-human></p>
         <input id="whisperInput" class="whisper-input" type="text" inputmode="text" autocomplete="off" aria-label="对露缇低语" placeholder="隔着玻璃轻声说些什么……" hidden>
         <span class="whisper-trace" aria-hidden="true"></span>
         <span class="whisper-letters" aria-hidden="true"></span>
-        <button class="whisper-key" type="button" aria-label="对露缇低语" aria-keyshortcuts="T" title="对露缇低语（T）" hidden>
+        <button class="whisper-key glass" type="button" data-glass="voiceKey" aria-label="对露缇低语" aria-keyshortcuts="T" title="对露缇低语（T）" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
             <g class="whisper-wave"><circle cx="5" cy="12" r="1.5"/><path d="M10 8q3 4 0 8m4-11q5 7 0 14m4-17q7 10 0 20"/></g>
             <path class="whisper-send" d="M5 18q-2-2 0-5L19 4l-4 14q-1 3-4 1l-1-4 6-8"/>
@@ -476,7 +503,7 @@
           <path d="M8 0 q1 7 8 8 q-7 1 -8 8 q-1 -7 -8 -8 q7 -1 8 -8 Z"/>
         </svg>
       </section>
-      <button class="w whisper-dock" id="whisperDock" type="button" aria-label="轻声低语" aria-keyshortcuts="T" title="对露缇低语（T）" hidden>
+      <button class="w whisper-dock glass" id="whisperDock" data-glass="whisperDock" type="button" aria-label="轻声低语" aria-keyshortcuts="T" title="对露缇低语（T）" hidden>
         <span class="whisper-dock__ring" aria-hidden="true"></span>
         <svg class="whisper-dock__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
           <circle cx="5" cy="12" r="1.5"/>
@@ -505,8 +532,16 @@
       </header>
     </div>
 
-    <!-- Twin pane entries follow the hull into the terminal toolbar (Vector-slimmed MingCute Line, Apache-2.0). -->
-    <div class="hud__layer" data-depth="9">
+    <!-- The same keys sit on the port, shore glass and terminal toolbar. -->
+    <div class="hud__layer hud__entries" data-depth="9">
+      <svg class="shore-keys" viewBox="0 0 204 68" preserveAspectRatio="none" aria-hidden="true">
+        <path fill="url(#sf-ink)" stroke="url(#sf-rim)"
+              d="M3 35 C3 15 18 4 39 5 C91 8 112 9 162 4 C188 2 201 14 201 33
+                 C201 54 184 66 163 64 C110 60 86 59 42 63 C18 65 3 55 3 35Z"/>
+        <path fill="none" stroke="url(#sf-return)" opacity=".72"
+              d="M9 37 Q10 8 40 10 C89 15 128 9 166 9 Q191 8 195 28
+                 M21 54 C54 65 118 50 161 59 Q190 62 195 40"/>
+      </svg>
       <button class="w bubble entry entry--music glass" type="button" id="musicEntry" data-glass="entryMusic" data-can-skip="false" aria-label="当前音乐">
         <svg class="bubble__icon bubble__icon--music" viewBox="0 0 24 24" aria-hidden="true" data-human>
           <path d="M9.5 17V6.6l9.5-2.1v10.4"/>

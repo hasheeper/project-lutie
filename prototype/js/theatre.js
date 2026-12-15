@@ -622,23 +622,42 @@ export function installTheatre(L, game, {
 
   /* ── The choice ───────────────────────────────────────── */
 
+  // Scale only the baked glass, never the type. Long answers set their own
+  // row height and share the same two cached surfaces at every font size.
+  const replyGlass = new ResizeObserver(entries => {
+    for (const {target, borderBoxSize} of entries) {
+      const {inlineSize, blockSize} = borderBoxSize[0];
+      if (!inlineSize || !blockSize) continue;
+      let film = target.querySelector('.reply-film');
+      if (!film) {
+        film = document.createElement('span');
+        film.className = 'glass reply-film';
+        film.dataset.glass = target === freeForm ? 'sceneInput' : 'choice';
+        film.setAttribute('aria-hidden', 'true');
+        target.prepend(film);
+        L.Glass.mount(film);
+      }
+      const {w, h} = L.Shapes[film.dataset.glass];
+      film.style.transform = `scale(${inlineSize / w}, ${blockSize / h})`;
+    }
+  });
+
   function openChoices(list) {
     const writerScene = hosted && !game.get().turn?.outing;
     visibleChoices = writerScene ? sceneChoiceIndices(list) : list.map((_, index) => index);
     while (drops.length < visibleChoices.length) {
       const button = choiceTemplate.cloneNode(true);
       choicesEl.append(button);
+      replyGlass.observe(button);
       drops.push(button);
     }
-    choicesEl.classList.toggle('choices--many', visibleChoices.length > 3);
     choicesEl.scrollTop = 0;
-    L.Glass.mountAll(choicesEl);
     drops.forEach((drop, i) => {
       const k = visibleChoices[i];
       const c = list[k];
       drop.hidden = !c;
-      drop.classList.remove('is-picked', 'is-passed');
       if (!c) return;
+      if (i < 9) drop.setAttribute('aria-keyshortcuts', String(i + 1));
       L.$('.choice__text', drop).textContent = c.label;
       const run = game.get();
       const host = L.$('.choice__hint', drop);
@@ -660,6 +679,10 @@ export function installTheatre(L, game, {
   }
 
   function showSuggestion(show) {
+    if (show && !suggestion.dataset.glass) {
+      suggestion.dataset.glass = 'bannerLong';
+      L.Glass.mount(suggestion);
+    }
     suggestion.inert = !show;
     suggestion.classList.toggle('is-visible', !!show);
   }
@@ -688,7 +711,11 @@ export function installTheatre(L, game, {
       : phase !== 'choice' || !choicesEl.classList.contains('is-open')) return;
     closeChoices();
     freeField.blur();
-    if (hosted) return hostedAction(game.get().turn?.outing ? 'chooseOuting' : 'respondScene',{pick:choice});
+    if (hosted) {
+      const outing = game.get().turn?.outing;
+      const payload = outing ? { pick: choice } : { pick: choice, ...(hosted.settings?.fullSerial && { fullSerial: true }) };
+      return hostedAction(outing ? 'chooseOuting' : 'respondScene', payload);
+    }
     else await seasonFlow.pick(choice, lookback);
   }
 
@@ -1159,6 +1186,8 @@ export function installTheatre(L, game, {
     freeForm = L.$('#sceneInputForm');
     freeField = freeForm.querySelector('input');
     freeSend = freeForm.querySelector('button[type="submit"]');
+    freeField.insertAdjacentHTML('beforebegin', L.Icons.forItem({iconId:'feather'}));
+    freeSend.insertAdjacentHTML('beforeend', L.Icons.ui('next'));
     freeField.addEventListener('input',()=>{freeSend.disabled = !freeField.value.trim();});
     freeField.addEventListener('compositionstart',()=>{composing=true;});
     freeField.addEventListener('compositionend',()=>{composing=false;});
@@ -1216,7 +1245,8 @@ export function installTheatre(L, game, {
     });
     drops = L.$$('.choice', choicesEl);
     choiceTemplate = drops[0].cloneNode(true);
-    choiceTemplate.querySelectorAll('.glass__body, .glass__light').forEach(el => el.remove());
+    replyGlass.observe(drops[0]);
+    replyGlass.observe(freeForm);
     notesEl = L.$('#notes');
     whereEl = L.$('#notesWhere');
     replayHead = L.$('#memoryReplayHead');

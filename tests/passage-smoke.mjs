@@ -193,13 +193,15 @@ test('all three tabs move and fade their prepared contents while the common fram
   assert.ok(Math.abs(mid.alpha - .5) < .01 && mid.x > 0);
   assert.match(await wing.innerText(), /区域详情/);
   assert.ok(await wing.locator('.cslot-thumb img').evaluate(img => img.complete && img.naturalWidth > 0));
-  // Check the baked recess at the projected inner edges of both glass wings.
+  // The shoulders overlap the recessed rim, while the controls stay clear.
   const recess = await panel('map').locator('.console-page__inset canvas').evaluate(canvas => {
     const box = canvas.getBoundingClientRect(), ctx = canvas.getContext('2d');
     const toX = x => Math.floor((x - box.left) / box.width * canvas.width);
     const toY = y => Math.floor((y - box.top) / box.height * canvas.height);
     const left = document.querySelector('#consoleWingLeft').getBoundingClientRect();
     const right = document.querySelector('#consoleWingRight').getBoundingClientRect();
+    const briefing = document.querySelector('#consoleLeftSlot .cslot-zone').getBoundingClientRect();
+    const details = document.querySelector('#consoleMapRightSlot .cslot-zone').getBoundingClientRect();
     function paints(x, top, bottom) {
       const y = toY(top);
       const pixels = ctx.getImageData(toX(x), y, 1, Math.max(1, toY(bottom) - y)).data;
@@ -207,11 +209,15 @@ test('all three tabs move and fade their prepared contents while the common fram
     }
     return {
       center: paints(box.left + box.width / 2, left.top, left.bottom),
-      left: paints(left.right - 2, left.top, left.bottom),
-      right: paints(right.left + 2, right.top, right.bottom),
+      leftShoulder: paints(left.right - 2, left.top, left.bottom),
+      rightShoulder: paints(right.left + 2, right.top, right.bottom),
+      leftContent: paints(briefing.right, left.top, left.bottom),
+      rightContent: paints(details.left, right.top, right.bottom),
     };
   });
-  assert.deepEqual(recess, { center: true, left: false, right: false });
+  assert.deepEqual(recess, {
+    center: true, leftShoulder: true, rightShoulder: true, leftContent: false, rightContent: false,
+  });
   await finish();
 
   const bar = await tabBar.boundingBox();

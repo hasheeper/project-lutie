@@ -30,7 +30,7 @@ const TOWARD=.5;                                              // and how far it 
  * @param {HTMLCanvasElement} canvas
  * @param {object} [options]
  * @param {object} [options.parameters]  water, office and deck levels (space.mjs)
- * @param {'workbench'|'map'} [options.style]  Selects the facility layout. Both use the same finishes and lighting.
+ * @param {'workbench'|'map'} [options.style]  Selects the facility layout and finish.
  * @param {number[]} [options.margin]    px kept clear round the model: top, right, bottom, left
  */
 export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40],style='workbench'}={}) {
@@ -38,13 +38,17 @@ export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40],
   renderer.setClearColor(0x000000,0);
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
   renderer.localClippingEnabled=true;renderer.outputColorSpace=T.SRGBColorSpace;
-  const scene=new T.Scene(),lighting=createLighting(renderer);lighting.addTo(scene);
+  const map=style==='map';
+  const scene=new T.Scene(),lighting=createLighting(renderer,{map});lighting.addTo(scene);
   // With no ground to lie on, the plate's light is only a breath in the water round it.
-  lighting.reach.set(.025,.08);
-  const presentation=createPresentation(renderer),floorReflection=createFloorReflection(renderer),opticalPanels=createOpticalPanels(renderer);
+  if(map)lighting.reach.set(.006,.034);
+  else lighting.reach.set(.025,.08);
+  const presentation=createPresentation(renderer,{map});
+  const floorReflection=createFloorReflection(renderer,{map});
+  const opticalPanels=map?null:createOpticalPanels(renderer);
 
   const facility=createFacility(parameters,{style}),m=facility.metrics;scene.add(facility.root);
-  opticalPanels.bind(facility.root);
+  opticalPanels?.bind(facility.root);
   addFloorReflection(facility.root.getObjectByName('living-floor').material,floorReflection);
 
   // The workbench's overview, as it opens: walls cut at half height, the two near ones down to their foot.
@@ -114,16 +118,17 @@ export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40],
   ],facility.root);
   floorReflection.layer=1;
   scene.traverse(object=>{if(object.isLight)object.layers.enable(1);});
-  opticalPanels.bind(facility.root);
+  opticalPanels?.bind(facility.root);
 
   // The room being looked at: its outline on its own floor, in light, seen through whatever stands in front.
   const marks=new Map(),middles=new Map(),volumes=new Map();
   for(const room of ROOMS){
     const [x1,z1,x2,z2]=room.bounds,floor=room.id==='office'?m.office:room.id==='habitat'?m.water:0,y=floor+(floor?.02:.035);
     const corners=[[x1,z1],[x2,z1],[x2,z2],[x1,z2]];
-    const well=style==='map'&&room.id==='support';
-    const stepped=well||(style==='map'&&room.id==='office');
+    const well=map&&room.id==='support';
+    const stepped=well||(map&&room.id==='office');
     const material=createContourMaterial('cyan');material.depthTest=stepped;
+    if(map)material.uniforms.contourColor.value.set(0x83ffdf);
     const segments=corners.flatMap(([x,z],i)=>{
       const [nextX,nextZ]=corners[(i+1)%4];
       if(!stepped)return [x,y,z,nextX,y,nextZ,1];
@@ -135,10 +140,12 @@ export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40],
     const outline=createContour(segments,material);
     // Every side of it is toward the eye.
     setContourCenter(outline,[-POSITION[0]*20,-POSITION[1]*20,-POSITION[2]*20]);
-    outline.renderOrder=9;outline.visible=false;outline.layers.enable(1);scene.add(outline);marks.set(room.id,outline);
+    if(!map)outline.layers.enable(1);
+    outline.renderOrder=9;outline.visible=false;scene.add(outline);marks.set(room.id,outline);
     middles.set(room.id,new T.Vector3((x1+x2)/2,floor,(z1+z2)/2));
     volumes.set(room.id,new T.Box3(new T.Vector3(x1,EXTENT[0][1]+.16,z1),new T.Vector3(x2,EXTENT[1][1],z2)));
   }
+  let reflectionDirty=true;
   function resize(width,height,ratio=1,line=ratio){
     Object.assign(size,{w:width,h:height,ratio});
     const [top,east,bottom,west]=margin,room=[width-east-west,height-top-bottom];
@@ -148,10 +155,14 @@ export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40],
     open();
     renderer.setPixelRatio(ratio);renderer.setSize(width,height,false);
     const w=Math.round(width*ratio),h=Math.round(height*ratio);
-    presentation.setSize(w,h);floorReflection.setSize(w,h);opticalPanels.setSize(w,h);
-    tuneContours(facility.materials,{width:w,height:h,line,gain:1.15});
+    presentation.setSize(w,h);floorReflection.setSize(w,h);opticalPanels?.setSize(w,h);
+    reflectionDirty=true;
+    tuneContours(facility.materials,{width:w,height:h,line,gain:map ? .88 : 1.15});
     for(const material of facility.materials)if(material.userData.spark)material.uniforms.pixelRatio.value=ratio;
-    for(const outline of marks.values()){outline.material.uniforms.resolution.value.set(w,h);outline.material.uniforms.contourWidth.value=line*1.5;}
+    for(const outline of marks.values()){
+      outline.material.uniforms.resolution.value.set(w,h);
+      outline.material.uniforms.contourWidth.value=line*1.5;
+    }
     for(const tell of sized)tell(w,h,ratio);
     renderer.shadowMap.needsUpdate=true;
   }
@@ -168,7 +179,9 @@ export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40],
     pose.zoom+=((middle?CLOSER:1)-pose.zoom)*near;
     open();
     const after=[pose.lean[0],pose.lean[1],pose.zoom,pose.pan[0],pose.pan[1]];
-    return after.some((v,i)=>Math.abs(v-before[i])>(i<2?2e-5:i===2?2e-4:1e-3));
+    const moved=after.some((v,i)=>Math.abs(v-before[i])>(i<2?2e-5:i===2?2e-4:1e-3));
+    if(moved)reflectionDirty=true;
+    return moved;
   }
 
   // What can be walked on, room by room, as the top of each plate; and for the pool, the water rather than its bed.
@@ -180,11 +193,11 @@ export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40],
   floors.push({room:'habitat',water:true,x:facility.water.position.x,y:m.water,z:facility.water.position.z,w:pool.width,d:pool.depth});
   const sized=new Set();
 
-  /* What a polished floor shows stands still: the water is under the floor's plane, and nothing that moves is
-     above it. So the reflection is drawn again only when the view, the canvas or a room's outline has changed —
-     or every time while a host's own things are shown, since those may move.                               */
+  // On the map, animated fields and room marks are projected onto the view, outside the mirror layer.
+  // Only a change of camera or canvas can move the reflected furniture.
   const hosts=[],shadowsOnly=new T.WebGLRenderTarget(1,1);let reflectedFor='';
   function reflectionDue(){
+    if(map)return reflectionDirty;
     if(hosts.some(object=>object.visible))return true;
     let key=`${size.w}x${size.h}@${size.ratio}`;
     for(const v of camera.matrixWorld.elements)key+=`,${v}`;
@@ -202,13 +215,15 @@ export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40],
     her:[facility.target.x,m.water-.48,facility.target.z],
     /** Put something of the host's own into the picture. `sized`, if given, is told the canvas's size in its own pixels, now and whenever it changes. */
     add(object,onSize){
-      // Seen by the camera and in the polished floor, as everything was before the floor had a copy of its own.
-      object.traverse(part=>part.layers.enable(1));
-      scene.add(object);hosts.push(object);
+      if(!map){
+        object.traverse(part=>part.layers.enable(1));
+        hosts.push(object);
+      }
+      scene.add(object);
       if(onSize){sized.add(onSize);if(size.w>1)onSize(Math.round(size.w*size.ratio),Math.round(size.h*size.ratio),size.ratio);}
       return object;
     },
-    site:{width:SITE.width,depth:SITE.depth},
+    site:{width:SITE.width,depth:SITE.depth,cutHeight:EXTENT[1][1]},
     metrics:m,
     /** What the workbench names inside each room: { text, room, at: [x, y, z] }. */
     details:facility.labels.filter(label=>label.kind==='detail').map(label=>({text:label.text,room:label.room,at:label.position.toArray()})),
@@ -235,15 +250,22 @@ export function createOverview(canvas,{parameters=DEFAULTS,margin=[40,40,40,40],
     },
     /** How closely each room is being looked at: { id: 0‥1 }. */
     look(weights){
-      for(const [id,outline] of marks){const w=weights[id]||0;outline.visible=w>.01;outline.material.uniforms.contourOpacity.value=w*1.5;}
+      for(const [id,outline] of marks){
+        const w=weights[id]||0;
+        outline.visible=w>.01;
+        outline.material.uniforms.contourOpacity.value=w*(map ? .94 : 1.5);
+      }
     },
     /** Draw. Give the time, in seconds, for the water to move; leave it out to hold it still. */
     render(seconds){
       if(seconds!==undefined)facility.animate(seconds);
       // Shadows first, when they are due (after a resize): the reflection is kept, and must not be kept without them.
       if(renderer.shadowMap.needsUpdate){renderer.setRenderTarget(shadowsOnly);renderer.render(scene,camera);renderer.setRenderTarget(null);}
-      opticalPanels.disable();
-      if(reflectionDue())floorReflection.render(scene,camera);
+      opticalPanels?.disable();
+      if(reflectionDue()){
+        floorReflection.render(scene,camera);
+        reflectionDirty=false;
+      }
       presentation.render(scene,camera,{bloom:true,open:true,panels:opticalPanels});
     },
     dispose(){facility.dispose();lighting.dispose();shadowsOnly.dispose();for(const geometry of batched)geometry.dispose();for(const outline of marks.values()){outline.geometry.dispose();outline.material.dispose();}renderer.dispose();},

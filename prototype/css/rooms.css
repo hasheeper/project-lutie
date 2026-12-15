@@ -106,11 +106,21 @@
 /* Chosen zone keeps its callout, leader and pip bright. */
 .callout.is-chosen .callout__name {
   color: #fff;
-  text-shadow: var(--ink-shadow), 0 0 14px rgba(var(--cyan-rgb), 0.75);
+  text-shadow: var(--ink-shadow);
+}
+
+.callout.is-chosen .callout__name em {
+  color: #9af4de;
+  font-weight: 500;
 }
 
 .leader.is-chosen path {
-  stroke: var(--ice);
+  stroke: #a0f3e2;
+  stroke-width: 1.35;
+}
+
+.leader.is-chosen circle {
+  fill: #b0ffec;
 }
 
 .stage[data-mode="map"] .map__pip.is-chosen {

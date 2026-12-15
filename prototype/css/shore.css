@@ -1,25 +1,5 @@
-/* Ashore.
-
-   Everything else in this prototype is seen through something: a port in a
-   hull, a pane of glass, water. That is what the instruments are made of —
-   liquid gathered in the corners, print on the pane.
-
-   When she is asked into a room ashore (rooms.js: 03, 04) none of that is
-   between them any more, and so none of it is drawn. `data-place` on the
-   stage says which: window | shore.
-
-     window                          shore
-     a port in a dark hull           the whole picture, edge to edge
-     cool, bright water behind her   a dim warm room, and she its only cool light
-     she floats, at a distance       she sits across a table, nearer
-     readings in glass vesicles      one line of print under her, and the
-                                     water she leaves on the table
-     her words in a cell of glass    her words bare, on the table's dark
-     the hand's choices as drops     the hand's choices as plain lines
-
-   The room is a stand-in, painted here in gradients and put out of focus. A
-   drawn room goes in .shore__art (shore.js: setArt); when one is there the
-   stand-in, and the table painted in front of her, step aside.                */
+/* Ashore the room fills the screen. Its ambient light tints the reading
+   surfaces while the vital gauge retains the colours of the window. */
 
 .stage[data-place="shore"] {
   --ink: #fff7ea;
@@ -299,21 +279,10 @@
 .sf-ink-near { stop-color: var(--room-ink); }
 .sf-ink-deep { stop-color: var(--room-deep); }
 .sf-light { stop-color: rgb(var(--room-light)); }
-.sf-reflection { stroke-width: 1.8; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .stage[data-place="shore"][data-play] .sf-reflection {
-    animation: sill-reflection 6.4s ease-in-out infinite alternate;
-  }
-}
-@keyframes sill-reflection {
-  from { opacity: .26; transform: translateX(-4px); }
-  to { opacity: .84; transform: translateX(11px); }
-}
 
 .stage[data-place="shore"] .w-dialog__tag {
   left: 59px;
-  top: 20px;
+  top: 15px;
   width: auto !important;
   height: 27px !important;
   gap: 9px;
@@ -391,162 +360,218 @@
 /* The journal sits beneath the compact shore readings. */
 .stage[data-place="shore"] .notes { top: 218px; }
 
-/* No glass drops ashore: two or three refined hairline choices on the right wing,
-   backed by a subtle invisible-edged dark halo so sublines stay crisp over bright tanks. */
-.stage[data-place="shore"] .choice:nth-of-type(1) { --r: 112px; --t: 318px; }
-.stage[data-place="shore"] .choice:nth-of-type(2) { --r: 112px; --t: 410px; }
-.stage[data-place="shore"] .choice:nth-of-type(3) { --r: 112px; --t: 502px; }
-
-.stage[data-place="shore"][data-mode="observe"][data-view] .choices.is-open .choice > .glass__body,
-.stage[data-place="shore"][data-mode="observe"][data-view] .choices.is-open .choice > .glass__light {
-  opacity: 0;
+.stage[data-place="shore"] .scene-replies {
+  --scene-light: var(--room-light);
+  --scene-paper: color-mix(in srgb, rgb(var(--room-light)) 24%, white);
+  --scene-note: color-mix(in srgb, rgb(var(--room-light)) 46%, #a9b9c1);
+  --lens-top: color-mix(in srgb, var(--room-ink) 52%, transparent);
+  --lens-base: color-mix(in srgb, var(--room-deep) 68%, transparent);
+}
+/* Diffuse the room only within each reply, replacing Glass's inline water lens. */
+.stage[data-place="shore"] .reply-film .glass__body {
+  -webkit-backdrop-filter: blur(3px) brightness(.85) !important;
+  backdrop-filter: blur(3px) brightness(.85) !important;
 }
 
-.stage[data-place="shore"] .choices.is-open .choice {
-  animation: none;
-}
-
-.stage[data-place="shore"] .choice {
-  transform-origin: 280px 35px;
-  isolation: isolate;
-}
-
-.stage[data-place="shore"] .choice::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -14px -26px -12px -34px;
-  background: radial-gradient(closest-side, rgba(var(--pad), 0.76), rgba(var(--pad), 0.42) 64%, transparent);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.6s var(--ease);
-}
-
-.stage[data-place="shore"] .choices.is-open .choice::before {
-  opacity: 1;
-}
-
-.stage[data-place="shore"] .choices.is-open .choice.is-passed::before {
-  opacity: 0;
-}
-
-.stage[data-place="shore"] .choice__text,
-.stage[data-place="shore"] .choice__hint {
-  left: 0;
-  right: 16px;
-  text-align: right;
-  text-indent: 0;
-  text-shadow: var(--ink-shadow);
-}
-
-.stage[data-place="shore"] .choice__text {
-  top: 8px;
-  font-size: 18px;
-}
-
-.stage[data-place="shore"] .choice__hint {
-  top: 36px;
-  font-size: 12px;
-  color: rgb(var(--room-light));
-}
-
-.stage[data-place="shore"] .choice__hint::after {
-  content: "";
-  position: absolute;
-  left: 18%;
-  right: -16px;
-  top: 25px;
-  height: 1px;
-  background: linear-gradient(270deg, rgba(var(--room-light), .78), rgba(252, 240, 222, 0.28) 64%, transparent);
-  transition: background 0.45s var(--ease);
-}
-
-.stage[data-place="shore"] .choice:hover .choice__hint::after,
-.stage[data-place="shore"] .choice:focus-visible .choice__hint::after,
-.stage[data-place="shore"] .choice.is-picked .choice__hint::after {
-  background: linear-gradient(270deg, #fff, rgba(255, 255, 255, 0.5) 64%, transparent);
-}
-
-.stage[data-place="shore"] .choice:hover .choice__text,
-.stage[data-place="shore"] .choice:focus-visible .choice__text,
-.stage[data-place="shore"] .choice.is-picked .choice__text {
-  text-shadow: var(--ink-shadow), 0 0 14px rgba(var(--room-light), .5);
-}
-
-/* A bead at the end of each answer fills on hover, keyboard focus or selection. */
-.stage[data-place="shore"] .choice::after {
-  content: "";
-  position: absolute;
-  right: -4px;
-  top: 57px;
-  width: 6px;
-  height: 6px;
-  border: 1px solid rgba(var(--room-light), .75);
-  border-radius: 50%;
-}
-.stage[data-place="shore"] .choice:is(:hover, :focus-visible, .is-picked)::after {
-  background: rgb(var(--room-light));
-  box-shadow: 0 0 8px rgba(var(--room-light), .55);
-}
-
-/* ── What she has left (moved to quiet top-left corner ashore) ── */
-
-/* Frees the bottom completely for the single main AVG dialogue box. */
-.damp {
-  position: absolute;
-  left: 48px;
-  top: 38px;
-  width: auto;
-  margin-left: 0;
+/* One room-lit rim for the available keys. Flex also closes the space left
+   by music on a sheet or by a host without manual saves. */
+.shore-keys { display: none; }
+.stage[data-place="shore"]:not([data-console="open"], [data-route="title"]) .hud__entries {
+  inset: 38px 27px auto auto;
+  height: 68px;
+  padding: 0 7px 0 12px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 5px 18px 8px 0;
+  gap: 3px;
+  align-items: center;
+  --key-ink: color-mix(in srgb, rgb(var(--room-light)) 45%, white);
+
+  .shore-keys {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 4px 7px rgba(9, 13, 19, .32));
+  }
+  .entry {
+    position: relative;
+    inset: auto;
+    animation: none;
+    transform: none;
+    transition: none;
+  }
+  .entry > :is(.glass__body, .glass__light) { display: none; }
+  .entry:not(.entry--system)::after {
+    content: "";
+    position: absolute;
+    right: -2px;
+    top: calc(50% - 14px);
+    height: 28px;
+    width: 1px;
+    background: linear-gradient(transparent, rgba(var(--room-light), .49), transparent);
+  }
+  .entry::before {
+    inset: calc(50% - 21px);
+    width: 42px;
+    height: 42px;
+    border-color: rgba(var(--room-light), .46);
+    background: radial-gradient(ellipse at 50% 100%, rgba(var(--room-light), .28), rgba(var(--room-light), .06));
+    box-shadow: inset 0 1px 0 rgba(var(--room-light), .22);
+  }
+  .entry:is(:hover, :focus-visible, [aria-expanded="true"])::before { opacity: 1; }
+  .entry .bubble__icon {
+    width: 26px;
+    height: 26px;
+    margin: -13px;
+    color: var(--key-ink);
+    filter: none;
+    animation: none;
+  }
+  .entry .bubble__icon--music {
+    width: 23px;
+    height: 23px;
+    margin: -11.5px;
+    stroke: currentColor;
+  }
+  .entry .bubble__label {
+    top: calc(var(--cy) + 39px);
+    font-size: 13px;
+    color: var(--key-ink);
+    text-shadow: var(--ink-shadow);
+  }
+  .music-toast {
+    right: 0;
+    translate: 0 50%;
+  }
+  .music-toast__title { color: var(--key-ink); }
+  .music-toast__meta { color: rgb(var(--room-light)); }
+}
+.stage[data-place="shore"]:is([data-mode="system"], [data-mode="folio"]) .entry--music { display: none; }
+.stage:is([data-opening], [data-memory-replay], :has(#runSummary[open])) .shore-keys { visibility: hidden; }
+
+/* A small cross-section of the window instrument. The liquid arc and the
+   forecast marker use the same 0–100 range as the shore reflection. */
+.damp {
+  --water: #a1e7dd;
+  --ember: #f2bf84;
+  left: 26px;
+  top: 20px;
   font-family: var(--font-label);
   white-space: nowrap;
-  text-shadow: var(--ink-shadow);
+  color: var(--ink);
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.6s var(--ease), filter 0.8s var(--ease);
+  transition: opacity .6s var(--ease);
 }
-
 .stage[data-place="shore"][data-mode="observe"][data-view="human"] .damp {
   opacity: 1;
   visibility: visible;
 }
-
-.damp__read {
+.damp > .glass__body {
+  backdrop-filter: none;
+  background:
+    radial-gradient(ellipse 46% 78% at 14% 62%, #0b353eb8, transparent),
+    linear-gradient(108deg, var(--room-deep) 18%, var(--room-ink) 66%, var(--room-deep));
+  opacity: .84;
+}
+.damp__where, .damp__read {
+  position: absolute;
+  left: 114px;
+  right: 34px;
   display: flex;
-  align-items: baseline;
-  gap: 7px;
-  width: auto;
-  font-size: 13px;
-  letter-spacing: 0.10em;
-  color: var(--ink-2);
+  align-items: center;
+  gap: 8px;
 }
-
-.damp__room {
-  margin-bottom: 3px;
-  padding-left: 10px;
-  border-left: 2px solid rgba(var(--room-light), .85);
-  color: rgb(var(--room-light));
-  font-size: 13px;
-  letter-spacing: .12em;
+.damp__where { top: 25px; justify-content: space-between; }
+.damp__room { font: 500 21px/1.35 var(--font-dialog); letter-spacing: .08em; }
+.damp__cycle {
+  font: 400 11px/1.4 var(--font-label);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .13em;
+  color: rgba(var(--room-light), .8);
 }
-
-.damp__read { align-items:center; gap:10px; font:14px var(--font-journal); }
-.damp__line { position:relative; width:91px; height:6px; border-radius:50%; background:#25394085; }
-.damp__line i { position:absolute; inset:0 auto 0 0; border-radius:inherit; transition:width .45s; }
-.damp__all { width:100%; box-shadow:inset 0 1px 1px #e2ead94a; }
-.damp__cap { width:calc(var(--cap,1)*100%); background:#78938c66; }
-.damp__now { width:calc(var(--damp,1)*100%); background:linear-gradient(#cde8d9,#6eaaa4 65%,#345858); }
-.damp__ember { position:relative; width:9px; height:9px; border-radius:50%; background:radial-gradient(at 35% 28%,#ffe0a4,#bc8056 57%,#713d35); }
-.damp[data-press="strained"] .damp__ember,.damp[data-press="overload"] .damp__ember { box-shadow:0 0 7px #ef9576; background:#efac85; }
-.damp__ghost { display:none; width:calc(var(--ghost)*100%); border-bottom:1px dashed #d1eee3; }
-.damp[data-preview] .damp__ghost { display:block; }
-.damp[data-preview] .damp__ember::after { content:''; position:absolute; inset:-2px; border:1px dashed #dfc29e; border-radius:50%; transform:scale(calc(.8 + var(--ghost-press))); }
-.damp[data-hyd="critical"] .damp__now { background:#c39b75; }
+.damp__where::after {
+  content: "";
+  position: absolute;
+  inset: auto -8px -4px 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(var(--room-light), .48), rgba(var(--room-light), .18) 67%, transparent);
+}
+.damp__read {
+  top: 62px;
+  font-size: 14px;
+  gap: 10px;
+  letter-spacing: .07em;
+  color: rgba(243, 241, 233, .72);
+}
+.damp__read strong { font: 400 18px/1.3 var(--font-journal); }
+.damp__hyd { color: var(--water); }
+.damp__mind { color: var(--ember); }
+.damp__ember {
+  position: relative;
+  margin: 0 3px 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ember);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--ember) 54%, transparent);
+}
+.damp__ember::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 1px solid var(--ember);
+  border-radius: 50%;
+  opacity: .42;
+}
+.damp[data-press-preview] .damp__ember::after {
+  border-style: dashed;
+  opacity: .95;
+  transform: scale(calc(1 + var(--ghost-press) * .6));
+}
+.damp[data-press="strained"], .damp[data-press="overload"] { --ember: #ff9f7d; }
+.damp[data-hyd="critical"] { --water: #ffd392; }
+.damp__dial {
+  position: absolute;
+  inset: 19px auto auto 19px;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  color: var(--water);
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 52% 75%, #72ddce38, #0a1a2599 65%);
+}
+.damp__dial .ico { width: 30px; height: 30px; stroke-width: 1; fill: #a1e7dd21; }
+.damp__dial::before, .damp__level {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.damp__dial::before {
+  background: repeating-conic-gradient(from 0deg, currentColor 0deg 1.4deg, transparent 1.4deg 12deg);
+  mask-image: radial-gradient(circle closest-side, transparent 91%, black 92%);
+  opacity: .54;
+}
+.damp__level {
+  inset: 6px;
+  background: conic-gradient(from 216deg, currentColor calc(288deg * var(--damp)),
+    #a3dace54 0 calc(288deg * var(--cap)), #e9faf517 0 288deg, transparent 288deg);
+  mask-image: radial-gradient(circle closest-side, transparent 89%, black 91%);
+}
+.damp__ghost {
+  display: none;
+  position: absolute;
+  width: 2px;
+  height: 10px;
+  top: 3px;
+  transform-origin: 50% 36px;
+  transform: rotate(calc(216deg + 288deg * var(--ghost)));
+  background: #fff;
+  box-shadow: 0 0 4px currentColor;
+}
+.damp[data-hyd-preview] .damp__ghost { display: block; }
 
 /* The destination supplies the light while the camera crosses the threshold. */
 .passage {
@@ -638,13 +663,8 @@
 @media (prefers-reduced-motion: reduce) {
   .shore-near::before { transition-property: width; }
   .passage { display: none; }
-  .damp__read.is-warn .num, .stage[data-place="shore"] .w-dialog.is-ready .w-dialog__next { animation: none; }
-  .stage[data-place="shore"][data-view="human"] .choices.is-open .choice,
-  .stage[data-place="shore"] :is(.choice, .shore-frame, .damp__line i),
-  .stage[data-place="shore"][data-view="human"] .choices.is-open :is(.choice__text, .choice__hint) {
-    transition: none;
-    animation: none;
-  }
+  .stage[data-place="shore"] .w-dialog.is-ready .w-dialog__next { animation: none; }
+  .stage[data-place="shore"] .shore-frame { transition: none; }
   .curtain { animation: none; opacity: 0; }
 }
 
@@ -654,8 +674,8 @@
 .stage[data-place="shore"] #dialog[data-whisper-free] :is(#line,.whisper-input,.whisper-letters) {
   left: 59px; right: 75px; top: 55px; color: #f6f2e8; text-shadow: 0 1px 4px #1c1918;
 }
-.stage[data-place="shore"] #dialog .whisper-input { width: calc(100% - 134px); }
-.stage[data-place="shore"] .whisper-input::placeholder { color: #f3e8d5; }
+.stage[data-place="shore"] #dialog .whisper-input { width: calc(100% - 163px); }
+.stage[data-place="shore"] .whisper-input::placeholder { color: rgba(var(--room-light), .78); }
 .stage[data-place="shore"] .whisper-trace { top: 16px; }
 .stage[data-place="shore"] .whisper-letters i { border: 0; background: #bab09a; width: 3px; height: 3px; }
 .stage[data-place="shore"] #dialog[data-whisper="input"] .w-dialog__tag::after { left: 0; font-size: 15px; }
@@ -664,10 +684,15 @@
   --reading-light: var(--room-light);
   --reading-accent: var(--room-light);
   --reading-ink: color-mix(in srgb, rgb(var(--room-light)) 78%, #d4e7ec);
-  --reading-top: color-mix(in srgb, var(--room-ink) 95%, transparent);
-  --reading-bottom: color-mix(in srgb, var(--room-deep) 97%, transparent);
 }
-.stage[data-place="shore"] .dialog-tools { right: 26px; bottom: -36px; }
+/* Share the speaker's baseline inside the upper rim. */
+.stage[data-place="shore"] .dialog-tools {
+  top: 10px;
+  right: 42px;
+  justify-content: flex-end;
+  color: color-mix(in srgb, var(--reading-ink) 82%, transparent);
+}
+.stage[data-place="shore"] .dialog-tools > :is(.glass__body, .glass__light) { display: none; }
 
 .stage[data-place="shore"] .dialog-backlog {
   --reading-title: #faf4e8;

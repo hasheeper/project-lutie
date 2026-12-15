@@ -315,3 +315,30 @@ test('greetWhisper uses fast whisper lane at most once per slice, keeps old save
   const webWhisper = await f.issue('whisper', { input: '星图收起后还能听见吗？' }, 'whisper-web', { raw: rawWhisper });
   assert.equal(webWhisper.whispersThisSlice.at(-1).input, '星图收起后还能听见吗？');
 });
+
+test('fullSerial routes fixed choices through GM agent lane with double-gated suggestClose while default stays direct_writer', async () => {
+  const f = fixture();
+  const suggestRaw = texts.continue + '<suggest_close>true</suggest_close>';
+  await f.issue('enterScene', { room: 'dining' }, 'enter-serial');
+  await f.issue('openScene', {}, 'open-serial');
+
+  // Default elastic serial: fixed choice uses direct_writer and honours Writer suggest_close directly.
+  await f.issue('respondScene', { pick: 0 }, 'elastic-1', { raw: suggestRaw });
+  assert.equal(f.calls.at(-1).lane, 'direct_writer');
+  assert.equal(f.run.turn.script.suggestClose, true);
+
+  // Full serial: fixed choice enters GM agent lane and double-gates suggestClose on gmSuggestClose.
+  await f.issue('respondScene', { pick: 0, fullSerial: true }, 'serial-no-gm', { raw: suggestRaw });
+  assert.equal(f.calls.at(-1).lane, 'agent');
+  assert.equal(f.run.turn.script.suggestClose, false);
+
+  await f.issue('respondScene', { pick: 0, fullSerial: true }, 'serial-gm-close', { raw: suggestRaw, gmSuggestClose: true });
+  assert.equal(f.calls.at(-1).lane, 'agent');
+  assert.equal(f.run.turn.script.suggestClose, true);
+
+  // Closing under fullSerial also dispatches on the agent lane with close mode.
+  await f.issue('respondScene', { pick: { kind: 'close' }, fullSerial: true }, 'serial-close', { mode: 'close' });
+  assert.equal(f.calls.at(-1).lane, 'agent');
+  assert.equal(f.calls.at(-1).presetId, 'close');
+  assert.equal(f.run.turn.closingDecisionId, 'serial-close');
+});

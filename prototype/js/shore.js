@@ -1,12 +1,10 @@
 import { hydBand, hydLabels, pressBand, pressLabels } from './runtime/game/readings.js';
 import { sceneArt } from './scene-backgrounds.js';
+import { pad } from './season-brief.js';
 
 /* Ashore: the other place a slice can be played in.
 
-   At the window she is in the pool and Yuma is behind a port, and everything
-   on the screen is made of that (the hull, the pane, the vesicles). In a room
-   ashore they are in the same air, and none of it is drawn (shore.css). This
-   file is the lock between the two, and the little there is to read ashore.
+   The shore gauge keeps the window's two vital readings in the room's light.
 
      L.Shore.go('living' | 'dining' | 'support')   through the lock, into that room
      L.Shore.leave()                    and back to the window
@@ -94,29 +92,25 @@ import { sceneArt } from './scene-backgrounds.js';
 
   /* ── What she has left ────────────────────────────────── */
 
-  function build() {
-    damp = L.$('#damp');
-    damp.innerHTML =
-      '<span class="damp__room"></span>' +
-      '<span class="damp__read"><span>凝润</span><span class="damp__line" aria-hidden="true"><i class="damp__all"></i><i class="damp__cap"></i><i class="damp__now"></i><i class="damp__ghost"></i></span></span>' +
-      '<span class="damp__read damp__read--press"><i class="damp__ember" aria-hidden="true"></i><span class="damp__mind"></span></span>';
-  }
   function paint(now) {
     if (!damp) return;
     const hyd = hydBand(now), press = pressBand(now);
     damp.dataset.hyd = hyd;
     damp.dataset.press = press;
-    L.$('.damp__read',damp).setAttribute('aria-label','凝润 · '+hydLabels[hyd]);
-    L.$('.damp__mind',damp).textContent = '心绪 · '+pressLabels[press];
+    L.$('.damp__cycle', damp).textContent = 'CYCLE ' + pad(now.cycle);
+    L.$('.damp__hyd', damp).textContent = hydLabels[hyd];
+    L.$('.damp__mind', damp).textContent = pressLabels[press];
     stage.style.setProperty('--damp', now.hyd / 100);
     stage.style.setProperty('--cap', now.hydCap / 100);
   }
   function preview(target) {
     if (!damp) return;
-    damp.toggleAttribute('data-preview', !!target);
+    const now = L.Vitals.get();
+    damp.toggleAttribute('data-hyd-preview', !!target && target.hydAt !== now.hyd);
+    damp.toggleAttribute('data-press-preview', !!target && target.pressAt !== now.press);
     if (target) {
       damp.style.setProperty('--ghost', target.hydAt / 100);
-      damp.style.setProperty('--ghost-press', target.pressAt / L.Vitals.get().pressCap);
+      damp.style.setProperty('--ghost-press', target.pressAt / now.pressCap);
     }
   }
 
@@ -124,7 +118,8 @@ import { sceneArt } from './scene-backgrounds.js';
     stage = stageEl;
     artEl = L.$('.shore__art', stage);
     slotEl = L.$('.shore__slot', stage);
-    build();
+    damp = L.$('#damp');
+    L.$('.damp__dial', damp).insertAdjacentHTML('beforeend', L.Icons.ui('drop'));
     L.Vitals.readings(L.Vitals.get());
     set('');
     L.Vitals.on(paint);

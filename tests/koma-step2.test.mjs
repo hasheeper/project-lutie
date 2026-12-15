@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, access, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import * as E from '../src/game/engine-v3.ts';
 import { narrativeLink, nodeWord, reserveLink, starMetrics } from '../src/game/concept-graph.ts';
@@ -220,6 +220,29 @@ test('static, Vite distribution and installed server share verified bytes and de
     left=l;right=r;
   }
   assert.ok(right.run.recognitions[0].floorId);
+  for (const rel of [
+    'prototype/index.html',
+    'prototype/js/runtime/system-panel.js',
+    'prototype/js/runtime/hosted/bridge-client.js',
+    'prototype/js/runtime/audio/core/worklets/dattorro-reverb.js',
+    'prototype/vendor/lxgw-wenkai-screen-1.7.0/lxgwwenkaigbscreen.css',
+    'prototype/vendor/koma-live/player.js',
+    'prototype/works/lutie/koma-work.json',
+    'design-studio/overview.js',
+    'design-studio/space.mjs',
+    'design-studio/vendor/three.module.js',
+    'references/audio/music/title-raindrop.webm',
+    'references/game-hud/portrait-transparent.webp',
+    'references/game-hud/backgrounds/observation/plates.json',
+    'references/game-hud/title/title-loop.webm',
+    'presentation/cover.webp',
+  ]) {
+    await access(new URL(rel, pack));
+  }
+  const hudEntries = await readdir(new URL('references/game-hud', pack), { recursive: true });
+  assert.ok(!hudEntries.some(name => /\.(png|psd)$/i.test(name)), 'standalone pack should omit unreferenced PNG/PSD drafts');
+  await assert.rejects(() => access(new URL('prototype/studio-shots.html', pack)));
+  await assert.rejects(() => access(new URL('prototype/works/lutie/slices/.rig-draft.json', pack)));
 });
 
 test('room costs distinguish dry access from shore optics and keep still-water relief exclusive to the pool',()=>{

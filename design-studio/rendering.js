@@ -3,12 +3,26 @@ import { createReflectionEnvironment } from './finishes.js';
 
 // What the model is lit by, wherever it is shown: a studio of soft panels to reflect, a cool key from the
 // north-west with a warm fill against it, and the light the lit plate lays on whatever is round it.
-export function createLighting(renderer) {
-  const environment=createReflectionEnvironment(renderer);
+export function createLighting(renderer,{map=false}={}) {
+  const environment=createReflectionEnvironment(renderer,{map});
   const sky=new T.HemisphereLight(0xc1e2ef,0x244656,.38);
   const sun=new T.DirectionalLight(0xd9f1ff,2.1);sun.position.set(-3,15,-5);sun.castShadow=true;
   sun.shadow.mapSize.set(1024,1024);sun.shadow.radius=5;sun.shadow.intensity=.5;Object.assign(sun.shadow.camera,{left:-11,right:11,top:11,bottom:-11,near:.5,far:40});sun.shadow.normalBias=.04;sun.shadow.bias=-.0003;
   const fill=new T.DirectionalLight(0xffd77a,.65);fill.position.set(2,8,8);
+  if(map){
+    sun.position.set(8,11,3);
+    sun.color.set(0xe4f5ff);
+    sun.intensity=1.87;
+    sun.shadow.intensity=.39;
+    sun.shadow.radius=3;
+    sun.shadow.normalBias=.023;
+    fill.position.set(-7,4,-6);
+    fill.color.set(0xffedde);
+    fill.intensity=.62;
+    sky.color.set(0xbce4f1);
+    sky.groundColor.set(0x5d919f);
+    sky.intensity=.62;
+  }
   // `reach`: how much light lies far from the plate, and how much close against it.
   const reach={value:new T.Vector2(.13,.2)};
   const halo=new T.Mesh(new T.PlaneGeometry(40,30),new T.ShaderMaterial({uniforms:{reach},transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false,
@@ -17,7 +31,7 @@ export function createLighting(renderer) {
   halo.rotation.x=-Math.PI/2;halo.position.y=-2.66;
   return {
     sun,halo,reach:reach.value,
-    addTo(scene){scene.environment=environment.texture;scene.environmentIntensity=.75;scene.add(sky,sun,fill,halo);},
+    addTo(scene){scene.environment=environment.texture;scene.environmentIntensity=map ? .83 : .75;scene.add(sky,sun,fill,halo);},
     dispose(){environment.dispose();halo.geometry.dispose();halo.material.dispose();},
   };
 }
@@ -148,20 +162,21 @@ export function createOpticalPanels(renderer) {
 // scales, from a hair of halo that leaves a contour a line, to a wide breath of
 // colour round the lamps and the water. The model itself is never blurred.
 // It is kept low: enough to say that a thing gives light, never enough to veil what is beside it.
-const SPREAD=[.14,.06,.025,.012];
-export function createPresentation(renderer) {
+export function createPresentation(renderer,{map=false}={}) {
+  // In the HUD the room already sits behind illuminated glass. Only spread light near its source.
+  const spread=map ? [.13,.061,0,0] : [.14,.06,.025,.012];
   const target=(w=1,h=1)=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false});
   const sceneTarget=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:4});
   sceneTarget.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
-  const levels=[2,4,8,16].map(divisor=>({divisor,a:target(),b:target(),w:1,h:1}));
+  const levels=(map?[2,4]:[2,4,8,16]).map(divisor=>({divisor,a:target(),b:target(),w:1,h:1}));
   const camera=new T.OrthographicCamera(-1,1,1,-1,0,1),scene=new T.Scene();
   const vertex='varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}';
   const pass=(uniforms,fragment)=>new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:`varying vec2 vUv; ${fragment}`,depthTest:false,depthWrite:false,toneMapped:false});
   const extract=pass({image:{value:sceneTarget.texture}},`uniform sampler2D image;void main(){vec3 c=texture2D(image,vUv).rgb;float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(.85,1.6,l),1.);}`);
   const blur=pass({image:{value:null},direction:{value:new T.Vector2()}},`uniform sampler2D image;uniform vec2 direction;void main(){vec3 c=texture2D(image,vUv).rgb*.227027;c+=texture2D(image,vUv+direction*1.384615).rgb*.316216;c+=texture2D(image,vUv-direction*1.384615).rgb*.316216;c+=texture2D(image,vUv+direction*3.230769).rgb*.070270;c+=texture2D(image,vUv-direction*3.230769).rgb*.070270;gl_FragColor=vec4(c,1.);}`);
   const compose=pass({image:{value:sceneTarget.texture},depth:{value:sceneTarget.depthTexture},inverseProjection:{value:new T.Matrix4()},projectionScale:{value:new T.Vector2()},perspective:{value:0},
-    fine:{value:levels[0].a.texture},soft:{value:levels[1].b.texture},wide:{value:levels[2].b.texture},breath:{value:levels[3].b.texture},spread:{value:new T.Vector4()},
-    exposure:{value:1},saturation:{value:1},hazeRange:{value:new T.Vector2()},hazeStrength:{value:0},hazeColor:{value:new T.Color(0x0f3a55)},open:{value:0}},`
+    fine:{value:levels[0].a.texture},soft:{value:levels[1].b.texture},wide:{value:levels[2]?.b.texture},breath:{value:levels[3]?.b.texture},spread:{value:new T.Vector4()},
+    exposure:{value:map ? .84 : 1},saturation:{value:1},hazeRange:{value:new T.Vector2()},hazeStrength:{value:0},hazeColor:{value:new T.Color(0x0f3a55)},open:{value:0}},`
     uniform sampler2D image;uniform sampler2D depth;uniform mat4 inverseProjection;uniform vec2 projectionScale;uniform float perspective;
     uniform sampler2D fine;uniform sampler2D soft;uniform sampler2D wide;uniform sampler2D breath;uniform vec4 spread;uniform float exposure;uniform float saturation;
     uniform vec2 hazeRange;uniform float hazeStrength;uniform vec3 hazeColor;uniform float open;
@@ -172,19 +187,30 @@ export function createPresentation(renderer) {
       for(int i=0;i<12;i++){float a=float(i)*2.399963;float r=sqrt((float(i)+.5)/12.);
         vec3 d=viewPosition(vUv+vec2(cos(a),sin(a))*radius*r)-p;float len=length(d);
         occlusion+=max(0.,dot(n,d/max(len,.001))-.13)*(1.-smoothstep(.04,.55,len));}
-      vec3 light=texture2D(fine,vUv).rgb*spread.x+texture2D(soft,vUv).rgb*spread.y+texture2D(wide,vUv).rgb*spread.z+texture2D(breath,vUv).rgb*spread.w;
+      vec3 light=texture2D(fine,vUv).rgb*spread.x+texture2D(soft,vUv).rgb*spread.y;
+      ${map?'':'light+=texture2D(wide,vUv).rgb*spread.z+texture2D(breath,vUv).rgb*spread.w;'}
       vec4 picture=texture2D(image,vUv);float solid=mix(1.,clamp(picture.a,0.,1.),open);
-      vec3 c=picture.rgb*(1.-min(.2,occlusion*.08))+light;
+      vec3 c=picture.rgb*(1.-min(${map?'.18,occlusion*.08':'.2,occlusion*.08'}))+light;
+      #ifdef HUD_GLASS
+      // Resolve brightness separately from coverage. Tone mapping premultiplied
+      // RGB directly would turn the dimmest clear sheets into opaque colour.
+      float peak=max(c.r,max(c.g,c.b));
+      solid=max(solid,smoothstep(.03,.39,peak));
+      c/=max(solid,.005);
+      #endif
       float haze=hazeStrength*smoothstep(hazeRange.x,hazeRange.y,-p.z)*solid;
       c=mix(c,hazeColor,haze);
       float vignette=1.-.2*smoothstep(.25,.8,length((vUv-.5)*vec2(1.,.85)))*(1.-open);
       c=film(c*exposure)*vignette;c=max(mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,saturation),0.);
       c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));
-      // An open picture keeps how solid each point is, and light counts as solid in the measure of its own
-      // brightness: a point that is brighter than it is solid is not a colour a page can be relied on to
-      // show (a browser may drop it outright where nothing was drawn), and this is what it would be on a screen.
-      gl_FragColor=vec4(c,mix(1.,max(solid,min(max(c.r,max(c.g,c.b)),1.)),open));}
+      #ifdef HUD_GLASS
+        gl_FragColor=vec4(c*solid,solid);
+      #else
+        gl_FragColor=vec4(c,mix(1.,max(solid,min(max(c.r,max(c.g,c.b)),1.)),open));
+      #endif
+    }
   `);
+  if(map)compose.defines.HUD_GLASS=1;
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),compose);scene.add(quad);
   function draw(material,output){quad.material=material;renderer.setRenderTarget(output);renderer.render(scene,camera);}
   function spreadLight(){
@@ -212,8 +238,10 @@ export function createPresentation(renderer) {
     render(world,view,{bloom=true,open=false,panels=null}={}){
       compose.uniforms.open.value=open?1:0;
       compose.uniforms.inverseProjection.value.copy(view.projectionMatrixInverse);compose.uniforms.projectionScale.value.set(view.projectionMatrix.elements[0],view.projectionMatrix.elements[5]);compose.uniforms.perspective.value=view.isPerspectiveCamera?1:0;
-      const distance=view.position.length();compose.uniforms.hazeRange.value.set(view.isPerspectiveCamera?1:Math.max(1,distance-7),view.isPerspectiveCamera?9:distance+7);compose.uniforms.hazeStrength.value=bloom?.05:0;
-      compose.uniforms.saturation.value=bloom?1:.94;compose.uniforms.spread.value.fromArray(bloom?SPREAD:[0,0,0,0]);
+      const distance=view.position.length();
+      compose.uniforms.hazeRange.value.set(view.isPerspectiveCamera?1:Math.max(1,distance-7),view.isPerspectiveCamera?9:distance+7);
+      compose.uniforms.hazeStrength.value=bloom && !map ? .05 : 0;
+      compose.uniforms.saturation.value=bloom?1:.94;compose.uniforms.spread.value.fromArray(bloom?spread:[0,0,0,0]);
       if(!panels?.draw(world,view,sceneTarget)){renderer.setRenderTarget(sceneTarget);renderer.render(world,view);}
       if(bloom)spreadLight();
       draw(compose,null);
@@ -222,7 +250,8 @@ export function createPresentation(renderer) {
 }
 
 // Reflect only the occupied side of the living floor. Its position never changes the plan.
-export function createFloorReflection(renderer) {
+export function createFloorReflection(renderer,{map=false}={}) {
+  const divisor=map?4:2;
   const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType});
   const matrix=new T.Matrix4(),clip=new T.Plane(new T.Vector3(0,1,0),-.018);
   const ortho=new T.OrthographicCamera(),perspective=new T.PerspectiveCamera();
@@ -237,11 +266,11 @@ export function createFloorReflection(renderer) {
     return mirror;
   }
   const reflection={
-    texture:target.texture,sampler,matrix,
+    texture:target.texture,sampler,matrix,strength:map ? .045 : .2,
     /** A layer of its own to draw, for a host that builds the reflected picture separately (overview.js); null: the camera's. */
     layer:null,
     reflect,
-    setSize(w,h){target.setSize(Math.max(1,Math.round(w/2)),Math.max(1,Math.round(h/2)));},
+    setSize(w,h){target.setSize(Math.max(1,Math.round(w/divisor)),Math.max(1,Math.round(h/divisor)));},
     render(scene,camera){
       const mirror=reflect(camera);
       matrix.copy(bias).multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
@@ -262,7 +291,8 @@ export function addFloorReflection(material,reflection) {
     shader.uniforms.floorReflection=reflection.sampler;shader.uniforms.floorMatrix={value:reflection.matrix};
     shader.vertexShader='uniform mat4 floorMatrix; varying vec4 floorUv;\n'+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nfloorUv=floorMatrix*modelMatrix*vec4(transformed,1.);');
-    shader.fragmentShader='uniform sampler2D floorReflection; varying vec4 floorUv;\n'+shader.fragmentShader;
+    shader.uniforms.floorStrength={value:reflection.strength};
+    shader.fragmentShader='uniform sampler2D floorReflection; uniform float floorStrength; varying vec4 floorUv;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 reflectedUv=floorUv.xy/floorUv.w;
       vec3 reflected=texture2D(floorReflection,reflectedUv).rgb*.4;
@@ -272,7 +302,7 @@ export function addFloorReflection(material,reflection) {
       reflected+=texture2D(floorReflection,reflectedUv-vec2(0.,.0015)).rgb*.15;
       float facing=abs(dot(normal,normalize(vViewPosition)));
       // Polished enough to hold what stands on it: the light of a lamp, the line of a chair leg.
-      float reflectionStrength=.2+.2*pow(1.-facing,2.);
+      float reflectionStrength=floorStrength*(1.+pow(1.-facing,2.));
       outgoingLight=mix(outgoingLight,reflected,reflectionStrength);
       #include <opaque_fragment>
     `);

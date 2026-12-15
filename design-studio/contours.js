@@ -98,7 +98,7 @@ export function edgeSegments(geometry,weight=.9) {
 }
 
 /** Architecture is not drawn as boxes: a wall is one sheet, a floor is what is stood on. */
-export function architecturalSegments(mesh,map=false) {
+export function architecturalSegments(mesh) {
   const {width:w,height:h,depth:d}=mesh.geometry.parameters||{};
   if(!w||!h||!d)return null;
   const x=w/2,y=h/2,z=d/2;
@@ -109,11 +109,11 @@ export function architecturalSegments(mesh,map=false) {
   }
   if(mesh.userData.contourRole==='slab'){
     const stair=mesh.userData.kind==='stair';
-    const walked=loop([[-x,y,-z],[x,y,-z],[x,y,z],[-x,y,z]],map&&stair?.38:1);
+    const walked=loop([[-x,y,-z],[x,y,-z],[x,y,z],[-x,y,z]],1);
     if(stair){
       // A tread, and the riser down to the next: the block below it is buried.
       const r=mesh.userData.riser||0,last=mesh.userData.index===9;
-      return last?walked:[...walked,...[-x,x].flatMap(a=>segment([a,y-r,-z],[a,y,-z],map?.22:.7))];
+      return last?walked:[...walked,...[-x,x].flatMap(a=>segment([a,y-r,-z],[a,y,-z],.7))];
     }
     // The walking perimeter, and the plate's thickness wherever it is exposed (what is buried, depth hides).
     return [...walked,...loop([[-x,-y,-z],[x,-y,-z],[x,-y,z],[-x,-y,z]],.34),...[[-x,-z],[x,-z],[x,z],[-x,z]].flatMap(([a,b])=>segment([a,-y,b],[a,y,b],.5))];

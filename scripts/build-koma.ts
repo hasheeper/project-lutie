@@ -1,11 +1,25 @@
 import { build } from 'tsup'
 import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { sharedFiles, sharedImport, runtime } from './shared-runtime.ts'
 import { createHash } from 'node:crypto'
 import { manifest } from '@koma/protocol'
 const release = '0.5.0'
 const root = 'dist-koma/lutie.koma-app'
+const studioRuntimeFiles = [
+  'design-studio/overview.js',
+  'design-studio/model.js',
+  'design-studio/contours.js',
+  'design-studio/rendering.js',
+  'design-studio/batching.js',
+  'design-studio/finishes.js',
+  'design-studio/map-details.js',
+  'design-studio/map-architecture.js',
+  'design-studio/map-habitat.js',
+  'design-studio/space.mjs',
+  'design-studio/vendor/three.module.js',
+  'design-studio/vendor/LICENSE',
+]
 await build({
   entry: { index: 'src/koma-app/server-entry.ts' },
   outDir: root + '/server',
@@ -40,10 +54,45 @@ await build({
   clean: true,
   minify: true,
 })
-// Authored notes remain editable data in the installed work, outside the compiled entry.
-await rm(root+'/lorebooks',{recursive:true,force:true})
-await cp('lorebooks',root+'/lorebooks',{recursive:true})
-await cp('presentation',root+'/presentation',{recursive:true})
+// Authored notes and self-contained surface assets ship inside the installed work, outside the compiled server entry.
+for (const dir of ['lorebooks', 'presentation', 'prototype', 'design-studio', 'references']) {
+  await rm(root + '/' + dir, { recursive: true, force: true })
+}
+await cp('lorebooks', root + '/lorebooks', {
+  recursive: true,
+  filter: src => !basename(src).startsWith('.'),
+})
+await cp('presentation', root + '/presentation', {
+  recursive: true,
+  filter: src => !basename(src).startsWith('.'),
+})
+await cp('prototype', root + '/prototype', {
+  recursive: true,
+  filter(src) {
+    const name = basename(src)
+    return (
+      name !== '.DS_Store' &&
+      name !== 'studio-shots.html' &&
+      name !== '.rig-draft.json' &&
+      !name.startsWith('.rig-write.sqlite')
+    )
+  },
+})
+for (const file of studioRuntimeFiles) {
+  await mkdir(dirname(root + '/' + file), { recursive: true })
+  await cp(file, root + '/' + file)
+}
+await cp('references/audio', root + '/references/audio', {
+  recursive: true,
+  filter: src => !basename(src).startsWith('.'),
+})
+await cp('references/game-hud', root + '/references/game-hud', {
+  recursive: true,
+  filter(src) {
+    const name = basename(src)
+    return !name.startsWith('.') && name !== 'source' && !/\.(png|psd)$/i.test(name)
+  },
+})
 const sha256 = createHash('sha256')
   .update(await readFile(root + '/server/index.mjs'))
   .digest('hex')

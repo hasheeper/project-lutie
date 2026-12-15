@@ -100,30 +100,15 @@
 
     const bayP = new Path2D(bay.outer);
 
-    // Tight luminous optical scatter along the recessed lip
-    sctx.save();
-    const glowG = sctx.createLinearGradient(0, 150, w * 0.15, 890);
-    glowG.addColorStop(0, 'rgba(116, 226, 255, 0.16)');
-    glowG.addColorStop(0.5, 'rgba(98, 212, 246, 0.10)');
-    glowG.addColorStop(1, 'rgba(138, 236, 255, 0.28)');
-    sctx.strokeStyle = glowG;
-    sctx.lineWidth = 4.5;
-    sctx.filter = 'blur(2.2px)';
-    sctx.stroke(bayP);
-    sctx.restore();
-
-    // Crisp physical recessed lip rim (aligned with MAP's ice-cyan architectural lines)
-    const rimG = sctx.createLinearGradient(0, 150, w * 0.15, 890);
-    rimG.addColorStop(0, 'rgba(182, 238, 255, 0.34)');
-    rimG.addColorStop(0.38, 'rgba(142, 220, 246, 0.20)');
-    rimG.addColorStop(0.75, 'rgba(184, 238, 255, 0.32)');
-    rimG.addColorStop(1, 'rgba(228, 250, 255, 0.54)');
+    // The upper cut is in shadow. The lower lip catches the overhead light.
+    const rimG = sctx.createLinearGradient(0, 154, 0, 880);
+    rimG.addColorStop(0, 'rgba(160, 218, 234, .24)');
+    rimG.addColorStop(.24, 'rgba(118, 194, 218, .08)');
+    rimG.addColorStop(.70, 'rgba(118, 194, 218, .07)');
+    rimG.addColorStop(1, 'rgba(200, 239, 248, .36)');
     sctx.strokeStyle = rimG;
-    sctx.lineWidth = 1.2;
+    sctx.lineWidth = 1;
     sctx.stroke(bayP);
-
-    // Subtle uniform inner wall inside bay
-    drawUniformInnerBevel(sctx, bayP, w, h, ratio, 7, 0.85, 0.14, 0.08, 0.16);
 
     // Softly punch out the dock window behind `.map__views` so the bay lip stops cleanly at its shoulders
     if (bay.dockCutout) {
@@ -176,17 +161,22 @@
       ctx.save();
       ctx.clip(bayP);
       const wellTint = ctx.createLinearGradient(0, 145, 0, 890);
-      wellTint.addColorStop(0, 'rgba(2, 14, 24, 0.28)');
-      wellTint.addColorStop(0.2, 'rgba(4, 20, 34, 0.08)');
-      wellTint.addColorStop(0.84, 'rgba(4, 22, 36, 0.08)');
-      wellTint.addColorStop(1, 'rgba(8, 34, 52, 0.20)');
+      wellTint.addColorStop(0, 'rgba(5, 24, 38, .44)');
+      wellTint.addColorStop(.24, 'rgba(6, 38, 55, .33)');
+      wellTint.addColorStop(.72, 'rgba(5, 35, 54, .42)');
+      wellTint.addColorStop(1, 'rgba(4, 23, 34, .62)');
       ctx.fillStyle = wellTint;
       ctx.fill(bayP);
       // Recessed top-left occlusion shadow cast inside the carved glass wall
-      ctx.strokeStyle = 'rgba(1, 10, 18, 0.56)';
-      ctx.lineWidth = 10;
-      ctx.filter = 'blur(5px)';
-      ctx.translate(2, 4);
+      const shadow = ctx.createLinearGradient(0, 154, 0, 880);
+      shadow.addColorStop(0, 'rgba(0, 9, 18, .46)');
+      shadow.addColorStop(.3, 'rgba(0, 12, 22, .16)');
+      shadow.addColorStop(.7, 'rgba(0, 12, 22, .12)');
+      shadow.addColorStop(1, 'rgba(0, 12, 22, .44)');
+      ctx.strokeStyle = shadow;
+      ctx.lineWidth = 14;
+      ctx.filter = 'blur(7px)';
+      ctx.translate(0, 4);
       ctx.stroke(bayP);
       ctx.restore();
 

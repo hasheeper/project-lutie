@@ -49,18 +49,18 @@
      in that box's pixels, so nothing here depends on how wide the stage is.   */
 
   const BOX = { w: 1400, h: 900, top: 74 };
-  const MARGIN = [98, 198, 102, 194];       // large heroic 3D facility model centered inside MAP's recessed glass bay ("凹槽")
-  const SHARP = 2;                          // the most canvas pixels drawn for one of the stage's
+  const MARGIN = [110, 228, 118, 192];      // centre the plate between the two unequal wings
+  const SHARP = 1.5;                        // the most canvas pixels drawn for one of the stage's
 
   /* Each zone, in the workbench's order: where its leader leaves its rule,
      which way the rule runs from there and how much of it is bare before the
      name, and the point of the building the leader ends on (metres: x east,
      y up, z south; `m` is the workbench's levels).                            */
   const ZONES = [
-    { from: [1004, 710], run: 1, lead: 16, mark: (m) => [-5.6, m.water, -1.6] },       // 01 水域与亲水台 (clean water inside bayR)
+    { from: [972, 735], run: 1, lead: 12, mark: (m) => [-5.6, m.water, -1.6] },        // 01 水域与亲水台
     { from: [378, 692], run: -1, lead: 0, mark: (m) => [0.6, m.office, -3.3] },        // 02 错层观察室   (inside bayL)
     { from: [384, 212], run: -1, lead: 0, mark: () => [6.31, 1.105, -1.85] },          // 03 维生与培育区, on the outer cut edge above the service bench
-    { from: [992, 224], run: 1, lead: 16, mark: () => [-2.4, 0, 3.4] },                // 04 人类生活区   (inside bayR)
+    { from: [982, 210], run: 1, lead: 12, mark: () => [-2.4, 0, 3.4] },                // 04 人类生活区
   ];
   const OUT = 0.78;                         // how far outside the plate its sizes are set out, m
   const PLATE = { x: 6.45, y: -2.34, z: 4.2 };   // the plate the model stands on: half its size, and its top
@@ -73,7 +73,7 @@
   let ratio = 1;                 // canvas pixels to one of the stage's
   let line = 1;                  // and how many of them a contour is wide
   let view = 0;
-  let drawn = 0;                 // when the model was last drawn
+  let drawn = 0;                 // last draw time, or -Infinity when the image needs refreshing
   let ticked = 0;                // and when its fields last moved
   let hovered = -1;              // the zone whose name the pointer is on
   let held = -1;                 // the zone that has been brought closer
@@ -100,7 +100,7 @@
   /* ── Print ────────────────────────────────────────────── */
 
   /** A length set out between two points of the floor: a line, a tick at every half metre, and what it comes to. */
-  function dimension(a, b, out, text) {
+  function dimension(group, a, b, out, labelAt = 0.5) {
     const at = (p) => model.project(p[0], PLATE.y, p[1]);
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const along = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
@@ -116,11 +116,15 @@
       const to = at([p[0] + out[0] * reach, p[1] + out[1] * reach]);
       d += `M${fix(from[0])} ${fix(from[1])}L${fix(to[0])} ${fix(to[1])}`;
     }
-    const [tx, ty] = at([(a[0] + b[0]) / 2 + out[0] * 0.62, (a[1] + b[1]) / 2 + out[1] * 0.62]);
+    const [tx, ty] = at([
+      a[0] + along[0] * len * labelAt + out[0] * 0.62,
+      a[1] + along[1] * len * labelAt + out[1] * 0.62,
+    ]);
     let turn = (Math.atan2(B[1] - A[1], B[0] - A[0]) * 180) / Math.PI;
     if (turn > 90) turn -= 180;
     if (turn < -90) turn += 180;
-    return `<path d="${d}"/><text x="${fix(tx)}" y="${fix(ty)}" transform="rotate(${fix(turn)} ${fix(tx)} ${fix(ty)})">${text}</text>`;
+    group.firstElementChild.setAttribute('d', d);
+    group.lastElementChild.setAttribute('transform', `translate(${fix(tx)} ${fix(ty)}) rotate(${fix(turn)})`);
   }
 
   /** What is printed: made once. Where the model decides, it is left to `place`. */
@@ -143,12 +147,13 @@
     const named = model.details.concat([{ text: '观察位 · YOU', room: 'office', at: [0.18, m.eye + 0.34, -1.85] }]);
     plan.innerHTML =
       named.map(({ text, room }) => `<span class="map__note" data-zone="${ids.indexOf(room)}">${text}</span>`).join('') +
-      `<svg class="map__lines" viewBox="0 0 ${BOX.w} ${BOX.h}" aria-hidden="true"><g class="map__sizes"></g>` +
+      `<svg class="map__lines" viewBox="0 0 ${BOX.w} ${BOX.h}" aria-hidden="true"><g class="map__sizes">` +
+      `<g><path/><text>${model.site.width} M</text></g><g><path/><text>${model.site.depth.toFixed(1)} M</text></g></g>` +
       ZONES.map((_, i) => `<g class="leader" data-zone="${i}"><path/><circle r="2.4"/></g>`).join('') +
       `</svg><div class="map__levels"></div>${callouts}`;
 
     notes = L.$$('.map__note', plan).map((el, i) => ({ el, at: named[i].at }));
-    sizes = L.$('.map__sizes', plan);
+    sizes = L.$('.map__sizes', plan).children;
     parts = ZONES.map((zone, i) => {
       const all = L.$$(`[data-zone="${i}"]`, plan);
       const name = L.$(`.callout[data-zone="${i}"]`, plan);
@@ -176,12 +181,12 @@
     });
     L.Glass.mountAll(plan);
     read();
-    place();
   }
 
   /** What the humidity view says in figures: each zone's, and those on the lines. Said again whenever the air changes. */
-  function read() {
+  function read(changedView = view) {
     if (!model || !parts.length) return;
+    if (changedView === view) drawn = -Infinity;
     model.climate({ humidity: L.store.get('humidity'), light: L.store.get('light') });
     const figures = model.readings();
     parts.forEach((part, i) => {
@@ -213,9 +218,9 @@
       note.el.style.top = `${fix(y)}px`;
     }
     const { width: wide, depth } = model.site;
-    sizes.innerHTML =
-      dimension([wide / 2, -PLATE.z - OUT], [-wide / 2, -PLATE.z - OUT], [0, -1], `${wide} M`) +
-      dimension([-PLATE.x - OUT, -depth / 2], [-PLATE.x - OUT, depth / 2], [-1, 0], `${depth.toFixed(1)} M`);
+    dimension(sizes[0], [wide / 2, -PLATE.z - OUT], [-wide / 2, -PLATE.z - OUT], [0, -1]);
+    // Set the depth label one metre up the rule, clear of the pool name even at full lean.
+    dimension(sizes[1], [-PLATE.x - OUT, -depth / 2], [-PLATE.x - OUT, depth / 2], [-1, 0], 0.625);
     seen = '';
     placed.forEach((fn) => fn(model));
   }
@@ -237,6 +242,7 @@
       zone = hovered >= 0 ? hovered : under >= 0 ? under : held;
     }
     if (zone !== looked) {
+      drawn = -Infinity;
       looked = zone;
       if (zone >= 0 && under >= 0 && hovered < 0) L.Audio?.terminalHover(L.pointer ? L.pointer.x / width : 0.5);
       parts.forEach((part, i) => part.all.forEach((el) => el.classList.toggle('is-hot', i === zone)));
@@ -259,12 +265,12 @@
     );
     const moved = model.step(dt);
     if (moved) place();
-    const k = Math.min(1, dt * 4);
+    const k = L.reducedMotion ? 1 : Math.min(1, dt * 4);
     look(true, k);
     for (let i = 0; i < weight.length; i++) weight[i] += ((i === view ? 1 : 0) - weight[i]) * k;
 
-    // While the view is moving every frame is drawn. Otherwise only the water moves, slowly: thirty a second are enough.
-    if (!moved && t - drawn < 0.03) return;
+    // A still camera only needs water and field updates. In reduced motion keep the settled frame.
+    if (!moved && drawn !== -Infinity && (L.reducedMotion || t - drawn < 0.03)) return;
     drawn = t;
     ids.forEach((id, i) => {
       weights[id] = Math.max(hot[i], glow[i]);
@@ -291,6 +297,7 @@
 
     const choice = L.Lobes.build('lobes3', 'Map view', VIEWS.map((v) => v[1]), 0, (i) => {
       view = i;
+      drawn = -Infinity;
       stage.dataset.map = VIEWS[i][0];
     });
     viewsEl.append(choice.el);
@@ -317,7 +324,6 @@
     model.resize(BOX.w, BOX.h, ratio, line);
     print();
     mapEl.classList.add('has-model');
-    drawn = -Infinity;
   }
 
   function unmountModel() {
@@ -385,7 +391,10 @@
     L.store.on('mode', (mode) => {
       const on = mode === 'map';
       clearTimeout(retireModel);
-      if (on) mountModel();
+      if (on) {
+        mountModel();
+        drawn = -Infinity;
+      }
       mapEl.setAttribute('aria-hidden', String(!on));
       if (entry) {
         entry.setAttribute('aria-expanded', String(on));
@@ -402,8 +411,8 @@
       }
     });
 
-    L.store.on('humidity', read, true);
-    L.store.on('light', read, true);
+    L.store.on('humidity', () => read(1), true);
+    L.store.on('light', () => read(2), true);
 
     entry.addEventListener('click', () => {
       entry.classList.remove('is-popped');
@@ -436,7 +445,10 @@
     if (next === ratio && wide === line) return;
     ratio = next;
     line = wide;
-    if (model) model.resize(BOX.w, BOX.h, ratio, line);
+    if (model) {
+      model.resize(BOX.w, BOX.h, ratio, line);
+      drawn = -Infinity;
+    }
   }
 
   /** The model is behind the port's glass, and is cut where the glass is: `port` is what frame.js built. */
@@ -453,6 +465,7 @@
     onTouch: (fn) => touchers.push(fn),
     /** Keep a zone's outline faintly lit in the model while it is not being looked at (−1 for none). */
     keep(zone) {
+      if (kept !== zone) drawn = -Infinity;
       kept = zone;
     },
     /** Print something of your own on the model: `fn(model)` is called once the model is there, and again whenever the view has moved. */
