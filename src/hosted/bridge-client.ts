@@ -10,6 +10,7 @@ import {
   type Json,
   type Snapshot,
   type Receipt,
+  type SurfaceActivity,
   type failure,
 } from '@koma/protocol'
 import type { SurfaceView } from '../koma-app/server-entry.ts'
@@ -19,7 +20,14 @@ import { defaults, type Settings } from '../browser/preferences.ts'
 type Listener = (value: SurfaceView['hud'], previous: SurfaceView['hud'], events: unknown[]) => void
 type HostedFailure = z.infer<typeof failure>
 type RetryOutcome = {receipt?:Receipt;error?:HostedFailure}
-type HostedRetry = {executionId:string;requestId:string;action:string;result:Promise<RetryOutcome>}
+type ActivityListener = (event: SurfaceActivity) => void
+type HostedRetry = {
+  executionId: string
+  requestId: string
+  action: string
+  result: Promise<RetryOutcome>
+  onActivity?: ActivityListener
+}
 const viewShape = z.object({
   prologueSeen: z.boolean(),
   chamber: z.object({
@@ -98,7 +106,11 @@ export async function connectHosted() {
   let recentRetry: (HostedRetry & {complete?:(outcome:RetryOutcome)=>void}) | undefined
   let lastBackgroundError: { id: string; error: HostedFailure } | undefined
   let modelSettings: { id: string; finish: () => void } | undefined
-  const pending = new Map<string, { resolve: (r: Receipt) => void; reject: (e: Error) => void }>()
+  const pending = new Map<string, {
+    resolve: (r: Receipt) => void
+    reject: (e: Error) => void
+    onActivity?: ActivityListener
+  }>()
   const scope = () => identity.parse(snapshot)
   const requests=new Map<string,(folio?:Folio,error?:string)=>void>()
   function hostedFolio(operation:FolioRequest['operation'],slot?:string,version?:string|null,note?:string) {
@@ -129,6 +141,7 @@ export async function connectHosted() {
     for (const fn of resets) fn()
   }
   function finish(r: Receipt) {
+    if (recentRetry?.requestId === r.clientRequestId) recentRetry.onActivity = undefined
     const request=pending.get(r.clientRequestId)
     pending.delete(r.clientRequestId)
     if (request) request.resolve(r)
@@ -168,7 +181,12 @@ export async function connectHosted() {
       return
     }
     if (!sameMount(snapshot, m)) return
-    if (m.type === 'receipt') finish(m.receipt)
+    if (m.type === 'ui.surface.activity') {
+      if (!msg.capabilities.activity) return
+      const request = recentRetry?.requestId === m.clientRequestId ? recentRetry : pending.get(m.clientRequestId)
+      request?.onActivity?.(m)
+    }
+    else if (m.type === 'receipt') finish(m.receipt)
     else if (m.type === 'ui.inspector.configured') {
       if (modelSettings?.id===m.requestId) modelSettings.finish()
     } else if (m.type==='ui.surface.retry') {
@@ -178,6 +196,7 @@ export async function connectHosted() {
         recentRetry={executionId:m.executionId,requestId:m.requestId,action:m.action,result,complete}
         for (const fn of retries) fn(recentRetry)
       } else if (recentRetry?.requestId===m.requestId) {
+        recentRetry.onActivity = undefined
         recentRetry.complete?.(m.outcome ?? {})
         recentRetry.complete=undefined
       }
@@ -210,7 +229,7 @@ export async function connectHosted() {
       expectedCheckpointId: snapshot.checkpointId, action, payload,
     }
     const timeout = ['openScene','openEnding','respondScene','finishSceneSeason','whisper','greetWhisper','lingerReview'].includes(action) ? 1_200_000 : 15_000
-    return (signal?: AbortSignal, fresh=false): Promise<Receipt> => {
+    return (signal?: AbortSignal, fresh=false, onActivity?: ActivityListener): Promise<Receipt> => {
       if (epoch !== localEpoch) return Promise.reject(new DOMException('已切换观测', 'AbortError'))
       if (fresh) id=crypto.randomUUID()
       const requestId=id
@@ -224,6 +243,7 @@ export async function connectHosted() {
         }
         lifetime.addEventListener('abort', abort, { once: true })
         pending.set(requestId, {
+          onActivity,
           resolve: (r) => {
             lifetime.removeEventListener('abort', abort)
             resolve(r)
@@ -272,7 +292,7 @@ export async function connectHosted() {
     },
     { once: true },
   )
-  port.postMessage({ type: 'ready', ...scope() })
+  port.postMessage({ type: 'ready', ...scope(), ...(msg.capabilities.activity && { activity: true }) })
   return {
     hosted: true,
     entryIntent:msg.entryIntent,

@@ -522,11 +522,7 @@
   }
 }
 
-/* ── Unified main AVG dialogue box (window liquid glass / shore filigree SVG) ── */
-
-.shore-frame {
-  display: none;
-}
+/* ── Unified main AVG dialogue box (window liquid glass / shore ink) ── */
 
 /* Both Yuma (first-person inner & speech) and Lutie speak here, beat by beat. */
 .w-dialog__whisper {
@@ -1428,7 +1424,7 @@
   background: radial-gradient(ellipse 24% 88% at 86% 62%, rgba(var(--scene-light), .13), transparent),
               linear-gradient(180deg, var(--lens-base) 48%, var(--lens-top));
 }
-.scene-input > :not(.reply-film) { position: relative; }
+.scene-input > :not(.reply-film, shore-ink) { position: relative; }
 .scene-input > .ico { width: 23px; height: 23px; color: rgb(var(--scene-light)); }
 .scene-input[hidden], .scene-input button[hidden],
 .stage:not([data-mode="observe"]) :is(.scene-input, .scene-suggestion),

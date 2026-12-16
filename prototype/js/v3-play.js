@@ -195,7 +195,8 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
         : cameraKey(sceneLocation({target:action.room}, run.cycle));
       const payload = trip ? {dest:action.dest, mode:action.mode}
         : {room:action.room, ...(action.itemId && {itemId:action.itemId})};
-      const entered = await hostedFlow.run(trip ? 'departOuting' : 'enterScene',payload, async send => {
+      if (!trip) return hostedFlow.enterScene(payload, room, origin);
+      await hostedFlow.run('departOuting',payload, async send => {
         let receipt, failure;
         const ready=L.Shore.prepare(room).then(async () => {
           if (L.Passage.busy() && stillCurrent() && L.store.get('mode')==='map') receipt=await send();
@@ -203,13 +204,12 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
         await L.Passage.cross('map',()=>{
           if (receipt && game.sessionEpoch===epoch) {
             L.Map.close();
-            L.Shore.restore(trip ? cameraKey(game.get().scene.location) : room);
+            L.Shore.restore(cameraKey(game.get().scene.location));
           }
         },{origin,room,ready});
         if (failure) throw failure;
         return receipt;
       });
-      if (entered && !trip && game.sessionEpoch === epoch) void L.Theatre.begin();
       return;
     }
     const current = game.select(s => s);
@@ -226,14 +226,7 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     }, { origin, room: scene.room, ready: scene.load });
   }
   async function enterFromWeb(reserve, title, payload) {
-    if (game.hosted) {
-      const epoch=game.sessionEpoch;
-      const entered=await hostedFlow.run('enterScene',payload);
-      if (!entered || epoch!==game.sessionEpoch || getRun().phase!=='prelude') return;
-      L.Console.close();
-      L.Shore.restore('');
-      return L.Theatre.begin();
-    }
+    if (game.hosted) return hostedFlow.enterScene(payload, 'pool');
     if (showcaseFlow) {
       const before=game.select(s=>s);
       return showcaseFlow.enterScene(before, reserve(before), {title, room:'pool'});
@@ -397,7 +390,7 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     },
   });
   L.onHoverGlassTouch = () => { void L.requestProactiveWhisper?.('hover_glass'); };
-  if(!preview) installSeason(readingPort, { beforeReveal:showcaseFlow?.revealSeason });
+  if(!preview) installSeason(readingPort, { beforeReveal:hostedFlow?.revealSeason ?? showcaseFlow?.revealSeason });
   installOpening(L, { stage, preview, showcase, hosted:game.hosted && game, storage: game.hosted || params.has('preview') ? undefined : localStorage });
   if (game.hosted) game.onSessionReset(() => {
     L.Opening.abort(); L.Hud.stopSpeech?.(); L.Passage.clear(); L.Console.close(); L.Shore.restore('');

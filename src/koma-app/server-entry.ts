@@ -113,6 +113,18 @@ export type SurfaceView = ReturnType<typeof project>
 const empty = z.strictObject({})
 export const extension = defineKomaApp<State>({
   appId: 'lutie',
+  publicActivity: {
+    actions: ['openScene', 'openEnding', 'finishSceneSeason'],
+    agent: 'prepare',
+    tools: {
+      inspect_stars: 'stars',
+      trace_links: 'links',
+      recall_snapshots: 'memories',
+      read_episode: 'episodes',
+      run_writer: 'perform',
+      advance_season: 'season',
+    },
+  },
   saveSlots:slotIds,
   projectSaveSummary({game}) {
     const meta=metadata(game,'online')

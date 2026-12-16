@@ -1,6 +1,7 @@
 import { hydBand, hydLabels, pressBand, pressLabels } from './runtime/game/readings.js';
 import { sceneArt } from './scene-backgrounds.js';
 import { pad } from './season-brief.js';
+import { installShoreInk } from './shore-ink.js';
 
 /* Ashore: the other place a slice can be played in.
 
@@ -116,6 +117,7 @@ import { pad } from './season-brief.js';
 
   function init(stageEl) {
     stage = stageEl;
+    installShoreInk(stage);
     artEl = L.$('.shore__art', stage);
     slotEl = L.$('.shore__slot', stage);
     damp = L.$('#damp');

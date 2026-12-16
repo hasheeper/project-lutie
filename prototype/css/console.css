@@ -47,6 +47,13 @@
   transition: visibility 0s;
 }
 
+/* The Hosted veil already covers this swap. Finish the outgoing terminal under it. */
+.stage[data-hosted][data-mode="observe"]:is(.is-passing, [data-presence])
+  :is(.console-frame, .console-backplane-layer, .console-page, .scene__web, .lutie__rig),
+.stage[data-hosted][data-mode="observe"]:is(.is-passing, [data-presence]) .scene::before {
+  transition: none;
+}
+
 .optics-canvas {
   position: absolute;
   pointer-events: none;

@@ -864,7 +864,7 @@ export function installTheatre(L, game, {
         const now = game.get();
         if (!ok || game.records?.sessionEpoch !== epoch || now.runIndex !== run.runIndex || now.slice !== run.slice || now.phase !== 'web_step') return;
       }
-      if (hosted) { if (await hostedAction('finishSceneSeason')) L.Web.close(); }
+      if (hosted) await hostedAction('finishSceneSeason');
       else if (seasonFlow?.shouldFinish(run)) await seasonFlow.finish();
       else if (closeSeason) await closeSeason();
       else {
@@ -879,7 +879,7 @@ export function installTheatre(L, game, {
   }
 
   function restorePlace() {
-    if (L.store.get('mode') !== 'observe') return;
+    if (hostedFlow?.opening || L.store.get('mode') !== 'observe') return;
     if (replay) { L.Shore.restore(replay.room); return; }
     const run = game.get();
     if (!['prelude', 'theatre', 'settle'].includes(run.phase) || !run.turn) return;
@@ -961,6 +961,8 @@ export function installTheatre(L, game, {
   // choice or after settlement. Presentation never reapplies an action cost.
   function render(instant = false) {
     const run = game.get();
+    // Wait for the actual shot and the rig before starting the first line's clock.
+    if (hostedFlow?.opening && run.phase === 'theatre') return;
     const turn = run.turn;
     // The entry vitals belong to this visit across both halves and change on restore.
     if (run.phase === 'web_step' && L.Title?.inMenu()) {
@@ -1376,6 +1378,7 @@ export function installTheatre(L, game, {
   L.Theatre = {
     init,
     begin,
+    revealOpening: () => render(false),
     scene,
     appendStream, finishStream, replayMemory,
     restorePlace,

@@ -1,5 +1,7 @@
 # Koma Stage × Lutie 双仓集成现状与剩余路线图
 
+**2026-12-16 已收官** · [公开活动接口与 Hosted 转场交接计划](surface-activity-plan.md)（`@koma/protocol` **0.5.13**）已完成 A–D 实施与双仓实机逐帧验收（进房立绘提前显现 0 帧、季末星图回闪 0 帧、切季主线程长任务 0 条、工作台与 `--play` 均接通真实公开活动流）。
+
 更新于 2026-12-14。核对基线为 Lutie `3a5774c+`（作品包 **0.5.0**）、Koma Stage `34e6a03`（`@koma/protocol` **0.5.12**），已完成餐厨版四阶段收官（含独立自包含作品包）、记忆微内核切片 0–4、三层事件导演 v1 首批 13 张卡、全量串行开关与连续低语队列。
 
 **Hosted 已在同一分支走完两周目，且独立作品包可断外网单参数运行。** 新档通过正式命令与 Mock 连续完成 76 个常规切面、20 次退潮与 2 次归档；干净临时目录仅传 `--app` 启动已通过断外网端到端验收。[4312 手测入口](http://127.0.0.1:4312/?inspector=open) · [Lutie 适配总案](lutie-adapter.md) · [多场地接入计划](rooms-to-next-run-plan.md) · [记忆微内核架构](../design/memory-and-context-architecture.md) · [事件导演系统](../design/event-director-system.md) · [宿主架构](../../../koma-stage/docs/architecture.md)
@@ -30,6 +32,7 @@
 | 四 · 独立作品包 | **已收官。** `npm run build:koma` 自包含打入 `prototype/`、10 个 3D 地图运行时模块、`references/audio/` 与运行时 WebP/WebM 视觉资产（含迁入宿主白名单的 `portrait-transparent.webp`），排除草稿 PNG/PSD 与编辑器缓存。[打包脚本](../../scripts/build-koma.ts) | `npm run verify:package`（[koma-standalone-pack.mjs](../../tests/koma-standalone-pack.mjs)）在干净临时目录仅传 `--app` 启动并断外网全绿通过。 |
 | 全量串行与连续低语 | **已收官。** 「导演调度：弹性串行 / 全量串行」落盘持久化并接入 `respondScene`；连续低语队列支持在途排队、出队取最新检查点、刷新持久化与切挂清空。[低语](../../prototype/js/whisper.js) · [导演](../../src/koma-app/director.ts) | `koma-step3.test.mjs` 单测 + `llm-whisper-ui.mjs` + `verify:package` 连续三条低语、刷新读回与读档切挂清空全绿通过。 |
 | 记忆微内核（切片 0–4） | **已接入。** State VFS、分幕账本、Lens 调焦与阈值 Compaction 已在协议 `0.5.12` 对齐落地。[架构说明](../design/memory-and-context-architecture.md) | `koma-lorebook.test.mjs`、`koma-step3.test.mjs` 与 `koma-stage` `34e6a03` 回归通过。 |
+| 公开活动流与 Hosted 转场收口 | **已收官。** Koma Stage 新增通用 `Surface Activity`（`@koma/protocol` `0.5.13`），Lutie 统一托管全屏等待幕、季末交接与真实活动流，5 个 Agent Presence 锁定文件零变更。[实施与验收记录](surface-activity-plan.md) | Stage `vitest` 108/108 + `verify:release`；Lutie `build` + `test` 285/285 + `smoke` 19/19 + `verify:package` + [koma-surface-activity.mjs](../../tests/koma-surface-activity.mjs) 2/2 全绿。 |
 
 ## 四、2026-12-14 工程收官复验记录
 

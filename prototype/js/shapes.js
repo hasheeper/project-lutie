@@ -431,12 +431,6 @@
     parts: [tube([[20, 19, 16], [116, 19, 15.5], [218, 19, 16]])],
     optics: { ...nameTag.optics, edge: 6, bend: 0, spec: .22, shadow: [.18, 3, 5] },
   };
-  const shoreGauge = {
-    w: 382, h: 116,
-    parts: [tube([[58, 58, 53], [134, 56, 44], [268, 55, 43], [337, 53, 39]])],
-    inner: [bead(58, 58, 44)],
-    optics: { ...dialog.optics, bend: 0, spec: .32, skin: [.27, .02], near: [39, 14, 315, .37] },
-  };
 
   /* The drop on the port's rim, beside the map's views, that goes into the room chosen for the quarter (rooms.js). */
   const roomGo = {
@@ -471,6 +465,6 @@
     folioSheet, folioTongue, FOLIO_NAV, folioNav0: folioNav[0], folioNav1: folioNav[1], folioNav2: folioNav[2], entryFolio, entryMusic,
     tracks, thumb, lobes2,
     entryMap, lobes3, pip,
-    lobesAir, choice, sceneInput, voiceKey, whisperDock, dialogTools, shoreGauge, roomGo,
+    lobesAir, choice, sceneInput, voiceKey, whisperDock, dialogTools, roomGo,
   };
 })(window.Lutie);

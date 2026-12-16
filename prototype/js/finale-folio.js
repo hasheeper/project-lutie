@@ -2,7 +2,6 @@ import { dialog, heading, folio, pages, mountGlass, scrollEdges, openSummaryDial
 import { coreCanvas, esc, playEnding, printCard, printCores, stamp, titleOf, tube } from './ending-exhibit.js';
 import { beginEndingScene, finalizeRun, previewEnding, startNextRun } from './runtime/game/engine-v3.js';
 import { validSeal } from './runtime/game/endings.js';
-import { cameraKey } from './scene-backgrounds.js';
 
 const intentions = {none:'让潮水自行落定', farewell:'与她道别', keep:'把灯留在家里',
   release:'把提箱朝向海面', reverse:'再一次转动阀门'};
@@ -100,17 +99,7 @@ export function installFinale(game, { cradle = false, endingOpening, seasonFlow,
     primary.disabled = true;
     closeSummaryDialog();
     chapter = 'pending';
-    if (!game.chamber.pendingEnding) await hostedFlow.run('reserveEnding',choice());
-    if (epoch !== game.sessionEpoch) return;
-    const pending = game.chamber.pendingEnding;
-    if (pending) {
-      const room = cameraKey(pending.location);
-      const ready = L.Shore.prepare(room);
-      await hostedFlow.run('openEnding',{},async send => {
-        await ready;
-        return send();
-      });
-    }
+    await hostedFlow.openEnding(choice());
     if (epoch === game.sessionEpoch && chapter === 'pending') show('seal');
   }
   function screenEnding(record) {

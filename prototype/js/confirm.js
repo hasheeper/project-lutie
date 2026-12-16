@@ -60,7 +60,7 @@ function mountPlate(h) {
   sheet.querySelector('.confirm-rim path').setAttribute('d', d);
 }
 new ResizeObserver(() => {
-  if (!layer.hidden && layer.dataset.placement !== 'wing' && plates.get(sheet.offsetHeight)?.parentElement !== sheet) mountPlate(sheet.offsetHeight);
+  if (!layer.hidden && layer.dataset.placement === 'center' && plates.get(sheet.offsetHeight)?.parentElement !== sheet) mountPlate(sheet.offsetHeight);
 }).observe(sheet);
 const hydLevels = ['critical', 'parched', 'steady', 'brim'];
 const pressLevels = ['calm', 'lively', 'strained', 'overload'];
@@ -177,7 +177,8 @@ function choose({
   const previous = document.activeElement;
   const siblings = [...stage.children].filter(el => el !== layer && !el.inert);
   const onWing = stage.dataset.mode === 'map' && (rows.length > 0 || !!artKey);
-  layer.dataset.placement = onWing ? 'wing' : 'center';
+  const ashore = stage.dataset.place === 'shore' && stage.dataset.route !== 'title';
+  layer.dataset.placement = onWing ? 'wing' : ashore ? 'shore' : 'center';
   sheet.dataset.tone = warning ? 'amber' : 'mint';
 
   const resolvedCaption = caption || CAPTION_BY_EN[en] || en;
@@ -229,11 +230,11 @@ function choose({
   stage.dataset.modal = 'confirm';
   siblings.forEach(el => { el.inert = true; });
   layer.hidden = false;
-  if (!onWing) mountPlate(sheet.offsetHeight);
+  if (layer.dataset.placement === 'center') mountPlate(sheet.offsetHeight);
   const print = onWing ? sheet.querySelector('.confirm-print') : sheet;
   print.animate([quiet ? { opacity: 0 } : { opacity: 0, transform: onWing ? 'translateY(5px)' : 'scale(.965)' }, { opacity: 1, transform: 'none' }],
     { duration: 260, easing: 'cubic-bezier(.22,.8,.24,1)' });
-  if (!quiet && !onWing) sheet.querySelector('.confirm-rim path').animate([
+  if (!quiet && layer.dataset.placement === 'center') sheet.querySelector('.confirm-rim path').animate([
     { opacity: 0, strokeDashoffset: .2 }, { opacity: .84, offset: .35 }, { opacity: 0, strokeDashoffset: -.28 },
   ], { duration: 640, easing: 'ease-out' });
   if (wavePairs.length) {

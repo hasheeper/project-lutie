@@ -103,7 +103,7 @@ function show(el, note) {
     face.className = 'event-film';
     const print = document.createElement('div');
     print.className = 'event-print';
-    const shoreFrame = document.querySelector('#shoreBannerFrame').content.cloneNode(true);
+    const shoreFrame = document.createElement('shore-ink');
     print.innerHTML = '<i class="event-bead"></i><span class="event-copy"><strong></strong><small></small></span><em></em>';
     const { body, light } = L.Glass.surface(skin(name));
     print.prepend(body, light, shoreFrame);

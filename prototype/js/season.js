@@ -70,10 +70,18 @@ async function play(next, prev, events) {
   const { cap, lostStars } = fillSheet(next, prev, events);
   // Take over the dialogue mask before the Agent releases the HUD.
   stage.dataset.ceremony = 'season';
+  layer.hidden = false;
+  layer.dataset.step = 'time';
+  const scrim = layer.querySelector('.season-scrim');
+  scrim.style.opacity = '.82';
   const handoff = beforeReveal?.();
+  if (!handoff) scrim.style.opacity = '';
   if (handoff) {
     await handoff;
     if (!current()) {
+      scrim.style.opacity = '';
+      layer.hidden = true;
+      delete layer.dataset.step;
       delete stage.dataset.ceremony;
       return;
     }
@@ -103,8 +111,6 @@ async function play(next, prev, events) {
     const keys = quiet ? frames.map(({opacity, offset}) => ({ ...(offset == null ? {} : {offset}), opacity: opacity ?? 1 })) : frames;
     animations.push(el.animate(keys, { delay: start * factor, duration: duration * factor, fill: 'both', easing }));
   }
-  layer.hidden = false;
-  layer.dataset.step = 'time';
   const wasInert = hud.inert;
   hud.inert = true;
   layer.focus({ preventScroll: true });
@@ -124,7 +130,7 @@ async function play(next, prev, events) {
     reduced.addEventListener('change', done, { once: true, signal: input.signal });
     L.Feedback.cue('season');
     L.Passage.cue('season');
-    animate(layer.querySelector('.season-scrim'), [
+    animate(scrim, [
       { opacity: handoff ? .82 : 0 }, { opacity: 1, offset: .16 }, { opacity: .8, offset: .70 }, { opacity: 0 },
     ], 0, total);
     animate(counter, [{ opacity: 0 }, { opacity: 1, offset: .2 }, { opacity: 1, offset: .76 }, { opacity: 0 }], 130, 1210);
@@ -152,6 +158,7 @@ async function play(next, prev, events) {
     animations.forEach(a => a.cancel());
     input.abort();
     L.Passage.clear();
+    scrim.style.opacity = '';
     hud.inert = wasInert;
     layer.hidden = true;
     delete layer.dataset.step;
