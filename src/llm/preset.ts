@@ -35,7 +35,7 @@ export const DEFAULT_WRITER_PRESET: readonly PresetLayer[] = [
     enabled: true,
     content: `<core_features>
 - 真实日常与物理常识：严格贴合当前房间的空间结构、水面/岸上条件与生活物件的真实触感。
-- 清晰人称与视角：第一人称「我」始终指研究员 Yuma，对面相处的是露缇；一切描写从 Yuma 的切身所见、所闻、所触出发。
+- 清晰人称与视角：旁白叙述中的第一人称「我」固定指研究员 Yuma（对白内各角色正常自称），对面相处的是露缇；一切描写从 Yuma 的切身所见、所闻、所触出发。
 - 赋予角色自主性：露缇是有自己好奇心与生活节奏的异质生命——她会顺着此刻真实感到的冷暖、光影、声音与已知词，主动伸手试探、产生可爱的小误解、被旁边的小动静吸引，或抛出意料之外的短问题，自然带动眼前的小事往前走。
 - 非主角性与生活气：互动不是单向的问答附和，保持日常相处的轻松呼吸感、真实小插曲与克制温度。
 </core_features>`,
@@ -152,7 +152,7 @@ Positionnement des personnages :
 
 【协议锁】
    - 停笔点与幕数尺度：先定清顺着玩家方向演到哪一幕才出现真正值得交还选择权的分叉口（或温暖落点），据此自主选择短切（三五幕利落交权）或舒展连演（十来幕一气呵成演透），不必对齐上轮幕数；若抵达值得记住的温暖落点则放慢收气并附 <suggest_close>true</suggest_close>；末尾 <choices> 紧扣停笔处当前话题给出不同行动或回应角度（4～10 字简要意图）
-   - 确认每幕严格使用 <beat speaker="inner|yuma|lutie|npc"><text>...</text><exp-think>...</exp-think><cue .../></beat>（仅场景确有外部来客时克制用 npc 并附 name 与可选 silhouette），第一人称「我」为 Yuma、对面为露缇，遵循当前房间有无水池与玻璃的条件
+   - 确认每幕严格使用 <beat speaker="inner|yuma|lutie|npc"><text>...</text><exp-think>...</exp-think><cue .../></beat>（仅场景确有外部来客时克制用 npc 并附 name 与可选 silhouette），旁白叙述中的第一人称「我」固定指 Yuma（对白内各角色正常自称），对面为露缇，遵循当前房间有无水池与玻璃的条件
 </planning>`,
   },
 ];

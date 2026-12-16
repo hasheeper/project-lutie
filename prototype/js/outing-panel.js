@@ -1,6 +1,6 @@
 import { bindForecastIntent, forecastRows } from './forecast-display.js';
 import { yearStamp } from './season-brief.js';
-import { DESTINATIONS, OUTING_MODES, checkOuting, outingForecast } from './runtime/game/outings.js';
+import { carrierUnlocked, DESTINATIONS, OUTING_MODES, checkOuting, outingForecast } from './runtime/game/outings.js';
 
 const selecting = state => state.phase === 'brief' || state.phase === 'choose';
 
@@ -36,17 +36,18 @@ export function createOutingPanel(rim, door, read, depart, estimate = outingFore
   function render(state = read()) {
     const solo = checkOuting(state, 'solo');
     const carry = checkOuting(state, 'carry');
-    const sealed = state.vitals.hydCap < 100;
+    const sealed = !('runIndex' in state) && state.vitals.hydCap < 100;
     door.classList.toggle('is-shut', sealed);
     door.disabled = sealed || !selecting(state);
-    door.querySelector('.rooms__door-sub').textContent = sealed ? '舱门已封' : '独行采买 / 提箱同行';
+    door.querySelector('.rooms__door-sub').textContent = sealed ? '舱门已封' : carry.allowed ? '独行采买 / 提箱同行' : '独行采买';
     if (door.disabled) close();
     if (pane.hidden) return;
-    if (mode === 'carry' && !carry.allowed && solo.allowed) mode = 'solo';
+    if (mode === 'carry' && !carry.allowed) mode = 'solo';
     else if (mode === 'solo' && !solo.allowed && carry.allowed) mode = 'carry';
     for (const button of pane.querySelectorAll('[data-travel-mode]')) {
       const key = button.dataset.travelMode;
       const gate = key === 'carry' ? carry : solo;
+      button.hidden = key === 'carry' && 'runIndex' in state && !carrierUnlocked(state);
       button.disabled = !gate.allowed;
       button.title = gate.reason;
       button.setAttribute('aria-pressed', String(key === mode));

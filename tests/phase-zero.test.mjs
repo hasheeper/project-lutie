@@ -1,3 +1,4 @@
+import { withCarrier } from './carrier-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as E from '../src/game/engine-v3.ts';
@@ -5,7 +6,7 @@ import { parseGame } from '../src/game/save-v3.ts';
 import { LocalWhisperProvider } from '../src/game/whisper.ts';
 import { briefOf, capOf } from '../src/game/state.ts';
 import { drawOutingItem, placement } from '../src/game/outings.ts';
-import { applyVitalDelta, climateDelta, readImpact } from '../src/game/action-cost.ts';
+import { readImpact } from '../src/game/action-cost.ts';
 
 const line = text => ({ speaker:'lutie', expression:'calm',text });
 const fork = { id:'evening', where:'观察窗',beats:[line('水。'),line('亮。'),{...line('靠近吗？'),choices:[
@@ -101,7 +102,8 @@ test('external scenes use local protected cameras through replay and place souve
   const fresh = E.startNewRun();
   // The first fixed shoal purchase lives in the office. Use it to occupy the first slot.
   const resident = drawOutingItem('shoal', 'solo', {slice:1, heldItems:[]});
-  const state = {...fresh, run:{...fresh.run, items:[resident]}};
+  const unlocked = withCarrier(fresh);
+  const state = {...unlocked, run:{...unlocked.run, items:[resident,...unlocked.run.items]}};
   const action = {kind:'outing', dest:'street', mode:'carry'};
   const prelude = E.commitAction(state, action);
   const local = E.playScene(prelude);
@@ -145,7 +147,8 @@ test('Turn 1 resumes without futures and resolves only the played branch, includ
   const chosen=roundTrip(E.applyChoice(scene,pick,{...resolve,pressureDelta:100,satellite:sat('澜纹')}));
   assert.equal(chosen.run.turn.choice,2);
   assert.equal(chosen.run.turn.script.beats[2].choices[1].then,undefined);
-  assert.equal(chosen.run.vitals.press,chosen.run.vitals.pressCap);
+  assert.equal(chosen.run.vitals.press,chosen.run.vitals.basePress);
+  assert.equal(after(chosen).run.vitals.press,after(E.applyChoice(scene,pick,{...resolve,pressureDelta:12,satellite:sat('澜纹')})).run.vitals.press);
   const chilled=E.applyChoice(scene,pick,{...resolve,pressureDelta:-111});
   assert.equal(chilled.run.vitals.press,chilled.run.vitals.basePress);
   assert.ok(Math.abs(total(owners(chosen)[0].contribution)-15)<1e-6);
@@ -347,8 +350,7 @@ test('scene briefs survive reloads and online choices preview fixed room and cli
     assert.equal(E.playScene(paid, script, broken), paid);
   }
   const forecast = E.forecastAction(state, action).impact;
-  const climate = climateDelta(paid.run, action.room);
-  const final = applyVitalDelta(paid.run.vitals, climate);
+  const final = {...paid.run.vitals, press: paid.run.vitals.basePress + Math.round(6 * 1.35 * 1.5)};
   for (const [index, choice] of E.readGame(active).scene.choices.entries()) {
     assert.equal(choice.tendency, script.beats[0].choices[index].tendency);
     assert.deepEqual(choice.impact, readImpact(paid.run.vitals, paid.run.vitals, final));
@@ -358,7 +360,7 @@ test('scene briefs survive reloads and online choices preview fixed room and cli
   const closed = roundTrip(E.applyChoice(active, {kind:'custom',text:'慢慢来。'.repeat(80)}, response));
   assert.deepEqual(closed.run.turn.sceneBrief, active.run.turn.sceneBrief);
   const settled = roundTrip(E.settleSlice(E.setBeat(closed, 2)));
-  assert.equal(settled.run.vitals.press, applyVitalDelta(applyVitalDelta(paid.run.vitals, {press:12.5}), climate).press);
+  assert.equal(settled.run.vitals.press, settled.run.vitals.basePress + Math.round((6+12)*1.35*1.5));
   assert.equal(settled.run.vitals.hyd, paid.run.vitals.hyd);
 });
 
@@ -436,7 +438,8 @@ test('staged choices persist their positions and charge only once when the journ
     ['靠近吗？', free.text, '慢一些。', '你听见什么？', '雨', '听见了。', '我也在。']);
   assert.equal(owners(settled).filter(s => s.name === '雨落在窗上').length, 1);
   const neutral = E.settleSlice(E.supplySceneSettlement(last, last.run.turn, {}));
-  assert.equal(settled.run.vitals.press - neutral.run.vitals.press, 4);
+  assert.equal(settled.run.vitals.press - settled.run.vitals.basePress, Math.round((6 + 4 + 3 * .5) * .6 * 1.35));
+  assert.equal(neutral.run.vitals.press, neutral.run.vitals.basePress + Math.round(6 * .6 * 1.35));
   assert.equal(E.supplySceneSettlement(settled, requested.run.turn, result), settled);
   assert.equal(E.settleSlice(settled), settled);
 });
@@ -527,7 +530,7 @@ test('interactive finale resumes both halves in the theatre and archives one tra
 
 test('old V3 single-choice memories and a paused retired visit survive loading', async () => {
   const { replayBeats } = await import('../prototype/js/memory-record.js');
-  const old = E.playScene(E.commitAction(E.startNewRun(), {kind:'outing', dest:'institute', mode:'carry'}));
+  const old = E.playScene(E.commitAction(withCarrier(), {kind:'outing', dest:'institute', mode:'carry'}));
   const paid = old.run.vitals;
   const stored = structuredClone(old);
   stored.run.institute = {reports:{3:'report',5:null,7:null}, supportLevel:1, scrutiny:1};
@@ -540,7 +543,7 @@ test('old V3 single-choice memories and a paused retired visit survive loading',
   assert.equal(scene.run.turn.script.id, 'outing-institute-carry');
   const chosen = structuredClone(E.applyChoice(scene, 0));
   delete chosen.run.turn.decisions;
-  const replay = roundTrip(E.settleSlice(roundTrip(chosen))).run.snapshots[0].replay;
+  const replay = roundTrip(E.settleSlice(roundTrip(chosen))).run.snapshots.at(-1).replay;
   const legacy = structuredClone(replay);
   delete legacy.decisions;
   assert.deepEqual(replayBeats(legacy), replayBeats(replay));

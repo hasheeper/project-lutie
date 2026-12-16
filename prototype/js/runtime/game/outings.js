@@ -9,15 +9,25 @@ export const SENSE_GLYPHS = { touch: '◆', light: '○', taste: '△', sound: '
 export const CARRY_MIN = 60;
 export const SOLO_PER_YEAR = 2;
 export const DISTANT_WORD = { street: 'crowd', shoal: 'sea', institute: 'sky' };
+export function carrierUnlocked(state) {
+    return state.cycle >= 3 && state.cycle < 7 && state.firstSolo === 'completed' &&
+        !!state.recognitions?.some(entry => state.items?.some(item => item.mode && item.id === entry.itemId));
+}
 export function checkOuting(s, mode) {
-    const yearOf = 'runIndex' in s ? cycleOfV3 : cycleOf;
+    const current = 'runIndex' in s;
+    const yearOf = current ? cycleOfV3 : cycleOf;
     let reason = '';
     if (!Object.hasOwn(OUTING_MODES, mode))
         reason = '未知外出模式';
     else if (s.phase !== 'brief' && s.phase !== 'choose')
         reason = '本季行动已选';
-    else if (s.vitals.hydCap < 100)
+    else if (!current && s.vitals.hydCap < 100)
         reason = '体力上限收缩，舱门已封';
+    else if (current && mode === 'carry' && s.cycle >= 7)
+        reason = '退潮期只宜独行采买';
+    else if (current && mode === 'carry' && !carrierUnlocked(s)) {
+        reason = '便携黄铜水箱需进入第 3 年、完成初次独行重逢并在房内认出一件外带信物';
+    }
     else if (mode === 'solo') {
         const band = pressBand(s.vitals);
         const soloSlices = new Set();
@@ -34,7 +44,7 @@ export function checkOuting(s, mode) {
         else if ([...soloSlices].filter((slice) => yearOf(slice) === s.cycle).length >= SOLO_PER_YEAR)
             reason = '本年独行采买已满两次';
     }
-    else if (mode === 'carry' && s.vitals.hyd < CARRY_MIN)
+    else if (!current && mode === 'carry' && s.vitals.hyd < CARRY_MIN)
         reason = '凝润不足，需先回池补水';
     else if (mode === 'carry' &&
         s.history.some((h) => h.outing?.mode === 'carry' && yearOf(h.slice) === s.cycle))

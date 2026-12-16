@@ -103,6 +103,7 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
   const loopCentres = new Map();
   let decay = null;              // the last settled loss and its positions on this chart
   let decayNote;
+  const released = new Set();
   let field = [];                // latent points: { x, y, hx, hy, vx, vy, r, ring, a, p, seed }
   let dust = [];                 // specks: { x, y, r, a, p, seed }
   let orbits = [];
@@ -3331,7 +3332,10 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     decayNote.setAttribute('role', 'status');
     const status = document.createElement('div');
     status.className = 'web__status';
-    status.append(decayNote);
+    const loadNote = document.createElement('div');
+    loadNote.className = 'web__loads';
+    loadNote.setAttribute('role', 'status');
+    status.append(decayNote, loadNote);
     webEl.append(status);
     if (actions?.words) {
       const notice = document.createElement('button');
@@ -3372,6 +3376,24 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
         previousSeason = season;
         tally(next,prev);
         const memory = next.snapshots.at(-1);
+        const loads = next.topology.unresolvedLoads ?? [];
+        for (const node of nodes) {
+          const concern = node.lit && loads.find(load => load.anchorNodeId === node.id);
+          node.el.classList.toggle('has-concern', !!concern);
+          if (concern) node.el.title = '未消化 · ' + concern.label + '　' + concern.reliefHint;
+          else if (node.el.title.startsWith('未消化 · ')) node.el.removeAttribute('title');
+        }
+        if (next.phase === 'settle') {
+          for (const load of prev?.topology.unresolvedLoads ?? []) {
+            if (load.anchorNodeId && !loads.some(item => item.id === load.id)) released.add(load.anchorNodeId);
+          }
+        } else if (next.phase !== 'web_step') released.clear();
+        loadNote.replaceChildren(...loads.map(load => {
+          const row = document.createElement('p');
+          row.className = 'web__decay';
+          row.textContent = load.label + ' · 底压权重 ' + load.weight + '　' + load.reliefHint;
+          return row;
+        }));
         const frost = next.topology.decay;
         const host = frost?.extinguishedNodeIds[0] ?? frost?.hitNodeIds[0] ?? memory?.nodeId;
         recentEl.hidden = !byId[host]?.lit;
@@ -3432,6 +3454,12 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
         ensureBuffers();
         playDockInk(340);
         startDecay();
+        if (!L.reducedMotion) for (const id of released) {
+          byId[id]?.el.animate([
+            { boxShadow: '0 0 0 3px #ffb27bb0' }, { boxShadow: '0 0 12px 26px #95e7ff00' },
+          ], {duration: 1450, easing:'ease-out'});
+        }
+        released.clear();
         if (prev === 'system' && actions?.words?.recovering) return;
         if (game.update) { beginSeasonTour(game.get()); game.update(revealWeb); }
         entry?.classList.remove('has-news');

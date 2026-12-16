@@ -1,4 +1,5 @@
-import { applyVitalDelta, climateDelta, readImpact } from "./action-cost.js";
+import { remainingFloating } from "./cognitive-load.js";
+import { applyVitalDelta, legacyClimateDelta, readImpact } from "./action-cost.js";
 import { findConcept, liveStars, starMetrics } from "./concept-graph.js";
 import { previewNextDecay, reviewAvailable } from "./decay-v3.js";
 import { finaleOptions } from "./endings.js";
@@ -50,8 +51,10 @@ function readScene(state) {
         choices: selected ? [] : options.map((choice, index) => {
             const hasResonance = prepareResonance(state, choice);
             const press = hasResonance && (choice.press ?? 0) > 0 ? (choice.press ?? 0) / 2 : choice.press;
-            const chosen = applyVitalDelta(run.vitals, { hyd: choice.hyd, press });
-            const settled = applyVitalDelta(chosen, climateDelta(run, turn.target));
+            const chosen = applyVitalDelta(run.vitals, { hyd: choice.hyd, press: turn.loadPlan ? 0 : press });
+            const settled = turn.loadPlan
+                ? applyVitalDelta({ ...chosen, press: chosen.basePress }, { press: remainingFloating(turn.loadPlan, press) })
+                : applyVitalDelta(chosen, legacyClimateDelta(run, turn.target));
             return {
                 index, label: choice.label, ...(choice.tendency ? { tendency: choice.tendency } : {}), ...(choice.think ? { think: choice.think } : {}), hint: choice.hint.split('·').map(part => part.trim())
                     .filter(part => !/(凝润|压力|灵感)\s*[+−-]?\d/u.test(part)).join(' · '),
@@ -73,7 +76,7 @@ export function readGame(state) {
         brief: { title: run.seasonBrief.title, note: readSeasonNote(run.seasonBrief.id, run.seasonBrief.summary) },
         vitals: { hydration: { kind: hyd, label: hydLabels[hyd] }, pressure: { kind: press, label: pressLabels[press] },
             hydrationFill: vitals.hyd / vitals.hydCap, pressureFill: vitals.press / vitals.pressCap },
-        scene: readScene(state), nodes,
+        scene: readScene(state), nodes, unresolvedLoads: run.unresolvedLoads,
         satellites: Object.values(web.satellites).map(({ id, name, status, source, attachment, promotedTo }) => ({ id, name, status, source, attachment, ...(promotedTo ? { promotedTo } : {}) })),
         edges: Object.values(web.edges),
         ...(run.brewingPool ? { brewingPool: run.brewingPool } : {}),

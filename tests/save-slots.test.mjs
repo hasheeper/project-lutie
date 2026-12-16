@@ -1,3 +1,4 @@
+import { withCarrier } from './carrier-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGame, keys, slotIds, parseBackup, backupName } from '../src/browser/store-v3.ts';
@@ -97,7 +98,7 @@ test('folios resolve special stories, solo shopping and carry preludes to their 
   const { commitAction, playScene, startNewRun } = await import('../src/game/engine-v3.ts');
   const fresh = startNewRun();
   for (const [mode,key] of [['carry','shoal'],['solo','pool']]) {
-    const prelude = commitAction(fresh,{kind:'outing',mode,dest:'shoal'});
+    const prelude = commitAction(mode === 'carry' ? withCarrier() : fresh,{kind:'outing',mode,dest:'shoal'});
     assert.equal(prelude.run.phase,'prelude');
     assert.equal(createGame({initial:prelude}).currentMeta.locationKey,key);
     assert.equal(createGame({initial:playScene(prelude)}).currentMeta.locationKey,key);

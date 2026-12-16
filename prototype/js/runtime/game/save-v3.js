@@ -1,3 +1,6 @@
+import { rebase } from "./cognitive-load.js";
+import { rollSliceCue } from "./event-director.js";
+import { isPersonaSignal, sceneVoice } from "./cognitive-tier.js";
 import { isInstinct, semanticKey, validName } from "./concept-graph.js";
 import { previewEnding, validEndingBeats } from "./endings.js";
 import { auditSettlement, validLinkProposal, validSatelliteProposal } from "./growth.js";
@@ -206,11 +209,15 @@ function validEpisodes(value) {
 }
 function validSettlementEnvelope(value) {
     return record(value) &&
-        Object.keys(value).every(key => ['nodeId', 'pressureDelta', 'inspirationDelta', 'gmNote', 'recognizedItemId', 'satellite', 'episodes'].includes(key) ||
+        Object.keys(value).every(key => ['nodeId', 'pressureDelta', 'hydDelta', 'resolveLoadIds', 'flagAcuteLoad', 'inspirationDelta', 'gmNote', 'recognizedItemId', 'satellite', 'episodes'].includes(key) ||
             Object.hasOwn(growthLists, key)) &&
         (value.episodes === undefined || validEpisodes(value.episodes)) &&
         (value.nodeId === undefined || validName(value.nodeId)) &&
         (value.pressureDelta === undefined || Number.isFinite(value.pressureDelta)) &&
+        (value.hydDelta === undefined || Number.isFinite(value.hydDelta)) &&
+        (value.resolveLoadIds === undefined || strings(value.resolveLoadIds)) &&
+        (value.flagAcuteLoad === undefined || (record(value.flagAcuteLoad) && safeId(value.flagAcuteLoad.eventId) &&
+            integer(value.flagAcuteLoad.evidenceTurn, 1) && value.flagAcuteLoad.unsettled === true)) &&
         (value.inspirationDelta === undefined || validInspirationDelta(value.inspirationDelta)) &&
         (value.recognizedItemId === undefined || safeId(value.recognizedItemId)) && (value.gmNote === undefined || text(value.gmNote));
 }
@@ -259,16 +266,58 @@ export function validSceneBrief(value) {
     }
     return plain(value) && valid(value);
 }
+function isPersonaArchetype(value) {
+    return value === 'none' || isPersonaSignal(value);
+}
+// A retired branch can also be present in an unfinished vote or a frozen room.
+function restorePersona(run) {
+    const { persona, turn } = run;
+    if (persona === undefined)
+        run.persona = { archetype: 'none' };
+    if (record(persona)) {
+        const unknownBranch = !isPersonaArchetype(persona.archetype);
+        const unknownCandidate = persona.pendingCandidate !== undefined && !isPersonaSignal(persona.pendingCandidate);
+        if (unknownBranch || unknownCandidate) {
+            if (unknownBranch)
+                persona.archetype = 'none';
+            delete persona.pendingCandidate;
+            if (persona.archetype === 'none')
+                delete persona.updatedAtSlice;
+        }
+    }
+    if (record(turn) && record(turn.voice) && !isPersonaArchetype(turn.voice.archetype)) {
+        turn.voice.archetype = 'none';
+    }
+}
+function validPersona(value, slice) {
+    if (!record(value) || !Object.keys(value).every(k => ['archetype', 'pendingCandidate', 'updatedAtSlice'].includes(k)))
+        return false;
+    if (!isPersonaArchetype(value.archetype))
+        return false;
+    if (value.pendingCandidate !== undefined && (value.archetype !== 'none' || !isPersonaSignal(value.pendingCandidate) ||
+        value.updatedAtSlice === undefined))
+        return false;
+    return value.updatedAtSlice === undefined || (integer(value.updatedAtSlice, 1) && value.updatedAtSlice <= slice);
+}
 function validTurn(turn, phase) {
     if (phase === 'brief' || phase === 'choose' || phase === 'summary')
         return turn === null;
     if (!record(turn) || (turn.rules !== undefined && turn.rules !== 'narrative') ||
         (turn.eventId !== undefined && !safeId(turn.eventId)) ||
+        (turn.loadPlan !== undefined && (!record(turn.loadPlan) || !Number.isFinite(turn.loadPlan.seasonal) ||
+            !integer(turn.loadPlan.floating) || typeof turn.loadPlan.digestion !== 'number' ||
+            turn.loadPlan.digestion < 0 || turn.loadPlan.digestion > .8 || !Number.isFinite(turn.loadPlan.stimulus) ||
+            !Number.isFinite(turn.loadPlan.multiplier))) ||
+        [turn.interactionSurge, turn.choicePressure, turn.choiceAdjustment].some(n => n !== undefined && !Number.isFinite(n)) ||
         (turn.closingDecisionId !== undefined && (!safeId(turn.closingDecisionId) || turn.choice === null || turn.settlement === undefined)) ||
         (turn.presentedItemId != null && (!safeId(turn.presentedItemId) || turn.presentedItemId !== turn.itemId)) || !safeId(turn.target) || !integer(turn.beat) || !record(turn.before) ||
         ![...Object.keys(ROOMS), 'outing', 'bud_insight', 'core_reunion'].includes(turn.target))
         return false;
     if (turn.target === 'outing' && !validOuting(turn.outing))
+        return false;
+    const voice = turn.voice;
+    if (voice !== undefined && (!record(voice) || !integer(voice.tier) || voice.tier > 3 ||
+        typeof voice.waning !== 'boolean' || !isPersonaArchetype(voice.archetype)))
         return false;
     if (turn.target === 'bud_insight' && (!record(turn.special) || turn.special.kind !== 'bud' || !safeId(turn.special.budId)))
         return false;
@@ -346,7 +395,7 @@ function validSave(input) {
     if (!record(input) || input.version !== 3 || !record(input.run) || !record(input.profile))
         return false;
     const { run, profile } = input;
-    if (!integer(run.runIndex, 1) || !integer(run.slice, 1) || run.slice > 42 || run.cycle !== cycleOfV3(run.slice) ||
+    if (!integer(run.runIndex, 1) || !integer(run.slice, 1) || !validPersona(run.persona, run.slice) || run.slice > 42 || run.cycle !== cycleOfV3(run.slice) ||
         !phases.includes(String(run.phase)) || (run.phase === 'summary' && run.slice !== 42) ||
         !safeId(run.air) || !Object.hasOwn(AIR, run.air) || !record(run.seasonBrief) ||
         typeof run.seasonBrief.title !== 'string' || typeof run.seasonBrief.summary !== 'string' ||
@@ -369,6 +418,16 @@ function validSave(input) {
         inspirationCarried: run.inspirationCarried, inspirationBonus: run.inspirationBonus };
     if (run.inspiration !== Math.max(0, inspirationSupply(supply) - run.inspirationSpent) ||
         (run.cycle >= 7 && run.inspirationCarried !== 0))
+        return false;
+    if (!['unseen', 'pending', 'completed'].includes(String(run.firstSolo)) ||
+        (run.airTransitions !== undefined && !includesOnly(run.airTransitions, Object.keys(AIR))) ||
+        !Array.isArray(run.unresolvedLoads) || !unique(run.unresolvedLoads.map(load => load?.id)) ||
+        run.unresolvedLoads.filter(load => load?.source === 'incident').length > 1 ||
+        !run.unresolvedLoads.every(load => record(load) && safeId(load.id) && /^[a-z_]+(-[a-z]+)?$/.test(load.id) &&
+            ['first_solo', 'first_carry', 'thirst', 'overload', 'life_shock', 'incident'].includes(String(load.source)) &&
+            integer(load.weight, 1) && load.weight <= 16 && (load.source !== 'incident' || load.weight === 8) &&
+            integer(load.createdSlice, 1) && load.createdSlice <= Number(run.slice) && text(load.label) && text(load.reliefHint) &&
+            (load.anchorNodeId === undefined || safeId(load.anchorNodeId))))
         return false;
     const v = run.vitals;
     const cap = capOf(run.slice);
@@ -482,11 +541,26 @@ export function parseGame(json) {
             }
             if (typeof run.nextSeasonMemo === 'string' && !run.nextSeasonMemo.trim())
                 delete run.nextSeasonMemo;
+            restorePersona(run);
+            const legacy = run.unresolvedLoads === undefined && run.firstSolo === undefined;
+            if (legacy) {
+                run.unresolvedLoads = [];
+                const solo = [run.items, run.history].some(list => Array.isArray(list) &&
+                    list.some(item => item?.mode === 'solo' || item?.outing?.mode === 'solo'));
+                run.firstSolo = solo ? 'pending' : 'unseen';
+            }
             restorePrints(data, run, profile);
             const state = { version: 3, run, profile };
             if (!validSave(state))
                 return null;
+            if (legacy) {
+                run.vitals = rebase(state.run);
+                if (run.firstSolo === 'pending' && !run.turn)
+                    run.activeEventCue = rollSliceCue(state);
+            }
             run.institute = { reports: { 3: null, 5: null, 7: null }, supportLevel: 0, scrutiny: 0 };
+            if (record(run.turn) && run.turn.voice === undefined)
+                run.turn.voice = sceneVoice(state.run);
             const pending = state.run.pendingEnding;
             if (pending !== undefined && (!record(pending) || !Number.isFinite(pending.createdAt) || pending.createdAt < 0 ||
                 (pending.sceneBrief !== undefined && !validSceneBrief(pending.sceneBrief)) || !previewEnding(state, pending.choice)))
@@ -504,7 +578,7 @@ export function parseGame(json) {
             // An old save paused inside a retired visit resumes its already-paid room or outing.
             if (state.run.phase === 'theatre' && turn?.script && /^institute-[357]$/.test(turn.script.id)) {
                 return { ...state, run: { ...state.run, phase: 'prelude', turn: {
-                            target: turn.target, ...(turn.outing && { outing: turn.outing }), ...(turn.itemId && { itemId: turn.itemId }), before: turn.before, beat: 0, choice: null, script: null,
+                            voice: turn.voice, target: turn.target, ...(turn.outing && { outing: turn.outing }), ...(turn.itemId && { itemId: turn.itemId }), before: turn.before, beat: 0, choice: null, script: null,
                         } } };
             }
             return state;

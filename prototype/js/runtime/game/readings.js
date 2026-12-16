@@ -13,7 +13,7 @@ export function hydBand({ hyd, hydCap }) {
 export function pressBand({ press, pressCap }) {
     if (press >= pressCap)
         return 'overload';
-    if (press >= Math.min(pressCap - 10, pressCap * 0.75))
+    if (press >= pressCap * 0.75)
         return 'strained';
     if (press < pressCap * 0.4)
         return 'calm';

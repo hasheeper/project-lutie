@@ -1,10 +1,12 @@
+import { withCarrier } from './carrier-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, access, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import * as E from '../src/game/engine-v3.ts';
 import { narrativeLink, nodeWord, reserveLink, starMetrics } from '../src/game/concept-graph.ts';
-import { entryDelta, climateDelta } from '../src/game/action-cost.ts';
+import { loadPlan, remainingFloating } from '../src/game/cognitive-load.ts';
+import { entryDelta } from '../src/game/action-cost.ts';
 import { drawOutingItem, placement, canCarryItem } from '../src/game/outings.ts';
 import { placeOf } from '../src/game/growth.ts';
 import { briefOf } from '../src/game/state.ts';
@@ -111,12 +113,15 @@ test('extinction archives the pending edge; instinct reset preserves it; legacy 
 
 test('inventory, presentation and first recognition use distinct evidence, per instance and template',()=>{
   const trip={kind:'outing',dest:'street',mode:'solo'};
-  const offline=local(start(),{...trip,mode:'carry'}), online=local(start(),trip,'narrative');
+  const ready = withCarrier();
+  const offline=local(ready,{...trip,mode:'carry'}), online=local(start(),trip,'narrative');
   assert.ok(Object.values(offline.run.web.satellites).some(s=>s.catalyst?.targetId==='book'));
   for(const mode of ['solo','carry']) {
-    const s=local(start(),{...trip,mode},'narrative');
-    assert.ok(s.run.items.length);assert.equal(s.run.recognitions,undefined);
-    assert.equal(Object.values(s.run.web.satellites).some(s=>s.catalyst),false);
+    const initial = mode === 'carry' ? ready : start();
+    const s=local(initial,{...trip,mode},'narrative');
+    assert.equal(s.run.items.length,initial.run.items.length+1);
+    assert.deepEqual(s.run.recognitions,initial.run.recognitions);
+    assert.equal(Object.values(s.run.web.satellites).some(sat=>sat.catalyst && !initial.run.web.satellites[sat.id]),false);
   }
   const s=next(online), item=s.run.items[0], action={kind:'room',room:'dining',itemId:item.id};
   const empty=closing(s,{...action,itemId:undefined});
@@ -152,7 +157,7 @@ test('inventory, presentation and first recognition use distinct evidence, per i
   const legacy={...first.run,history:[...first.run.history,{slice:first.run.slice-1,room:'dining'}]};
   assert.equal(gmItemContext(legacy)[0].展示经历,'unknown');
   const unseen=local(next(offline),{kind:'room',room:'living'},'narrative');
-  assert.equal(unseen.run.history.at(-1).presentedItemId,null);assert.equal(unseen.run.recognitions,undefined);
+  assert.equal(unseen.run.history.at(-1).presentedItemId,null);assert.deepEqual(unseen.run.recognitions,offline.run.recognitions);
   assert.ok(!unseen.run.turn.script.id.startsWith('item-'));
   const wet={...s,run:{...s.run,items:[{...item,room:'pool'}]}};
   assert.equal(E.commitAction(wet,{...action,room:'pool'},'narrative').run.turn.presentedItemId,item.id);
@@ -250,24 +255,27 @@ test('static, Vite distribution and installed server share verified bytes and de
   await assert.rejects(() => access(new URL('prototype/works/lutie/slices/.rig-draft.json', pack)));
 });
 
-test('room costs distinguish dry access from shore optics and keep still-water relief exclusive to the pool',()=>{
+test('room entry pays hydration only and room stimulus follows climate at settlement',()=>{
   const run={...start().run,seasonBrief:{modifiers:{}}};
   const deltas={
-    pool:[[100,-75],[90,-35],[75,-20]], wetdeck:[[20,-8],[20,2],[20,17]],
-    office:[[-15,8],[-5,18],[-10,33]], bedroom:[[-30,4],[-10,14],[-20,29]],
+    pool:[[100,0],[100,0],[100,0]], wetdeck:[[24,2],[24,3],[24,4]],
+    office:[[-18,5],[-6,8],[-12,12]], bedroom:[[-24,0],[-8,0],[-16,0]],
+    support:[[-21,8],[-7,14],[-14,20]],
+    living:[[-33,3],[-11,5],[-22,8]], dining:[[-33,3],[-11,5],[-22,8]],
   };
   for (const [room,expected] of Object.entries(deltas)) {
     assert.deepEqual(['still','mist','tide'].map(air=>{
       const current={...run,air};
       const fee=entryDelta(current,{kind:'room',room});
-      return [fee.hyd,fee.press+climateDelta(current,room).press];
+      assert.equal(fee.press,undefined);
+      return [fee.hyd,remainingFloating(loadPlan(current,room))];
     }),expected,room);
   }
   assert.equal(placeOf('bedroom'),'living');
   assert.equal(placeOf('wetdeck'),'pool');
   const mist={...run,air:'mist',research:{claimed:['local_mist_seat']},seasonBrief:{modifiers:{poolRefillBonus:8,shoreHydMul:1.5}}};
-  assert.equal(entryDelta(mist,{kind:'room',room:'wetdeck'}).hyd,20);
-  assert.equal(entryDelta(mist,{kind:'room',room:'bedroom'}).hyd,-12);
+  assert.equal(entryDelta(mist,{kind:'room',room:'wetdeck'}).hyd,24);
+  assert.equal(entryDelta(mist,{kind:'room',room:'bedroom'}).hyd,-10);
   for (const hydCap of [70,55,40]) {
     const state={run:{...run,vitals:{...run.vitals,hyd:0,hydCap}}};
     const allowed=room=>E.forecastAction(state,{kind:'room',room}).allowed;

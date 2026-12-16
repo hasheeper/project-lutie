@@ -49,6 +49,7 @@ test('writer rebuilds precisely the saved conversation and GM receives the actua
   s=E.playScene(s,script);
   const pick={kind:'custom',text:'  轻轻敲一下  '};
   s=E.applyChoice(s,pick,(await requestSceneTurn(cfg,s.run,pick)).value);
+  assert.ok(requests[1].messages.at(-1).content.startsWith('Yuma 此刻的言行意图：<interactive_input>'+pick.text+'</interactive_input>'));
   const {value}=await requestSceneTurn(cfg,s.run,0);
   const restored=E.restoreGame(E.serializeGame(s));
   await requestSceneTurn(cfg,restored.run,0);
@@ -56,7 +57,7 @@ test('writer rebuilds precisely the saved conversation and GM receives the actua
   assert.ok(requests[0].messages[0].content.includes(cfg.stylePrompt));
   s=E.applyChoice(s,0,value);
   const {value:settlement}=await runSceneSettlement(cfg,s);
-  assert.equal(settlement.pressureDelta,14);assert.ok(requests[4].messages[1].content.includes('我坐了一会儿。'));
+  assert.equal(settlement.pressureDelta,12);assert.ok(requests[4].messages[1].content.includes('我坐了一会儿。'));
   assert.ok(requests[4].messages[1].content.includes(pick.text));
   s=E.enterWebStep(E.settleSlice(E.supplySceneSettlement(s,s.run.turn,settlement)));
   await runSeasonProcessing(cfg,s);
@@ -67,6 +68,29 @@ test('damaged writer structure requests technical repair, optional cues never do
   assert.throws(()=>parseWriterTurn('<beat speaker="unknown">水</beat>'+close),SyntaxError);
   assert.throws(()=>parseWriterTurn('<beat speaker="lutie">坏'+fork),SyntaxError);
   assert.throws(()=>parseWriterTurn(close,true),SyntaxError);
+});
+
+test('standalone seasonal GM sees the chosen replies when a persona signal is eligible', async t => {
+  const vote = '<season_settlement>{"personaSignal":"clingy"}</season_settlement>';
+  const requests = stub(t, [vote, vote]);
+  const entered = E.commitAction(E.startNewRun(), {kind:'room',room:'pool'}, 'narrative');
+  entered.run.turn.voice.tier = 3;
+  const opening = parseWriterTurn(fork, true);
+  const scene = E.playScene(entered, {id:'choice',where:'观察窗',beats:opening.beats});
+  const input = {kind:'custom',text:'你来决定敲几下吧。'};
+  const ready = E.applyChoice(scene, input, {...parseWriterTurn(close),afterBeat:0,settlement:{}});
+  const state = E.enterWebStep(E.settleSlice(ready, []));
+  const result = await runSeasonProcessing(cfg, state);
+  const rounds = JSON.parse(requests[0].messages[1].content).本场.轮次;
+  assert.equal(rounds[1].玩家, input.text);
+  assert.equal(rounds[1].对白[0].text, '我坐了一会儿。');
+  assert.equal(rounds[0].对白[0].choices, undefined);
+  assert.equal(result.value.personaSignal, 'clingy');
+
+  state.run.persona = {archetype:'candid'};
+  const locked = await runSeasonProcessing(cfg, state);
+  assert.equal(JSON.parse(requests[1].messages[1].content).本场, undefined);
+  assert.equal(locked.value.personaSignal, undefined);
 });
 
 test('confirmed season resumes once on restore; an earlier same-slice response can never advance the restored game',async t=>{

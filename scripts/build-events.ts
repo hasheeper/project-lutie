@@ -1,10 +1,18 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readLoreBooks } from '@koma/protocol/lore-files';
 
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
+const loreBooks = readLoreBooks(join(root, 'lorebooks'));
+const gmLoreRefs = new Set(
+  loreBooks.flatMap((book) =>
+    book.entries.filter((entry) => entry.activation === 'gm').map((entry) => `${book.bookId}/${entry.id}`),
+  ),
+);
 const validRooms = new Set(['pool', 'wetdeck', 'office', 'support', 'living', 'dining', 'bedroom']);
 const validAirs = new Set(['still', 'mist', 'tide']);
+const validTriggers = new Set(['first_solo']);
 
 type RawCard = {
   id: string;
@@ -15,9 +23,25 @@ type RawCard = {
   requireStars?: string[];
   requireItemTemplate?: string;
   air?: string[];
+  lore?: string[];
+  trigger?: 'first_solo';
   teaser: string;
+  writerContext?: string;
   brief: string;
 };
+
+function splitWriterContext(body: string): { writerContext?: string; brief: string } {
+  const heading = /^##\s*现场背景(?:（Writer\s*可见）|\(Writer\s*可见\))?\s*$/m;
+  const match = heading.exec(body);
+  if (!match) return { brief: body.trim() };
+  const start = match.index + match[0].length;
+  const rest = body.slice(start);
+  const nextHeading = /\n##\s+/.exec(rest);
+  const end = nextHeading ? start + nextHeading.index : body.length;
+  const writerContext = body.slice(start, end).trim();
+  const brief = (body.slice(0, match.index) + body.slice(end)).trim();
+  return { ...(writerContext ? { writerContext } : {}), brief: brief || body.trim() };
+}
 
 function parseList(raw: string): string[] {
   const trimmed = raw.trim();
@@ -49,9 +73,12 @@ function parseCard(file: string, expectedKind: 'fixed' | 'incident'): RawCard {
   const range = parseList(meta.cycleRange ?? '').map(Number);
   const requireStars = parseList(meta.requireStars ?? '');
   const air = parseList(meta.air ?? '');
+  const lore = parseList(meta.lore ?? '');
   const rawItem = meta.requireItemTemplate?.trim();
   const requireItemTemplate = rawItem && rawItem !== 'null' ? rawItem.replace(/^['"]|['"]$/g, '') : undefined;
-  const brief = match[2].trim();
+  const rawTrigger = meta.trigger?.trim();
+  const trigger = rawTrigger && rawTrigger !== 'null' ? (rawTrigger.replace(/^['"]|['"]$/g, '') as 'first_solo') : undefined;
+  const { writerContext, brief } = splitWriterContext(match[2].trim());
 
   if (!id || !title || !teaser || !brief) throw new Error(`Missing required fields in ${file}`);
   if (kind !== expectedKind) throw new Error(`Kind mismatch in ${file}: expected ${expectedKind}, got ${kind}`);
@@ -60,6 +87,12 @@ function parseCard(file: string, expectedKind: 'fixed' | 'incident'): RawCard {
     throw new Error(`Invalid cycleRange in ${file}`);
   }
   if (air.some((a) => !validAirs.has(a))) throw new Error(`Invalid air in ${file}`);
+  if (trigger && !validTriggers.has(trigger)) throw new Error(`Invalid trigger "${trigger}" in ${file}`);
+  for (const ref of lore) {
+    if (!/^[a-z0-9_-]+\/[a-z0-9_-]+$/i.test(ref) || !gmLoreRefs.has(ref)) {
+      throw new Error(`Unknown or non-gm lore ref "${ref}" in ${file}`);
+    }
+  }
 
   return {
     id,
@@ -70,7 +103,10 @@ function parseCard(file: string, expectedKind: 'fixed' | 'incident'): RawCard {
     ...(requireStars.length && { requireStars }),
     ...(requireItemTemplate && { requireItemTemplate }),
     ...(air.length && { air }),
+    ...(lore.length && { lore }),
+    ...(trigger && { trigger }),
     teaser,
+    ...(writerContext && { writerContext }),
     brief,
   };
 }
@@ -102,7 +138,10 @@ export type EventCard = Readonly<{
   requireStars?: readonly string[];
   requireItemTemplate?: string;
   air?: readonly AirMode[];
+  lore?: readonly string[];
+  trigger?: 'first_solo';
   teaser: string;
+  writerContext?: string;
   brief: string;
 }>;
 

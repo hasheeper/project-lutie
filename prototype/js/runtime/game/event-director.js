@@ -4,6 +4,11 @@ import { ROOMS } from "./state.js";
 export { EVENT_CARDS } from "./event-catalog.js";
 export const FIXED_EVENT_COOLDOWN = 2;
 export const INCIDENT_COOLDOWN = 3;
+const firstAirCards = {
+    mist: 'fixed-mist-window-canvas',
+    tide: 'fixed-tide-rogue-glow',
+    still: 'fixed-still-water-heartbeat',
+};
 const cardsById = new Map(EVENT_CARDS.map((card) => [card.id, card]));
 export function eventById(id) {
     return id ? cardsById.get(id) : undefined;
@@ -19,6 +24,10 @@ function seedHash(a, b, c, d) {
 }
 export function matchesEventCard(state, card, options) {
     const { run, profile } = state;
+    if (card.trigger === 'first_solo')
+        return false;
+    if (card.id === firstAirCards[run.air] && !run.airTransitions?.includes(run.air))
+        return false;
     if (card.kind === 'fixed' && profile.seenEventIds?.includes(card.id))
         return false;
     if (card.kind === 'incident' && run.seenIncidentIds?.includes(card.id))
@@ -53,9 +62,33 @@ function pickCardRoom(run, card, seed) {
     }
     return open[seed % open.length];
 }
+export const RETURN_EVENT = 'fixed-first-solo-return';
+export function eventPremise(run) {
+    const card = eventById(run.turn?.eventId);
+    if (card?.trigger !== 'first_solo')
+        return card?.writerContext;
+    const sameDay = run.items.find(item => item.mode === 'solo')?.slice === run.slice;
+    const time = sameDay ? '今天刚回来。' : '这次是听到脚步，想起上回等门的情形。';
+    const greet = !sameDay || run.proactiveGreetSlots?.outing ? '' : '先让她轻声迎一下，松口气。';
+    return time + greet + card.writerContext;
+}
+export function airCue(state) {
+    const card = eventById(firstAirCards[state.run.air]);
+    if (!card || !matchesEventCard(state, card))
+        return;
+    const room = pickCardRoom(state.run, card, state.run.slice);
+    return room ? { eventId: card.id, room, kind: card.kind, teaser: card.teaser } : undefined;
+}
 export function rollSliceCue(state) {
     const { run, profile } = state;
-    if ((run.phase !== 'brief' && run.phase !== 'choose') || run.slice >= 42)
+    if (run.phase !== 'brief' && run.phase !== 'choose')
+        return undefined;
+    if (run.firstSolo === 'pending') {
+        const card = eventById(RETURN_EVENT);
+        const room = run.items.find(item => item.mode === 'solo')?.room;
+        return { eventId: card.id, room: room && reachableRoom(run, room) ? room : 'pool', kind: card.kind, teaser: card.teaser };
+    }
+    if (run.slice >= 42)
         return undefined;
     const lastFixed = run.lastEventSlice?.fixed;
     const lastIncident = run.lastEventSlice?.incident;
@@ -94,8 +127,13 @@ export function itemEventCue(state, templateId, room) {
 }
 export function resolveRoomEvent(state, room, itemId) {
     const { run } = state;
+    if (run.firstSolo === 'pending' && reachableRoom(run, room))
+        return RETURN_EVENT;
     const item = itemId ? run.items.find((entry) => entry.id === itemId) : undefined;
     const templateId = item?.templateId;
+    const priority = eventById(run.activeEventCue?.eventId);
+    if (priority?.id === firstAirCards[run.air] && run.activeEventCue?.room === room && matchesEventCard(state, priority, { room }))
+        return priority.id;
     if (templateId) {
         const itemCard = EVENT_CARDS.find((card) => card.kind === 'fixed' && card.requireItemTemplate === templateId && matchesEventCard(state, card, { room, itemTemplateId: templateId }));
         if (itemCard)
@@ -116,6 +154,9 @@ export function recordConsumedEvent(state, eventId) {
     if (!card)
         return state;
     const { run, profile } = state;
+    if (card.trigger === 'first_solo') {
+        return { ...state, run: { ...run, firstSolo: 'completed', activeEventCue: undefined } };
+    }
     const lastEventSlice = { ...run.lastEventSlice, [card.kind]: run.slice };
     if (card.kind === 'fixed') {
         const seenEventIds = profile.seenEventIds?.includes(card.id)

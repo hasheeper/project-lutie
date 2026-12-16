@@ -11,7 +11,7 @@ test('all four bands cover every integer reading at each cap on the waning ladde
     [70,  18, 28, 49, 28, 53],
     [55,  14, 22, 39, 22, 42],
     [40,  11, 16, 28, 16, 30],
-    [25,   7, 10, 18, 10, 15],
+    [25,   7, 10, 18, 10, 19],
   ];
   const gameCaps = new Set(Array.from({ length: 42 }, (_, i) => capOf(i + 1)));
   assert.deepEqual([...gameCaps], cutoffs.map(([cap]) => cap));

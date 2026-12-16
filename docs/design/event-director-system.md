@@ -1,130 +1,158 @@
-# 三层事件导演系统设计草案（涌现 · 固定 · 突发）
+# 三层事件导演系统与事件卡库总纲（v2.0 复盘基线）
 
-> 状态：**已落地（v1 首批 13 张事件卡：7 固定 + 6 突发）** · 适用范围：`project-lutie` 作品层（零修改 `koma-stage` 宿主微内核）
+> **当前状态**　已编译 30 张事件卡，包括 23 张固定事件和 7 张突发事件。其中 21 张固定事件和 1 张突发事件已审定，另有 8 张待终审。
+>
+> **适用范围**　`project-lutie` 作品层（严禁修改 `../koma-stage` 宿主仓与 5 个锁定 `agent-presence` 前端文件）
+>
+> **关联规划文档**：[露缇认知阶位与安全人设涌现方案](persona-emergence-and-cognitive-tier.md) · [凝润与认知负荷压力 · 外出博弈方案](cognitive-load-and-outing-gambit.md) · [提示词结构与调优边界](lutie-prompt-craft.md) · [世界书目录说明](../../lorebooks/README.md)
 
 ---
 
-## 一、 设计目标：打破纯涌现的审美疲劳
+## 一、 系统架构：三层事件共治与 v2.0 底层升级
 
-纯靠 LLM 自由起手演绎日常时，随着切面推进容易出现**均值回归**——连续多季围绕“水纹、灯光、指尖、温水”打转，诺伦斯世界显得空旷、日子缺少节拍。但传统 AVG 写死脚本又会破坏自由对话与概念网联动。
+所有事件最终都经由 `GM → run_writer → Writer` 管线活演，**引擎只管筛牌、冷却、预告、自动开书与消费记账，绝不写死逐句对白**。
 
-本方案确立 **三层事件共治结构**：所有事件最终仍经由现行 `GM → run_writer → Writer` 管线活演，**引擎只负责筛牌、冷却、预告与消费记账，绝不写死逐句对白**。
-
-| 层级 | 定位 | 占比 / 频次 | 重复规则 | 内容来源 |
+| 层级 | 定位 | 频次 / 冷却 | 重复规则 | 内容来源 |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. 涌现事件** | 日常陪伴、概念网待印证连线、信物自由互动的常态主体 | 约 **50%～60%** 切面 | 持续自由生长 | GM 读取 State VFS、记忆账本与房间器物自由起手 |
-| **2. 固定事件** | **作者构思的世界观切片、设定揭示与信物背景故事** | 每周目约 **6～10 次**（冷却 ≥ 2 切面） | **跨周目唯一（存 `profile`）**：同一存档/世界线无论几周目，演完永不再触发 | `events/fixed/*.md` 事件卡 |
-| **3. 突发事件** | **轻度打破日常惯性的生活小波澜**（温柔克制，非灾难） | 每周目约 **4～6 次**（冷却 ≥ 3 切面） | **周目内不重复（存 `run`）**：跨周目可重新洗入池中轮换 | `events/incidents/*.md` 事件卡 |
+| **1. 涌现事件** | 日常陪伴、独处画面、概念网待印证连线与自由互动的常态主体 | 约 **50%～60%** 切面 | 持续自由生长 | GM 读取 State VFS、记忆账本、认知状态与房间器物即兴发挥 |
+| **2. 固定事件** | **作者构思的世界观切片、物种对照、共居作息抓点、王牌信物与工况首见** | 冷却 ≥ 2 切面（每季至多 1 张预告） | **跨周目唯一（存 `profile.seenEventIds`）**；专属里程碑（如 `first_solo`）按局路由 | `events/fixed/*.md` |
+| **3. 突发事件** | **轻度打破日常惯性的海边突发维护与生活小波澜**（温柔克制，非灾难） | 冷却 ≥ 3 切面 | **周目内不重复（存 `run.seenIncidentIds`）**，下周目重洗 | `events/incidents/*.md` |
+
+### v2.0 已落地的四项关键引擎升级
+1. **双轨事件卡正文 + 自动点亮世界书**（[build-events.ts](../../scripts/build-events.ts)、[lorebooks.ts](../../src/koma-app/lorebooks.ts)、[text-pipeline.ts](../../src/koma-app/text-pipeline.ts)）：
+   - Frontmatter 支持 `lore: [bookId/entryId, ...]`，构建期强校验每条词条存在且为 `activation: gm`；进场时自动点亮供 Writer 使用（仍经认知脱敏，观察窗低语绝不串入）。
+   - 正文拆分 `## 现场背景（Writer 可见）` → 经 `sceneDialogueText` 直入现场槽位 `event-premise`；其余 `## 导演参考与演出边界` 仅作 GM 导演私有参考。
+2. **双视角递物解耦 + 修复场内历史失忆**（[perception.ts](../../src/llm/perception.ts)）：
+   - Yuma 亲手递出未认识信物时，演出侧明确区分「Yuma 已知名称」与「露缇当前仅见感官」；历史轮次与场记改用 `sceneDialogueText`，解决第 1 轮教名后第 2 轮被误抹成 `……` 的缺陷。
+3. **三层禁术语护栏**（[cognition-guard.ts](../../src/llm/cognition-guard.ts)）：
+   - 源头世界书与事件卡正文零英文缩写、零论文腔；GM 结算契约明文约定；代码层 `isJargonConcept()` 硬拦截所有主星/伴星/星线/温习词中的科研术语与代号。
+4. **专属触发器护栏 & NPC 剪影规范**：
+   - `trigger: first_solo` 由本局 `firstSolo === 'pending'` 调度，下一次进入任意可用房间时优先触发，跨季仍有效。
+   - 仅当外出或事件卡明确安排外部来客时，使用 5 枚纯黑 ACGN 剪影（`researcher / courier / vendor / felinid / envoy`），离场以 `silhouette="none"` 将舞台交还两人。
 
 ---
 
-## 二、 核心交互：地图微预告（方案 A）
+## 二、 创作方法论与审稿铁律（复盘与后续写卡准绳）
 
-玩家打开 MAP 时，本季若经引擎翻出 1 张有效事件卡，将以**极克制的环境微预告**呈现，给予期待与选择权，而不强迫触发：
+这轮逐批重塑事件卡库，沉淀出 **8 条经实战验证的核心创作方法与考量点**：
 
-1. **3D 地图层**：对应房间的标签旁点亮一枚轻柔的呼吸光点（不用刺眼红点或感叹号，保持 LUTIE OS 光学克制感）。
-2. **右侧区域详情层**：选中该房间时，在诗句与携行托盘之间显示一行氛围预告（10～18 字，只给感官或环境迹象，不剧透设定结论）：
-   - 固定事件例：`书桌边多了一封研究所寄来的牛皮纸信` / `培育柱里的普通水母今天格外安静`
-   - 突发事件例：`通风塔刚短暂断电，舱里暗了下来` / `高窗玻璃外停着一只避雨的小光虫`
-3. **非强制选择**：玩家进该房间即顺势触发；若选择去别的房间或提箱远足，则本季自然跳过，**未演出的固定事件不会作废消费**，后续满足条件仍可再次翻出。
-
----
-
-## 三、 舞台让位与触发优先级
-
-三类事件共存必须遵守严格的让位规则，防止抢走玩家主动意图：
-
-1. **玩家显式意图最高**：携带**未认识信物**、倾听**星蕾顿悟**、**晶核重逢**、**提箱同行**时，无关固定/突发事件自动退让。
-   - **唯一例外（信物穿插固定事件）**：若某张固定事件明确声明绑定该信物模板（`requireItemTemplate`），则在玩家携带该信物进房时无缝融合，用作者故事为信物加厚世界观层次。
-2. **季初单槽翻牌（确定性定锚）**：
-   - 每个切面进入 `brief`（开局或 `advanceSlice`）时，引擎按前置条件与冷却至多翻出 **1 张**当季微预告（优先检查符合条件的固定事件，未命中或冷却中再检查突发事件）。
-   - 翻牌结果落盘在 `run.activeEventCue` 中，确保刷新页面、读档或分叉后**地图预告稳定不漂移**。
-3. **严格冷却与晚年边界**：
-   - 固定事件冷却 ≥ 2 切面、突发事件冷却 ≥ 3 切面，且两者不连续两季紧挨（总事件冷却 ≥ 1 切面），始终给纯涌现留出呼吸空间；
-   - Cycle 7–8 晚年退潮期（`cycle >= 7`），仅允许明确标注适用晚年的固定/突发事件，不破坏退潮收束的静谧基调。
-
----
-
-## 四、 事件卡格式（Markdown + Frontmatter）
-
-事件卡与 `lorebooks/` 同源，作者直接用文本/Obsidian 维护，无需改写引擎代码。
-
-### 示例 1 · 固定事件卡（`events/fixed/norrens-wild-gel.md`）
-
-```markdown
----
-id: fixed-wild-gel-contrast
-kind: fixed
-title: 培育柱里的远亲
-rooms: [support]
-cycleRange: [2, 5]
-requireStars: [water]
-requireItemTemplate: null
-air: null
-teaser: 培育柱里的普通水母今天飘得很靠近玻璃壁
----
-
-## 事件起因（GM 参考）
-维生培育区的黄铜水柱里养着几只野生幽影水凝体（体长约四十厘米，智商接近小蜥蜴，只能靠本能趋光浮沉）。今天露缇站在柱前看了很久，第一次隐约察觉“柱子里的透明影子”和自己有一点相似，却又完全不会回应呼唤。
-
-## 要带出的世界观切面
-- 野生幽影水凝体与露缇同源，但无拟态与语言能力；
-- 露缇开始产生“我和它们不一样 / 我是独一无二的”模糊边界感。
-
-## 演出边界
-- 不直接向露缇科普拉丁学名或五年返老还童的寿命真相；
-- 顺着她当下的词汇量、活星与玩家回答自然收束，不必强求当场得出哲学结论。
-```
-
-### 示例 2 · 突发事件卡（`events/incidents/brief-blackout.md`）
-
-```markdown
----
-id: incident-brief-blackout
-kind: incident
-title: 通风塔短暂断电
-rooms: [living, dining, office]
-cycleRange: [2, 6]
-air: [mist, tide]
-teaser: 沿岸电网检修，屋里的暖灯刚刚暗了一半
----
-
-## 事件起因（GM 参考）
-沿岸以太线路临时切换，室内主灯熄灭约二十分钟，只剩窗外雾天微光、应急黄铜小灯，以及露缇伞盖与发翼间自带的淡青荧光。
-
-## 轻度扰动方向
-- 打破日常明亮稳定的环境感，让“光、暗、靠近、辨认彼此轮廓”成为本场戏眼；
-- 保持温柔安宁，不演成危及生命的设备故障或恐慌事故。
-```
+1. **1 秒出画面 + 硬核可演抓手（拒绝纯氛围空壳）**
+   - 凡是需要一百字科普才能解释“这是什么”的抽象意象一律淘汰；
+   - 环境/日常卡绝不能只写“空气安静、光斑好看”的风景描写——**必须给出一件具体的异常、物件或动作冲突，让 Writer 和玩家 1 秒知道怎么接招**（例如 `tide` 潮涌从空泛“天花板水纹”重做为“灭掉的旧灯丝自己跟着水流闪 + 露缇伞盖微光被潮涌节拍带跑偏”；`still` 静水从“听翻书声”重做为“水泵骤停后胶质膜清晰听见 Yuma 的低频心跳与单滴水珠涟漪”）。
+2. **以点概面：日常为壳，横向咬合物种生理/工艺/地理**
+   - 跨周目唯一的固定卡绝不写成报菜名式的白开水日常，而是**用日常作息作外壳，钉死一枚能以点概面的小抓点**（例：例行检查扣住「无局部痛觉蹭出小白痕 + 掌心先捂暖冰凉玻棒」；日常喂食扣住「同桌两份截然不同的跨物种晚餐」；法叶街布丁扣住「诺伦斯以太软水 + 海藻凝露 + 慢炉薄焦糖露」既合硬核生理又有甜点店向往感）。
+3. **舞台固定，反应涌现（绝不替露缇写死性格与独处剧本）**
+   - 事件卡只搭起“此刻屋里正在发生什么具体生活场景与抓点”，**不预设露缇必须害羞、吐槽、吃醋或乖巧**——同一张检查卡或晚餐卡，C2 幼龄与 C5 成熟露缇自然会演出截然不同的灵气。
+4. **严戒「粉红大象」+ 物理拆篇隔离剧透**
+   - 已经讨论排除的方向，绝不用“不要写 XXX / 绝不剧透 YYY / 而非 ZZZ”写进事件卡或世界书（否定句会反向把 LLM 注意力钉死在禁区）；
+   - 需要隐藏后期设定时用**物理拆篇**——例如把野生幽影水凝体 5～6 年回缩周期单独拆为 `nova/wild-umbragel-cycle`，仅由 W4 点亮，W1–W3 压根读不到。
+5. **情感与时光刀法克制留白，绝不立明牌 Flag**
+   - 时光/共居卡是盐不是主菜，整局 2～3 张点到为止；
+   - 彻底禁止借露缇之口说出“以后还会长高吗 / 这一本以后也会写这么厚吗”这类许愿式明牌死亡问答，只呈现当下松弛好玩的共居实景，把余韵留给玩家走进 C7–8 时自己回味。
+6. **「日常作息」与「突发维护」彻底分家**
+   - 平日里本来就会做的常规生活（检查、喂食、公事回执、工况体验）归 `fixed/`；
+   - 海边小屋偶发的维护状况与轻度波澜（短暂停电、管道共振、浅台潮盐渗入）一律归 `incidents/`，周目内不重复、下周目重洗。
+7. **活灵活现的 NPC + 大陆地域真实感**
+   - 用鲜活具体的访客与小人物承载诺瓦大陆生态，避免生搬硬套地域设定（例如诺伦斯西北海岸偏凉多雾，渔猫族原生于温暖东/南岸湿地，因此诺伦斯港口的渔猫技工是北上定居、怕冷爱裹厚领的外乡涉水技工）。
+8. **世界书四层就近归类与零占用原则**
+   - `habitat`（order 1，主书：本体生理、成长与观察舱）→ `norrens`（order 2：走几步能到/顺路带回的本地店铺、研究所与浅滩）→ `nova`（order 3：跨国宏观与大陆生态，全员 `activation: gm` 平时 0 占用）→ `memory`（order 4：动态记忆）。
 
 ---
 
-## 五、 状态落盘、跨周目与认知边界
+## 三、 明确排除的方向（复盘避坑红线）
 
-1. **状态字段增量（全部可选，100% 兼容旧存档）**：
-   - `Profile.seenEventIds?: string[]`：**跨周目永久消费表**。固定事件一旦完成场结算（`settleSlice`），其 `id` 写入此处，随 `startNextRun` 继承至下一周目；若在事件发生前读档或创建平行分叉，则该分叉仍保留未触发状态。
-   - `RunV3.seenIncidentIds?: string[]`：本轮已演出的突发事件表（新周目清空重洗）。
-   - `RunV3.lastEventSlice?: { fixed?: number; incident?: number }`：冷却记录。
-   - `RunV3.activeEventCue?: { eventId: string; room: RoomId; kind: 'fixed' | 'incident'; teaser: string }`：当季地图微预告定锚。
-   - `SceneTurn.eventId?: string`：标记本场激活的事件卡；散场结算时引擎据此落盘消费（若中途取消入场则不消费）。
-2. **认知防火墙不破口**：
-   - 事件卡正文仅作为 **GM 专属导演简报素材** 注入 `compileDirectorContext`（`本季.激活事件`），**绝不直接暴露给 Writer**；
-   - 由 GM 结合露缇当下活星、年纪、失词表与未认识信物限制，消化成自然的 `brief` 或场记再交给 Writer 活演，保留零工具无菌温室。
+以下方向在多轮审定中已**明确否决并排除**，后续新增卡片或迭代时**不再走回头路**：
+
+| 排除项 | 为什么排除 | 替代定案 |
+| :--- | :--- | :--- |
+| **写死「露缇自己一个人在干什么」及「成长性格剧本」的固定事件卡** | 不同认知阶位（`WebV3`）与养法长出的露缇差异极大（例如均衡相处、直球拆台或黏近护专属），把独处爱好或性格反应写死进固定卡会直接撞车、扼杀涌现感。 | 彻底交由普通开场的 AI 涌现 + [人设涌现与认知阶位方案](persona-emergence-and-cognitive-tier.md)（年份回归纯生理潜力，认知阶位由星图确定性实测，Tier 2 统一平衡 / Tier 3 采用均衡基线与双偏向）。 |
+| **C7–8 晚年人工回收旧物伏笔的催泪固定卡（原候选 T5）** | 晚年退潮已有系统的失词、褪色与星图熄灭安静发力，硬塞“重翻旧页念不出词”的固定卡显得刻意按头催泪。 | 砍掉 T5，时光系列收束为 3 张当下轻快共居痕卡（`06 / 15 / 16`）。 |
+| **借角色之口立「以后还会……吗」明牌 Flag** | 连续发问许愿未来会让玩家瞬间出戏，破坏前六年真实松弛的日常呼吸感。 | 全卡零未来许愿句，只写当下好玩实景。 |
+| **外部作品 OC 互串与重口黑深残元素** | 破坏《光与水的孩子》清透温柔的独立世界观调性。 | 严禁引入外部 OC、专属旧地名、血疫/吸血鬼/阴郁猎奇元素。 |
+| **生命系列硬塞魔法使（`Sorcerer`）与单写精灵卡** | 魔法使与露缇生命课题无直接关系；精灵仅保留为诺瓦正史存在，非本作焦点。 | 生命系列聚焦野生水凝体、渔猫地域生态、生命场波线对照、雾光藻与普通海鸟。 |
+| **深雾海“恐怖异变 / 失序怪物凝体”** | 意象过重、百字说不清画面，且偏惊悚失调。 | 改定为聚焦自然适应高以太水域的水生植物「雾光藻」（`13-mist-glow-algae.md`）。 |
+| **野生水凝体的“有性排卵”或“史莱姆一分为二分裂”** | 违背无性繁殖设定或画面过于廉价模板化。 | 定锚为**纯单亲无性「落囊破壳」**（成年体落绿豆大透明小凝囊沉落石缝，破壳出指甲盖大发光幼体球，Yuma 像养鱼苗一样拿吸管分缸照料）。 |
+| **地球普通重油蛋奶布丁逻辑 / 无脑爱吃人类碳水** | 违背水凝体无人类消化道、靠离子与以太感知的硬核生理。 | 确立双轨喂食：普通重油干硬人类甜食露缇不喜不碰；实验室清澈微矿营养冻为日常最对口正餐；法叶街招牌布丁以**诺伦斯以太软水 + 海藻凝露 + 慢炉薄焦糖露**制就，硬核且充满甜点店向往感。 |
+| **无抓点的白开水日常玩耍 / 日常教学卡** | 与普通房间日常拉不开差距，白占跨周目固定卡名额。 | 直接转化为高含金量**王牌信物事件**（玩耍绑 `lamp-prism` 七色小棱镜，教学绑 `picture-leaf` 折页绘本）。 |
+| **用 `soilGene` 推导性格 / 放权 GM 自由文本篡改人设** | `soilGene` 实为场地足迹权重（`40%` 场地 + `60%` 父母星），测不出互动态度；GM 自由改人设写崩一条即毁全周目。 | 淘汰 `soilGene` 性格推导；GM 仅在作者预设枚举里做复盘判断并维护中性事实小本本。 |
 
 ---
 
-## 六、 工程改动幅度评估
+## 四、 当前事件卡库全景盘点（共 30 张：23 固定 + 7 突发）
 
-**结论：架构改动很小（完全不动 `koma-stage` 宿主引擎），属于作品层轻量增量；主要工作量在后续逐步充实事件卡内容。**
+### 1. 固定事件库 `events/fixed/`（23 张）
 
-| 模块 | 改动幅度 | 具体内容 |
-| :--- | :---: | :--- |
-| `koma-stage` 宿主仓 | **无（0 改动）** | 复用现有 GM 工具链、Checkpoint、分叉与 `profile` 跨周目机制 |
-| `project-lutie` 引擎与存档 | **小** | `core-types.ts` / `save-v3.ts` 加 4 个可选字段；新增 `src/game/event-director.ts` + `scripts/build-events.ts`（筛牌、冷却、Markdown 编译打包）；`engine-v3.ts` 接入翻牌与结算消费（约 25 行） |
-| GM 上下文与提示词 | **极小** | `context.ts` 注入当前 `激活事件`；`SKILL.md` 加 2 行说明“如何把事件卡融进开场而不抢玩家戏” |
-| MAP 前端微预告 | **小** | `console-map.js` / `rooms.js` 渲染房间呼吸微点 + 右侧 1 行氛围预告文案 |
-| 事件卡内容库 | **持续增量** | 首批写 6～8 张固定事件 + 5～6 张突发事件即可跑出极佳体感，后续随时增补 Markdown 卡 |
+#### 第一大类 · 生命 & 原生种族（8 张 · ✅ 已审定落地）
+| 文件 | ID / 标题 | 房间 / 年份 | 条件 / 自动点亮 | 定位 |
+| :--- | :--- | :--- | :--- | :--- |
+| [01-wild-gel-contrast.md](../../events/fixed/01-wild-gel-contrast.md) | `fixed-wild-gel-contrast` · 培育柱里的远亲 | `support` · `C2–3` | `water` / `nova/wild-umbragel` | 野生同源初对照 |
+| [08-wild-gel-brood.md](../../events/fixed/08-wild-gel-brood.md) | `fixed-wild-gel-brood` · 玻璃吸管里的光籽苗 | `support` · `C2–4` | `water` / `nova/wild-umbragel, norrens/institute-hq` | 单亲无性落囊破壳 + 鱼苗式育苗 |
+| [09-wild-gel-chorus.md](../../events/fixed/09-wild-gel-chorus.md) | `fixed-wild-gel-chorus` · 跟着水柱一起亮 | `support` · `C3–5` | `light` / `nova/wild-umbragel` | 双柱群体微光同步节拍 |
+| [10-wild-gel-reset.md](../../events/fixed/10-wild-gel-reset.md) | `fixed-wild-gel-reset` · 缩回柱底的小光球 | `support` · `C4–6` | `nova/wild-umbragel, nova/wild-umbragel-cycle` | 野生 5–6 年自然回缩周期（物理拆篇） |
+| [11-felinid-mechanic.md](../../events/fixed/11-felinid-mechanic.md) | `fixed-felinid-mechanic` · 带摇铃的渔猫技工 | `wetdeck, support` · `C3–5` | `nova/felinid, nova/arcadia` | NPC `felinid` 外乡涉水技工 + 地域生态 |
+| [12-life-waves.md](../../events/fixed/12-life-waves.md) | `fixed-life-waves` · 两条起伏的波线 | `office` · `C3–5` | `nova/uelfs, nova/ether-basics` | 零术语呈现露缇敏锐 vs 人类沉稳波线 |
+| [13-mist-glow-algae.md](../../events/fixed/13-mist-glow-algae.md) | `fixed-mist-glow-algae` · 瓶里的雾光藻 | `support, office` · `C4–6` | `mist, tide` / `nova/mist-sea-flora, norrens/mist-sea` | 深雾海高以太植物的自然适应 |
+| [14-coastal-seabird.md](../../events/fixed/14-coastal-seabird.md) | `fixed-coastal-seabird` · 窗台抖水的普通海鸟 | `living, bedroom` · `C2–5` | `nova/ether-basics` | 寻常陆海鸟类与以太生命对照 |
 
-### 建议推进节奏（确认开工后再执行）
-1. **阶段 1（骨架闭环）**：接入事件卡加载、`activeEventCue` 翻牌、`profile.seenEventIds` 跨周目落盘、GM 注入与 MAP 微预告 UI，配 4 张种子卡（2 固定 + 2 突发）跑通单测与实机手测。
-2. **阶段 2（内容扩充）**：围绕诺伦斯以太风物、野生水凝体对照、研究所日常、部分信物背景，扩充至 15～20 张固定事件卡 + 10 张突发事件卡。
+#### 第二大类 · 时光刻度与共居痕（3 张 · ✅ 已审定落地）
+| 文件 | ID / 标题 | 房间 / 年份 | 自动点亮 | 定位（零明牌 Flag） |
+| :--- | :--- | :--- | :--- | :--- |
+| [06-old-field-sketch.md](../../events/fixed/06-old-field-sketch.md) | `fixed-old-field-sketch` · 夹在旧页里的幼体素描 | `office, bedroom` · `C3–5` | `habitat/early-years` | 翻出 Yuma 十六岁笨拙画技黑历史 |
+| [15-new-field-notebook.md](../../events/fixed/15-new-field-notebook.md) | `fixed-new-field-notebook` · 换新的观测本 | `office, dining` · `C4–6` | `habitat/early-years` | 写满卷边旧本 × 崭新空白本的生活厚度 |
+| [16-doorframe-pencil-marks.md](../../events/fixed/16-doorframe-pencil-marks.md) | `fixed-doorframe-pencil-marks` · 门框边的浅铅笔杠 | `living, bedroom` · `C3–5` | `habitat/early-years` | 贴门框踮脚拌嘴“伞盖算不算身高” |
+
+#### 第三大类 · 共居真日常 × 硬核喂食 × 王牌信物 × 三工况切换 × 初次独行（10 张 · ✅ 已审定落地）
+| 文件 | ID / 标题 | 房间 / 年份 | 条件 / 自动点亮 | 定位 |
+| :--- | :--- | :--- | :--- | :--- |
+| [02-institute-letter.md](../../events/fixed/02-institute-letter.md) | `fixed-institute-letter` · 牛皮纸信背面的便签 | `office` · `C2–5` | `norrens/institute-hq` | 正面蓝印公文 × 背面暖心手写批注 |
+| [17-unnoticed-scuff.md](../../events/fixed/17-unnoticed-scuff.md) | `fixed-unnoticed-scuff` · 没发觉的小白痕 | `wetdeck, office` · `C2–5` | `touch` | 例行检查：无痛觉小白痕 + 掌心捂暖玻棒 |
+| [18-two-dinners.md](../../events/fixed/18-two-dinners.md) | `fixed-two-dinners` · 同桌的两份晚餐 | `dining` · `C2–5` | `habitat/diet-taste` | 人类热食 × 实验室清澈营养冻跨物种对照 |
+| [03-faye-street-amber.md](../../events/fixed/03-faye-street-amber.md) | `fixed-faye-street-amber` · 法叶街的甜食纸袋 | `dining` · `C2–6` | `caramel-cup` / `norrens/faye-sweets, habitat/diet-taste` | 诺伦斯软水凝露焦糖布丁与甜点店向往感 |
+| [19-prism-light-play.md](../../events/fixed/19-prism-light-play.md) | `fixed-prism-light-play` · 七色小棱镜与捉光游戏 | `living, bedroom` · `C2–6` | `lamp-prism` | 日常玩耍转信物：眼斑捕捉流动七色彩块 |
+| [20-painter-picture-leaf.md](../../events/fixed/20-painter-picture-leaf.md) | `fixed-painter-picture-leaf` · 折页绘本里的远方白雪 | `living, bedroom` · `C2–6` | `picture-leaf` / `nova/nova-geography-craft` | 日常教学转信物：手绘折页推开诺瓦画卷 |
+| [21-mist-window-canvas.md](../../events/fixed/21-mist-window-canvas.md) | `fixed-mist-window-canvas` · 雾玻璃上的透明画板 | `living, bedroom, dining` · `C2–6` | `air: [mist]` | 润雾工况：雾窗划缝画画 + 岸上久玩不发紧 |
+| [22-tide-rogue-glow.md](../../events/fixed/22-tide-rogue-glow.md) | `fixed-tide-rogue-glow` · 被水流带跑偏的微光 | `pool, wetdeck, living` · `C2–6` | `air: [tide]` / `nova/ether-basics` | 潮涌工况：灭灯自亮 + 伞盖微光被节拍带跑偏 |
+| [23-still-water-heartbeat.md](../../events/fixed/23-still-water-heartbeat.md) | `fixed-still-water-heartbeat` · 水泵停歇后的心跳声 | `pool, bedroom, living` · `C2–6` | `air: [still]` | 静水工况：低鸣骤收 + 低频心跳与单滴大涟漪 |
+| [24-first-solo-return.md](../../events/fixed/24-first-solo-return.md) | `fixed-first-solo-return` · 门重新打开的时候 | 全 7 房 · `C2–8` | `trigger: first_solo` | 初次独行归来必演重逢安抚 + 顺势衔接带回信物 |
+
+#### 第四大类 · 窗外世界与诺瓦大国风物（2 张旧卡 · ⏳ 待审定扩充）
+| 文件 | ID / 标题 | 现状说明 |
+| :--- | :--- | :--- |
+| [04-ether-lamp-craft.md](../../events/fixed/04-ether-lamp-craft.md) | `fixed-ether-lamp-craft` · 不烫手的辉光灯 | ⏳ **旧版待重构**：正文仍残余 `ET1` 缩写术语、缺 `## 现场背景` 与 `lore` 绑定 |
+| [05-fog-sea-ferry.md](../../events/fixed/05-fog-sea-ferry.md) | `fixed-fog-sea-ferry` · 雾海彼岸的列车低鸣 | ⏳ 已先接入 `norrens/mist-sea` 与 `## 现场背景`，待归入本大类统审抓手与粉红大象 |
+
+### 2. 突发事件库 `events/incidents/`（7 张）
+| 文件 | ID / 标题 | 现状说明 |
+| :--- | :--- | :--- |
+| [07-shore-salt-scale.md](../../events/incidents/07-shore-salt-scale.md) | `incident-shore-salt-scale` · 石阶上的浅白潮盐 | ✅ **已由原 F7 迁入并定稿**（突发维护代表作，已补现场背景、清粉红大象） |
+| [01-brief-blackout.md](../../events/incidents/01-brief-blackout.md) | `incident-brief-blackout` · 沿岸电网短暂停电 | ⏳ 旧版待审（补 `## 现场背景`、评估与未消化高压概念联动） |
+| [02-rain-moth-on-glass.md](../../events/incidents/02-rain-moth-on-glass.md) | `incident-rain-moth-on-glass` · 窗外避雨的小光虫 | ⏳ 旧版待审 |
+| [03-pipe-hum.md](../../events/incidents/03-pipe-hum.md) | `incident-pipe-hum` · 循环管道低沉潮音 | ⏳ 旧版待审（突发维护，评估与未消化高压概念联动） |
+| [04-damp-notebook.md](../../events/incidents/04-damp-notebook.md) | `incident-damp-notebook` · 被雾气晕开的墨痕 | ⏳ 旧版待审 |
+| [05-quiet-mimicry.md](../../events/incidents/05-quiet-mimicry.md) | `incident-quiet-mimicry` · 悄悄模仿的小动作 | ⏳ 旧版待审（需重点核查是否与“不写死露缇独处剧本”红线冲突，决定改抓手或替换） |
+| [06-shallow-petals.md](../../events/incidents/06-shallow-petals.md) | `incident-shallow-petals` · 飘进浅台的淡色花瓣 | ⏳ 旧版待审 |
+
+---
+
+## 五、 接下来需要补全的待办事项清单
+
+### A. 事件卡库内容收尾（近期直接推进）
+1. **审定并扩充第四大类「窗外世界与诺瓦大国风物」**：
+   - 重写 [04-ether-lamp-craft.md](../../events/fixed/04-ether-lamp-craft.md)（彻底清除 `ET1` 缩写、接入 `nova/nova-geography-craft` 等词条、升级可演抓手）；
+   - 复核 [05-fog-sea-ferry.md](../../events/fixed/05-fog-sea-ferry.md)；
+   - 拍板是否补充 2～3 张大国风物与活客 NPC 卡（盘活尚未登场的剪影：`courier` 研究所收发员 / `researcher` 研究所前辈 / `envoy` 联邦工程代表，以及是否追加深湾螺 / 值班钟铜钥匙 / 屋顶观天镜片等备选王牌信物卡）。
+2. **统审 6 张旧突发事件卡（`events/incidents/01`～`06`）**：
+   - 统一补齐 `## 现场背景（Writer 可见）`、扫除粉红大象、确认抓手可演性；
+   - 重点复核 `05-quiet-mimicry.md` 是否越界预设了露缇独处反应，必要时改写或替换为更干净的海边突发小状况；
+   - 标注哪几张突发维护/惊吓适合在后续接入「未消化高压概念」。
+3. **内容库全量验收与提交**：
+   - 跑通 `node scripts/build-events.ts && npm run build && npm test && npm run verify:package`；
+   - 核查 5 个锁定前端文件与 `../koma-stage` 为零 diff、排除 `characters/lutie/lutie-rig.psd` 后做本地提交，并提醒重启 Koma Stage 加载最新独立包。
+
+### B. 已接入的系统与后续美术排期
+1. **认知阶位解耦与安全人设涌现**（详规见 [persona-emergence-and-cognitive-tier.md](persona-emergence-and-cognitive-tier.md)）：
+   - Phase 1–5：年份词条纯生理化 + `computeCognitiveTier` 4 阶实测 + `胶质膜与眼斑.md` 松绑 + Tier 2 统一平衡 / Tier 3 默认均衡 `none`，仅在相邻两季同向时定型为 `candid` 或 `clingy` + 分阶对白示例 + GM 季末提案与分幕记忆。
+   - Phase 6（美术就绪后）：接入 `pout / deadpan` 两组微进攻表情部件。
+2. **凝润与认知负荷压力系统 & 外出博弈**（详规见 [cognitive-load-and-outing-gambit.md](cognitive-load-and-outing-gambit.md)）：
+   - 星图与心事决定底压。系统自动解锁仅计底压，当场互动产生的星图增量才计入瞬时浮压。初次独行重逢优先于工况首切与信物事件。
+   - C3–6 完成重逢且在房间认出至少一件外带信物后，便携黄铜水箱开放 `carry`。重逢、安抚与认物分别记账。

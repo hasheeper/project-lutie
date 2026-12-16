@@ -4,11 +4,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/build-persona.ts",
     "build": "vue-tsc && npm run build:koma && vite build",
     "preview": "vite preview",
     "smoke": "node --test --test-concurrency=1 tests/passage-smoke.mjs tests/agent-presence-smoke.mjs",
+    "pretest": "node scripts/build-persona.ts",
     "test": "node --test tests/*.test.mjs",
     "verify:package": "node --test tests/koma-standalone-pack.mjs",
+    "build:persona": "node scripts/build-persona.ts",
+    "prebuild:koma": "npm run build:persona",
     "build:koma": "node scripts/build-events.ts && tsc -p tsconfig.runtime.json && vite build --mode static-panel && node scripts/build-koma.ts"
   },
   "devDependencies": {
@@ -18,7 +22,8 @@
     "tsup": "8.5.1",
     "typescript": "5.9.3",
     "vite": "7.3.6",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.3.14",
+    "yaml": "2.9.1"
   },
   "dependencies": {
     "@koma/protocol": "file:vendor/koma-protocol-0.5.12.tgz",

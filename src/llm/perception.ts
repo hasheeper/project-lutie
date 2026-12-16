@@ -30,6 +30,14 @@ const senses: Record<PlacedItem['kind'], string> = {
 type HeldItem = RunV3['items'][number];
 const conceptNames = new Map<string,string>(NODES.map(n => [n.id,n.zh]));
 export const recognized = (run: RunV3, item: HeldItem) => run.recognitions?.some(r=>r.templateId===item.templateId);
+export function presentedUnrecognizedItem(run: RunV3): HeldItem | undefined {
+  if (run.cycle >= 7 || run.turn?.finale || !run.turn?.presentedItemId) return undefined;
+  const item = run.items.find(entry => entry.id === run.turn!.presentedItemId);
+  if (!item || recognized(run, item)) return undefined;
+  const lost = new Set(lostWords(run));
+  if (lost.has(item.name)) return undefined;
+  return item;
+}
 export function compileItemSensory(item: HeldItem, run: RunV3) {
   const sensation = itemTemplate(item.templateId)?.sensory ?? senses[item.kind] ?? '一件陌生的东西';
   return recognized(run,item) ? item.name + ' · ' + sensation : sensation;
@@ -39,23 +47,40 @@ export function compileItemSensory(item: HeldItem, run: RunV3) {
 export function writerText(run: RunV3, text: string) {
   return maskWriterWords(text, hiddenWords(run));
 }
+// Within a room scene where Yuma explicitly presents an item, Yuma's spoken/note perspective keeps
+// that presented item's display name intact while still masking lost words, internal IDs, and other unseen items.
+export function sceneDialogueText(run: RunV3, text: string) {
+  const presented = presentedUnrecognizedItem(run);
+  if (!presented) return writerText(run, text);
+  return maskWriterWords(text, hiddenWords(run, presented.id));
+}
 export function loreTextFilter(run: RunV3) {
   const hidden=hiddenWords(run), lost=new Set(lostWords(run));
   const negative=hidden.filter(word=>!lost.has(word));
   return (text:string,field?:string)=>maskWriterWords(text,field==='已经想不起的词'?negative:hidden);
 }
-function hiddenWords(run: RunV3) {
+function hiddenWords(run: RunV3, allowPresentedItemId?: string) {
   const concealed = new Set(lostWords(run));
+  const lost = new Set(concealed);
   for (const item of run.items) {
     if (recognized(run,item)) continue;
     const template = itemTemplate(item.templateId);
+    const keepDisplayName = allowPresentedItemId !== undefined && item.id === allowPresentedItemId;
+    if (keepDisplayName) {
+      for (const internal of [item.templateId, item.id]) if (internal) concealed.add(internal);
+      if (template && !run.web.nodes[template.target]?.alive && !run.recognitions?.some(r=>itemTemplate(r.templateId)?.target===template.target)) {
+        concealed.add(template.target);
+      }
+      continue;
+    }
     for (const word of [item.name,template?.name,item.templateId,item.id]) if (word) concealed.add(word);
     if (template) {
       for (const alias of template.aliases) concealed.add(alias);
       const concept = conceptNames.get(template.target);
       if (!run.web.nodes[template.target]?.alive && !run.recognitions?.some(r=>itemTemplate(r.templateId)?.target===template.target)) {
         concealed.add(template.target);
-        if (concept) concealed.add(concept);
+        if (concept && !lost.has(concept)) concealed.add(concept);
+        else if (concept) concealed.add(concept);
       }
     }
   }

@@ -1,4 +1,5 @@
 import { liveEdges, liveStar, liveStars, starMetrics } from "./concept-graph.js";
+import { RETURN_EVENT } from "./event-director.js";
 import { activeCatalysts } from "./growth.js";
 import { drawOutingItem } from "./outings.js";
 import { itemScene, outingScene, withOutingFrame } from "./outing-scenes.js";
@@ -24,7 +25,8 @@ export function sceneContext(run) {
             triggerRooms: [...sat.catalyst.rooms], triggerItems: [...sat.catalyst.itemTags], promoted: false,
         }] : []);
     const items = run.items.map(item => ({ ...item, at: [...item.at], tags: [...item.tags] }));
-    const selected = turn.itemId ? items.filter(item => item.id === turn.itemId) : items.filter(item => item.room === target);
+    const selected = turn.itemId ? items.filter(item => item.id === turn.itemId)
+        : turn.presentedItemId === null ? [] : items.filter(item => item.room === target);
     const [catalyst] = selected.flatMap(item => {
         const tags = [item.id, item.kind, ...item.tags];
         const seed = seeds.find(entry => entry.triggerItems?.some(tag => tags.includes(tag)));
@@ -51,7 +53,7 @@ export function sceneLocation(turn, cycle = 0) {
         return turn.finale.location;
     const { script, target, outing } = turn;
     // A waning script can take the stage in place of the selected action.
-    if (script?.id.startsWith('wane-') || (!script && cycle >= 7 && target in ROOMS))
+    if (script?.id.startsWith('wane-') || (cycle >= 7 && target in ROOMS && (!script || turn.eventId === RETURN_EVENT)))
         return { kind: 'window' };
     if (target === 'outing') {
         return outing?.mode === 'carry' && script?.id === 'outing-' + outing.dest + '-carry'
@@ -186,10 +188,71 @@ function specialScene(state) {
         journal: { entry: [opening, `在重逢的片刻里，她重新认出了「${name}」。`] },
     };
 }
+function welcomeScene(run, ctx) {
+    const first = run.turn?.eventId === RETURN_EVENT;
+    const item = run.items.find(entry => entry.id === run.turn?.presentedItemId);
+    const sameDay = run.items.find(entry => entry.mode === 'solo')?.slice === run.slice;
+    const opening = first
+        ? (sameDay ? '门锁轻响。她朝着我的脚步靠过来，身上的光一闪一闪。' : '脚步声停下来。她朝我靠了靠，像上次等我回来时那样。')
+        : '我拿出了带回来的小物件。她转过头，等我把它挪近。';
+    const nodeId = first && liveStar(run.web, 'pulse') ? 'pulse' : ctx.focus1HopSubgraph.focus || 'water';
+    const options = [];
+    function option(id, label, text) {
+        options.push({ id, label, hint: '', nodeId, effects: [], snapshotQuote: text,
+            then: [{ speaker: 'inner', expression: 'calm', text }] });
+    }
+    if (item) {
+        const show = '陪她认一认「' + item.name + '」';
+        const noticed = '我说出名字。她又辨认了一遍，轻轻点头。';
+        if (first)
+            option('welcome-both', '告诉她我会回来，再' + show, '等她的光稳下来，' + noticed);
+        option('notice-item', show, noticed);
+    }
+    if (first)
+        option('welcome-soothe', '告诉她我回来了，陪她缓一缓', '我又走了两步。她跟着这两声轻响，慢慢松开了手。');
+    option('wait', '先在一旁坐一会儿', '我坐在她看得见的地方，听水声一下一下响。');
+    if (run.slice === 42 && !run.caseRecalled) {
+        const recall = waningScript(ctx).beats.at(-1)?.choices?.find(c => c.effects.some(e => e.kind === 'lookback'));
+        if (recall)
+            options.push(recall);
+    }
+    return {
+        id: first ? RETURN_EVENT : 'notice-keepsake', where: first ? '门重新打开的时候' : '信物观察',
+        beats: [{ speaker: 'inner', expression: 'curious', text: opening },
+            ...(first && sameDay && !run.proactiveGreetSlots?.outing ? [{
+                    speaker: 'lutie', expression: 'calm', text: '……回来了。'
+                }] : []),
+            { speaker: 'inner', expression: 'calm', text: '她的目光停在我手边。', choices: options }],
+        close: [{ speaker: 'inner', expression: 'calm', text: '我们又一起待了一会儿。' }],
+        journal: { entry: opening },
+    };
+}
+// Only these authored actions attest to recognition or comfort in local play.
+export function localCare(run) {
+    const turn = run.turn;
+    if (!turn?.script || turn.externalScript || turn.rules || turn.choice === null)
+        return {};
+    const id = turn.script.beats.at(-1)?.choices?.[turn.choice]?.id;
+    const recognize = id === 'welcome-both' || id === 'notice-item' || turn.script.id.startsWith('item-');
+    const relief = id === 'welcome-both' || id === 'welcome-soothe' ? 'first_solo'
+        : typeof id === 'string' && id.startsWith('comfort-') ? id.slice('comfort-'.length) : undefined;
+    return { recognizedItemId: recognize ? turn.presentedItemId ?? undefined : undefined,
+        resolveLoadIds: relief ? [relief] : [] };
+}
 export function prepareScene(state) {
     const ctx = sceneContext(state.run);
-    if (state.run.turn?.special)
-        return specialScene(state);
+    if (state.run.turn?.special) {
+        const scene = specialScene(state);
+        if (!scene || state.run.turn.eventId !== RETURN_EVENT)
+            return scene;
+        return { ...scene, beats: [{ speaker: 'inner', expression: 'calm',
+                    text: '门重新打开的时候，她朝脚步声靠了过来。我在她身边停了一会儿。' }, ...scene.beats] };
+    }
+    const { run } = state;
+    if (run.turn?.eventId === RETURN_EVENT || (!run.turn?.rules && run.turn?.presentedItemId && !ctx.catalyst)) {
+        const scene = welcomeScene(run, ctx);
+        return run.cycle >= 7 ? latePresentation(scene, ctx) : scene;
+    }
     const trip = ctx.outing;
     const item = trip ? drawOutingItem(trip.dest, trip.mode, ctx) : null;
     const firstVisit = ctx.actionTarget !== 'outing' && !state.run.history.some(entry => entry.room === ctx.actionTarget);
@@ -199,7 +262,24 @@ export function prepareScene(state) {
                 : seasonalStudy(ctx, roomScript(ctx), firstVisit);
     if (trip && item)
         script = withOutingFrame(script, trip, item);
+    const load = run.unresolvedLoads[0];
+    if (!trip && !run.turn?.rules && load && !ctx.catalyst) {
+        const last = script.beats.at(-1);
+        const text = '我停下来陪她。' + load.reliefHint + '她的微光渐渐稳下来。';
+        const comfort = { id: 'comfort-' + load.id, label: '陪她聊聊「' + load.label + '」', hint: load.reliefHint,
+            effects: [], nodeId: ctx.focus1HopSubgraph.focus || 'water', snapshotQuote: text,
+            then: [{ speaker: 'inner', expression: 'calm', text }] };
+        script = { ...script, beats: [...script.beats.slice(0, -1), { ...last, choices: [...(last.choices ?? []), comfort] }] };
+    }
     return ctx.cycle >= 7 ? latePresentation(script, ctx) : script;
+}
+export function localSceneClosing(run) {
+    if (run.turn?.eventId !== RETURN_EVENT || !run.unresolvedLoads.some(load => load.id === 'first_solo')) {
+        return defaultSceneClosing;
+    }
+    const line = '我告诉她我回来了，陪她听了一会儿脚步声。她的微光慢慢稳下来。';
+    return { kind: 'close', beats: [{ speaker: 'inner', expression: 'calm', text: line }], snapshotQuote: line,
+        journal: { entry: line }, settlement: { resolveLoadIds: ['first_solo'] } };
 }
 export const defaultSceneClosing = {
     kind: 'close', beats: [{ speaker: 'inner', expression: 'calm', text: '我又陪她待了一会儿，才把这一页轻轻翻过去。' }],

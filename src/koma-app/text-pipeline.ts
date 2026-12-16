@@ -1,11 +1,13 @@
 import type { AssemblyItem, LoreCatalog, Json, ReadingBlock, SequenceNode, WriterAssembly, ZoneState } from '@koma/protocol'
 import { cleanModelText, extractXmlBlocks, parseWhisper, parseWriterTurn } from '../llm/codec.ts'
 import { DEFAULT_WRITER_PRESET, WHISPER_ANTI_CLICHE } from '../llm/preset.ts'
-import { galgameStyle, expRule, lutieExamples, statusGuidance, roomVoice, whisperPrompt,
+import { personaText } from '../llm/persona-tiers.ts'
+import { galgameStyle, expRule, statusGuidance, roomPerspective, whisperPrompt,
   reviewDirection, budDirection, reunionDirection, waningDirection, endingDirection } from '../llm/prompts.ts'
 import type { RunV3 } from '../game/core-types.ts'
+import { eventPremise } from '../game/event-director.ts'
 import {projectBooks} from './lorebooks.ts'
-import { compileWordContext, loreTextFilter, writerText, scenePerformance } from '../llm/context.ts'
+import { compileItemSensory, compileWordContext, loreTextFilter, presentedUnrecognizedItem, sceneDialogueText, scenePerformance } from '../llm/context.ts'
 
 type Fields=Record<string,unknown>
 const meaningful=(s:string)=>/[\p{L}\p{N}]/u.test(s)
@@ -51,6 +53,12 @@ function sceneText(fields:Fields) {
 }
 
 export type Mode = 'whisper' | 'opening' | 'continue' | 'close'
+const personaTitles: Record<string, string> = {
+  base: '露缇 · 原档基础性格', common: '露缇 · 成长共性',
+  voiceprint: '露缇 · 说话风格指纹', cognition: '理解与表达',
+  temperament: '露缇 · 气质', waning: '露缇 · 退潮余韵', guidance: '对白示例说明',
+  response: '低语应答', tone: '露缇 · 低语气质', examples: '低语示例',
+}
 export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
   const context = compileWordContext(run, [nodeId])
   const star = context.星[0]
@@ -67,9 +75,10 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
   }
 }
 const beatFormat = '<beat speaker="inner|lutie|yuma|npc"><text>正文</text><exp-think>简析</exp-think><cue expr="calm" body="rest" glow="steady" pulse="false" glass="false"/></beat> 可多幕交错。仅当场景确有外部人物在场搭话（如外出市集/浅滩/研究所，或事件卡明确有来客）时，克制使用 speaker="npc" name="简短称呼" silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"，仅隔门传声可省略 silhouette）；室内双人独处严禁无故加入 NPC。'
-const interactionFormat = '阶段：ongoing。'+beatFormat+'末尾附 <choices>[{"label":"4～10字简要意图","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"}]</choices>（2～3 项，均紧扣当前正在聊的这一个话题，给出不同的行动方式、回应态度或切入角度；think 为玩家选该项后露缇思考回应时的情绪底色；若画面已进入安静余韵，则转为轻声回味或柔和收整）。当眼前这件小事已经抵达值得记住的温暖落点时，放慢收气并在末尾附 <suggest_close>true</suggest_close>。'
+const interactionFormat = '阶段：ongoing。'+beatFormat+'末尾附 <choices>[{"label":"4～10字简要意图","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"}]</choices>（2～3 项，紧扣当前话题，给出供玩家选择的行动方向，体现不同的行动方式、回应态度或切入角度；think 为选定该项后露缇思考回应时的情绪底色；若画面已进入安静余韵，则转为轻声回味或柔和收整）。当眼前这件小事已经抵达值得记住的温暖落点时，放慢收气并在末尾附 <suggest_close>true</suggest_close>。'
+const whisperCue = '另附一个 <cue expr="calm" body="peek" glow="steady" water="none" glass="false"/>。'
 export const formats = {
-  whisper:'用 1 个 <lutie>放露缇说的一两句自然轻语</lutie>（仅当情境明确适合轻停半拍再补一句极短追问或尾音时，最多拆成 2 个 <lutie>…</lutie>；绝不写旁白、舞台动作或替 Yuma 说话）。另附一个 <cue expr="calm" body="peek" glow="steady" water="none" glass="false"/>。',
+  whisper:'用 1 个 <lutie>放露缇说的一两句自然轻语</lutie>（仅当情境明确适合轻停半拍再补一句时，最多拆成 2 个 <lutie>…</lutie>；绝不写旁白、舞台动作或替 Yuma 说话）。' + whisperCue,
   opening:interactionFormat,
   continue:interactionFormat,
   close:'阶段：closing。'+beatFormat+'末尾附 <snapshot>留影原句</snapshot><journal>观察手记</journal>。',
@@ -80,15 +89,26 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   const marker = (id:Extract<SequenceNode,{kind:'marker'}>['marker'], title:string, role:AssemblyItem['role']='user',
     placement:SequenceNode['placement']=relative):SequenceNode => ({id,title,role,kind:'marker',marker:id,placement})
   const cotLayer = DEFAULT_WRITER_PRESET.find(p => p.enabled && p.id === 'twoStepCot')
+  const persona = personaText(run, mode === 'whisper')
+  const personaLayers = persona.sections.map(({id, text}) => layer(
+    id === 'cognition' || id === 'voiceprint' ? id : 'persona-' + id,
+    personaTitles[id] ?? id,
+    text,
+  ))
   const voice = mode === 'whisper'
-    ? [layer('whisper','观察窗声线',whisperPrompt(run.cycle,'',false)), layer('whisper-anti-cliche','防八股与自然口语',WHISPER_ANTI_CLICHE)]
+    ? [
+        layer('whisper','观察窗声线',whisperPrompt(run.cycle,'',false)),
+        ...personaLayers,
+        layer('whisper-anti-cliche','防八股与自然口语',WHISPER_ANTI_CLICHE),
+      ]
     : [
         ...DEFAULT_WRITER_PRESET.filter(p=>p.enabled && p.id!=='eventCadence' && p.id!=='twoStepCot')
           .map(p=>layer(p.id,p.name,p.content)),
-        layer('voice','角色与玩家的声线',roomVoice.split('\n').slice(0,3).join('\n')),
+        layer('voice','Yuma 与露缇的声线',roomPerspective),
         layer('prose','叙事文风',galgameStyle), layer('beat','分幕与表情差分',expRule),
         layer('vitals','身体与语气',statusGuidance), layer('performance','表演准则',scenePerformance(run)),
-        layer('example','原版演出示例',lutieExamples),
+        ...personaLayers,
+        ...(persona.examples.trim() ? [layer('example','本场演出示例',persona.examples)] : []),
       ]
   const special = run.turn?.special?.kind
   if (mode !== 'whisper') {
@@ -98,17 +118,40 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     if (run.turn?.finale) voice.push(layer('finale','尾声',endingDirection+'\n'+sentence(context.语气)))
   }
   const completedTurns = history.filter(h => h.role === 'assistant').length
+  const whisperAnchor = '<depth_anchor>本轮指定 whisper。平时用 1 个 <lutie>自然轻柔的完整应答</lutie>；仅在需要停顿再补一句时最多拆成 2 个短 <lutie>…</lutie>（避免滥用省略号或破折号硬拼电报碎片），另附一个 <cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
   const tailText = mode === 'opening'
-    ? '<depth_anchor>本轮指定 opening。先用短旁白铺出当下房间画面与起手小动静，顺着氛围演到自然出现值得玩家接手的位置停笔；末尾选项紧扣眼前话题，提供不同的行动或回应角度。</depth_anchor>'
+    ? '<depth_anchor>本轮指定 opening。先用短旁白铺出当下房间画面与起手小动静，顺着氛围演到需要决定下一步时停笔；末尾选项紧扣眼前话题，提供不同的行动或回应角度。</depth_anchor>'
     : mode === 'continue'
       ? completedTurns >= 3
-        ? '<depth_anchor>本轮指定 continue。你们已经聊了一阵，在玩家方向内按实际停笔点弹性决定幕数（可三五幕短切，方向清晰时也可十来幕舒展演透，单幕保持短句轻快，不必对齐上轮幕数）；如果眼前这件事刚好落在一个舒服、值得记住的瞬间，就顺势放慢收气并在末尾附 <suggest_close>true</suggest_close>，还没聊透就继续自然往下走。末尾选项紧扣当前话题，给出不同的行动或回应角度。</depth_anchor>'
-        : '<depth_anchor>本轮指定 continue。在玩家给出的方向内按实际停笔点弹性决定幕数（可三五幕利落短切，方向清晰时也可十来幕舒展演透，单幕保持短句轻快，不必对齐上轮幕数）；末尾选项紧扣当前话题，给出不同的行动或回应角度。</depth_anchor>'
+        ? '<depth_anchor>本轮指定 continue。两人已经聊了一阵，顺着本轮互动方向按实际停笔点弹性决定幕数（可三五幕短切，方向清晰时也可十来幕舒展演透，单幕保持短句轻快，不必对齐上轮幕数）；如果眼前这件事刚好落在一个舒服、值得记住的瞬间，就顺势放慢收气并在末尾附 <suggest_close>true</suggest_close>，还没聊透就继续自然往下走。末尾选项紧扣当前话题，给出不同的行动或回应角度。</depth_anchor>'
+        : '<depth_anchor>本轮指定 continue。顺着本轮互动方向按实际停笔点弹性决定幕数（可三五幕利落短切，方向清晰时也可十来幕舒展演透，单幕保持短句轻快，不必对齐上轮幕数）；末尾选项紧扣当前话题，给出不同的行动或回应角度。</depth_anchor>'
       : mode === 'whisper'
-        ? '<depth_anchor>本轮指定 whisper。平时用 1 个 <lutie>自然轻柔的完整应答</lutie>；仅在迎门好奇或留有轻呼吸尾音时最多拆成 2 个短 <lutie>…</lutie>（避免滥用省略号或破折号硬拼电报碎片），另附一个 <cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
+        ? whisperAnchor
         : '<depth_anchor>本轮指定 close。温和收束当前互动，每幕保留完整表演差分（<cue expr="..." body="..." glow="..." pulse="..." glass="..."/>），末尾只附 <snapshot> 与 <journal>，不出 <choices>。</depth_anchor>'
-  const slots:WriterAssembly['slots'] = {character_and_scene:sceneText(context),gm_notes:(special === 'reunion' ? [] : zone?.injections ?? []).map((note,i)=>({
-    id:'note-'+i,title:'第 '+note.turn+' 轮场记',role:'system',turn:note.turn,text:writerText(run,note.text),
+  const characterAndScene = sceneText(context)
+  if (mode !== 'whisper' && !run.turn?.finale) {
+    const presented = presentedUnrecognizedItem(run)
+    if (presented) {
+      const sensory = compileItemSensory(presented, run)
+      characterAndScene.push({
+        id: 'yuma-presented-item',
+        title: 'Yuma 带进房的物件',
+        role: 'user',
+        text: `这次 Yuma 亲手带进房递到露缇面前的是「${presented.name}」。Yuma 知道它的名字；露缇此刻尚未认识，她只察觉到：${sensory}。在 Yuma 亲口说出名称前，露缇只凭感官或自己的说法回应；Yuma 何时顺势告诉她名字，或沿用她的称呼，随互动自然决定。`,
+      })
+    }
+    const premise = eventPremise(run)
+    if (premise) {
+      characterAndScene.push({
+        id: 'event-premise',
+        title: '本场现场',
+        role: 'user',
+        text: sceneDialogueText(run, premise),
+      })
+    }
+  }
+  const slots:WriterAssembly['slots'] = {character_and_scene:characterAndScene,gm_notes:(special === 'reunion' ? [] : zone?.injections ?? []).map((note,i)=>({
+    id:'note-'+i,title:'第 '+note.turn+' 轮场记',role:'system',turn:note.turn,text:sceneDialogueText(run,note.text),
   }))}
   const foreground = words(context.前景)
   if (foreground.length && special !== 'reunion') slots.gm_notes!.push({
@@ -123,7 +166,9 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
       role:'user',placement:{kind:'user_suffix'}},
     ...(mode !== 'whisper' && cotLayer ? [layer(cotLayer.id, cotLayer.name, cotLayer.content)] : []),
   ]
-  return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(mode==='whisper'&&{generationProfileRef:'whisper_writer'}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,loreBooks:projectBooks(catalog,run,context,mode==='whisper',zone),history,input,format:formats[mode]}
+  const inputLabel = mode === 'continue' || mode === 'close' ? 'Yuma 此刻的言行意图' : '本轮互动方向'
+  const currentInput = input ? inputLabel + '：' + input : ''
+  return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(mode==='whisper'&&{generationProfileRef:'whisper_writer'}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,loreBooks:projectBooks(catalog,run,context,mode==='whisper',zone),history,input:currentInput,format:formats[mode]}
 }
 
 /** Works on the committed codec value and also reads releases that predate published pages. */
@@ -164,14 +209,14 @@ export function serializeHistoryTurn(run:RunV3):WriterAssembly['history'] {
   let start=0, round=1
   const speakerLine=(beat:{speaker:string; name?:string}, text:string)=>beat.speaker==='inner' ? text : (beat.speaker==='yuma' ? 'Yuma：' : beat.speaker==='npc' ? (beat.name || '来客') + '：' : '露缇：') + text
   const append=(end:number)=>{
-    const lines=t.script!.beats.slice(start,end).map(b=>speakerLine(b, writerText(run,b.text)))
+    const lines=t.script!.beats.slice(start,end).map(b=>speakerLine(b, sceneDialogueText(run,b.text)))
     if (lines.length) turns.push({role:'assistant',turn:round,content:lines.join('\n')})
     start=end
   }
   for (const d of t.decisions ?? []) {
     append(d.afterBeat+1)
     round++
-    turns.push({role:'user',turn:round,content:writerText(run,d.label)})
+    turns.push({role:'user',turn:round,content:sceneDialogueText(run,d.label)})
   }
   append(t.script.beats.length)
   return turns

@@ -7,14 +7,19 @@ import { scenePerformance, writerText, compileEndingContext, compileWhisperConte
 import { parseReviewWord, parseWriterTurn, parseWhisper, runWithFormatRepair, WATERS, WHISPER_GLOWS } from './parser.ts';
 import { buildOpeningAnchor, buildTurnAnchor } from './preset.ts';
 import { performanceMatrix, budDirection, endingDirection, reunionDirection, waningDirection, reviewDirection, whisperPrompt, roomPrompt } from './prompts.ts';
+import { personaText } from './persona-tiers.ts';
+import habitat from './habitat.generated.json' with { type: 'json' };
 import { requestModel, type Message } from './providers.ts';
 
-const whisperFormat = '<lutie>只放露缇说的话</lutie>。表演可另附 <cue>{"expr":"curious","glow":"steady","water":"none","glass":false}</cue>，可选 body。' +
+const whisperCue = '表演可另附 <cue>{"expr":"curious","glow":"steady","water":"none","glass":false}</cue>，可选 body。' +
   'glow 可用 ' + WHISPER_GLOWS.join('/') + '；water 可用 ' + WATERS.join('/') + '。';
 export async function requestWhisperReply(config: Config, run: RunV3, place: RoomId | '', input: string, signal?: AbortSignal) {
   const context = compileWhisperContext(run, place, input);
+  const persona = personaText(run, true);
+  const whisperFormat = '<lutie>只放露缇说的话</lutie>。' + whisperCue;
   const initial = await requestModel(config, 'fast', {
-    system: [whisperPrompt(run.cycle, config.stylePrompt), whisperFormat].join('\n\n'),
+    system: [whisperPrompt(run.cycle, config.stylePrompt), persona.description,
+      ...habitat.after.map(note => writerText(run, note)), whisperFormat].join('\n\n'),
     user: JSON.stringify({ 此刻: context, Yuma: input }),
   }, signal);
   const { value: reply, diagnostic } = await runWithFormatRepair(config, initial, parseWhisper, whisperFormat, signal);
@@ -59,9 +64,10 @@ export function serializeBeatsXml(beats: Frozen<SliceScript>['beats'], visible =
 
 function direction(config:Config,run:RunV3,stage?:EndingStageSheet) {
   const special = run.turn?.special?.kind;
-  return [roomPrompt(run.cycle,config.stylePrompt).replace(performanceMatrix,scenePerformance(run)),run.cycle >= 7 && waningDirection,
+  return [roomPrompt(run.cycle,config.stylePrompt,personaText(run)).replace(performanceMatrix,scenePerformance(run)),run.cycle >= 7 && waningDirection,
     special === 'bud' && budDirection,special === 'reunion' && reunionDirection,stage && endingDirection,
-    stage && writerText(run,stage.toneGuardrail)].filter(Boolean).join('\n\n');
+    stage && writerText(run,stage.toneGuardrail),
+    ...habitat.after.map(note => writerText(run, note))].filter(Boolean).join('\n\n');
 }
 async function opening(config:Config, system:string, context:unknown, id:string, where:string,
     anchor:string, signal?:AbortSignal, allowGlass = true) {
@@ -115,7 +121,7 @@ async function continuation(config:Config,run:RunV3,input:ReturnType<typeof turn
   const briefDirection = briefDirectionText(context);
   const anchor = buildTurnAnchor({ turnIndex, direction: briefDirection, cycle: run.cycle, isCustomInput: input.kind === 'custom', isEnding });
   messages.push({role:'assistant',content:serializeBeatsXml(script.beats.slice(start),visible)},
-    {role:'user',content:'<interactive_input>' + input.text + '</interactive_input>\n\n' + anchor});
+    {role:'user',content:'Yuma 此刻的言行意图：<interactive_input>' + input.text + '</interactive_input>\n\n' + anchor});
   const initial=await requestModel(config,'writer',{system:system+'\n\n'+format,messages},signal);
   const {value,diagnostic}=await runWithFormatRepair(config,initial,t=>parseWriterTurn(t,false,false,hasObservationGlass(run)),format,signal);
   return {value:{...value,afterBeat:script.beats.length-1},diagnostic};

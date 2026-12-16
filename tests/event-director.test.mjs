@@ -28,6 +28,10 @@ test('event catalog loads curated fixed and incident cards with unique ids and d
   assert.ok(fixed.length >= 6);
   assert.ok(incidents.length >= 5);
   assert.equal(new Set(EVENT_CARDS.map((c) => c.id)).size, EVENT_CARDS.length);
+  const ferry = eventById('fixed-fog-sea-ferry');
+  assert.deepEqual(ferry?.lore, ['norrens/mist-sea']);
+  assert.match(ferry?.writerContext ?? '', /以太列车汽笛/);
+  assert.doesNotMatch(ferry?.brief ?? '', /## 现场背景/);
 
   const a = E.startNewRun();
   const b = E.startNewRun();
@@ -118,6 +122,8 @@ test('skipping a cued room keeps the fixed event unconsumed; completing it consu
 test('carrying an unrecognized item yields unrelated cues, while item-bound fixed events fuse seamlessly without leaking item names', () => {
   // Bring an item without a bound fixed event (shoal -> sand-glass in office).
   let s = E.soloOuting(E.startNewRun(), 'shoal', 'narrative');
+  assert.equal(E.commitAction(s, {kind:'room', room:'office'}, 'narrative').run.turn.eventId, 'fixed-first-solo-return');
+  s = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(s, 'pool')));
   const glass = s.run.items[0];
   assert.equal(glass.templateId, 'sand-glass');
   // Force an unrelated map cue onto office to verify yield.
@@ -127,7 +133,8 @@ test('carrying an unrecognized item yields unrelated cues, while item-bound fixe
   assert.equal(carryUnrelated.run.turn.eventId, undefined);
 
   // Bring caramel-cup (street -> dining), which has bound fixed card fixed-faye-street-amber.
-  const withPudding = E.soloOuting(E.startNewRun(), 'street', 'narrative');
+  const back = E.soloOuting(E.startNewRun(), 'street', 'narrative');
+  const withPudding = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(back, 'pool')));
   const cup = withPudding.run.items[0];
   assert.equal(cup.templateId, 'caramel-cup');
   const carryBound = E.commitAction(withPudding, { kind: 'room', room: 'dining', itemId: cup.id }, 'narrative');
@@ -159,4 +166,135 @@ test('incidents record per-run only and reset on next run', () => {
   const later = { ...settled, run: { ...settled.run, slice: 12, cycle: 3, phase: 'brief', turn: null } };
   const rolled = rollSliceCue(later);
   assert.notEqual(rolled?.eventId, incident.id);
+});
+
+test('life & native species event series cards compile cleanly with Writer premise, valid lore refs, and zero jargon leaks', async () => {
+  const { readLoreBooks } = await import('@koma/protocol/lore-files');
+  const { fileURLToPath } = await import('node:url');
+  const { isJargonConcept, guardSceneSettlement } = await import('../src/llm/cognition-guard.ts');
+
+  const expectedIds = [
+    'fixed-wild-gel-contrast',
+    'fixed-wild-gel-brood',
+    'fixed-wild-gel-chorus',
+    'fixed-wild-gel-reset',
+    'fixed-felinid-mechanic',
+    'fixed-life-waves',
+    'fixed-mist-glow-algae',
+    'fixed-coastal-seabird',
+  ];
+  for (const id of expectedIds) {
+    const card = eventById(id);
+    assert.ok(card, `missing card ${id}`);
+    assert.equal(card.kind, 'fixed');
+    assert.ok(card.lore && card.lore.length > 0, `card ${id} missing lore refs`);
+    assert.ok(card.writerContext && card.writerContext.length > 20, `card ${id} missing writerContext`);
+    assert.equal(isJargonConcept(card.writerContext), false, `card ${id} writerContext contains jargon`);
+  }
+
+  // All Nova lorebook bodies stay free of English acronyms or dry scientific jargon.
+  const books = readLoreBooks(fileURLToPath(new URL('../lorebooks/', import.meta.url)));
+  const nova = books.find((b) => b.bookId === 'nova');
+  assert.ok(nova && nova.entries.some((e) => e.id === 'mist-sea-flora'));
+  for (const entry of nova.entries) {
+    assert.equal(isJargonConcept(entry.body), false, `nova/${entry.id} body contains jargon`);
+  }
+
+  // Concept guard blocks jargon/acronyms on satellites and links while allowing Lutie's everyday words.
+  const run = E.startNewRun().run;
+  assert.equal(isJargonConcept('UELFS'), true);
+  assert.equal(isJargonConcept('以太稳态'), true);
+  assert.equal(isJargonConcept('ET1'), true);
+  assert.equal(isJargonConcept('Felinid'), true);
+  assert.equal(isJargonConcept('雾光藻'), false);
+  assert.equal(isJargonConcept('Yuma的手'), false);
+  assert.equal(isJargonConcept('小铜铃'), false);
+
+  const guarded = guardSceneSettlement(run, {
+    satellites: [
+      { host: '水', name: 'UELFS', p: 0, k: 10, m: 0 },
+      { host: '水', name: '以太稳态', p: 0, k: 10, m: 0 },
+      { host: '水', name: '雾光藻', p: 6, k: 6, m: 0 },
+    ],
+    links: [
+      { from: '水', to: '光', bridgeZh: 'SRF频谱' },
+      { from: '水', to: '触碰', bridgeZh: '晃动小光球' },
+    ],
+  });
+  assert.deepEqual(guarded.settlement.satellites?.map((s) => s.concept.name), ['雾光藻']);
+  assert.deepEqual(guarded.settlement.links?.map((l) => l.bridgeZh), ['晃动小光球']);
+  assert.ok(guarded.auditLog.some((line) => line.includes('不录入科研术语')));
+});
+
+test('time & cohabitation event series cards compile cleanly with early-years lore and zero jargon', async () => {
+  const { readLoreBooks } = await import('@koma/protocol/lore-files');
+  const { fileURLToPath } = await import('node:url');
+  const { isJargonConcept } = await import('../src/llm/cognition-guard.ts');
+
+  const timeIds = [
+    'fixed-old-field-sketch',
+    'fixed-new-field-notebook',
+    'fixed-doorframe-pencil-marks',
+  ];
+  for (const id of timeIds) {
+    const card = eventById(id);
+    assert.ok(card, `missing card ${id}`);
+    assert.equal(card.kind, 'fixed');
+    assert.deepEqual(card.lore, ['habitat/early-years']);
+    assert.ok(card.writerContext && card.writerContext.length > 20, `card ${id} missing writerContext`);
+    assert.equal(isJargonConcept(card.writerContext), false, `card ${id} writerContext contains jargon`);
+  }
+
+  const books = readLoreBooks(fileURLToPath(new URL('../lorebooks/', import.meta.url)));
+  const habitat = books.find((b) => b.bookId === 'habitat');
+  const earlyYears = habitat?.entries.find((e) => e.id === 'early-years');
+  assert.ok(earlyYears, 'missing habitat/early-years lore entry');
+  assert.equal(earlyYears.activation, 'gm');
+  assert.equal(isJargonConcept(earlyYears.body), false);
+});
+
+test('daily routine, keepsake, air-mode, first-solo cards and migrated shore-salt incident compile cleanly with zero jargon', async () => {
+  const { readLoreBooks } = await import('@koma/protocol/lore-files');
+  const { fileURLToPath } = await import('node:url');
+  const { isJargonConcept } = await import('../src/llm/cognition-guard.ts');
+  const { matchesEventCard } = await import('../src/game/event-director.ts');
+
+  const fixedIds = [
+    'fixed-institute-letter',
+    'fixed-unnoticed-scuff',
+    'fixed-two-dinners',
+    'fixed-faye-street-amber',
+    'fixed-prism-light-play',
+    'fixed-painter-picture-leaf',
+    'fixed-mist-window-canvas',
+    'fixed-tide-rogue-glow',
+    'fixed-still-water-heartbeat',
+    'fixed-first-solo-return',
+  ];
+  for (const id of fixedIds) {
+    const card = eventById(id);
+    assert.ok(card, `missing fixed card ${id}`);
+    assert.equal(card.kind, 'fixed');
+    assert.ok(card.writerContext && card.writerContext.length > 20, `card ${id} missing writerContext`);
+    assert.equal(isJargonConcept(card.writerContext), false, `card ${id} writerContext contains jargon`);
+  }
+
+  // Migrated shore-salt card now lives in incidents only.
+  assert.equal(eventById('fixed-shore-salt-scale'), undefined);
+  const salt = eventById('incident-shore-salt-scale');
+  assert.ok(salt && salt.kind === 'incident');
+  assert.ok(salt.writerContext && salt.writerContext.length > 20);
+  assert.equal(isJargonConcept(salt.writerContext), false);
+
+  // First-solo milestone card carries trigger='first_solo' and never misfires in random cue rolls.
+  const firstSolo = eventById('fixed-first-solo-return');
+  assert.equal(firstSolo?.trigger, 'first_solo');
+  assert.equal(matchesEventCard(E.startNewRun(), firstSolo), false);
+
+  // Diet & Faye-street lorebooks exist as gm-activated entries and remain jargon-free.
+  const books = readLoreBooks(fileURLToPath(new URL('../lorebooks/', import.meta.url)));
+  const diet = books.find((b) => b.bookId === 'habitat')?.entries.find((e) => e.id === 'diet-taste');
+  const faye = books.find((b) => b.bookId === 'norrens')?.entries.find((e) => e.id === 'faye-sweets');
+  assert.ok(diet && diet.activation === 'gm' && !isJargonConcept(diet.body));
+  assert.ok(faye && faye.activation === 'gm' && !isJargonConcept(faye.body));
 });

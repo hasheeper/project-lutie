@@ -39,7 +39,7 @@ test('wire concepts preserve proportions, reject zero and nonfinite weights, and
     links:[{from:'水',to:'不存在',bridgeZh:'之间'}]});
   assert.deepEqual(settlement.satellites,[{nodeId:'water',concept:{name:'潮声',points:{p:1,k:1,m:8}}}]);
   assert.deepEqual(settlement.reinforce,['glass']);assert.equal(settlement.nodeId,'light');
-  assert.equal(auditLog.length,3);assert.equal(settlement.pressureDelta,-98);assert.equal(settlement.inspirationDelta,7);
+  assert.equal(auditLog.length,3);assert.equal(settlement.pressureDelta,-10);assert.equal(settlement.inspirationDelta,7);
   const web=roomPhase('pool',settlement);
   assert.equal(web.run.inspiration,7);
   assert.equal(guardSceneSettlement(run,{inspirationDelta:-1}).auditLog.length,1);

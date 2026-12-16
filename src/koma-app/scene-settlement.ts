@@ -5,8 +5,8 @@ import { guardSceneSettlement, sceneGuardContext } from '../llm/cognition-guard.
 
 const nonempty = z.string().trim().min(1)
 export const spectrum = z.object({ p: z.number(), k: z.number(), m: z.number() })
-export const conceptName = nonempty.describe('2～5 字概念短词或短语（如「手温」「冷光」），凝练无句号或长句')
-export const bridgeWord = nonempty.describe('2～5 字连接概念短词或短语（如「水中传温」「只亮不温」），最长不超过 16 字且无长句标点，详细解释请写在摘要或 gmNote')
+export const conceptName = nonempty.describe('2～5 字的露缇视角日常或感官短词，不含句末标点、科研术语、英文缩写或机构名')
+export const bridgeWord = nonempty.describe('2～5 字的露缇视角日常连接短语（最长 16 字，无长句标点、科研术语或缩写），概括两星在本场形成的联系')
 export const concept = spectrum.extend({ name: conceptName })
 const links = z
   .array(
@@ -18,7 +18,7 @@ const links = z
     }),
   )
   .optional()
-  .describe('本场建立的新星线或兑现玩家牵起的待印证星线；仅连接尚未在「已有星线」中的两颗活星或兑现「待印证」虚线，bridgeZh 必须为凝练短词')
+  .describe('新建星线或兑现待印证虚线；仅连接尚未成线的两颗活星，bridgeZh 为凝练短语')
 export const growthFields = {
   reinforce: z.array(nonempty).optional().describe('本场被扎实巩固的已点亮活星 ID 或星名'),
   satellites: z.array(concept.extend({ host: nonempty.describe('已点亮的宿主活星 ID 或星名') })).optional(),
@@ -33,16 +33,20 @@ const episodeProposal = recapEpisode.extend({
   recognizedItemId: nonempty.optional(),
   startTurn: z.int(),
   endTurn: z.int(),
-  summary: nonempty,
-  digest: nonempty.optional().describe('本幕衔接摘要，最多 25 字'),
+  summary: nonempty.describe('区分玩家亲自输入或选定的行动与演出中 Yuma 的言行，按本幕实证概括'),
+  digest: nonempty.optional().describe('写给下一幕的衔接摘要，用 Yuma、露缇称呼角色，最多 25 字'),
   touch: z.array(nonempty).max(2).optional().describe('仅显式高光。已有 /graph/nodes/{活星ID}、/graph/edges/{实线ID}、/graph/satellites/{伴星ID} 或 /items/{在场物品ID}'),
 }).strict()
 export const sceneProposal = z.strictObject({
   title: nonempty,
   overview: nonempty.optional(),
   focusStar: nonempty.optional(),
-  pressureDelta: z.number().optional(),
-  inspirationDelta: z.int().nonnegative().optional().describe('可选灵感增量：仅当本场有切实触动、新发现或重要初次体验时克制给 1，平淡日常可省略；单场保持克制，通常至多给 1'),
+  pressureDelta: z.number().optional().describe('整场一次，正常陪伴 −4～−10，刺激 +4～+12'),
+  hydDelta: z.number().optional().describe('仅限实际补水或失水，±10 以内'),
+  resolveLoadIds: z.array(nonempty).optional().describe('只填本场确有安抚实证的未消化心事 ID'),
+  flagAcuteLoad: z.strictObject({eventId:nonempty, evidenceTurn:z.int().positive(), unsettled:z.literal(true)})
+    .optional().describe('仅限获准的突发惊吓仍未安抚，现有卡均未授权，省略'),
+  inspirationDelta: z.int().nonnegative().optional().describe('可选；仅当本场出现鲜明新认知或强烈触动时给 1，平稳日常留空'),
   gmNote: nonempty.optional(),
   episodes: episodeProposal.array().min(1),
 })

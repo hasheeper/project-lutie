@@ -379,6 +379,11 @@ function overview(node, state, shield, total, previousWeb) {
       element('p', related.join(' · ') || '尚未连线', 'insight__clue'));
     evidence.append(linksSection);
   }
+  for (const load of state.topology?.unresolvedLoads ?? []) {
+    if (load.anchorNodeId === node.id) {
+      log.append(element('p', load.label + ' · ' + load.reliefHint, 'insight__hint'));
+    }
+  }
   const awaiting = (web.pendingLinks ?? []).filter(e=>e.from===node.id || e.to===node.id);
   const confirmed = selectedEdge && web.links.find(e=>e.id===selectedEdge && (e.from===node.id || e.to===node.id));
   for (const edge of [...awaiting,...(confirmed ? [confirmed] : [])]) {

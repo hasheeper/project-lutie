@@ -1,4 +1,5 @@
 import type { Bud, Core, CradleSlot, Edge, EndingStageSheet, Profile, RunV3, Star, WhisperEntry } from '../game/core-types.ts';
+import { sceneVoice } from '../game/cognitive-tier.ts';
 import { liveStars, liveEdges, starMetrics } from '../game/concept-graph.ts';
 import { sceneFocus, scenePlace } from '../game/scenes-v3.ts';
 import { readStar } from '../game/view-v3.ts';
@@ -42,6 +43,9 @@ function itemEvidence(run: RunV3, item: Item) {
 }
 
 type Row = Partial<{
+  load: RunV3['unresolvedLoads'][number];
+  persona: RunV3['persona'];
+  tier: number;
   star: ReturnType<typeof directoryEntry> & { 编号?: string; 地点?: string };
   pair: string[];
   impression: string;
@@ -219,7 +223,7 @@ function* experiences(run: RunV3, scope: Scope, clean: (text:string)=>string): G
       const facts: string[] = [];
       if (outing?.mode === 'solo') {
         const item = run.items.find(i => i.id === entry?.itemId || i.slice === slice);
-        facts.push('我在观察窗等 Yuma 回来');
+        facts.push('露缇在观察窗等 Yuma 回来');
         if (item) facts.push('Yuma 带回了' + (writer ? compileItemSensory(item,run) : item.name));
       } else {
         const room = entry?.room ?? memory?.room;
@@ -259,6 +263,16 @@ function* experiences(run: RunV3, scope: Scope, clean: (text:string)=>string): G
 
 export function* lutieState(run: RunV3, scope: Scope = {}): Generator<StateNode<Row>> {
   const clean = loreTextFilter(run);
+  for (const load of run.unresolvedLoads) {
+    yield { path:`/loads/${load.id}`, tier:'persistent', visibility:'gm_only',
+      persist:()=>load, read:{0:()=>({load}), 2:()=>load} };
+  }
+  yield { path:'/run/first_solo', tier:'persistent', visibility:'gm_only',
+    persist:()=>run.firstSolo, read:{2:()=>run.firstSolo} };
+  yield { path:'/persona/state', tier:'persistent', visibility:'gm_only',
+    persist:()=>run.persona, read:{0:()=>({persona:run.persona}), 2:()=>run.persona} };
+  yield { path:'/persona/tier', tier:'ephemeral', visibility:'gm_only',
+    read:{0:()=>({tier:run.turn?.voice?.tier ?? sceneVoice(run).tier})} };
   yield { path:'/vitals/body', tier:'ephemeral', visibility:'public',
     read:{0:()=>({body:compilePhysiologyCue(run).map(text=>clean(text))}), 2:()=>run.vitals} };
   yield { path:'/vitals/air', tier:'ephemeral', visibility:'public',
@@ -391,7 +405,7 @@ function selectFacts(run:RunV3, scope:Scope, perspective:StateQuery['perspective
       value.whispers = kept;
     }
     const cost = estimateTokens(cue || (value.experience ? '· '+value.experience+'\n' : JSON.stringify(value)));
-    const required = value.lost || value.star || value.pending || value.brewing || value.bud ||
+    const required = value.load || value.persona || value.tier !== undefined || value.lost || value.star || value.pending || value.brewing || value.bud ||
       value.sensation || value.item || value.whispers || value.body || value.air || value.slot || value.core;
     if (!required && used[partition]+cost > memoryBudget[partition]) continue;
     used[partition] += cost;
@@ -424,6 +438,7 @@ export function readMemory(run: RunV3, scope: Scope, perspective: StateQuery['pe
       已经想不起的词:all('lost'), 上次退潮刚失去的词:all('recent'), 相连的印象:[...new Set(all('impression'))],
       在场信物数:all('present').filter(Boolean).length, 已认识的信物:[...new Set(all('knownItem'))],
       实线数:all('count')[0], 低语数:all('whisperCount')[0] },
+    loads:all('load'), persona:all('persona')[0], tier:all('tier')[0],
     foreground, used, settled:all('settled'),
     groups, stars, experiences:all('experience'), whispers:all('whispers')[0] ?? [], senses:all('sensation'),
     familiarity:all('familiarity')[0], items:all('item'), pairs:all('pair'), pending:all('pending'),

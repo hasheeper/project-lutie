@@ -27,8 +27,9 @@ test('GM and Writer read exactly the enabled habitat pages for each year at the 
     state.game.run.cycle=index+1
     const assembly=writer(state,event,call)
     const gm=app.agent.projectContext(state,event,books)
-    const notes=['senses','window','year-'+(index+1)].map(id=>get(assembly,'habitat',id))
-    assert.ok(notes[2].content.includes(age))
+    const notes=['window','year-'+(index+1),'senses'].map(id=>get(assembly,'habitat',id))
+    assert.ok(notes[1].content.includes(age))
+    assert.equal(notes[2].slot,'world_lore_after')
     assert.deepEqual(gm.世界书,notes.map(note=>note.content))
     const text=compileWriterPreset(assembly).messages.map(msg=>msg.content).join('\n')
     for(const note of notes) assert.equal(text.split(note.content).length,2)
@@ -169,7 +170,8 @@ test('the full directory survives six-node scene framing and uses the same quali
 test('installed work sends complete current-room facts once and omits empty memories and objects',()=>{
   const s=initial(),run=s.game.run
   const assembly=writer(s,opening,{presetId:'opening',mode:'opening',decision:'opening',brief:{focus:'光',relatedStars:['光'],direction:'轻叩两下',tone:'轻声'}})
-  assert.deepEqual(assembly.loreBooks.map(b=>b.scope),['primary','auxiliary','auxiliary'])
+  assert.deepEqual(assembly.loreBooks.map(b=>b.bookId),['habitat','norrens','nova','memory'])
+  assert.deepEqual(assembly.loreBooks.map(b=>b.scope),['primary','auxiliary','auxiliary','auxiliary'])
   const {entries,messages}=compileWriterPreset(assembly)
   for(const fact of [get(assembly,'habitat','dining').content,ages[run.cycle-1]]) {
     assert.equal(messages.filter(m=>m.content.includes(fact)).length,1)
@@ -264,4 +266,100 @@ test('each room has one physical habitat note, one age note and the matching cam
       assert.equal(window.decode(raw).value.beats[0].glassTouch,true)
     }
   }
+})
+
+test('active event cards auto-light declared lore entries and surface Writer-visible scene premise',()=>{
+  const base=initial()
+  const state={
+    ...base,
+    game:{
+      ...base.game,
+      run:{
+        ...base.game.run,
+        cycle:3,
+        air:'mist',
+        turn:{...base.game.run.turn,target:'living',eventId:'fixed-fog-sea-ferry'},
+      },
+    },
+  }
+  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{focus:'光',relatedStars:['光'],direction:'听远处的低鸣',tone:'轻声'}}
+  const assembly=writer(state,opening,args)
+  assert.equal(get(assembly,'norrens','mist-sea').active,true)
+  const premise=assembly.slots.character_and_scene.find(item=>item.id==='event-premise')
+  assert.ok(premise && premise.text.includes('以太列车汽笛'))
+  // Whisper on the observation window must not pull in scene event lore.
+  const whisperAssembly=writer(state,{action:'whisper',payload:{input:'听见什么了？'},clientRequestId:'w-evt'},
+    {mode:'whisper',decision:'whisper',presetId:'whisper',brief:null})
+  assert.equal(get(whisperAssembly,'norrens','mist-sea').active,false)
+})
+
+test('nova macro-world book stays dormant by default and activates selectively via GM tool',()=>{
+  const state=initial(), tool=app.agent.tools.activate_lore_entry
+  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{focus:'水',relatedStars:['水'],direction:'聊起港口访客',tone:'轻声'}}
+  const baseline=writer(state,opening,args)
+  const nova=baseline.loreBooks.find(b=>b.bookId==='nova')
+  assert.ok(nova && nova.entries.length >= 8)
+  assert.equal(nova.entries.filter(e=>e.active).length,0)
+
+  const lit=tool.execute(state,{bookId:'nova',entryId:'felinid'},opening,books).mutation
+  const next=app.apply(state,lit.action,lit.payload,undefined,lit.prepared).state
+  const updated=writer(next,opening,args)
+  assert.equal(get(updated,'nova','felinid').active,true)
+  assert.match(get(updated,'nova','felinid').content,/渔猫族/)
+  assert.equal(get(updated,'nova','arcadia').active,false)
+})
+
+test('habitat/early-years stays dormant by default and auto-lights for cohabitation event cards',()=>{
+  const base=initial()
+  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{focus:'触碰',relatedStars:['触碰'],direction:'在门框边量身高',tone:'轻快'}}
+  const baseline=writer(base,opening,args)
+  assert.equal(get(baseline,'habitat','early-years').active,false)
+
+  const state={
+    ...base,
+    game:{
+      ...base.game,
+      run:{
+        ...base.game.run,
+        cycle:4,
+        turn:{...base.game.run.turn,target:'living',eventId:'fixed-doorframe-pencil-marks'},
+      },
+    },
+  }
+  const active=writer(state,opening,args)
+  assert.equal(get(active,'habitat','early-years').active,true)
+  const premise=active.slots.character_and_scene.find(item=>item.id==='event-premise')
+  assert.ok(premise && premise.text.includes('铅笔短杠'))
+  const whisperAssembly=writer(state,{action:'whisper',payload:{input:'在看什么？'},clientRequestId:'w-early'},
+    {mode:'whisper',decision:'whisper',presetId:'whisper',brief:null})
+  assert.equal(get(whisperAssembly,'habitat','early-years').active,false)
+})
+
+test('habitat/diet-taste and norrens/faye-sweets stay dormant by default and auto-light on dining routine events',()=>{
+  const base=initial()
+  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{focus:'水',relatedStars:['水'],direction:'一起吃晚餐',tone:'轻声'}}
+  const baseline=writer(base,opening,args)
+  assert.equal(get(baseline,'habitat','diet-taste').active,false)
+  assert.equal(get(baseline,'norrens','faye-sweets').active,false)
+
+  const state={
+    ...base,
+    game:{
+      ...base.game,
+      run:{
+        ...base.game.run,
+        cycle:3,
+        turn:{...base.game.run.turn,target:'dining',eventId:'fixed-faye-street-amber'},
+      },
+    },
+  }
+  const active=writer(state,opening,args)
+  assert.equal(get(active,'habitat','diet-taste').active,true)
+  assert.equal(get(active,'norrens','faye-sweets').active,true)
+  const premise=active.slots.character_and_scene.find(item=>item.id==='event-premise')
+  assert.ok(premise && premise.text.includes('牛皮纸袋'))
+  const whisperAssembly=writer(state,{action:'whisper',payload:{input:'闻到香味了？'},clientRequestId:'w-diet'},
+    {mode:'whisper',decision:'whisper',presetId:'whisper',brief:null})
+  assert.equal(get(whisperAssembly,'habitat','diet-taste').active,false)
+  assert.equal(get(whisperAssembly,'norrens','faye-sweets').active,false)
 })

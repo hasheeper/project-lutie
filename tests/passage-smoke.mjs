@@ -287,9 +287,9 @@ test('leaving the map during decode cancels the pending room and its cost', asyn
 });
 
 for (const [mode, dest, query, room] of [
-  ['carry', 'shoal', '', 'shoal'],
+  ['carry', 'shoal', '?preview=v3-play&scenario=carrier', 'shoal'],
   ['solo', 'street', '', 'dining'],
-  ['carry', 'institute', '?preview=v3-play&scenario=growth-year3', 'institute'],
+  ['carry', 'institute', '?preview=v3-play&scenario=carrier', 'institute'],
 ]) {
   const label = mode === 'solo' ? 'solo street errand selects the purchase on the same map and slice'
     : `${mode} to ${dest} uses the scripted camera (${room}) with reduced motion`;
@@ -297,6 +297,7 @@ for (const [mode, dest, query, room] of [
     const page = await openMap(t, 'reduce', query);
     const before = mode === 'solo' && await readRun(page);
     await page.locator('[data-map-action="open-outing"]').click();
+    if (mode === 'solo') assert.equal(await page.locator('[data-outing-mode="carry"]').isVisible(), false);
     await page.locator(`[data-outing-mode="${mode}"]`).click();
     await page.locator(`[data-outing-dest="${dest}"]`).click();
     await page.locator('[data-map-action="depart-outing"]').click();
@@ -311,6 +312,11 @@ for (const [mode, dest, query, room] of [
       const item = run.items.at(-1);
       assert.deepEqual([item.templateId, item.room], ['caramel-cup', room]);
       assert.ok((await enter.innerText()).includes('携「' + item.name + '」'));
+      assert.equal(run.firstSolo, 'pending');
+      assert.match(await page.locator('.cslot-room-cue').innerText(), /门重新打开的时候/);
+      await page.locator('[data-console-tab="web"]').press('Enter');
+      await page.locator('.web__node.has-concern').first().waitFor({state:'attached'});
+      assert.match(await page.locator('.web__loads').innerText(), /门外的空荡/);
       return;
     }
     await assertShot(page, 'prelude', room);

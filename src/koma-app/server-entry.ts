@@ -3,6 +3,9 @@ export { inspector } from './inspector.ts'
 import { describePlayer, settlementDeltas } from './inspector.ts'
 import { guardSceneDelivery } from './scene-settlement.ts'
 import { metadata,slotIds } from '../browser/store-v3.ts'
+import { afterDepletion, basePressure } from '../game/cognitive-load.ts'
+import { outingBase } from '../game/outing-load.ts'
+import { actionPhase } from '../game/action-cost.ts'
 import { sceneSelection } from '../game/scenes-v3.ts'
 import { endingLocation, endingSheet } from '../game/endings.ts'
 import { ROOM_NAMES, isRoom } from '../game/state.ts'
@@ -53,6 +56,17 @@ function project(state: State) {
     hud: readGame(game),
     prologueSeen,
     chamber: {
+      firstSolo: run.firstSolo,
+      recognitions: run.recognitions ?? [],
+      unresolvedLoads: run.unresolvedLoads,
+      // The location of the thirst star affects inheritance, not its weight.
+      dryBase: actionPhase(phase) ? basePressure(afterDepletion(run, undefined)) : undefined,
+      outingBases: actionPhase(phase) ? Object.fromEntries(
+        (Object.keys(DESTINATIONS) as (keyof typeof DESTINATIONS)[]).map(dest => [dest, {
+          solo: outingBase(run, {mode:'solo', dest}, true),
+          carry: outingBase(run, {mode:'carry', dest}, true),
+        }])
+      ) : {},
       slice,
       cycle,
       runIndex,

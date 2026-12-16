@@ -338,7 +338,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     const nextDoorCloses = run.vitals.hydCap === 100 && nextCap < 100;
     cap.textContent = [
       open.length === 1 ? '仅余 01 水池' : '可活动 ' + open.join(' · '),
-      nextDoorCloses ? '下季舱门封闭' : nextClosed ? `下季封锁 ${nextClosed.where.split(' · ')[0]}` : '',
+      nextDoorCloses ? '下季起仅可独行' : nextClosed ? `下季封锁 ${nextClosed.where.split(' · ')[0]}` : '',
     ].filter(Boolean).join('　·　');
     cap.classList.toggle('is-drawn-in', nextDoorCloses || run.cycle >= 7 || open.length < ROOMS.length);
     stage.toggleAttribute('data-drawn-in', run.cycle >= 7 || open.length < ROOMS.length);

@@ -74,7 +74,7 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     game.update(s => E.claimInstrument(s,id));
   }
   function estimate(run,action) {
-    const result=E.forecastAction({run},action);
+    const result = E.forecastAction({run},action,game.config?.mode === 'online' ? 'narrative' : undefined);
     if (!result.allowed) return result;
     const {impact}=result;
     return {...result,hydAt:impact.hydrationFill*run.vitals.hydCap,pressAt:impact.pressureFill*run.vitals.pressCap};
@@ -119,7 +119,7 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     const carried = !trip && action.itemId ? run.items.find(i => i.id === action.itemId) : null;
     const chips = [];
     if (carried) chips.push({ icon: 'sense-' + carried.kind, label: '携带 · ' + carried.name, accent: true });
-    if (!solo && AIR_LABELS[run.air]) chips.push({ icon: run.air, label: '工况 · ' + AIR_LABELS[run.air] });
+    if (AIR_LABELS[run.air]) chips.push({ icon: run.air, label: '工况 · ' + AIR_LABELS[run.air] });
 
     const riskNote = impact.risk === 'both'
       ? '按当前工况，本季结束后凝润将近干涸且心绪濒临过载。'
@@ -184,9 +184,9 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
       }
       L.ConsoleMap.closeOuting?.();
       if (item) {
-        L.Rooms.setRoom(item.room);
-        L.Rooms.selectItem(item.id);
-        L.Feedback.banner('map', item.kind ? 'sense-' + item.kind : 'archive', `带回「${item.name}」· 已放于${ROOM_NAMES[item.room] ?? ''}`);
+        L.Rooms.setRoom(run.cycle >= 7 ? 'pool' : item.room);
+        if (run.cycle < 7) L.Rooms.selectItem(item.id);
+        L.Feedback.banner('map', item.kind ? 'sense-' + item.kind : 'archive', `带回「${item.name}」· ${run.firstSolo === 'unseen' ? '她在等你，进房看看她' : '已放于' + ROOM_NAMES[item.room]}`);
       }
       return;
     }
@@ -306,7 +306,7 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
   for (const [key,name] of Object.entries(placeNames)) if (key!=='pool') L.Shore.register(key,name,sceneArt[key]);
   installWeb(L,{catalog:chart.catalog,game:chart,ink:spectrumInk(chart),spacing:1.075,actions,makeTopology:createTopology});
   installInspector(chart,chart.catalog.NODES,review,listen);
-  const showEventCue = () => game.hosted || game.config?.mode === 'online';
+  const showEventCue = () => game.hosted || game.config?.mode === 'online' || getRun().firstSolo === 'pending';
   const mapPorts={forecast,outingForecast,canVisit,checkOuting,changeAir,selectAir:E.selectAir,sceneArt,showEventCue,
     previewAir:(_,air)=>game.hosted ? {...getRun(), air} : game.select(s=>E.selectAir(s,air).run),
     lookbackAvailable:()=>false, instruments:()=>game.get().instruments, claimInstrument};

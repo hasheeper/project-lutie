@@ -1,8 +1,8 @@
 import type { EndingStageSheet, GameV3, RunV3, SceneBrief } from '../game/core-types.ts';
-import { hasObservationGlass, sceneLocation, scenePlace } from '../game/scenes-v3.ts';
+import { hasObservationGlass, sceneBeats, sceneLocation, scenePlace, sceneSelection } from '../game/scenes-v3.ts';
 import { endingLocation } from '../game/endings.ts';
 import { readStar } from '../game/view-v3.ts';
-import { eventById } from '../game/event-director.ts';
+import { eventById, eventPremise } from '../game/event-director.ts';
 import { DESTINATIONS, OUTING_MODES } from '../game/outings.ts';
 import { isRoom, ROOM_NAMES as rooms, type RoomId } from '../game/state.ts';
 import { performanceMatrix } from './prompts.ts';
@@ -11,7 +11,7 @@ import { readMemory } from './state-vfs.ts';
 import type { LensEntry } from '@koma/protocol';
 import type { EpisodeMemory } from '@koma/protocol/state-vfs';
 
-export { lostWords, writerText, loreTextFilter, compilePhysiologyCue, compileItemSensory } from './perception.ts';
+export { lostWords, writerText, sceneDialogueText, presentedUnrecognizedItem, loreTextFilter, compilePhysiologyCue, compileItemSensory } from './perception.ts';
 
 function publicBrief(brief: SceneBrief | undefined) {
   if (!brief) return;
@@ -36,7 +36,7 @@ export function sceneSetting(run: RunV3) {
     隔窗: acrossGlass, 同室: !acrossGlass && shot?.kind === 'room',
     ...(target && !turn.finale && Object.hasOwn(rooms,target) && {原本想去:rooms[target as RoomId]}),
     ...(bud && {顿悟:{念头:bud.concept.name,主题:bud.theme,亲星:bud.parentIds.flatMap(id => run.web.nodes[id]?.alive ? [run.web.nodes[id].name] : [])}}),
-    ...(run.slice === 42 && {池边水箱:run.caseRecalled ? '我已在池边提起水箱回望。' : '水箱还搁在亲水台边。'}),
+    ...(run.slice === 42 && {池边水箱:run.caseRecalled ? 'Yuma 已在池边提起水箱回望。' : '水箱还搁在亲水台边。'}),
   };
 }
 function endingSetting(run: RunV3, stage: EndingStageSheet) {
@@ -72,7 +72,8 @@ export function compileRoomSceneContext(run: RunV3, input = '', recent?: readonl
   // A reunion brief can contain private cabinet evidence. Only current live words cross over.
   const writerBrief = run.turn?.special?.kind === 'reunion' && brief
     ? { relatedStars:memory.stars.filter(s=>brief.relatedStars.includes(s.名称)).map(s=>s.名称) } : brief;
-  return { ...writerFields(run,{...sceneSetting(run), 起手:writerBrief}), ...writerMemory(memory) };
+  const premise = eventPremise(run);
+  return { ...writerFields(run,{...sceneSetting(run), 起手:writerBrief, ...(premise && {现场:premise})}), ...writerMemory(memory) };
 }
 
 export function compileWordContext(run: RunV3, ids: readonly string[]) {
@@ -89,6 +90,23 @@ export function compileEventChronicle(run: RunV3) {
 }
 export function gmItemContext(run: RunV3) {
   return readMemory(run,{},'gm').items;
+}
+
+export function sceneRecap(turn: RunV3['turn']) {
+  if (!turn?.script) return;
+  const chosen = sceneSelection(turn.script, turn.choice);
+  const beats = sceneBeats(turn.script, chosen);
+  const decisions = turn.decisions ?? [];
+  return {
+    轮次: Array.from({ length: decisions.length + 1 }, (_, index) => ({
+      轮: index + 1,
+      玩家: decisions[index - 1]?.label,
+      对白: beats.slice(index ? decisions[index - 1].afterBeat + 1 : 0,
+        decisions[index] ? decisions[index].afterBeat + 1 : undefined),
+    })),
+    留影: chosen?.snapshotQuote,
+    手记: turn.script.journal,
+  };
 }
 
 export function compileDirectorContext({run,profile}: GameV3, scope: {
@@ -109,6 +127,10 @@ export function compileDirectorContext({run,profile}: GameV3, scope: {
     ...(core && {晶核:core, 当下活锚点:Object.values(run.web.nodes)
       .filter(n=>n.alive && core.parentAnchors.includes(n.semanticKey)).map(n=>n.name)}),
     本季:{
+      入场认知阶位:memory.tier, 气质:memory.persona,
+      未消化心事:memory.loads, 底压:run.vitals.basePress, 浮压:run.vitals.press-run.vitals.basePress,
+      初次独行重逢:run.firstSolo,
+      ...(run.turn?.loadPlan && !scope.season && {本场负荷预期:run.turn.loadPlan}),
       备忘:memory.memo, 酝酿池:memory.brewing, 星蕾:memory.buds,
       ...(soloThisSlice?.dest && !scope.season && {本季独行:{目的地:DESTINATIONS[soloThisSlice.dest], 带回:soloThisSlice.name, 存放:rooms[soloThisSlice.room]}}),
       ...(activeEvent && {本场事件:{id:activeEvent.id, 类型:activeEvent.kind==='fixed'?'作者固定事件（世界观切片）':'轻度突发事件', 标题:activeEvent.title, 预告:activeEvent.teaser, 导演参考:activeEvent.brief}}),

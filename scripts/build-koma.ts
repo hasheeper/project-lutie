@@ -2,6 +2,7 @@ import { build } from 'tsup'
 import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { sharedFiles, sharedImport, runtime } from './shared-runtime.ts'
+import { buildPersona } from './build-persona.ts'
 import { createHash } from 'node:crypto'
 import { manifest } from '@koma/protocol'
 const release = '0.5.0'
@@ -20,6 +21,7 @@ const studioRuntimeFiles = [
   'design-studio/vendor/three.module.js',
   'design-studio/vendor/LICENSE',
 ]
+buildPersona()
 await build({
   entry: { index: 'src/koma-app/server-entry.ts' },
   outDir: root + '/server',

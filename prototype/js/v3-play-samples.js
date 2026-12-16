@@ -21,6 +21,12 @@ function twoLoops(brewing) {
   }
   return state;
 }
+function carrierSample(opening = E.startNewRun()) {
+  const back = E.soloOuting(opening, 'street');
+  const item = back.run.items.at(-1);
+  const returnScene = play(back, {kind:'room', room:item.room, itemId:item.id});
+  return atSlice(10, E.advanceSlice(close(returnScene)));
+}
 function atSlice(slice, opening=E.startNewRun()) {
   let s=opening;
   while(s.run.slice<slice) s=E.advanceSlice(close(play(s)));
@@ -67,6 +73,13 @@ function populateArchiveRun(opening) {
   let s = opening;
   for (const action of actions) {
     if (s.run.phase === 'summary') break;
+    if (action.mode === 'solo') {
+      const back = E.soloOuting(s, action.dest);
+      const item = back.run.items.at(-1);
+      const room = back === s ? pool : {kind:'room', room:item.room, itemId:item.id};
+      s = E.advanceSlice(close(play(back,room)));
+      continue;
+    }
     const next = E.commitAction(s, action);
     if (next === s) continue;
     s = E.advanceSlice(close(E.playScene(next)));
@@ -96,6 +109,7 @@ function archiveSample(scenario) {
 export function playSample(scenario) {
   if (['finale','finale-wild','finale-still'].includes(scenario)) return {initial:lastSeason(scenario.split('-')[1])};
   if (['archive','cabinet','canon','wild','cradle','submerged','reunion'].includes(scenario)) return archiveSample(scenario);
+  if (scenario === 'carrier') return {initial:carrierSample()};
   const ageSlices = { 'growth-young':5, 'growth-year3':10, 'growth-mature':15, 'growth-waning':36, 'growth-last':42 };
   if (Object.hasOwn(ageSlices, scenario)) return {initial:atSlice(ageSlices[scenario])};
   if (scenario==='window') return {initial:E.startNewRun()};
@@ -125,7 +139,7 @@ export function playSample(scenario) {
   if (scenario==='tools') {
     const prior=E.finalizeRun(lastSeason('still'),{intent:'none',nodeIds:[]},1);
     const profile={...prior.profile,researchFacts:['outing_strain','dried_out','cycle_7_decay']};
-    let s=atSlice(13,E.startNextRun({...prior,profile},[]));
+    let s=atSlice(13,carrierSample(E.startNextRun({...prior,profile},[])));
     s=E.advanceSlice(close(play(s,{kind:'outing',dest:'institute',mode:'carry'})));
     return {initial:s,tab:'map'};
   }
@@ -133,7 +147,7 @@ export function playSample(scenario) {
   if (['office','street','shoal','institute','solo'].includes(scenario)) {
     const action=scenario==='office' ? {kind:'room',room:'office'}
       : {kind:'outing',dest:scenario==='solo'?'street':scenario,mode:scenario==='solo'?'solo':'carry'};
-    return {initial:play(s,action)};
+    return {initial:play(action.mode === 'carry' ? carrierSample() : s,action)};
   }
   return {initial:s,tab:'map'};
 }

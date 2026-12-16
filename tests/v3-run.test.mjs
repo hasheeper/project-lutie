@@ -1,3 +1,4 @@
+import { withCarrier } from './carrier-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as game from '../src/game/engine-v3.ts';
@@ -106,8 +107,8 @@ test('cabinet remains append-only and cradle skill checks follow the growth year
   assert.equal(introductory.run.cradle[0].status, 'submerged');
   assert.ok(introductory.run.cradle[0].usedAnchors.includes('玻璃'));
   const initialOffice = game.playScene(game.commitAction(second, room('office')));
-  assert.equal(game.applyChoice(initialOffice, 0).run.vitals.press - initialOffice.run.vitals.press,
-    Math.round(initialOffice.run.turn.script.beats[2].choices[0].press / 2));
+  assert.equal(game.applyChoice(initialOffice, 0).run.turn.choicePressure,
+    initialOffice.run.turn.script.beats[2].choices[0].press / 2);
   const tooEarly = settleRoom(atSeason(introductory, 7), room('office'));
   assert.equal(tooEarly.run.cradle[0].status, 'submerged');
   second = settleRoom(atSeason(tooEarly, 17), room('office'));
@@ -153,7 +154,7 @@ test('research unlocks from prior-run facts and only issued physical instruments
   const shore = room('living');
   assert.ok(game.forecastAction(equipped, shore).impact.hydrationFill > game.forecastAction(plain, shore).impact.hydrationFill);
   const outing = { kind: 'outing', mode: 'carry', dest: 'street' };
-  assert.ok(game.forecastAction(equipped, outing).impact.pressureFill < game.forecastAction(plain, outing).impact.pressureFill);
+  assert.ok(game.forecastAction(withCarrier(equipped), outing).impact.pressureFill < game.forecastAction(withCarrier(plain), outing).impact.pressureFill);
   const tide = state => game.forecastAction(game.selectAir(state, 'tide'), shore).impact.pressureFill;
   assert.ok(tide(equipped) < tide(plain));
 });
@@ -184,9 +185,9 @@ test('scene location separates the chosen action from the room used by the actua
     { state: fresh, action: pool, location: { kind: 'window' } },
     { state: fresh, action: room('office'), location: { kind: 'room', room: 'office' } },
     { state: fresh, action: trip('shoal', 'solo'), location: { kind: 'window' } },
-    { state: fresh, action: trip('shoal', 'carry'), location: { kind: 'outing', dest: 'shoal' } },
-    { state: fresh, action: trip('institute', 'carry'), location: { kind: 'outing', dest: 'institute' } },
-    { state: atSeason(fresh, 12), action: trip('institute', 'carry'), location: { kind: 'outing', dest: 'institute' }, script: 'outing-institute-carry' },
+    { state: withCarrier(), action: trip('shoal', 'carry'), location: { kind: 'outing', dest: 'shoal' } },
+    { state: withCarrier(), action: trip('institute', 'carry'), location: { kind: 'outing', dest: 'institute' } },
+    { state: atSeason(withCarrier(), 12), action: trip('institute', 'carry'), location: { kind: 'outing', dest: 'institute' }, script: 'outing-institute-carry' },
     { state: atSeason(fresh, 33), action: room('office'), location: { kind: 'window' }, script: 'wane-familiar' },
   ];
   for (const { state, action, location, script } of cases) {
@@ -205,13 +206,13 @@ test('scene location separates the chosen action from the room used by the actua
 });
 
 test('settlement saves the selected AVG branch for replay and older snapshots still load as excerpts', () => {
-  const fresh = game.startNewRun();
+  const fresh = withCarrier();
   const theatre = game.playScene(game.commitAction(fresh, { kind: 'outing', dest: 'street', mode: 'carry' }));
   const selected = game.applyChoice(theatre, 1);
   const scene = game.readGame(selected).scene;
   const settled = game.settleSlice(selected);
   const restored = game.restoreGame(game.serializeGame(game.advanceSlice(game.enterWebStep(settled))));
-  const memory = game.readGame(restored).memories[0];
+  const memory = game.readGame(restored).memories.at(-1);
   assert.equal(memory.replay.sceneId, scene.id);
   assert.equal(memory.replay.where, scene.where);
   assert.deepEqual(memory.replay.choice, { index: 1, label: theatre.run.turn.script.beats[2].choices[1].label });
@@ -219,15 +220,15 @@ test('settlement saves the selected AVG branch for replay and older snapshots st
   assert.ok(memory.replay.beats.every(beat => !('choices' in beat)));
   assert.ok(memory.replay.beats.some(beat => beat.text === memory.quote));
   assert.deepEqual(memory.location, { kind: 'outing', dest: 'street' });
-  assert.equal(settled.run.history[0].replay, undefined);
+  assert.equal(settled.run.history.at(-1).replay, undefined);
   assert.equal(game.settleSlice(settled), settled);
   memory.replay.beats[0].text = '修改视图副本';
-  assert.equal(restored.run.snapshots[0].replay.beats[0].text, scene.beats[0].text);
+  assert.equal(restored.run.snapshots.at(-1).replay.beats[0].text, scene.beats[0].text);
 
   const old = JSON.parse(game.serializeGame(restored));
-  delete old.run.snapshots[0].location;
-  delete old.run.snapshots[0].replay;
-  const excerpt = game.readGame(game.restoreGame(JSON.stringify(old))).memories[0];
+  delete old.run.snapshots.at(-1).location;
+  delete old.run.snapshots.at(-1).replay;
+  const excerpt = game.readGame(game.restoreGame(JSON.stringify(old))).memories.at(-1);
   assert.equal(excerpt.quote, memory.quote);
   assert.equal(excerpt.replay, null);
   assert.equal(excerpt.location, null);
@@ -405,8 +406,8 @@ test('sealed colours, scene keys and live cradle anchors survive reloads and old
   older.folio={photos:{[memory.id]:location},colours:{[core.id]:core.spectrum}};
   const restored=game.restoreGame(JSON.stringify(older));
   assert.deepEqual(restored,saved);
-  assert.equal(game.forecastAction({...saved,run:{...saved.run,vitals:{...saved.run.vitals,hyd:40}}},
-    {kind:'outing',mode:'carry',dest:'street'}).reason,'凝润不足，需先回池补水');
+  assert.match(game.forecastAction({...saved,run:{...saved.run,vitals:{...saved.run.vitals,hyd:40}}},
+    {kind:'outing',mode:'carry',dest:'street'}).reason,/便携黄铜水箱/);
 });
 
 test('DEMO first visit to each room plays its authored intro script before rotating seasonal studies', () => {

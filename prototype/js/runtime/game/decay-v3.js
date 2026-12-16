@@ -1,3 +1,4 @@
+import { rebase } from "./cognitive-load.js";
 import { semanticKey, nodeWord, addSatellite, compareId, liveEdges, liveStar, liveStars, starMetrics, INSTINCT_POINTS } from "./concept-graph.js";
 import { eventPoints } from "./growth.js";
 import { EPS, totalPoints } from "./spectrum.js";
@@ -150,7 +151,7 @@ export function lingerReview(state, id, customLabel) {
         }
     }
     const satelliteIds = Object.keys(web.satellites).filter(key => !Object.hasOwn(before, key));
-    return { ...state, run: { ...run, web, review: { slice: run.slice, nodeId: id, kind, added: satelliteIds.length,
+    return { ...state, run: { ...run, web, vitals: rebase({ ...run, web }), review: { slice: run.slice, nodeId: id, kind, added: satelliteIds.length,
                 ...(satelliteIds.length && { satelliteIds }) } } };
 }
 export function updateReviewLabel(state, satelliteIds, label) {

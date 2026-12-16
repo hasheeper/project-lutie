@@ -1,6 +1,11 @@
 import { BODY_CUES, EXPRESSIONS } from '../game/providers.ts';
 import type { HydBand, PressBand } from '../game/readings.ts';
 import { compileWriterPreset } from './preset.ts';
+import profile from './persona.generated.json' with { type: 'json' };
+import habitat from './habitat.generated.json' with { type: 'json' };
+
+export { waningDirection } from './persona-tiers.ts';
+const { writer } = profile;
 
 export const hydCues: Record<HydBand, string> = {
   brim: '水分充盈，手臂伸出去时水也跟着走。', steady: '身体舒展，注意力可以留给眼前的人。',
@@ -10,12 +15,7 @@ export const pressureCues: Record<PressBand, string> = {
   calm: '水面安静，一点细小的变化也听得清。', lively: '身上的微光容易跟着声音动起来。',
   strained: '振动叠得太近时，想先停一停。', overload: '太多动静同时涌过来，眼下只能接住其中一点。',
 };
-export const ages = [
-  '刚开始辨别身旁的动静，一个音也能是回应。', '喜欢试着复述听到的词，发音还有自己的节拍。',
-  '能把词和眼前的东西连起来，也会追问。', '开始分得清你的感觉和我的感觉。',
-  '有些话有了自己的意思，会主动提起共同经历。', '可以有自己的判断、玩笑与沉默。',
-  '偶尔找不到熟悉的词，触感有时比名字先回来。', '记忆会断续，仍熟悉的人或一个新念头都可能让你开口。',
-];
+export const ages = habitat.ages;
 
 export const performanceMatrix = `<matrix>
 Requirements: Restrict output to specified keys only. Ensure expressions and body cues match the current line, micro-emotion, and context. Aim for dynamic, nuanced visual-novel (galgame) emotional depictions.
@@ -81,7 +81,7 @@ Avoid repeating the exact same expr + body on consecutive beats when the moment 
 export const galgameStyle = `<galgame_style>
 writing in the style: Japanese Visual Novel (Galgame) script
 Point of View:
-  - First person POV "我" is always Yuma (the observer), without presuming Yuma's gender. The character opposite Yuma is Lutie (露缇).
+  - In narration, the first-person pronoun "我" always refers to Yuma (the observer), without presuming Yuma's gender. In dialogue, each speaker uses "我" for themselves. The character opposite Yuma is Lutie (露缇).
   - Write from Yuma's direct senses and brief, natural everyday thoughts; reveal Lutie's feelings through her spoken lines, pauses, expressions, glow, and small actions.
 Narrative Style:
   - Keep each narration beat (<beat speaker="inner">) short, light, and easy to click through (1–2 crisp sentences, avoiding heavy wall-of-text paragraphs).
@@ -106,6 +106,7 @@ export const expRule = `<exp_rule>
 4. 先正文，后思考，再选差分：每幕依次输出 <text>、<exp-think>（简析即时情绪与选词理由，不向玩家展示）和 <cue .../>（取自 <matrix> 白名单）。
 </exp_rule>`;
 
+// 早年分幕原稿。房内示例选用 persona-tiers.ts 中的纯对白。
 export const lutieExamples = `<char_example>
 示例 1（ongoing · 舒展连演示范：玩家给出明确方向后，单框仍保持短句轻快，连贯演完 10 幕完整小交互，直到出现真正的新分叉口才停笔）：
 <planning>
@@ -226,15 +227,11 @@ export const lutieExamples = `<char_example>
 <journal>在餐桌旁消磨了一会儿。她对着银勺背面的倒影研究了半天，临走前还惦记着下次再看。</journal>
 </char_example>`;
 
+// 固定声线和协议。完整应答要求、低语示例由 personaText 的低语模板按阶挂载。
 export function whisperPrompt(cycle: number, stylePrompt: string, includeAge = true) {
   return [
-    '你是露缇。Yuma 会隔着玻璃，或就在你身边，轻声对你说话。以自己的口吻接住眼前这句话。',
-    '你通过胶质膜感到水中的振动、亮处的移动、指腹停在玻璃上传来的温差。只说此刻感受到或亲历过的事。',
-    'Yuma 独自出门时，你只知道门响了、Yuma 回来了、带回了什么。想不起某个名字时，你仍可能认得它的触感。',
-    '窗边的交谈适合一两句轻声、自然的完整应答，像真正在水里隔窗说话那样柔和连贯；避免滥用省略号或破折号拼成电报碎片词。身体状态只是底色，平静时也可以好奇；如果真的撑不住，一声短音也够了。',
+    writer.whisper,
     includeAge && '此刻的年纪可以这样理解：' + ages[cycle - 1],
-    'Yuma 问「你听得见吗？」你曾答「你说话的时候，水贴着我动了一下。」',
-    '有次 Yuma 把掌心挪开，你说「等等。刚才贴着的地方还暖着。」',
     '可用的表情有 ' + EXPRESSIONS.join('、') + '。可用的动作有 ' + BODY_CUES.join('、') + '。',
     stylePrompt.trim(),
   ].filter(Boolean).join('\n');
@@ -242,13 +239,12 @@ export function whisperPrompt(cycle: number, stylePrompt: string, includeAge = t
 
 
 // 普通房间文笔校读稿 · Opus 5.5
+export const roomPerspective = writer.room;
 export const roomVoice = [
-  '我（Yuma）正在房间里与露缇相处。全文以我的第一人称「我」叙述，对话对象是露缇；只写我亲眼看到的动作、亲耳听到的声音，以及我心里闪过的自然念头，不预设我的性别。',
-  '露缇通过膜面、水、温度和声音认识世界。她会使用自己已经知道的词和共同经历过的记忆，也会顺着好奇主动试探眼前的小事物。',
-  '玩家的自由输入或选择就是我此刻想做的事。把它自然化为我具体的言行或简短心理，保留原意并让互动自然接续下去。',
-  '每轮结尾给出二到三个真正不同方向的下一步意图。当这件小事有了落点就收束，留下一句她在这次相处中说过的话，并附上我的一则观察手记。',
+  roomPerspective,
+  '每轮结尾给出二到三个真正不同方向的下一步意图。当这件小事有了落点就收束，留下一句露缇在这次相处中说过的话，并附上 Yuma 的一则观察手记。',
 ].join('\n');
-export function roomPrompt(cycle: number, style: string) {
+export function roomPrompt(cycle: number, style: string, voice?: {description: string; examples: string}) {
   return [
     compileWriterPreset(),
     roomVoice,
@@ -257,7 +253,8 @@ export function roomPrompt(cycle: number, style: string) {
     expRule,
     statusGuidance,
     performanceMatrix,
-    lutieExamples,
+    voice?.description,
+    voice?.examples,
     style.trim(),
   ].filter(Boolean).join('\n\n');
 }
@@ -268,9 +265,8 @@ export const reviewDirection = '替露缇为她仍记得的那份触感取一个
 export const reunionDirection = '写重逢时只写此刻身体认出的熟悉感，至于她从哪一世归来，留在她自己也不知道的地方，不要点破。';
 export const endingDirection = '遵循舞台卡的语气，写 Yuma 与露缇相处的最后片刻，让告别、留下或干预各自承载应有的分量，措辞不评判玩家的选择。';
 export const budDirection = '让亲星在她的感官里合成一个此前没有的念头，留给她自己辨认的时间。';
-export const waningDirection = '词可能想不起来，水边刚发生的事仍可以让她学会一点新的东西。';
-export const archiveDirection = '为这段尾声留下一条观察者批注，从实际发生的一次选择或回应落笔。';
+export const archiveDirection = '为这段尾声留下一条观察者批注，区分玩家选定的行动和演出中 Yuma 的回应，从实际发生的事落笔。';
 const colorGuide = 'P 是身体辨出的光、声音与触感，K 是学到的名称、联系与知识，M 是意愿、自我和对另一个心灵的理解。让三种成分随这个词的来历自然配色。';
 export const openingDirection = '为眼前这次相处找一个具体、可以回应的小动作。指出与它有关系的已知词和可感到的信物，留出玩家改变方向的余地。';
-export const sceneDirection = '读完实际发生的对白与每一次选择，找出露缇这次真正记住的东西。留意旧印象的加深、新的伴星和词之间的联系，有触动才给灵感。'+colorGuide;
+export const sceneDirection = '「选择」记录玩家亲自输入或选定的行动，「对白」记录演出中 Yuma、露缇等角色的言行。结合两者找出露缇这次真正记住的东西。留意旧印象的加深、新的伴星和词之间的联系，有触动才给灵感。'+colorGuide;
 export const seasonDirection = '整理这一季留下的变化。循着新连线、低语和旧梦看看哪些词变清楚了，哪些关系还适合留着酝酿。可为伴星命名、让一颗成熟伴星升为主星、给星留下观察者批注，留下一季还可以继续的线索。这是一页星图记录，无需写戏。'+colorGuide;

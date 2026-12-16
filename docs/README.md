@@ -9,6 +9,8 @@
 | 世界观、八年季度循环、认知概念网与多周目 | [游戏全案设计总纲 v3.0](design/游戏全案设计总纲（v3.0）.md) |
 | 在线叙事驱动概念生态、双轨灵感连线与节点词规范 | [叙事驱动概念生态与双轨链接设计](design/llm-narrative-concept-ecology.md) |
 | Lutie 提示词架构、Post-History 思维链、AVG 幕数尺度与调优边界 | [提示词结构、方法论与调优边界](design/lutie-prompt-craft.md) |
+| 露缇常驻声纹、认知阶位、均衡基线与双偏向 | [人设与认知阶位](design/persona-emergence-and-cognitive-tier.md) · [演绎档案](../characters/lutie/profile.yaml) · [分阶台词](../src/llm/persona-tiers.ts) |
+| 认知负荷、初次独行重逢与提箱同行 | [外出博弈设计](design/cognitive-load-and-outing-gambit.md) · [联合勘探报告](design/cognitive-load-and-outing-gambit-audit-2026-12-16.md) |
 | 露缇记忆五维度、三类物理站位、State VFS 单一管线挂载、逐幕顺序结算与无包袱演进顺序 | [露缇记忆制度、State VFS 挂载与演进规范](design/memory-and-context-architecture.md) |
 | 三层事件导演系统（涌现 · 跨周目唯一固定事件 · 轻度突发事件）与地图微预告 | [三层事件导演系统设计草案](design/event-director-system.md) |
 | 同行对标、叙事谱系、水基母题与避坑清单 | [同行参考、叙事谱系与设计借鉴](design/llm-narrative-benchmark.md) |

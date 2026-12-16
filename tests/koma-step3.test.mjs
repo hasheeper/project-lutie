@@ -1,3 +1,5 @@
+import { forecastAction } from '../src/game/action-cost.ts';
+import { withCarrier } from './carrier-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extension as app } from '../dist-koma/lutie.koma-app/server/index.mjs';
@@ -19,7 +21,7 @@ function fixture() {
   let state=app.initial();
   const calls=[];
   // This fixture exercises deterministic game convergence. The host's actual tool loop is covered in Vitest.
-  async function issue(action,payload={},id=action,{raw,gmSuggestClose,mode:requestedMode}={}) {
+  async function issue(action,payload={},id=action,{raw,gmSuggestClose,mode:requestedMode,proposal}={}) {
     const event={action,payload,clientRequestId:id};
     const policy=app.agent.dispatch(state,event);
     let prepared;
@@ -35,15 +37,65 @@ function fixture() {
       const input=action==='commit_scene_settlement' ? {focusStar:'光',title:'窗边',
         episodes:[{id:'ep-1',title:'窗边',startTurn:1,endTurn:state.game.run.turn.decisions.length+1,
           summary:'她放下杯子。',deltas:[]}]} : {};
-      prepared=app.agent.tools[policy.stopAfter].execute(state,input,event).mutation.prepared;
+      prepared=app.agent.tools[policy.stopAfter].execute(state,proposal ?? input,event).mutation.prepared;
     }
     state=app.state.parse(JSON.parse(JSON.stringify(app.apply(state,action,payload,'floor-'+id,prepared,id).state)));
     return state.game.run;
   }
   return {issue,calls,get run(){return state.game.run},get state(){return state}};
 }
+test('Hosted reunion joins either receipt order once, including the recognition, relief and hydration evidence',async()=>{
+  const results=[];
+  for (const order of [['completeScene','commit_scene_settlement'],['commit_scene_settlement','completeScene']]) {
+    const f=fixture();
+    const trip={kind:'outing',dest:'street',mode:'solo'};
+    const projected=app.projectView(f.state).chamber;
+    for (const air of ['still','mist','tide']) {
+      assert.deepEqual(forecastAction({run:{...projected,air}},trip),
+        forecastAction({run:{...f.run,air}},trip,'narrative'));
+    }
+    await f.issue('departOuting',{dest:'street',mode:'solo'});
+    const itemId=f.run.items[0].id;
+    await f.issue('enterScene',{room:'dining',itemId});
+    assert.equal(f.run.turn.eventId,'fixed-first-solo-return');
+    await f.issue('openScene',{},'enter',{raw:'<beat speaker="yuma">我回来了。这是焦糖布丁。</beat>'+options});
+    await f.issue('respondScene',{pick:{kind:'close'}},'bye',{raw:
+      '<beat speaker="lutie">放心了。焦糖布丁，甜的。</beat><snapshot>焦糖布丁，甜的。</snapshot><journal>她尝了布丁。</journal>'});
+    const proposal={title:'等门',pressureDelta:-6,hydDelta:8,resolveLoadIds:['first_solo'],
+      episodes:[{id:'ep-1',title:'重逢',summary:'她安心了，认出了布丁。',startTurn:1,endTurn:2,recognizedItemId:itemId,deltas:[]}]};
+    const before=f.run.vitals;
+    await f.issue(order[0],{decisionId:'bye'},order[0],{proposal});
+    assert.deepEqual(f.run.vitals,before);
+    assert.equal(f.run.firstSolo,'pending');
+    await f.issue(order[1],{decisionId:'bye'},order[1],{proposal});
+    assert.equal(f.run.firstSolo,'completed');
+    assert.deepEqual(f.run.unresolvedLoads,[]);
+    assert.equal(f.run.recognitions.length,1);
+    assert.equal(f.run.history.length,1);
+    assert.deepEqual([f.run.vitals.basePress,f.run.vitals.press,f.run.vitals.hyd],[9,23,85]);
+    results.push(f.run.vitals);
+    await assert.rejects(f.issue(order[1],{decisionId:'bye'},order[1],{proposal}));
+  }
+  assert.deepEqual(results[0],results[1]);
+});
+
+test('a local closing enacts reassurance without auto-recognizing the carried cup',async()=>{
+  const f=fixture();
+  await f.issue('departOuting',{dest:'street',mode:'solo'});
+  await f.issue('enterScene',{room:'dining',itemId:f.run.items[0].id});
+  await f.issue('openScene');
+  const closed=app.apply(f.state,'respondSceneLocally',{pick:{kind:'close'}},'floor-local',undefined,'close').state;
+  const decisionId=closed.game.run.turn.closingDecisionId;
+  const result=app.apply(closed,'finishSceneNotesLocally',{decisionId},'floor-end').state;
+  const {run}=app.state.parse(JSON.parse(JSON.stringify(result))).game;
+  assert.equal(run.firstSolo,'completed');
+  assert.equal(run.unresolvedLoads.length,0);
+  assert.match(run.snapshots.at(-1).quote,/回来了/);
+  assert.equal(run.recognitions,undefined);
+});
+
 test('Hosted carry outings lock one paid script and one local decision through checkpoint restores',()=>{
-  const start=app.initial();
+  const start={...app.initial(),game:withCarrier()};
   const apply=(state,action,payload={})=> {
     assert.equal(app.agent.dispatch(state,{action,payload}).lane,'reducer');
     const result=app.apply(state,action,payload);
@@ -67,11 +119,11 @@ test('Hosted carry outings lock one paid script and one local decision through c
       assert.throws(()=>apply(selected,'chooseOuting',{pick}));
       const settled=apply(selected,'completeOuting');
       const {items,history,snapshots}=settled.game.run;
-      assert.deepEqual(items,[turn.script.outingItem]);
-      assert.equal(history[0].itemId,items[0].id);
-      assert.equal(snapshots[0].replay.choice.index,pick);
-      assert.equal(snapshots[0].quote,turn.script.beats.at(-1).choices[pick].snapshotQuote);
-      assert.equal(snapshots[0].location.kind,'outing');
+      assert.deepEqual(items,[...start.game.run.items,turn.script.outingItem]);
+      assert.equal(history.at(-1).itemId,items.at(-1).id);
+      assert.equal(snapshots.at(-1).replay.choice.index,pick);
+      assert.equal(snapshots.at(-1).quote,turn.script.beats.at(-1).choices[pick].snapshotQuote);
+      assert.equal(snapshots.at(-1).location.kind,'outing');
       assert.throws(()=>apply(settled,'completeOuting'));
       const web=apply(settled,'openSceneWeb');
       const next=apply(web,'finishSceneSeasonLocally');
@@ -95,7 +147,8 @@ test('Hosted solo outings run as same-slice errands with annual cap and immediat
     assert.equal(run.slice,start.game.run.slice);
     assert.equal(run.turn,null);
     assert.equal(run.vitals.hyd,start.game.run.vitals.hyd);
-    assert.equal(run.vitals.press,start.game.run.vitals.press+8);
+    assert.equal(run.vitals.press,41);
+    assert.equal(app.projectView(start).chamber.outingBases[dest].solo, 26);
     assert.equal(run.items.length,1);
     assert.equal(run.items[0].templateId,templateId);
     assert.equal(run.items[0].room,room);
@@ -123,12 +176,15 @@ test('Hosted solo outings run as same-slice errands with annual cap and immediat
   };
   await f.issue('departOuting',{dest:'street',mode:'solo'},'solo-1');
   assert.equal(f.run.items.length,1);
-  // Carrying the same-slice brought item keeps Writer masked until recognized, while GM sees the errand.
+  // Carrying the same-slice brought item gives Writer a dual-POV note (Yuma knows display name; Lutie sees sensory only)
+  // while keeping internal template IDs masked and GM aware of the full errand.
   await f.issue('enterScene',{room:'dining',itemId:f.run.items[0].id},'enter-1');
   const gmBeforeOpen=compileDirectorContext({version:3,run:f.run,profile:{cabinet:[],researchFacts:[],canonArchive:{},wildArchive:[]}});
   assert.equal(gmBeforeOpen.本季.本季独行?.带回,'法叶街的焦糖布丁');
   await f.issue('openScene',{},'open-1');
-  assert.doesNotMatch(JSON.stringify(f.calls.at(-1).messages),/焦糖布丁|caramel-cup/);
+  const openMsgs = JSON.stringify(f.calls.at(-1).messages);
+  assert.doesNotMatch(openMsgs,/caramel-cup/);
+  assert.match(openMsgs,/亲手带进房递到露缇面前的是「法叶街的焦糖布丁」[\s\S]*露缇此刻尚未认识/);
   await f.issue('respondScene',{pick:{kind:'close'}},'close-1');
   await f.issue('commit_scene_settlement',{decisionId:'close-1'},'settle-1');
   await f.issue('completeScene',{decisionId:'close-1'},'done-1');
@@ -159,12 +215,13 @@ test('Hosted departure enforces route, carrier, strain and sealed hatch rules be
   assert.ok(depart('solo'));
   vitals.press=75;
   assert.throws(()=>depart('solo'));
-  vitals.press=6;
+  vitals.press=vitals.basePress;
   vitals.hyd=60;
-  assert.ok(depart('carry'));
-  vitals.hydCap=85;
-  assert.throws(()=>depart('solo'));
   assert.throws(()=>depart('carry'));
+  const unlocked = withCarrier();
+  unlocked.run.vitals.hyd = 5;
+  const paid = app.apply({...start,game:unlocked},'departOuting',{mode:'carry',dest:'shoal'});
+  assert.equal(paid.state.game.run.vitals.hyd,5);
   assert.equal(vitals.hyd,60);
   assert.equal(start.game.run.items.length,0);
 });
@@ -231,7 +288,7 @@ test('Explicit typed farewells commission a closing on the GM lane and keep the 
     const call=f.calls.at(-1);
     assert.equal(call.lane,'agent');
     assert.equal(call.presetId,'close');
-    assert.ok(call.messages.findLast(m=>m.role==='user').content.startsWith(text));
+    assert.ok(call.messages.findLast(m=>m.role==='user').content.startsWith('Yuma 此刻的言行意图：'+text));
     assert.ok(call.messages.at(-1).content.includes('<think_format>'));
     assert.equal(closed.turn.closingDecisionId,'typed-close');
     assert.equal(closed.turn.decisions.at(-1).label,text);
@@ -429,7 +486,7 @@ test('proactive whisper supports outing_return sensory masking, pre/outing/post 
   // Strict unrecognized item masking: template name / id must never leak to Writer
   assert.ok(!outingMessages.includes(soloItem.name), `unrecognized item name leaked: ${soloItem.name}`);
   if (soloItem.templateId) assert.ok(!outingMessages.includes(soloItem.templateId));
-  assert.match(outingMessages, /绝不要凭空猜出还没人教过你的正式名称/);
+  assert.match(outingMessages, /露缇不能凭空猜出还没人教过她的正式名称/);
   assert.equal(f.run.proactiveGreetSlots?.outing, true);
   assert.equal(
     f.run.whispersThisSlice.at(-1).reply,
@@ -498,3 +555,33 @@ test('proactive whisper supports outing_return sensory masking, pre/outing/post 
   assert.ok(normalCheck.probability >= 0.25 && normalCheck.probability <= 0.78);
 });
 
+test('dual-POV presented item preserves Yuma naming in zone notes and mid-scene history while still masking unseen items and internal IDs', async () => {
+  const f = fixture();
+  await f.issue('departOuting', { dest: 'street', mode: 'solo' }, 'solo-pudding');
+  const pudding = f.run.items[0];
+  // Add a second unrecognized item in the same room that is NOT presented.
+  const otherItem = { id: 'dining-unseen-spoon', templateId: 'silver-spoon', name: '甜食铺的小银勺', kind: 'touch', room: 'dining', tags: ['spoon'], at: [0, 0, 0] };
+  await f.issue('enterScene', { room: 'dining', itemId: pudding.id }, 'enter-dual');
+  const withOther = {
+    ...f.state,
+    game: { ...f.state.game, run: { ...f.run, items: [pudding, otherItem] } },
+  };
+  // GM add_zone_note preserves presented item display name for Yuma, while masking internal ID & unpresented item name.
+  const noteRes = app.agent.tools.add_zone_note.execute(
+    withOther,
+    { text: 'Yuma 可以顺势说出这是焦糖布丁（caramel-cup），旁边还有甜食铺的小银勺。' },
+    { action: 'openScene', payload: {} },
+  );
+  assert.match(noteRes.value.text, /焦糖布丁/);
+  assert.doesNotMatch(noteRes.value.text, /caramel-cup|小银勺/);
+
+  // Mid-scene dialogue where Yuma teaches "焦糖布丁" is preserved in Turn 2 chat_history instead of getting wiped to ……
+  await f.issue('openScene', {}, 'open-dual', {
+    raw: '<beat speaker="yuma"><text>这叫焦糖布丁，尝一口看看。</text><cue expr="curious" body="peek"/></beat>' +
+      '<choices>[{"label":"递给她一小勺","hint":"看她的反应"}]</choices>',
+  });
+  await f.issue('respondScene', { pick: 0 }, 'continue-dual');
+  const turn2Msgs = f.calls.at(-1).messages.map(m => m.content).join('\n');
+  assert.match(turn2Msgs, /Yuma：这叫焦糖布丁，尝一口看看。/);
+  assert.doesNotMatch(turn2Msgs, /caramel-cup/);
+});

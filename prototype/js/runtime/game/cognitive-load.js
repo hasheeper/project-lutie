@@ -1,0 +1,157 @@
+import { lightSeed, liveEdges, liveStars, starMetrics } from "./concept-graph.js";
+import { placeOf } from "./growth.js";
+import { readyLoop, scanLoops } from "./loops.js";
+import { readStability, readTexture } from "./readings.js";
+import { clamp } from "./state.js";
+const baseFactor = [0, 1.15, 1.15, 1.05, 1, 1, 1, .75, .55];
+const surgeFactor = [0, 1.35, 1.35, 1.1, 1, 1, 1, 2.1, 2.5];
+function weight(star, metrics) {
+    if (star.isInstinctBase)
+        return .5;
+    if (metrics.isMind || star.role === 'fruit')
+        return 2.8;
+    const texture = readTexture(metrics.spectrum).kind;
+    if (texture === 'triple')
+        return 2;
+    return texture === 'knowledge' || texture === 'blended' ? 1.5 : 1;
+}
+function hostWeight(web, host, weights) {
+    if (host.kind === 'star')
+        return weights.get(host.starId) ?? 0;
+    const edge = web.edges[host.edgeId];
+    if (edge?.status !== 'live')
+        return 0;
+    const [a, b] = edge.ends;
+    return ((weights.get(a) ?? 0) + (weights.get(b) ?? 0)) / 2;
+}
+export function basePressure({ web, cycle, unresolvedLoads, vitals }) {
+    const stable = new Set(scanLoops(web).filter(loop => readyLoop(loop, false)).flatMap(loop => loop.nodeIds));
+    const weights = new Map();
+    let total = unresolvedLoads.reduce((sum, load) => sum + load.weight, 0);
+    for (const star of liveStars(web)) {
+        const metrics = starMetrics(web, star.id);
+        const compressed = stable.has(star.id) || readStability(metrics.reinforcement).kind === 'rooted';
+        const value = weight(star, metrics) * (compressed ? .75 : 1);
+        weights.set(star.id, value);
+        total += value;
+    }
+    // A satellite on a line appears in both endpoint metrics, but has exactly one ID.
+    for (const sat of Object.values(web.satellites)) {
+        if (sat.status === 'attached')
+            total += .25 * hostWeight(web, sat.attachment, weights);
+    }
+    return Math.min(Math.round(.72 * vitals.pressCap), Math.round(total * baseFactor[cycle]));
+}
+export const floating = (v) => Math.max(0, v.press - v.basePress);
+export function rebase(run, amount = floating(run.vitals)) {
+    const basePress = basePressure(run);
+    return { ...run.vitals, basePress, press: clamp(basePress + amount, basePress, run.vitals.pressCap) };
+}
+// Only pass mutations made by the interaction. Periodic growth and automatic
+// rewards run outside this interval. A birth's generated companions are free.
+export function interactionSurge(before, after) {
+    if (before === after)
+        return 0;
+    const weights = new Map();
+    let total = 0;
+    for (const star of liveStars(after)) {
+        const value = weight(star, starMetrics(after, star.id));
+        weights.set(star.id, value);
+        if (!before.nodes[star.id]?.alive)
+            total += 4 * value;
+    }
+    for (const sat of Object.values(after.satellites)) {
+        if (sat.status !== 'attached' || before.satellites[sat.id] || !['event', 'link'].includes(sat.source))
+            continue;
+        total += 3 * hostWeight(after, sat.attachment, weights);
+    }
+    for (const edge of liveEdges(after)) {
+        if (before.edges[edge.id]?.status !== 'live')
+            total += 2 * hostWeight(after, { kind: 'edge', edgeId: edge.id }, weights);
+    }
+    return total;
+}
+export const roomLoad = {
+    pool: { hyd: 100, stimulus: 0, digestion: 1 },
+    wetdeck: { hyd: 24, stimulus: 2, digestion: .9 },
+    bedroom: { hyd: -16, stimulus: 0, digestion: 1 },
+    living: { hyd: -22, stimulus: 4, digestion: .6 },
+    dining: { hyd: -22, stimulus: 4, digestion: .6 },
+    office: { hyd: -12, stimulus: 6, digestion: .2 },
+    support: { hyd: -14, stimulus: 10, digestion: 0 },
+};
+const climate = {
+    still: { multiplier: .6, digestion: .55 },
+    mist: { multiplier: 1, digestion: .25 },
+    tide: { multiplier: 1.5, digestion: 0 },
+};
+const keepsakes = new Set(['caramel-cup', 'lamp-prism', 'shell-chime', 'picture-leaf', 'ocean-shell']);
+const distance = { street: 24, shoal: 28, institute: 26 };
+export function recognizedNowForLoad(before, after) {
+    return after.recognitions?.slice(before.recognitions?.length ?? 0).some(item => keepsakes.has(item.templateId));
+}
+export function loadPlan(run, target, outing) {
+    const air = climate[run.air];
+    const fork = run.air === 'tide' && run.research.claimed.includes('ether_tuning_fork');
+    const multiplier = (fork ? 1.2 : air.multiplier) * surgeFactor[run.cycle];
+    const recognized = (run.recognitions ?? []).filter(item => keepsakes.has(item.templateId));
+    let stimulus = 0;
+    let digestion = 0;
+    if (outing?.mode === 'solo') {
+        const pudding = recognized.some(item => item.templateId === 'caramel-cup');
+        stimulus = (pudding ? 6 : 18) - (recognized.length - Number(pudding));
+    }
+    else if (outing) {
+        stimulus = distance[outing.dest] * (run.research.claimed.includes('soundproof_carrier') ? .72 : 1);
+    }
+    else if (target !== 'outing' && target !== 'core_reunion' && target !== 'bud_insight') {
+        const room = roomLoad[target];
+        const familiar = recognized.some(entry => run.items.some(item => item.id === entry.itemId && item.room === target));
+        stimulus = room.stimulus;
+        digestion = Math.min(.8, air.digestion * room.digestion + (familiar ? .15 : 0));
+    }
+    const seasonal = outing?.mode === 'solo' ? 0 : run.seasonBrief.modifiers.pressDelta ?? 0;
+    return { floating: floating(run.vitals), digestion, stimulus, multiplier, seasonal };
+}
+export function remainingFloating(plan, interaction = 0, adjustment = 0) {
+    const gm = clamp(adjustment, -10, 12);
+    const old = plan.floating * (1 - plan.digestion);
+    const surge = (plan.stimulus + interaction + Math.max(0, gm)) * plan.multiplier;
+    return Math.max(0, Math.round(old + surge + plan.seasonal + Math.min(0, gm)));
+}
+const concerns = {
+    first_solo: ['门外的空荡', 'pulse', 16, '说说离开时去了哪里，陪她认一认归来的脚步。'],
+    thirst: ['干涸余悸', 'thirst', 10, '陪她回水里，确认湿润的感觉回来了。'],
+    overload: ['刺痛余悸', 'sting', 10, '把光和声音放轻，陪她慢慢缓下来。'],
+    life_shock: ['说到一半的词', undefined, 8, '停下来等一等，告诉她想不起也可以。'],
+};
+export function concern(source, createdSlice) {
+    const [label, anchorNodeId, weight, reliefHint] = concerns[source];
+    return { id: source, source, label, anchorNodeId, weight, reliefHint, createdSlice };
+}
+// The existing outage and pipe cards both describe benign events. Only a
+// reviewed physical shock may supply the label and anchor of a lasting concern.
+const reviewedShocks = new Map();
+export function incidentLoad(run, flag) {
+    if (!flag || flag.eventId !== run.turn?.eventId || flag.unsettled !== true ||
+        !Number.isInteger(flag.evidenceTurn) || flag.evidenceTurn < 1 ||
+        flag.evidenceTurn > (run.turn?.decisions?.length ?? 0) + 1 ||
+        run.unresolvedLoads.some(load => load.source === 'incident'))
+        return;
+    const shock = reviewedShocks.get(flag.eventId);
+    if (shock)
+        return { ...shock, id: 'incident', source: 'incident', createdSlice: run.slice, weight: 8 };
+}
+export function afterDepletion(run, target) {
+    const next = run.vitals.zeroHydTriggered ? run : addConcern(run, concern('thirst', run.slice));
+    if (run.cycle >= 7)
+        return next;
+    const satellites = Object.fromEntries(Object.values(run.web.satellites).map(sat => [sat.id,
+        sat.status === 'attached' && sat.attachment.kind === 'star' ? { ...sat, status: 'lost', shield: 0 } : sat]));
+    return { ...next, web: lightSeed({ ...run.web, satellites }, 'thirst', run.slice, placeOf(target)) };
+}
+export function addConcern(run, load) {
+    if (run.unresolvedLoads.some(entry => entry.id === load.id))
+        return run;
+    return { ...run, unresolvedLoads: [...run.unresolvedLoads, load] };
+}

@@ -30,7 +30,7 @@ import { instrumentNames } from '../game/profile-v3.ts'
 import { DESTINATIONS, OUTING_MODES, type Destination, type OutingMode } from '../game/outings.ts'
 import { sceneSetting } from '../llm/context.ts'
 import { requestsSceneClose, type SliceScript } from '../game/providers.ts'
-import { defaultSceneClosing, sceneBeats, sceneSelection } from '../game/scenes-v3.ts'
+import { localSceneClosing, sceneBeats, sceneSelection } from '../game/scenes-v3.ts'
 import { guardSeasonSettlement, reviewWord } from '../llm/cognition-guard.ts'
 import { lingerReview, reviewPlan } from '../game/decay-v3.ts'
 import { endingSheet, finalizeRun, finishEndingScene } from '../game/endings.ts'
@@ -124,7 +124,7 @@ function joinEnding(game: GameV3, action: string, prepared: Json | undefined) {
 function localClosing(game: GameV3): SceneResponse {
   const afterBeat = game.run.turn!.beat
   const beats = endingSheet(game)?.fallbackBeats
-  if (!beats) return {...structuredClone(defaultSceneClosing), afterBeat, settlement:null}
+  if (!beats) return {...structuredClone(localSceneClosing(game.run)), afterBeat, settlement:null}
   const entry = beats.at(-1)!.text
   return {kind:'close', afterBeat, beats, snapshotQuote:beats.slice().reverse().find(b=>b.speaker==='lutie')?.text ?? entry,
     journal:{entry}, settlement:null}
@@ -247,7 +247,9 @@ export function materialize(
       if (action === 'finishSceneNotesLocally') {
         if (!floor || t.settlement!==null || (!t.journalRequested && !decisionId.startsWith('local/'))) return invalid()
         const confirmed=t.journalRequested ? game : settleSlice(game,undefined,floor)
-        return supplySceneSettlement(confirmed,decisionId,{},floor)
+        const local = localSceneClosing(run)
+        const enacted = decisionId.startsWith('local/') && sceneSelection(t.script,t.choice)?.snapshotQuote === local.snapshotQuote
+        return supplySceneSettlement(confirmed,decisionId,enacted ? local.settlement : {},floor)
       }
       if (!delivery) return invalid()
       return supplySceneSettlement(game,decisionId,delivery,floor,onEpisode)

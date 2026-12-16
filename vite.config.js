@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { sharedFiles, sharedImport, runtime } from './scripts/shared-runtime.ts';
+import { buildPersona, personaSource, loreRoot } from './scripts/build-persona.ts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
@@ -14,6 +15,15 @@ function sharedRuntime(panel = false) {
   let building = false;
   return {
     name: 'lutie-shared-runtime', enforce: 'pre',
+    buildStart() {
+      buildPersona();
+      this.addWatchFile(personaSource);
+      this.addWatchFile(loreRoot);
+    },
+    // Regenerate before Vite processes changes. The imported JSON drives normal HMR.
+    watchChange(file) {
+      if (file === personaSource || file.startsWith(loreRoot)) buildPersona();
+    },
     configResolved(config) { building = config.command === 'build'; },
     resolveId(source, importer) {
       if (!importer || (!source.startsWith('.') && !source.startsWith('/'))) return;

@@ -1,4 +1,6 @@
-import { DESTINATIONS, canCarryItem, checkOuting, outingCost } from "./outings.js";
+import { afterDepletion, basePressure, loadPlan, remainingFloating, roomLoad } from "./cognitive-load.js";
+import { outingBase } from "./outing-load.js";
+import { DESTINATIONS, canCarryItem, checkOuting } from "./outings.js";
 import { changeReading, hydBand, pressBand } from "./readings.js";
 import { AIR, ROOMS, clamp } from "./state.js";
 export const actionPhase = (phase) => phase === 'brief' || phase === 'choose';
@@ -19,23 +21,18 @@ export function actionProblem(run, action) {
         return '信物不在此处';
 }
 export function entryDelta(run, action) {
-    if (action.kind === 'outing') {
-        const cost = outingCost(run, action.dest, action.mode);
-        return action.mode === 'carry' && run.research.claimed.includes('soundproof_carrier')
-            ? { ...cost, press: cost.press - 8 } : cost;
-    }
-    const room = ROOMS[action.room];
+    if (action.kind === 'outing')
+        return { hyd: 0 };
+    const room = roomLoad[action.room];
+    if (action.room === 'pool')
+        return { hyd: room.hyd + (run.seasonBrief.modifiers.poolRefillBonus ?? 0) };
     if (action.room === 'wetdeck')
-        return { hyd: room.hyd, press: room.press };
-    const air = AIR[run.air];
-    const mist = room.shore && run.research.claimed.includes('local_mist_seat') ? 0.8 : 1;
-    return {
-        hyd: action.room === 'pool' ? air.pool + (run.seasonBrief.modifiers.poolRefillBonus ?? 0)
-            : Math.round(room.hyd * air.shore * (run.seasonBrief.modifiers.shoreHydMul ?? 1) * mist),
-        press: room.press,
-    };
+        return { hyd: room.hyd };
+    const mist = run.research.claimed.includes('local_mist_seat') ? .8 : 1;
+    return { hyd: Math.round(room.hyd * AIR[run.air].shore * (run.seasonBrief.modifiers.shoreHydMul ?? 1) * mist) };
 }
-export function climateDelta(run, target) {
+// Only for a restored turn which paid the former entry price.
+export function legacyClimateDelta(run, target) {
     const air = run.air === 'still' && target !== 'pool' ? 0 : AIR[run.air].press;
     const fork = run.air === 'tide' && run.research.claimed.includes('ether_tuning_fork') ? 8 : 0;
     return { press: air - fork + (run.seasonBrief.modifiers.pressDelta ?? 0) };
@@ -62,14 +59,19 @@ export function readImpact(before, ...steps) {
         hydrationMagnitude: hyd.level, pressureMagnitude: press.level, ...(risk ? { risk } : {}),
     };
 }
-export function forecastAction({ run }, action) {
+export function forecastAction({ run }, action, rules) {
     const reason = actionProblem(run, action);
     if (reason)
         return { allowed: false, reason };
     const entered = applyVitalDelta(run.vitals, entryDelta(run, action));
-    if (action.kind === 'outing' && action.mode === 'solo') {
-        return { allowed: true, impact: readImpact(run.vitals, entered) };
+    const trip = action.kind === 'outing' ? action : undefined;
+    const plan = loadPlan(run, action.kind === 'room' ? action.room : 'outing', trip);
+    let basePress = entered.basePress;
+    if (trip)
+        basePress = run.outingBases?.[trip.dest]?.[trip.mode] ?? outingBase(run, trip, rules === 'narrative');
+    if (action.kind === 'room' && entered.hyd === 0 && run.vitals.hyd > 0) {
+        basePress = run.dryBase ?? basePressure(afterDepletion(run, action.room));
     }
-    const settled = applyVitalDelta(entered, climateDelta(run, action.kind === 'room' ? action.room : 'outing'));
+    const settled = applyVitalDelta({ ...entered, basePress, press: basePress }, { press: remainingFloating(plan) });
     return { allowed: true, impact: readImpact(run.vitals, entered, settled) };
 }

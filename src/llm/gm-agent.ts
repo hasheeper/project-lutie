@@ -1,7 +1,8 @@
 import type { Config } from '../browser/preferences.ts';
 import type { EndingStageSheet, GameV3 } from '../game/core-types.ts';
+import { canProposePersona } from '../game/cognitive-tier.ts';
 import { sceneBeats } from '../game/scenes-v3.ts';
-import { compileDirectorContext } from './context.ts';
+import { compileDirectorContext, sceneRecap } from './context.ts';
 import { guardSceneSettlement, guardSeasonSettlement } from './cognition-guard.ts';
 import { runTool } from './gm-tools.ts';
 import { isObject, parseEndingArchiveNote, parseSceneBrief, parseSceneSettle, parseSeasonSettlement, parseToolCalls, runWithFormatRepair } from './parser.ts';
@@ -77,8 +78,11 @@ export async function runEndingArchiveNote(config: Config, state: GameV3, stage:
 }
 
 export async function runSeasonProcessing(config:Config,state:GameV3,signal?:AbortSignal,progress?:Progress) {
-  const result=await runGmLoop(config,state,seasonDirection,seasonFormat,compileDirectorContext(state,{season:true}),
-    parseSeasonSettlement,signal,progress);
+  // Independent GM calls have no streamed room history. Restore the player's choices for the vote.
+  const context = compileDirectorContext(state, { season:true });
+  const recap = canProposePersona(state.run) ? sceneRecap(state.run.turn) : undefined;
+  const result = await runGmLoop(config, state, seasonDirection, seasonFormat,
+    { ...context, 本场: recap }, parseSeasonSettlement, signal, progress);
   const {settlement,auditLog}=guardSeasonSettlement(state,result.value);
   return {value:settlement,diagnostic:{...result.diagnostic,auditLog}};
 }

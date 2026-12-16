@@ -2,7 +2,7 @@ import { sceneArt as defaultArt } from './scene-backgrounds.js';
 import { AIR, ROOM_NAMES, ROOMS as ROOM_ACCESS, capOf } from './runtime/game/state.js';
 import { bindForecastIntent, forecastRows } from './forecast-display.js';
 import { AIRS, briefAtmosphere, stageOf } from './season-brief.js';
-import { canCarryItem, DESTINATIONS, OUTING_MODES } from './runtime/game/outings.js';
+import { canCarryItem, carrierUnlocked, DESTINATIONS, OUTING_MODES } from './runtime/game/outings.js';
 
 /* LUTIE OS — Live MAP Wings Controller.
    Left Wing: Editorial Season Briefing (atmospheric thumb + lead copy + 3 telemetry rows) + 3 stacked horizontal Climate Capsules.
@@ -189,7 +189,7 @@ export function installConsoleMap(L, game, {
       footHtml = `<button type="button" class="cslot-brief-link" data-map-action="goto-web">${L.Icons.ui('cognition')}<span>本季调度已完成 · 前往概念网</span><i>›</i></button>`;
     } else if (drawnIn) {
       const warnText = nextDoorCloses
-        ? '下季舱门封闭'
+        ? '下季起仅可独行'
         : nextClosed
           ? `下季封锁 ${nextClosed.where.split(' · ')[0]}`
           : openCodes.length === 1
@@ -245,7 +245,7 @@ export function installConsoleMap(L, game, {
   }
 
   function selectedForecast(run) {
-    if (outingOpen && run.vitals.hydCap === 100) {
+    if (outingOpen) {
       const trip = outingForecast(run, outingDest, outingMode);
       return trip.allowed === false ? null : { ...trip, source:'outing' };
     }
@@ -258,7 +258,7 @@ export function installConsoleMap(L, game, {
   function renderOutingView(run) {
     const solo = checkOuting(run, 'solo');
     const carry = checkOuting(run, 'carry');
-    if (outingMode === 'carry' && !carry.allowed && solo.allowed) outingMode = 'solo';
+    if (outingMode === 'carry' && !carry.allowed) outingMode = 'solo';
     else if (outingMode === 'solo' && !solo.allowed && carry.allowed) outingMode = 'carry';
     const currentGate = outingMode === 'solo' ? solo : carry;
     const total = outingForecast(run, outingDest, outingMode);
@@ -300,7 +300,10 @@ export function installConsoleMap(L, game, {
       const selected = mode === outingMode || dest === outingDest;
       button.classList.toggle('is-on', selected);
       button.setAttribute('aria-pressed', String(selected));
-      if (mode === 'carry') button.disabled = !carry.allowed;
+      if (mode === 'carry') {
+        button.disabled = !carry.allowed;
+        button.hidden = 'runIndex' in run && !carrierUnlocked(run);
+      }
       if (mode === 'solo') button.disabled = !solo.allowed;
     }
     const note = rightSlot.querySelector('.cslot-outing-desc');
@@ -313,7 +316,7 @@ export function installConsoleMap(L, game, {
           : '顺路带回一件信物，不占本季切面，可当季携物相处。每年至多两次。')
         : (!solo.allowed
           ? '带上便携水箱与露缇同行，每年限一次。暂不能独行 · ' + solo.reason
-          : '带上便携水箱，与露缇同行。每年限一次。');
+          : '便携黄铜水箱全程保湿。留意心绪，每年限一次。');
     rightSlot.querySelector('.cslot-fbox').innerHTML = forecastRows(run.vitals, total);
     rightSlot.querySelector('.cslot-cta__label').textContent = (outingMode === 'solo' ? '顺路前往 · ' : '前往 · ') + DESTINATIONS[outingDest];
     rightSlot.querySelector('[data-map-action="depart-outing"]').disabled = !currentGate.allowed || total.allowed === false;
@@ -322,8 +325,7 @@ export function installConsoleMap(L, game, {
   function renderRight(run) {
     if (!rightSlot) return;
     const selecting = ['brief', 'choose'].includes(run.phase);
-    const sealed = run.vitals.hydCap < 100;
-    if (outingOpen && (!selecting || sealed)) outingOpen = false;
+    if (outingOpen && !selecting) outingOpen = false;
     if (outingOpen) {
       renderOutingView(run);
       return;
@@ -347,7 +349,7 @@ export function installConsoleMap(L, game, {
     const siblings = L.Rooms?.roomKeys(picked?.index) ?? [];
     const showLookback = lookbackAvailable(run) && selecting;
     const activeCue = selecting && showEventCue() && run.activeEventCue ? run.activeEventCue : null;
-    const roomCue = activeCue && activeCue.room === roomKey && accessible ? activeCue : null;
+    const roomCue = activeCue && (run.firstSolo === 'pending' || activeCue.room === roomKey) && accessible ? activeCue : null;
 
     let ctaZh = activeItem ? `携「${activeItem.name}」进入` : '前往此处相处';
     if (lockReason) {
@@ -367,7 +369,7 @@ export function installConsoleMap(L, game, {
 
     const rightSig = [
       'room', roomKey, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0,
-      selectedItemId || '', roomItems.map((i) => i.id).join(','), sealed, showLookback, activeCue ? activeCue.eventId + ':' + activeCue.room : '',
+      selectedItemId || '', roomItems.map((i) => i.id).join(','), showLookback, activeCue ? activeCue.eventId + ':' + activeCue.room : '',
     ].join('|');
     if (rightSig === lastRightSig && rightSlot.childElementCount) return;
     lastRightSig = rightSig;
@@ -439,9 +441,9 @@ export function installConsoleMap(L, game, {
                 L.Icons.ui('door') +
                 '<span class="cslot-cta__label">在亲水台提箱回望</span>' +
               '</button>'
-            : `<button type="button" class="cslot-cta cslot-cta--ghost" data-map-action="open-outing"${selecting && !sealed ? '' : ' disabled'}>` +
+            : `<button type="button" class="cslot-cta cslot-cta--ghost" data-map-action="open-outing"${selecting ? '' : ' disabled'}>` +
                 L.Icons.ui('door') +
-                `<span class="cslot-cta__label">${sealed ? '舱门已封' : '推门外出'}</span>` +
+                `<span class="cslot-cta__label">推门外出</span>` +
               '</button>') +
         '</div>' +
       '</div>';

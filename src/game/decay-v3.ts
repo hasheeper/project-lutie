@@ -1,3 +1,4 @@
+import { rebase } from './cognitive-load.ts';
 import { semanticKey, nodeWord, addSatellite, compareId, liveEdges, liveStar, liveStars, starMetrics, INSTINCT_POINTS } from './concept-graph.ts';
 import type { DecayReport, GameV3, Id, Review, WebV3 } from './core-types.ts';
 import { eventPoints } from './growth.ts';
@@ -151,7 +152,7 @@ export function lingerReview(state: GameV3, id: Id, customLabel?: string): GameV
     }
   }
   const satelliteIds = Object.keys(web.satellites).filter(key => !Object.hasOwn(before, key));
-  return { ...state, run: { ...run, web, review: { slice: run.slice, nodeId: id, kind, added: satelliteIds.length,
+  return { ...state, run: { ...run, web, vitals: rebase({ ...run, web }), review: { slice: run.slice, nodeId: id, kind, added: satelliteIds.length,
     ...(satelliteIds.length && { satelliteIds }) } } };
 }
 

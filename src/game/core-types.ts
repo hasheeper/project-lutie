@@ -129,9 +129,35 @@ export type Memory = Frozen<Omit<SnapshotMemory, 'room'> & {
 }>;
 type JsonValue = null | boolean | number | string | readonly JsonValue[] | SceneBrief;
 export type SceneBrief = Readonly<{ [key: string]: JsonValue }>;
+export type CognitiveTier = 0 | 1 | 2 | 3;
+export type PersonaArchetype = 'none' | 'candid' | 'clingy';
+export type PersonaSignal = Exclude<PersonaArchetype, 'none'>;
+export type PersonaState = Readonly<{
+  archetype: PersonaArchetype;
+  pendingCandidate?: PersonaSignal;
+  updatedAtSlice?: number;
+}>;
+// The three selectors identify the same example pack throughout a scene, including restore.
+export type SceneVoice = Readonly<{
+  tier: CognitiveTier;
+  waning: boolean;
+  archetype: PersonaArchetype;
+}>;
+export type UnresolvedLoad = Readonly<{
+  id: Id; source: 'first_solo' | 'first_carry' | 'thirst' | 'overload' | 'life_shock' | 'incident';
+  label: string; weight: number; anchorNodeId?: Id; reliefHint: string; createdSlice: number;
+}>;
+export type LoadPlan = Readonly<{
+  floating: number; digestion: number; stimulus: number; multiplier: number; seasonal: number;
+}>;
 export type SceneTurn = Frozen<Omit<CurrentTurn, 'target' | 'script'> & {
   target: SceneTarget; script: SliceScript | null;
   rules?: 'narrative';
+  voice?: SceneVoice;
+  loadPlan?: LoadPlan;
+  choicePressure?: number;
+  interactionSurge?: number;
+  choiceAdjustment?: number;
   eventId?: Id;
   closingDecisionId?: Id;
   presentedItemId?: Id | null;
@@ -171,7 +197,9 @@ export type SceneEpisode = Omit<SettlementGrowth, 'inspirationDelta'> & Readonly
   recognizedItemId?: Id;
 }>;
 export type SceneSettlement = SettlementGrowth & Pick<ChoiceResolution, 'nodeId' | 'pressureDelta' | 'satellite'> &
-  Readonly<{ gmNote?: string; recognizedItemId?: Id; episodes?: readonly SceneEpisode[] }>;
+  Readonly<{ gmNote?: string; hydDelta?: number; resolveLoadIds?: readonly Id[];
+    flagAcuteLoad?: { eventId: Id; evidenceTurn: number; unsettled: true };
+    recognizedItemId?: Id; episodes?: readonly SceneEpisode[] }>;
 export type SceneResponse = Frozen<
   | { kind: 'continue'; afterBeat: number; beats: SliceScript['beats']; suggestClose?: boolean }
   | { kind: 'close'; afterBeat: number; beats: EndingBeat[]; snapshotQuote: string;
@@ -179,6 +207,7 @@ export type SceneResponse = Frozen<
 >;
 export type BudProposal = Readonly<{ parentIds: readonly Id[]; concept: Concept; theme: string }>;
 export type SeasonSettlement = SettlementGrowth & Frozen<{
+  personaSignal?: PersonaSignal;
   growth?: GrowthProposal[]; bud?: BudProposal;
   rename?: { satelliteId: Id; name: string }[];
   notes?: { nodeId: Id; text: string }[];
@@ -188,6 +217,10 @@ export type SeasonSettlement = SettlementGrowth & Frozen<{
 export type RunV3 = Frozen<Omit<RunState,
   'version' | 'web' | 'turn' | 'snapshots' | 'history'> & {
   brewingPool?: readonly BrewingEntry[]; nextSeasonMemo?: string; whispersThisSlice?: readonly WhisperEntry[];
+  persona: PersonaState;
+  firstSolo: 'unseen' | 'pending' | 'completed';
+  unresolvedLoads: readonly UnresolvedLoad[];
+  airTransitions?: readonly AirMode[];
   proactiveGreetSlice?: number;
   proactiveGreetSlots?: ProactiveGreetSlots;
   companionship?: number;
@@ -244,6 +277,7 @@ export type RunView = Readonly<{
     choices: readonly Readonly<{ index: number; label: string; hint: string; tendency?: Choice['tendency']; think?: Choice['think']; impact: Impact }>[];
   }> | null;
   nodes: readonly StarView[];
+  unresolvedLoads: readonly UnresolvedLoad[];
   satellites: readonly Pick<Satellite, 'id' | 'name' | 'status' | 'source' | 'attachment' | 'promotedTo'>[];
   edges: readonly Edge[];
   brewingPool?: readonly BrewingEntry[]; loops: readonly LoopView[];

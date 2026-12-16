@@ -1,5 +1,6 @@
 import {projectLore,type LoreCatalog,type LoreEntry,type ZoneState} from '@koma/protocol'
 import type {RunV3} from '../game/core-types.ts'
+import {eventById} from '../game/event-director.ts'
 import {scenePlace} from '../game/scenes-v3.ts'
 import {loreTextFilter} from '../llm/context.ts'
 
@@ -14,6 +15,16 @@ export function projectBooks(catalog:LoreCatalog,run:RunV3,fields:Fields,whisper
   const clean = loreTextFilter(run)
   const lens = new Map(zone?.lens?.filter(x=>x.target==='book').map(x=>[x.id,x]))
   const lights = [...(zone?.activeLore ?? [])]
+  if (!whisper && run.turn?.eventId) {
+    for (const ref of eventById(run.turn.eventId)?.lore ?? []) {
+      const slash = ref.indexOf('/')
+      if (slash <= 0 || slash >= ref.length - 1) continue
+      const bookId = ref.slice(0, slash), entryId = ref.slice(slash + 1)
+      if (!lights.some(item => item.bookId === bookId && item.entryId === entryId)) {
+        lights.push({ bookId, entryId, turn: 0 })
+      }
+    }
+  }
   for (const book of catalog) {
     const mode = lens.get(book.bookId)?.mode
     if (book.scope !== 'auxiliary' || book.enabled===false || (mode!=='select' && mode!=='emphasize')) continue

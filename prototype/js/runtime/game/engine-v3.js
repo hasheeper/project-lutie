@@ -1,16 +1,19 @@
-import { actionPhase, actionProblem, applyVitalDelta, climateDelta, entryDelta } from "./action-cost.js";
+import { addConcern, afterDepletion, basePressure, concern, floating, interactionSurge, loadPlan, rebase, remainingFloating, incidentLoad, recognizedNowForLoad } from "./cognitive-load.js";
+import { outingArrival } from "./outing-load.js";
+import { nextPersona, sceneVoice } from "./cognitive-tier.js";
+import { actionPhase, actionProblem, applyVitalDelta, legacyClimateDelta, entryDelta } from "./action-cost.js";
 import { addSatellite, connect, findConcept, lightSeed, liveStar, liveStars, newWeb, playerLink, reserveLink, nodeWord, semanticKey, validName, reinforce } from "./concept-graph.js";
 import { matchesEndingReservation, endingLocation, finishEndingScene, previewEnding, validEndingBeats } from "./endings.js";
-import { eventById, itemEventCue, recordConsumedEvent, resolveRoomEvent, rollSliceCue } from "./event-director.js";
+import { airCue, eventById, itemEventCue, RETURN_EVENT, recordConsumedEvent, resolveRoomEvent, rollSliceCue } from "./event-director.js";
 import { simulateDecay } from "./decay-v3.js";
 import { applyGrowth, auditSettlement, eventPoints, localGrowth, placeOf, promoteCatalyst, resolveLive, seedCompanion, settlementGrowth } from "./growth.js";
 import { addBud, crystallizeBud, eligibleLoops, isEmergenceCatalyzed, localLoopVerdicts, matureFruits, reviewLoops } from "./loops.js";
-import { DISTANT_WORD, drawOutingItem, itemTemplate, itemSeed, placement } from "./outings.js";
+import { drawOutingItem, itemTemplate, placement } from "./outings.js";
 import { branchAnchors, newProfile, prepareResonance, recordResearch, researchFor, settleCradle } from "./profile-v3.js";
 import { hydBand, pressBand } from "./readings.js";
 import { parseGame, prepareSceneSettlement, validBeat, validBrewingEntry, validJournal, validSceneBrief, validScript } from "./save-v3.js";
-import { prepareScene, sceneBeats, sceneContext, sceneLocation, sceneSelection } from "./scenes-v3.js";
-import { AIR, ROOMS, basePressure, briefOf, capOf, startNewRun as initialV2 } from "./state.js";
+import { localCare, prepareScene, sceneBeats, sceneContext, sceneLocation, sceneSelection } from "./scenes-v3.js";
+import { AIR, ROOMS, clamp, briefOf, capOf, startNewRun as initialV2 } from "./state.js";
 import { contextForGrowth, readStar } from "./view-v3.js";
 import { carryForward, cycleOfV3, DEMO_START_SLICE, inspirationSupply, validInspirationDelta } from "./season-v3.js";
 export { carryForward, carryLimit, cycleOfV3, DEMO_START_SLICE, inspirationSupply } from "./season-v3.js";
@@ -24,14 +27,17 @@ export { serializeGame } from "./save-v3.js";
 export { contextForGrowth, readGame, diffAnimations } from "./view-v3.js";
 function newRun(runIndex, profile, coreIds, nursery) {
     const base = initialV2();
-    return {
+    const run = {
+        firstSolo: 'unseen', unresolvedLoads: [],
         runIndex, slice: DEMO_START_SLICE, cycle: cycleOfV3(DEMO_START_SLICE), phase: base.phase, vitals: base.vitals, air: base.air,
         seasonBrief: briefOf(DEMO_START_SLICE), inspiration: 0, inspirationSpent: 0, inspirationCarried: 0, inspirationBonus: 0, institute: base.institute,
         web: newWeb(nursery), turn: null, items: [], snapshots: [], history: [], peakNodes: base.peakNodes, caseRecalled: false,
+        persona: { archetype: 'none' },
         companionship: DEFAULT_COMPANIONSHIP,
         cradle: coreIds.map(coreId => ({ coreId, status: 'submerged', usedAnchors: [] })),
         research: researchFor(profile), review: null, lastDecay: null, ending: null,
     };
+    return { ...run, vitals: rebase(run) };
 }
 function withSliceCue(state) {
     const cue = rollSliceCue(state);
@@ -66,14 +72,10 @@ function updateRun(state, patch) {
     return { ...state, run: { ...state.run, ...patch } };
 }
 function withWeb(state, web) {
-    if (web === state.run.web)
-        return state;
-    const { vitals } = state.run;
-    const ids = liveStars(web).map(node => node.id);
-    const basePress = basePressure(ids, vitals.pressCap);
+    const run = { ...state.run, web };
     return updateRun(state, {
-        web, vitals: { ...vitals, basePress, press: Math.max(basePress, vitals.press) },
-        peakNodes: Math.max(state.run.peakNodes, ids.length),
+        web, vitals: rebase(run),
+        peakNodes: Math.max(run.peakNodes, liveStars(web).length),
     });
 }
 function changeVitals(state, delta, carrying = state.run.turn?.outing?.mode === 'carry') {
@@ -82,17 +84,15 @@ function changeVitals(state, delta, carrying = state.run.turn?.outing?.mode === 
     let next = updateRun(state, { vitals });
     if (vitals.hyd === 0 && run.vitals.hyd > 0) {
         next = recordResearch(next, 'dried_out');
-        if (run.cycle < 7) {
-            const satellites = Object.fromEntries(Object.values(run.web.satellites).map(sat => [sat.id,
-                sat.status === 'attached' && sat.attachment.kind === 'star' ? { ...sat, status: 'lost', shield: 0 } : sat]));
-            next = withWeb(next, lightSeed({ ...next.run.web, satellites }, 'thirst', run.slice, placeOf(run.turn?.target)));
-        }
+        const dried = afterDepletion(run, run.turn?.target);
+        next = withWeb(updateRun(next, { unresolvedLoads: dried.unresolvedLoads }), dried.web);
     }
     const pressure = pressBand(vitals);
     if (carrying && (pressure === 'strained' || pressure === 'overload'))
         next = recordResearch(next, 'outing_strain');
-    if (run.cycle < 7 && !run.vitals.overloadTriggered && vitals.overloadTriggered) {
-        next = withWeb(next, lightSeed(next.run.web, 'sting', run.slice, placeOf(run.turn?.target)));
+    if (!run.vitals.overloadTriggered && vitals.overloadTriggered) {
+        next = { ...next, run: addConcern(next.run, concern('overload', run.slice)) };
+        next = withWeb(next, run.cycle < 7 ? lightSeed(next.run.web, 'sting', run.slice, placeOf(run.turn?.target)) : next.run.web);
     }
     return next;
 }
@@ -103,7 +103,13 @@ export function selectAir(state, air) {
     const { run } = state;
     if (!actionPhase(run.phase) || !Object.hasOwn(AIR, air) || air === run.air)
         return state;
-    const next = updateRun(state, { air, inspiration: Math.max(0, inspirationSupply({ ...run, air }) - run.inspirationSpent) });
+    const first = !run.airTransitions?.includes(air);
+    const next = updateRun(state, { air, ...(first && { airTransitions: [...(run.airTransitions ?? []), air] }), inspiration: Math.max(0, inspirationSupply({ ...run, air }) - run.inspirationSpent) });
+    if (run.firstSolo === 'pending')
+        return withSliceCue(next);
+    const priority = first && airCue(next);
+    if (priority)
+        return updateRun(next, { activeEventCue: priority });
     const cueCard = eventById(run.activeEventCue?.eventId);
     if (cueCard?.air?.length && !cueCard.air.includes(air))
         return withSliceCue(next);
@@ -115,26 +121,15 @@ export function soloOuting(state, dest, rules) {
     if (actionProblem(run, action))
         return state;
     const item = drawOutingItem(dest, 'solo', { slice: run.slice, heldItems: run.items });
-    let next = changeVitals(state, entryDelta(run, action), false);
-    let web = next.run.web;
-    if (run.cycle < 7) {
-        const lit = lightSeed(web, 'pulse', run.slice, 'pool');
-        if (lit !== web) {
-            web = lit;
-            const added = addSatellite(web, 'pulse', { name: '等门外的脚步', points: eventPoints(web, 'pulse') }, 'event');
-            if (added !== web)
-                web = added;
-        }
-        if (rules !== 'narrative') {
-            const catalyst = itemSeed(item);
-            if (catalyst)
-                web = seedCompanion(web, catalyst.hostId, catalyst.nodeId);
-        }
-    }
-    next = updateRun(withWeb(next, web), {
-        items: [...next.run.items, item],
+    const returned = outingArrival(run, action, item, rules === 'narrative');
+    const arrived = withWeb({ ...state, run: returned }, returned.web);
+    const cost = remainingFloating(loadPlan(run, 'outing', action));
+    let next = changeVitals(arrived, { press: cost - floating(arrived.run.vitals) }, false);
+    next = updateRun(next, {
         companionship: clampCompanionship(companionshipOf(next.run) + 10),
     });
+    if (next.run.firstSolo === 'pending')
+        return withSliceCue(next);
     if (rules === 'narrative' && !next.run.activeEventCue) {
         const cue = itemEventCue(next, item.templateId, item.room);
         if (cue)
@@ -147,16 +142,21 @@ export function commitAction(state, action, rules) {
     if (!action || actionProblem(run, action))
         return state;
     const target = action.kind === 'room' ? action.room : 'outing';
-    const eventId = rules === 'narrative' && action.kind === 'room'
+    const eventId = (rules === 'narrative' || run.firstSolo === 'pending') && action.kind === 'room'
         ? resolveRoomEvent(state, action.room, action.itemId)
         : undefined;
     const turn = {
+        voice: sceneVoice(run), loadPlan: loadPlan(run, target, action.kind === 'outing' ? action : undefined),
         ...(rules && { rules }), ...(eventId && { eventId }), ...(action.kind === 'room' && { presentedItemId: run.cycle < 7 ? action.itemId ?? null : null }),
         target, script: null, beat: 0, choice: null, before: { hyd: run.vitals.hyd, press: run.vitals.press },
         ...(action.kind === 'room' && action.itemId ? { itemId: action.itemId } : {}),
         ...(action.kind === 'outing' ? { outing: { dest: action.dest, mode: action.mode } } : {}),
     };
     return changeVitals(updateRun(state, { phase: 'prelude', turn }), entryDelta(run, action));
+}
+// At the last slice even a special reservation has no later room to return to.
+function lastReturn(run) {
+    return run.slice === 42 && run.firstSolo === 'pending' ? { eventId: RETURN_EVENT } : {};
 }
 export function reserveBud(state, id) {
     const { run } = state;
@@ -165,7 +165,7 @@ export function reserveBud(state, id) {
         return state;
     return updateRun(state, {
         phase: 'prelude', web: { ...run.web, buds: run.web.buds.map(entry => entry === bud ? { ...entry, status: 'reserved' } : entry) },
-        turn: { target: 'bud_insight', special: { kind: 'bud', budId: id }, script: null, beat: 0, choice: null,
+        turn: { ...lastReturn(run), voice: sceneVoice(run), loadPlan: loadPlan(run, 'bud_insight'), target: 'bud_insight', special: { kind: 'bud', budId: id }, script: null, beat: 0, choice: null,
             before: { hyd: run.vitals.hyd, press: run.vitals.press } },
     });
 }
@@ -178,7 +178,7 @@ export function reserveReunion(state, id) {
     if (!core || findConcept(run.web, core.name)?.alive === false)
         return state;
     return updateRun(state, {
-        phase: 'prelude', turn: { target: 'core_reunion', special: { kind: 'reunion', coreId: id },
+        phase: 'prelude', turn: { ...lastReturn(run), voice: sceneVoice(run), loadPlan: loadPlan(run, 'core_reunion'), target: 'core_reunion', special: { kind: 'reunion', coreId: id },
             script: null, beat: 0, choice: null, before: { hyd: run.vitals.hyd, press: run.vitals.press } },
     });
 }
@@ -229,7 +229,7 @@ export function cacheEndingBrief(state, brief) {
 // The opening projection and the committed performance use the same shot.
 export function endingTurn(run, stage, choice, createdAt) {
     const { hyd, press } = run.vitals;
-    return { target: 'pool', before: { hyd, press }, script: null, externalScript: true, beat: 0, choice: null,
+    return { voice: sceneVoice(run), target: 'pool', before: { hyd, press }, script: null, externalScript: true, beat: 0, choice: null,
         finale: { choice: structuredClone(choice), createdAt, location: endingLocation(stage), visualTheme: stage.visualTheme } };
 }
 export function beginEndingScene(state, choice, createdAt, script, sceneBrief) {
@@ -393,10 +393,12 @@ export function applyChoice(state, pick, resolution) {
         return state;
     const resonance = prepareResonance(state, choice);
     const press = resonance && (choice.press ?? 0) > 0 ? (choice.press ?? 0) / 2 : choice.press;
-    next = changeVitals(next, { hyd: choice.hyd, press });
-    if (extra)
+    const surge = interactionSurge(run.web, next.run.web);
+    next = changeVitals(next, { hyd: choice.hyd, press: turn.loadPlan ? 0 : press });
+    if (!turn.loadPlan && extra)
         next = changeVitals(next, { press: extra });
     return updateRun(next, { turn: { ...turn, script, choice: index, beat: script.beats.length,
+            ...(turn.loadPlan && { choicePressure: press ?? 0, choiceAdjustment: extra, interactionSurge: surge }),
             decisions: [{ afterBeat: script.beats.length - 1, index, label: choice.label, ...(custom ? { custom: true } : {}) }],
             ...(resolution ? { growthQuota: quota } : {}), ...(resonance ? { resonance } : {}) } });
 }
@@ -416,7 +418,7 @@ function firstInsightSettled(run) {
 }
 function recognizeItem(state, itemId, memoryId, floorId) {
     const { run } = state;
-    if (!itemId || run.turn?.rules !== 'narrative' || run.turn.presentedItemId !== itemId)
+    if (!itemId || run.turn?.presentedItemId !== itemId)
         return state;
     const item = run.items.find(i => i.id === itemId);
     const template = itemTemplate(item?.templateId);
@@ -435,13 +437,13 @@ function recognizeItem(state, itemId, memoryId, floorId) {
             web = reinforce(web, template.target);
         }
     }
-    return updateRun(state, { web, recognitions: [...(run.recognitions ?? []), recognition] });
+    return updateRun(withWeb(state, web), { recognitions: [...(run.recognitions ?? []), recognition] });
 }
 function applySceneEpisodes(state, episodes, memoryId, floorId, quota, onEpisode) {
     const place = selectedPlace(state.run);
     for (const episode of episodes) {
         const web = applyGrowth(state, state.run.web, place, settlementGrowth(episode), quota);
-        state = recognizeItem(updateRun(state, { web }), episode.recognizedItemId, memoryId, floorId);
+        state = recognizeItem(withWeb(state, web), episode.recognizedItemId, memoryId, floorId);
         onEpisode?.(episode, state);
     }
     return state;
@@ -478,8 +480,12 @@ export function settleSlice(state, growth, floorId, onEpisode) {
     const oldIds = new Set(liveStars(run.web).map(node => node.id));
     const anchors = [...branchAnchors(run, choice).keys()];
     const changes = [];
-    let next = settlement ? changeVitals(evolved, { press: settlement.pressureDelta }) : evolved;
-    next = changeVitals(next, climateDelta(run, turn.target));
+    let next = evolved;
+    if (!turn.loadPlan) {
+        if (settlement)
+            next = changeVitals(next, { press: settlement.pressureDelta });
+        next = changeVitals(next, legacyClimateDelta(run, turn.target));
+    }
     let web = next.run.web;
     if (settlement)
         web = applyGrowth(state, web, place, settlementGrowth(settlement), quota);
@@ -530,17 +536,17 @@ export function settleSlice(state, growth, floorId, onEpisode) {
             }
         }
     }
+    const local = localCare(run);
+    const recognition = turn.rules === 'narrative' ? settlement?.recognizedItemId : local.recognizedItemId;
+    next = recognizeItem(withWeb(next, web), recognition, memoryId, floorId);
+    web = next.run.web;
+    // Close the interaction window before granting automatic items, crystallization,
+    // offline fill-ins, cradle rewards, fruit, or periodic decay.
+    let surge = (turn.interactionSurge ?? 0) + interactionSurge(run.web, web);
     const item = turn.script.outingItem;
     if (turn.outing && item) {
-        next = updateRun(next, { items: [...next.run.items, item] });
-        if (run.cycle < 7) {
-            web = lightSeed(web, turn.outing.mode === 'solo' ? 'pulse' : DISTANT_WORD[turn.outing.dest], run.slice, place);
-            if (turn.outing.mode === 'solo')
-                ordinary('pulse', '等门外的脚步');
-            const catalyst = itemSeed(structuredClone(item));
-            if (turn.rules !== 'narrative' && catalyst)
-                seed(catalyst.hostId, catalyst.nodeId);
-        }
+        next = { ...next, run: outingArrival(next.run, turn.outing, structuredClone(item), turn.rules === 'narrative') };
+        web = next.run.web;
         changes.push('带回 · ' + item.name);
     }
     const special = turn.special;
@@ -549,7 +555,9 @@ export function settleSlice(state, growth, floorId, onEpisode) {
         changes.push('顿悟');
     }
     if (growth) {
-        web = applyGrowth(state, web, place, growth, quota);
+        const grown = applyGrowth(state, web, place, growth, quota);
+        surge += interactionSurge(web, grown);
+        web = grown;
     }
     else if (run.cycle < 7 && settlement === undefined && !turn.externalScript && !turn.growthQuota) {
         const ctx = contextForGrowth(withWeb(next, web));
@@ -560,8 +568,6 @@ export function settleSlice(state, growth, floorId, onEpisode) {
     const cradle = settleCradle(state, web, choice, place, resonance);
     next = updateRun(next, { cradle: cradle.cradle });
     web = cradle.web;
-    next = recognizeItem(withWeb(next, web), settlement?.recognizedItemId, memoryId, floorId);
-    web = next.run.web;
     if (run.cycle < 7) {
         web = matureFruits(withWeb(next, web), place);
     }
@@ -571,6 +577,32 @@ export function settleSlice(state, growth, floorId, onEpisode) {
         next = updateRun(next, { lastDecay: result.report });
         if (run.cycle === 7)
             next = recordResearch(next, 'cycle_7_decay');
+    }
+    next = withWeb(next, web);
+    if (turn.loadPlan) {
+        if (settlement?.hydDelta)
+            next = changeVitals(next, { hyd: clamp(settlement.hydDelta, -10, 10) });
+        const resolved = new Set(settlement?.resolveLoadIds ?? local.resolveLoadIds);
+        const cleared = run.unresolvedLoads.filter(load => resolved.has(load.id));
+        if (cleared.length) {
+            const before = basePressure(next.run);
+            const unresolvedLoads = next.run.unresolvedLoads.filter(load => !resolved.has(load.id));
+            next = updateRun(next, { unresolvedLoads });
+            const relief = before - basePressure(next.run);
+            changes.push('已化解 · ' + cleared.map(load => load.label).join('、') + (relief ? ' · 底压 −' + relief : ' · 底压仍达上限'));
+        }
+        const incident = incidentLoad(run, settlement?.flagAcuteLoad);
+        if (incident)
+            next = { ...next, run: addConcern(next.run, incident) };
+        if (next.run.lastDecay?.slice === run.slice && next.run.lastDecay.extinguishedNodeIds.length && !run.history.some(h => h.lost?.length)) {
+            next = { ...next, run: addConcern(next.run, concern('life_shock', run.slice)) };
+        }
+        const amount = remainingFloating(turn.loadPlan, surge + (turn.choicePressure ?? 0), settlement?.pressureDelta ?? turn.choiceAdjustment);
+        const vitals = rebase(next.run, 0);
+        next = changeVitals(updateRun(next, { vitals }), { press: amount });
+        web = next.run.web;
+        if (recognizedNowForLoad(run, next.run))
+            changes.push('认出了信物 · 今后独行等待更轻松');
     }
     const gained = liveStars(web).map(node => node.id).filter(id => !oldIds.has(id));
     const lost = next.run.lastDecay?.slice === run.slice ? next.run.lastDecay.extinguishedNodeIds : [];
@@ -835,6 +867,7 @@ export function advanceSlice(state, input) {
         if (ctx)
             next = reviewLoops(next, ctx.place, ctx.candidates, input ?? localLoopVerdicts(ctx));
     }
+    next = updateRun(next, { persona: nextPersona(run, settlement?.personaSignal) });
     if (next.run.proactiveGreetSlots !== undefined) {
         const { proactiveGreetSlots: _, ...withoutSlots } = next.run;
         next = { ...next, run: withoutSlots };
@@ -843,9 +876,9 @@ export function advanceSlice(state, input) {
         return updateRun(next, { phase: 'summary', turn: null, activeEventCue: undefined, whispersThisSlice: undefined });
     const slice = run.slice + 1;
     const cap = capOf(slice);
-    const basePress = basePressure(liveStars(next.run.web).map(node => node.id), cap);
-    const vitals = applyVitalDelta({ ...next.run.vitals, basePress, hydCap: cap, pressCap: cap }, {});
     const cycle = cycleOfV3(slice);
+    const resized = { ...next.run.vitals, hydCap: cap, pressCap: cap };
+    const vitals = applyVitalDelta(rebase({ ...next.run, vitals: resized, cycle }), {});
     const earnedPromotionBonus = !firstInsightSettled(run) && promotedBetween(run.web, next.run.web);
     const delta = settlement?.inspirationDelta ?? 0;
     if (!validInspirationDelta(delta))

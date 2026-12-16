@@ -1,3 +1,6 @@
+import { incidentLoad } from "../game/cognitive-load.js";
+import { clamp } from "../game/state.js";
+import { canProposePersona, isPersonaSignal } from "../game/cognitive-tier.js";
 import { connect, findConcept, lightSeed, liveStar, nodeWord, linkPoints, reinforce, validRatio, semanticKey, validName } from "../game/concept-graph.js";
 import { itemTemplate } from "../game/outings.js";
 import { applyGrowth, placeOf, resolveLive } from "../game/growth.js";
@@ -7,16 +10,21 @@ import { validBrewingEntry } from "../game/save-v3.js";
 import { validInspirationDelta } from "../game/season-v3.js";
 import { isObject } from "./codec.js";
 import { writerText } from "./context.js";
+const ACRONYM_OR_CODE = /[A-Z]{2,}|[A-Za-z]+\d/;
+const JARGON_WORD = /(?:Felinid|Umbragel|Gelumbria|Sorcerer|Aqua-?Pelt|Ether(?:ology)?|Norrens|Arcadia|Elmia|Tudath)|生命场|稳态|频谱|抑制剂|谐波|耦合|水螅|碟状体|足囊|芽球|拓扑|过荷|潜能|阈值|魔刻|以太学/iu;
+export function isJargonConcept(word) {
+    return ACRONYM_OR_CODE.test(word) || JARGON_WORD.test(word);
+}
 export function reviewWord(run, value) {
     const word = nodeWord(value);
-    if (!word || !/^\p{L}{2,5}$/u.test(word) || writerText(run, word) !== word)
+    if (!word || !/^\p{L}{2,5}$/u.test(word) || isJargonConcept(word) || writerText(run, word) !== word)
         return;
     return word;
 }
 const name = (v) => validName(v) ? v.trim() : undefined;
 function concept(entry, low, high, fallback) {
     const label = nodeWord(entry.name ?? fallback);
-    if (!label || !validPoints(entry) || totalPoints(entry) === 0)
+    if (!label || isJargonConcept(label) || !validPoints(entry) || totalPoints(entry) === 0)
         return;
     return { name: label, points: clampPoints(entry, low, high) };
 }
@@ -51,8 +59,8 @@ function guard(run, raw, game, scene) {
     const auditLog = [];
     const audit = (field, why) => auditLog.push(field + ' · ' + why);
     const allowed = ['reinforce', 'satellites', 'links', 'newLinks', 'inspirationDelta', ...(game
-            ? ['promote', 'rename', 'notes', 'brewingPool', 'bud', 'reunion', 'nextSeasonMemo']
-            : ['focusStar', 'pressureDelta', 'gmNote', 'recognizedItemId', 'title', 'overview', 'episodes'])];
+            ? ['promote', 'rename', 'notes', 'brewingPool', 'bud', 'reunion', 'nextSeasonMemo', 'personaSignal']
+            : ['focusStar', 'pressureDelta', 'hydDelta', 'resolveLoadIds', 'flagAcuteLoad', 'gmNote', 'recognizedItemId', 'title', 'overview', 'episodes'])];
     for (const field of Object.keys(raw))
         if (!allowed.includes(field))
             audit(field, '此阶段不接收此字段');
@@ -102,8 +110,11 @@ function guard(run, raw, game, scene) {
         const nodeId = resolve(v.host);
         if (!nodeId)
             return '宿主活星未点亮';
-        if (!nodeWord(v.name))
+        const word = nodeWord(v.name);
+        if (!word)
             return '伴星名须为凝练短词（2～5 字优先，≤16 字且无长句标点）';
+        if (isJargonConcept(word))
+            return '星图仅收露缇可感知的日常短词，不录入科研术语、缩写或代号';
         const c = concept(v, 10, 15);
         if (!c)
             return '光谱数值无效';
@@ -134,8 +145,9 @@ function guard(run, raw, game, scene) {
                     else
                         audit('promote.companions', '无效伴星');
                 }
+            const bridge = nodeWord(v.bridgeZh);
             const proposal = { kind: 'promote', satelliteId: sat.id, concept: c,
-                ...(Array.isArray(v.companions) && { companions }), ...(nodeWord(v.bridgeZh) && { bridgeZh: nodeWord(v.bridgeZh) }) };
+                ...(Array.isArray(v.companions) && { companions }), ...(bridge && !isJargonConcept(bridge) && { bridgeZh: bridge }) };
             if (!apply(proposal))
                 return false;
             growth.push(proposal);
@@ -151,6 +163,8 @@ function guard(run, raw, game, scene) {
                 return '起点或终点活星未点亮';
             if (!bridgeZh)
                 return 'bridgeZh 须为凝练短词（2～5 字优先，≤16 字且无长句标点）';
+            if (isJargonConcept(bridgeZh))
+                return '星线连接词仅收露缇可感知的日常短词，不录入科研术语、缩写或代号';
             if (ratio !== undefined && !validRatio(ratio))
                 return '光谱数值无效';
             const link = { from, to, bridgeZh, ...(ratio !== undefined && { points: linkPoints(web, from, to, ratio) }) };
@@ -174,6 +188,17 @@ export function guardSceneSettlement(run, raw, scene) {
         audit('focusStar', '焦点未点亮');
     if (raw.pressureDelta !== undefined && !Number.isFinite(raw.pressureDelta))
         audit('pressureDelta', '需要有限数');
+    if (raw.hydDelta !== undefined && !Number.isFinite(raw.hydDelta))
+        audit('hydDelta', '需要有限数');
+    const ids = new Set(Array.isArray(raw.resolveLoadIds) ? raw.resolveLoadIds : []);
+    const resolveLoadIds = run.unresolvedLoads.filter(load => ids.has(load.id)).map(load => load.id);
+    if (raw.resolveLoadIds !== undefined && (!Array.isArray(raw.resolveLoadIds) || ids.size !== resolveLoadIds.length)) {
+        audit('resolveLoadIds', '仅可化解已有心事');
+    }
+    const flag = raw.flagAcuteLoad;
+    const incident = incidentLoad(run, flag);
+    if (raw.flagAcuteLoad !== undefined && !incident)
+        audit('flagAcuteLoad', '未授权的事件、轮次无效或已有余悸');
     if (raw.gmNote !== undefined && (typeof raw.gmNote !== 'string' || !raw.gmNote.trim()))
         audit('gmNote', '需要非空文字');
     const presented = run.turn?.rules === 'narrative' ? run.turn.presentedItemId : undefined;
@@ -191,7 +216,10 @@ export function guardSceneSettlement(run, raw, scene) {
     }
     if (raw.recognizedItemId !== undefined && !recognizedItemId)
         audit('recognizedItemId', shown ? '此信物已经认识' : '本场未展示此信物');
-    const settlement = { ...common, ...(recognizedItemId && { recognizedItemId }), ...(nodeId && { nodeId }), ...(Number.isFinite(raw.pressureDelta) && { pressureDelta: Number(raw.pressureDelta) }),
+    const settlement = { ...common, ...(recognizedItemId && { recognizedItemId }), ...(nodeId && { nodeId }),
+        ...(Number.isFinite(raw.pressureDelta) && { pressureDelta: clamp(Number(raw.pressureDelta), -10, 12) }),
+        ...(Number.isFinite(raw.hydDelta) && { hydDelta: clamp(Number(raw.hydDelta), -10, 10) }),
+        ...(resolveLoadIds.length && { resolveLoadIds }), ...(incident && { flagAcuteLoad: flag }),
         ...(typeof raw.gmNote === 'string' && raw.gmNote.trim() && { gmNote: raw.gmNote.trim() }) };
     return { settlement, auditLog };
 }
@@ -203,7 +231,7 @@ export function guardSeasonSettlement(game, raw) {
         if (!isObject(v))
             return false;
         const sat = satellite(web, v.satellite ?? v.satelliteId, v.host), label = nodeWord(v.name);
-        if (!label || !sat || sat.catalyst || sat.attachment.kind !== 'star' || !['event', 'review', 'old_dream'].includes(sat.source))
+        if (!label || isJargonConcept(label) || !sat || sat.catalyst || sat.attachment.kind !== 'star' || !['event', 'review', 'old_dream'].includes(sat.source))
             return false;
         if (sat.source === 'review' && !reviewWord(run, label))
             return false;
@@ -266,7 +294,10 @@ export function guardSeasonSettlement(game, raw) {
     }
     if (raw.nextSeasonMemo !== undefined && (typeof raw.nextSeasonMemo !== 'string' || !raw.nextSeasonMemo.trim()))
         audit('nextSeasonMemo', '需要非空文字');
-    const settlement = { ...common, ...(growth.length && { growth }), ...(rename.length && { rename }), ...(notes.length && { notes }),
+    const personaSignal = canProposePersona(run) && isPersonaSignal(raw.personaSignal) ? raw.personaSignal : undefined;
+    if (raw.personaSignal !== undefined && !personaSignal)
+        audit('personaSignal', '倾向无效或本季不适用');
+    const settlement = { ...common, ...(personaSignal && { personaSignal }), ...(growth.length && { growth }), ...(rename.length && { rename }), ...(notes.length && { notes }),
         ...(Array.isArray(raw.brewingPool) && (pool.length || raw.brewingPool.length === 0) && { brewingPool: pool }),
         ...(bud && { bud }), ...(reunion && { reunion }), ...(typeof raw.nextSeasonMemo === 'string' && raw.nextSeasonMemo.trim() && { nextSeasonMemo: raw.nextSeasonMemo.trim() }) };
     return { settlement, auditLog };
