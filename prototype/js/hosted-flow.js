@@ -252,7 +252,7 @@ export function createHostedFlow(L, game) {
     try {
       while (!signal.aborted) {
         const onActivity = activityFor(action);
-        const hide=loading(action,{think:choice?.think,tendency:choice?.tendency});
+        const hide=loading(action,{think:choice?.think});
         let error;
         try {
           return await perform(() => request(signal, fresh, onActivity));

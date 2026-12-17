@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import createPerformance, { meta, touchRegion } from '../prototype/works/lutie/motion/lutie-live.js';
 import { growthProfile, growingPerformance, portraitContact } from '../prototype/js/portrait-growth.js';
+import { EXPRESSIONS } from '../src/game/providers.ts';
+import { commitAction, playScene, startNewRun } from '../src/game/engine-v3.ts';
+import { parseGame } from '../src/game/save-v3.ts';
 
 const work = new URL('../prototype/works/lutie/', import.meta.url);
 const rig = JSON.parse(readFileSync(new URL('slices/rig.json', work)));
@@ -101,10 +104,14 @@ test('canopy, cheek and chest contacts round-trip through a moving, turned portr
 });
 
 test('expression slots have a return path and hidden defaults preserve the reference', () => {
-  assert.equal(meta.states.length, 14);
-  assert.equal(rig.semantics.slots.length, 14);
+  assert.equal(EXPRESSIONS.length, 26);
+  assert.deepEqual(meta.states.slice(0, EXPRESSIONS.length), EXPRESSIONS);
+  assert.equal(meta.states.length, 33);
+  assert.equal(rig.semantics.slots.length, 28);
+  assert.equal(manifest.layers.length, 115);
+  assert.equal(manifest.layers.find(l => l.layerId === 'face_cheek_default').visible, true);
   const extra = manifest.layers.filter(l => l.layerId.startsWith('expr_'));
-  assert.equal(extra.length, 33);
+  assert.equal(extra.length, 65);
   assert.ok(extra.every(l => !l.visible));
   for (const s of rig.semantics.slots) {
     for (const from of s.states) for (const to of s.states) {
@@ -113,14 +120,29 @@ test('expression slots have a return path and hidden defaults preserve the refer
   }
 });
 
+test('saved scenes keep the original expression keys and the new Writer cues', () => {
+  const legacy = ['calm', 'happy', 'sparkle', 'curious', 'squeeze', 'yummy', 'puzzled',
+    'dizzy', 'shock', 'teary', 'drowsy', 'blank', 'overload', 'hollow'];
+  const additions = ['pout', 'deadpan', 'serious', 'huff', 'weary', 'closed', 'gentle', 'shy', 'sleepy', 'wink',
+    'humble', 'sheepish'];
+  const scene = playScene(commitAction(startNewRun(), { kind:'room', room:'pool' }));
+  for (const expression of [...legacy, ...additions]) {
+    scene.run.turn.script.beats[0].expression = expression;
+    const restored = parseGame(JSON.stringify(scene));
+    assert.equal(restored?.run.turn.script.beats[0].expression, expression);
+  }
+});
+
 test('eye lashes and expression eyes keep translucent peek-through above the sidelocks', () => {
   const settings = new Map(rig.layerSettings.map(s => [s.layerId, s]));
-  for (const id of ['lash_up_r', 'lash_up_l', 'expr_sparkle_lash', 'expr_eyes_happy', 'expr_eyes_squeeze', 'expr_blink_lashes']) {
+  for (const id of ['lash_up_r', 'lash_up_l', 'expr_sparkle_lash', 'expr_eyes_happy', 'expr_eyes_squeeze', 'expr_blink_lashes',
+    'expr_eyes_closed_serene', 'expr_eyes_closed_chill', 'expr_eyes_squeeze_cry']) {
     const s = settings.get(id);
     assert.equal(s?.peekAfter, 'sidelock_tip_l', id);
     assert.ok(s?.peekOpacity >= 0.5, id);
   }
-  for (const id of ['expr_eyes_blank', 'expr_eyes_worried', 'expr_eyes_dizzy', 'expr_eyes_teary', 'expr_eyes_shock', 'expr_eyes_wet']) {
+  for (const id of ['expr_eyes_blank', 'expr_eyes_worried', 'expr_eyes_dizzy', 'expr_eyes_teary', 'expr_eyes_shock', 'expr_eyes_wet',
+    'expr_eyes_serious_flat', 'expr_eyes_drowsy', 'expr_eyes_serious_bite', 'expr_eyes_jitome_flat']) {
     const s = settings.get(id);
     assert.equal(s?.peekAfter, 'sidelock_tip_l', id);
     assert.ok(s?.peekOpacity > 0 && s?.peekOpacity <= 0.24, id);
@@ -143,7 +165,7 @@ test('both head axes carry every facial painting, including the travelling blink
     const d = deltas[pose];
     return [0, 1].map(axis => d[col * 2 + axis] * (1 - t) + d[col * 2 + 2 + axis] * t);
   }
-  for (const l of manifest.layers.filter(l => /^expr_(eyes_|sparkle_)/.test(l.layerId))) {
+  for (const l of manifest.layers.filter(l => /^expr_(eyes_|lash_|sparkle_)/.test(l.layerId))) {
     for (const pose of [0, 1, 2, 3, 5, 6, 7, 8]) for (const x of [745, 765, 901, 942]) {
       const [ax, ay] = atEye('expr_blink_lashes', pose, x), [bx, by] = atEye(l.layerId, pose, x);
       assert.ok(Math.hypot(bx - ax, by - ay) < .25, l.layerId);
@@ -159,7 +181,8 @@ test('a held diagonal gaze turns the face and a blink keeps that same turn on th
     assert.ok(look.headYaw * direction > .9 && look.headPitch * -direction > .9);
     driver.trigger('blink');
     const closing = run(50, pointer);
-    assert.ok(closing.clipPolygons[0].followMorph);
+    assert.equal(closing.clipTo.iris_r, 'eye_white_r');
+    assert.ok(closing.deform.eye_white_r.field(.5, .1, 754, 593)[1] > 0);
     assert.ok(Math.abs(closing.parameters.headYaw - look.headYaw) < .03);
     const center = run(1500, { ...pointer, nx: 0, ny: 0 }).parameters;
     assert.ok(Math.abs(center.headYaw) < .02 && Math.abs(center.headPitch) < .02);
@@ -191,11 +214,13 @@ test('layered eyes blink under a traveling lid', () => {
     run(20);
     driver.trigger('blink');
     const half = run(50);
-    assert.equal(half.clipPolygons.length, name === 'calm' ? 1 : 0);
+    assert.equal(half.clipPolygons.length, 0);
     const iris = name === 'calm' ? 'iris_r' : 'expr_sparkle_iris';
     assert.equal(half.deform[iris], undefined);
-    if (name === 'calm') assert.ok(half.clipPolygons[0].layers.includes(iris));
-    else assert.ok(half.deform.expr_sparkle_white.field(.3, .4, 752, 605)[1] > 15);
+    if (name === 'calm') {
+      assert.ok(half.deform.eye_white_r.field(.5, .1, 754, 593)[1] > 15);
+      assert.ok(half.deform.eye_white_r.field(.5, .95, 754, 660)[1] < -4);
+    } else assert.ok(half.deform.expr_sparkle_white.field(.3, .4, 752, 605)[1] > 15);
     const pose = run(50);
     assert.equal(pose.slots.eye_closure, 'on');
     assert.equal(pose.opacity.expr_blink_lashes, 1);
@@ -254,7 +279,10 @@ test('a blink bridges to the four-part star eye, which tracks relative to the so
   const right = run(600, { inside: true, nx: 1, ny: 0 }).bones.expr_sparkle_iris_ctrl;
   assert.ok(right.y - left.y > 12);
   driver.setState('deep');
-  assert.equal(run(500).slots.brow_expr, 'flat');
+  const sleepy = run(500);
+  assert.equal(sleepy.slots.brow_expr, 'drowsy');
+  assert.equal(sleepy.slots.eye_expr, 'drowsy');
+  assert.equal(sleepy.slots.mouth_drowsy_o, 'on');
 });
 
 test('single paintings stay intact through a requested blink, dryness and the idle blink deadline', () => {
@@ -337,12 +365,14 @@ test('brows keep their current ink and contour when a half-finished transition i
   const { driver, run } = harness();
   run(10); driver.setState('curious');
   const mid = run(110), w = mid.slotMix.brow_expr;
-  assert.ok(w.live > .4 && w.worried > .4);
-  assert.ok(mid.deform.brow_r.field(0, 0, 714, 590)[0] > 15);
-  assert.ok(mid.deform.expr_brow_worried.field(0, 0, 763, 573)[0] < -15);
+  assert.ok(w.live > .4 && w.question > .4);
+  const from = mid.deform.brow_r.field(0, 0, 714, 590);
+  const to = mid.deform.expr_brow_question.field(0, 0, 732, 551);
+  assert.ok(from[1] < -15 && to[1] > 15);
+  assert.ok(Math.hypot(714 + from[0] - 732 - to[0], 590 + from[1] - 551 - to[1]) < .01);
   driver.setState('teary');
   const redirected = run(10).slotMix.brow_expr;
-  assert.ok(Math.abs(redirected.live - w.live) < .02 && Math.abs(redirected.worried - w.worried) < .02);
+  assert.ok(Math.abs(redirected.live - w.live) < .02 && Math.abs(redirected.question - w.question) < .02);
   assert.ok(redirected.sad > 0);
   const settled = run(350);
   assert.equal(settled.slots.brow_expr, 'sad');
@@ -355,7 +385,7 @@ test('shared eyes, a startled cut and closed artwork have distinct transitions',
   driver.setState('curious');
   for (let t = 0; t < 350; t += 10) {
     const p = run(10);
-    assert.equal(p.slots.brow_expr, 'worried');
+    assert.equal(p.slots.brow_expr, 'question');
     assert.equal(p.clipPolygons.length, 0);
     assert.equal(p.slots.eye_closure, undefined);
   }
@@ -403,7 +433,7 @@ test('leaving the research expression releases its forehead shadow down to the c
   assert.ok(run(1500).opacity.expr_fx_strain > .33);
 });
 
-test('held touches expire back to the current scene; C08 keeps normal expression unless hollow is explicit', () => {
+test('a held pat respects distress, and a playful pat expires back to the current scene', () => {
   const { driver, run } = harness();
   driver.setState('teary');
   assert.equal(run(400).slots.eye_expr, 'teary');
@@ -411,14 +441,100 @@ test('held touches expire back to the current scene; C08 keeps normal expression
   assert.equal(touchRegion(940, 630), 'poke_cheek');
   assert.equal(touchRegion(1350, 920), 'tap');
   const pat = { x: 830, y: 185, nx: 0, ny: -.8, inside: true, down: true };
+  assert.equal(run(1100, pat).slots.eye_expr, 'teary');
+  driver.setState('calm');
+  run(500);
   assert.equal(run(1100, pat).slots.eye_expr, 'squeeze');
-  assert.equal(run(3500).slots.eye_expr, 'teary');
+  assert.equal(run(3500).slots.eye_expr, 'live');
+  driver.setState('teary');
   driver.trigger('vitals', { cycle: 8, hyd: 18, press: 60 });
   assert.equal(run(500).slots.eye_expr, 'teary');
   driver.setState('hollow');
   assert.equal(run(500).slots.eye_expr, 'blank');
   driver.setState('teary');
   assert.equal(run(500).slots.eye_expr, 'teary');
+});
+
+test('painted eyes close under the travelling seam and return to their own ink', () => {
+  for (const name of ['serious', 'drowsy', 'huff', 'sleepy', 'deadpan']) {
+    const { driver, run } = harness();
+    driver.setState(name);
+    const eye = run(20).slots.eye_expr;
+    driver.trigger('blink');
+    const mid = run(50);
+    assert.deepEqual(mid.clipPolygons[0].layers, ['expr_eyes_' + eye]);
+    assert.ok(mid.deform['expr_lash_' + eye]);
+    assert.equal(mid.slots.eye_closure, undefined);
+    const shut = run(50);
+    assert.equal(shut.opacity['expr_eyes_' + eye], 0);
+    assert.equal(shut.opacity.expr_blink_lashes, 1);
+    const open = run(200);
+    assert.equal(open.slots.eye_expr, eye);
+    assert.equal(open.slots.eye_closure, undefined);
+  }
+});
+
+test('wink keeps one eye tracking, gentle lifts both lower lids, and heart follows iris occlusion', () => {
+  const { driver, run } = harness();
+  driver.setState('wink');
+  const left = run(500, { inside: true, nx: -1, ny: 0 });
+  const right = run(500, { inside: true, nx: 1, ny: 0 });
+  assert.equal(right.opacity.iris_l, 0);
+  assert.equal(right.opacity.iris_r ?? 1, 1);
+  assert.ok(right.bones.iris_r.y > left.bones.iris_r.y + 8);
+  assert.deepEqual(right.slotMix.eye_expr, {live: 1, happy: 1});
+  assert.ok(right.clipPolygons.find(c => c.layers.includes('expr_eyes_happy')).points.every(([x]) => x >= 844));
+  driver.setState('gentle');
+  const gentle = run(700);
+  assert.equal(gentle.slotMix, undefined);
+  assert.ok(gentle.deform.lash_low_l.field(0, 0, 934, 650)[1] < -8);
+  driver.setState('heart');
+  const active = run(700);
+  assert.equal(active.slots.fx_eye_heart, 'on');
+  driver.trigger('blink');
+  const closing = run(50), closed = run(50), opening = run(70), reopened = run(100);
+  for (const side of ['r', 'l']) {
+    const id = 'expr_fx_eye_heart_' + side;
+    assert.equal(rig.bindings.find(b => b.layerId === id).boneId, 'iris_' + side);
+    assert.equal(rig.layerSettings.find(s => s.layerId === id).clipTo, 'eye_white_' + side);
+    for (const pose of [active, closing, closed, opening, reopened]) {
+      assert.equal(pose.clipTo['iris_' + side], 'eye_white_' + side);
+      assert.equal(pose.clipTo['highlight_' + side], 'eye_white_' + side);
+      assert.equal(pose.clipTo[id], undefined);
+      assert.equal(pose.clipPolygons.length, 0);
+    }
+    assert.equal(closed.opacity[id], 0);
+  }
+  driver.setState('blank');
+  assert.equal(run(800).slots.fx_eye_heart, undefined);
+});
+
+test('cheek warmth responds to blush, fatigue and vitals and returns after a held reaction', () => {
+  const { driver, run } = harness();
+  driver.setState('drowsy');
+  assert.ok(run(500).opacity.face_cheek_default > .95);
+  driver.setState('weary');
+  const weary = run(900);
+  assert.equal(weary.slots.eye_expr, 'drowsy');
+  assert.equal(weary.slots.brow_expr, 'sad');
+  assert.ok(Math.abs(weary.opacity.face_cheek_default - .25) < .01);
+  // A scripted overload can arrive before the next pressure reading.
+  driver.setState('overload');
+  assert.ok(Math.abs(run(900).opacity.face_cheek_default - .30) < .01);
+  driver.setState('calm');
+  driver.trigger('expr', {name:'shy', holdMs:1200});
+  const shy = run(850);
+  assert.equal(shy.slots.face_blush_hatch, 'on');
+  assert.equal(shy.slots.face_blush, undefined);
+  assert.ok(shy.opacity.face_cheek_default < .11);
+  assert.equal(shy.opacity.lid_low_r, 0);
+  assert.equal(shy.opacity.lid_low_l, 0);
+  assert.equal(shy.opacity.lash_low_l, undefined);
+  assert.ok(run(1250).opacity.face_cheek_default > .99);
+  for (const vitals of [{hyd:0}, {press:100}, {cycle:8}]) {
+    driver.trigger('vitals', {hyd:100, press:0, cycle:1, ...vitals});
+    assert.ok(run(900).opacity.face_cheek_default < .31);
+  }
 });
 
 test('speech alternates mouth shapes and stops on the base mouth after release', () => {
@@ -528,7 +644,7 @@ test('skipping a beat, reduced motion and explicit hollow suppress one-shot body
   }
 });
 
-test('active greeting waves gently underwater, supports glass/shy styles, and acknowledges a prompt reply tap', () => {
+test('a greeting tap preserves the face and only an explicit glass greeting raises the palm', () => {
   const wave = harness(16);
   wave.run(200);
   const sumL = (pose) => pose.bones.upper_arm_l.rotation + pose.bones.forearm_l.rotation + pose.bones.hand_l.rotation;
@@ -544,16 +660,79 @@ test('active greeting waves gently underwater, supports glass/shy styles, and ac
   assert.ok(maxTotal - minTotal > 15 && maxTotal - minTotal < 55, `wave total swing ${maxTotal - minTotal}`);
   assert.notEqual(before, minTotal);
 
-  // Prompt tap during the 3.4 s window completes mutual acknowledgement into warm squeeze-smile
   wave.driver.trigger('tap', { x: 840, y: 760 });
-  const acked = wave.run(320);
-  assert.equal(acked.slots.eye_expr, 'squeeze');
+  assert.equal(wave.run(200).slots.eye_expr, 'happy');
 
   // Glass greeting raises the observation-glass palm
   const glass = harness(16);
   glass.run(100);
   glass.driver.trigger('greet', { style: 'glass' });
   assert.ok(glass.run(1300).opacity.arm_r_glass_hand > 0.7);
+});
+
+test('a tap gathers and lifts like a smaller bounce, with the upper lid and eye mask moving together', () => {
+  const tap = harness(), bounce = harness(), idle = harness();
+  for (const h of [tap, bounce, idle]) h.run(600);
+  tap.driver.trigger('tap');
+  bounce.driver.trigger('expr', { name:'calm', body:'bounce' });
+  const gather = tap.run(90).bones.root.y - idle.run(90).bones.root.y;
+  assert.ok(gather > 4);
+  const pose = tap.run(180);
+  const baseline = idle.run(180).bones.root.y;
+  const full = bounce.run(270).bones.root.y - baseline;
+  assert.ok(Math.abs(pose.bones.root.y - baseline - .8 * full) < .1);
+  const lash = pose.deform.lash_up_r.field(.5, .2, 758, 584)[1];
+  assert.ok(lash < -3 && lash > -7);
+  assert.equal(pose.deform.eye_white_r.field(.5, 0, 758, 585)[1], lash);
+  tap.driver.trigger('blink');
+  assert.equal(tap.run(100).opacity.iris_r, 0);
+  assert.equal(tap.run(350).deform.lash_up_r.field(.5, .2, 758, 584)[1], 0);
+});
+
+test('ordinary taps lift the body without replacing expressions or leaving a delayed reaction', () => {
+  const tapped = harness(), idle = harness();
+  for (const h of [tapped, idle]) {
+    h.driver.setState('teary');
+    h.run(600);
+  }
+  tapped.driver.trigger('tap');
+  const bounced = tapped.run(350);
+  assert.ok(bounced.bones.root.y < idle.run(350).bones.root.y - 12);
+  assert.equal(bounced.slots.eye_expr, 'teary');
+  tapped.driver.trigger('tap');
+  tapped.run(20);
+  tapped.driver.trigger('expr', { name:'puzzled' });
+  const reply = tapped.run(1100);
+  assert.equal(reply.slots.eye_expr, 'worried');
+  assert.equal(reply.opacity.arm_r_glass_hand, 0);
+});
+
+test('only idle glass input accepts holds, and shore and new expressions release the hand', () => {
+  const {driver, run} = harness(16);
+  const hold = {inside:true, x:840, y:1050, nx:0, ny:0, down:true};
+  driver.trigger('fx', {hostPointer:true, hoverGlass:false});
+  assert.equal(run(1400, hold).opacity.arm_r_glass_hand, 0);
+  driver.trigger('glass_touch', {active:true});
+  assert.ok(run(900).opacity.arm_r_glass_hand > .85);
+  driver.trigger('expr', {name:'pout'});
+  assert.equal(run(900).opacity.arm_r_glass_hand, 0);
+  driver.setState('calm');
+  driver.trigger('fx', {hoverGlass:true});
+  assert.ok(run(1400, hold).opacity.arm_r_glass_hand > .85);
+  driver.trigger('greet', {style:'wave'});
+  assert.notEqual(run(400, hold).slots.eye_expr, 'happy');
+  driver.trigger('expr', {name:'gentle'});
+  assert.equal(run(1200, hold).opacity.arm_r_glass_hand, 0);
+  run(50);
+  assert.ok(run(1400, hold).opacity.arm_r_glass_hand > .85);
+  driver.trigger('fx', {glassAvailable:false});
+  assert.equal(run(16, hold).opacity.arm_r_glass_hand, 0);
+  driver.trigger('glass_touch', {active:true});
+  driver.trigger('greet', {style:'glass', allowGlass:true});
+  driver.trigger('tap');
+  run(300, hold);
+  driver.trigger('tap');
+  assert.equal(run(1500, hold).opacity.arm_r_glass_hand, 0);
 });
 
 test('thinking idle distinguishes calm, excited and sad postures and releases cleanly on expression reply', () => {

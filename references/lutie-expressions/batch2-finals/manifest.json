@@ -1,0 +1,584 @@
+{
+  "alignedFaceCenter" : [
+    384,
+    384
+  ],
+  "alignedFaceRect" : [
+    32,
+    42,
+    704,
+    684
+  ],
+  "canvas" : [
+    768,
+    768
+  ],
+  "count" : 18,
+  "items" : [
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "eye",
+        "brow",
+        "mouth"
+      ],
+      "file" : "01_serious_flat.png",
+      "id" : "01_serious_flat",
+      "label" : "01 冷静严肃眼",
+      "note" : "微压平视不拟合 + 平眉平嘴",
+      "scope" : "full",
+      "source" : "1797434253673-o31jyhois88.png",
+      "sourceCell" : 2,
+      "sourceFaceBBox" : [
+        43,
+        42,
+        593,
+        583
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.1801999999999999
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "eye",
+        "brow",
+        "mouth"
+      ],
+      "file" : "02_drowsy.png",
+      "id" : "02_drowsy",
+      "label" : "02 水光犯困（重绘）",
+      "note" : "柔垂睡眼+呼吸嘴（通吃倦累）",
+      "scope" : "full",
+      "source" : "1797434253673-o31jyhois88.png",
+      "sourceCell" : 4,
+      "sourceFaceBBox" : [
+        54,
+        42,
+        592,
+        583
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.1812
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "eye",
+        "brow",
+        "mouth"
+      ],
+      "file" : "03_closed_serene.png",
+      "id" : "03_closed_serene",
+      "label" : "03 静谧闭眼",
+      "note" : "优雅下垂长睫 + 温柔浅笑嘴",
+      "scope" : "full",
+      "source" : "1797434253673-o31jyhois88.png",
+      "sourceCell" : 6,
+      "sourceFaceBBox" : [
+        34,
+        42,
+        592,
+        583
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.1812
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "eye",
+        "brow"
+      ],
+      "file" : "04_jitome_aqua.png",
+      "id" : "04_jitome_aqua",
+      "label" : "04 水光轻盯",
+      "note" : "保留环瞳的半平直吐槽盯",
+      "scope" : "full",
+      "source" : "1797435374764-4bsjkee1doh.png",
+      "sourceCell" : 1,
+      "sourceFaceBBox" : [
+        49,
+        18,
+        597,
+        576
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.1834
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "eye",
+        "brow",
+        "mouth"
+      ],
+      "file" : "05_serious_bite.png",
+      "id" : "05_serious_bite",
+      "label" : "05 严肃咬唇",
+      "note" : "聚焦严肃眼 + 认真眉 + 轻咬嘴",
+      "scope" : "full",
+      "source" : "1797435374764-4bsjkee1doh.png",
+      "sourceCell" : 2,
+      "sourceFaceBBox" : [
+        45,
+        18,
+        594,
+        576
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.1862999999999999
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "eye",
+        "brow"
+      ],
+      "file" : "06_closed_chill.png",
+      "id" : "06_closed_chill",
+      "label" : "06 水平眯线闭眼",
+      "note" : "一字惬意眯线笑",
+      "scope" : "full",
+      "source" : "1797435374764-4bsjkee1doh.png",
+      "sourceCell" : 3,
+      "sourceFaceBBox" : [
+        39,
+        18,
+        590,
+        576
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.1903999999999999
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "eye",
+        "brow",
+        "mouth"
+      ],
+      "file" : "07_sleepy_slit.png",
+      "id" : "07_sleepy_slit",
+      "label" : "07 极困细缝",
+      "note" : "透蓝光细缝 + 圆粉嘴 huh",
+      "scope" : "full",
+      "source" : "1797435374764-4bsjkee1doh.png",
+      "sourceCell" : 4,
+      "sourceFaceBBox" : [
+        50,
+        18,
+        593,
+        576
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.1873
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "eye",
+        "brow"
+      ],
+      "file" : "08_jitome_flat.png",
+      "id" : "08_jitome_flat",
+      "label" : "08 平涂盯——",
+      "note" : "正宗内部平涂无高光盯眼",
+      "scope" : "full",
+      "source" : "Gemini_Generated_Image_7d94d8ad321d392a.jpeg",
+      "sourceCell" : 1,
+      "sourceFaceBBox" : [
+        88,
+        112,
+        1874,
+        1824
+      ],
+      "sourceGrid" : 1,
+      "uniformScale" : 0.37530000000000002
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "eye",
+        "brow"
+      ],
+      "file" : "09_comic_circle.png",
+      "id" : "09_comic_circle",
+      "label" : "09 漫符圆圈呆眼",
+      "note" : "大脑宕机空心圆圈眼",
+      "scope" : "full",
+      "source" : "1797436003195-d4jf9ct0liu.png",
+      "sourceCell" : 3,
+      "sourceFaceBBox" : [
+        40,
+        60,
+        585,
+        564
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.2081
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "eye",
+        "brow",
+        "mouth"
+      ],
+      "file" : "10_comic_squeeze_cry.png",
+      "id" : "10_comic_squeeze_cry",
+      "label" : "10 含泪 >< + 慌张嘴",
+      "note" : "泪珠挤眼 + 大波浪慌张张口",
+      "scope" : "full",
+      "source" : "1797436003195-d4jf9ct0liu.png",
+      "sourceCell" : 6,
+      "sourceFaceBBox" : [
+        40,
+        56,
+        585,
+        563
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.2092000000000001
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "eye",
+        "brow"
+      ],
+      "file" : "11_comic_dot.png",
+      "id" : "11_comic_dot",
+      "label" : "11 石化豆豆眼",
+      "note" : "Q 萌豆豆呆眼",
+      "scope" : "full",
+      "source" : "1797436003195-d4jf9ct0liu.png",
+      "sourceCell" : 7,
+      "sourceFaceBBox" : [
+        60,
+        52,
+        585,
+        561
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.2113
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "mouth"
+      ],
+      "file" : "12_part_mouth_awawa.png",
+      "id" : "12_part_mouth_awawa",
+      "label" : "12 仅取 awawa 嘴",
+      "note" : "粉波浪慌张嘴（腮红走代码拟合）",
+      "scope" : "partial",
+      "source" : "1797435374764-4bsjkee1doh.png",
+      "sourceCell" : 7,
+      "sourceFaceBBox" : [
+        51,
+        16,
+        594,
+        573
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.1895
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "mouth"
+      ],
+      "file" : "13_part_mouth_laugh.png",
+      "id" : "13_part_mouth_laugh",
+      "label" : "13 仅取轻笑小口",
+      "note" : "小巧圆润开口笑（Wink走单眼眨）",
+      "scope" : "partial",
+      "source" : "1797435374764-4bsjkee1doh.png",
+      "sourceCell" : 8,
+      "sourceFaceBBox" : [
+        46,
+        18,
+        589,
+        573
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.1944999999999999
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "brow",
+        "mouth"
+      ],
+      "file" : "14_part_brow_q_chu.png",
+      "id" : "14_part_brow_q_chu",
+      "label" : "14 疑问眉 + 3 嘟嘴",
+      "note" : "稀缺疑问高低眉 + 吹气 3 字嘴",
+      "scope" : "partial",
+      "source" : "1797435374764-4bsjkee1doh.png",
+      "sourceCell" : 9,
+      "sourceFaceBBox" : [
+        36,
+        18,
+        597,
+        573
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.1865000000000001
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "mouth"
+      ],
+      "file" : "15_part_mouth_pout.png",
+      "id" : "15_part_mouth_pout",
+      "label" : "15 仅取气鼓鼓嘴",
+      "note" : "正宗 -( 鼓腮气鼓鼓嘴",
+      "scope" : "partial",
+      "source" : "1797434034375-myvwkqvsjvd.png",
+      "sourceCell" : 3,
+      "sourceFaceBBox" : [
+        21,
+        18,
+        621,
+        622
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.1167
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "mouth"
+      ],
+      "file" : "16_part_mouth_drool.png",
+      "id" : "16_part_mouth_drool",
+      "label" : "16 仅取流口水嘴",
+      "note" : "馋嘴晶亮小口水嘴",
+      "scope" : "partial",
+      "source" : "1797436003195-d4jf9ct0liu.png",
+      "sourceCell" : 4,
+      "sourceFaceBBox" : [
+        60,
+        56,
+        585,
+        563
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.2092000000000001
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "fx_eye_heart"
+      ],
+      "file" : "17_part_fx_eye_heart.png",
+      "id" : "17_part_fx_eye_heart",
+      "label" : "17 仅取瞳孔爱心",
+      "note" : "爱心贴片叠进 live 活眼追踪",
+      "scope" : "partial",
+      "source" : "1797436003195-d4jf9ct0liu.png",
+      "sourceCell" : 5,
+      "sourceFaceBBox" : [
+        50,
+        56,
+        585,
+        563
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.2092000000000001
+    },
+    {
+      "alignedFaceRect" : [
+        32,
+        42,
+        704,
+        684
+      ],
+      "canvas" : [
+        768,
+        768
+      ],
+      "extract" : [
+        "mouth"
+      ],
+      "file" : "18_part_mouth_cat.png",
+      "id" : "18_part_mouth_cat",
+      "label" : "18 仅取饱满 ω 嘴",
+      "note" : "软萌猫嘴（眼已有 happy）",
+      "scope" : "partial",
+      "source" : "1797436003195-d4jf9ct0liu.png",
+      "sourceCell" : 9,
+      "sourceFaceBBox" : [
+        40,
+        51,
+        585,
+        562
+      ],
+      "sourceGrid" : 3,
+      "uniformScale" : 1.2102999999999999
+    }
+  ],
+  "proceduralNotes" : [
+    "blush_hatch: generated\/rendered procedurally for clean transparent overlay",
+    "gentle_smile_eyes: fitted procedurally on live eyes with subtle lower-lid lift + existing smile mouth",
+    "wink: driven by independent single-eye blink on live eyes",
+    "weary: composed from 02_drowsy eyes + existing sad\/worried brows"
+  ],
+  "scaleRelativeToBase384" : 2
+}

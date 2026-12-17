@@ -34,6 +34,18 @@ export const EXPRESSIONS = [
   'blank',
   'overload',
   'hollow',
+  'pout',
+  'deadpan',
+  'serious',
+  'huff',
+  'weary',
+  'closed',
+  'gentle',
+  'shy',
+  'sleepy',
+  'wink',
+  'humble',
+  'sheepish',
 ] as const;
 export const BODY_CUES = [
   'rest',
@@ -76,13 +88,33 @@ export interface Beat {
   name?: string;
   silhouette?: GuestSilhouetteState;
   text: string;
-  expression: (typeof EXPRESSIONS)[number];
+  // Performance channels belong to Lutie, even when another character speaks.
+  // An omitted face holds across beats. An explicit 'calm' ends that hold.
+  expression?: (typeof EXPRESSIONS)[number];
   body?: (typeof BODY_CUES)[number];
   glow?: string;
   pulse?: boolean;
   glassTouch?: boolean | { active: boolean; press?: number };
   choices?: Choice[];
 }
+
+// Resolve from the script so loading, skipping and replay agree with linear playback.
+export function lutiePerformance(beats: readonly Omit<Beat, 'choices'>[], at: number) {
+  const beat = beats[at];
+  let { expression, glow } = beat;
+  for (let i = at - 1; i >= 0 && (!expression || !glow); i--) {
+    expression ??= beats[i].expression;
+    const previousGlow = beats[i].glow;
+    if (previousGlow !== 'pulse' && previousGlow !== 'flicker') glow ??= previousGlow;
+  }
+  const { speaker, body } = beat;
+  // A reply written on the other person's line lands when that line finishes.
+  if ((speaker === 'yuma' || speaker === 'npc') && (body === 'nod' || body === 'shake')) {
+    return { expression, glow, afterLine: body };
+  }
+  return { expression, glow, body };
+}
+
 export function validBeat(value: unknown): value is Omit<Beat, 'choices'> & { choices?: unknown } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const b = value as Partial<Beat>;
@@ -90,7 +122,7 @@ export function validBeat(value: unknown): value is Omit<Beat, 'choices'> & { ch
   return typeof b.text === 'string' && !!b.text.trim() && ['inner', 'yuma', 'lutie', 'npc'].includes(b.speaker ?? '') &&
     (b.name === undefined || (typeof b.name === 'string' && !!b.name.trim() && [...b.name.trim()].length <= 24)) &&
     (b.silhouette === undefined || GUEST_SILHOUETTE_STATES.includes(b.silhouette)) &&
-    !!b.expression && EXPRESSIONS.includes(b.expression) && (b.body === undefined || BODY_CUES.includes(b.body)) &&
+    (b.expression === undefined || EXPRESSIONS.includes(b.expression)) && (b.body === undefined || BODY_CUES.includes(b.body)) &&
     (b.glow === undefined || typeof b.glow === 'string') && (b.pulse === undefined || typeof b.pulse === 'boolean') &&
     (touch === undefined || typeof touch === 'boolean' || (!!touch && typeof touch === 'object' && !Array.isArray(touch) &&
       typeof touch.active === 'boolean' && (touch.press === undefined || Number.isFinite(touch.press))));

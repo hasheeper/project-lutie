@@ -132,7 +132,7 @@ const scripts = {
                         label: '把床头灯调暗一点', hint: '光 · 夜灯', nodeId: 'light',
                         snapshotQuote: '……暗下去，就轮到我亮了。', effects: [{ kind: 'light', nodeId: 'light' }],
                         then: [
-                            { speaker: 'inner', text: '灯丝暗下去，枕边还映着一点她的颜色。', expression: 'calm' },
+                            { speaker: 'inner', text: '灯丝暗下去，枕边还映着一点她的颜色。' },
                             { speaker: 'lutie', text: '……暗下去，就轮到我亮了。', expression: 'sparkle', glow: 'soft' },
                         ],
                     },
@@ -221,8 +221,7 @@ const scripts = {
         ],
         close: [
             {
-                speaker: 'yuma', text: '差不多该回水里泡一泡了，明天晚上咱们接着看下一页。',
-                expression: 'calm', body: 'rest', glow: 'steady',
+                speaker: 'yuma', text: '差不多该回水里泡一泡了，明天晚上咱们接着看下一页。', body: 'pause',
             },
         ],
         journal: { entry: '请她上岸在客厅待了二十分钟。送她回亲水台时，她扶着门框回头看了一眼还亮着灯的沙发。' },

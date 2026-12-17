@@ -68,7 +68,7 @@ function effect(v) {
 function line(v) {
     if (!record(v) || !str(v.text) || !v.text.trim() || !['inner', 'yuma', 'lutie'].includes(String(v.speaker)))
         return false;
-    if (!EXPRESSIONS.some((x) => x === v.expression) || !opt(v.body, (b) => BODY_CUES.some((x) => x === b)))
+    if (!opt(v.expression, (e) => EXPRESSIONS.some((x) => x === e)) || !opt(v.body, (b) => BODY_CUES.some((x) => x === b)))
         return false;
     const glass = v.glassTouch;
     return (opt(v.glow, str) &&

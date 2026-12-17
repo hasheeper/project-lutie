@@ -51,6 +51,14 @@ function mergeCueJson(target, raw) {
     }
     catch { /* A performance cue is optional. */ }
 }
+// Older writers emitted <cue> or put the performance directly on <beat>.
+const cueTag = /<(lutie_cue|cue)(?=[\s/>])([^>]*?)(?:\/>|>([\s\S]*?)<\/\1\s*>)/gi;
+function readCue(match) {
+    const cue = parseTagAttrs(match[2]);
+    if (match[3])
+        mergeCueJson(cue, match[3]);
+    return cue;
+}
 export function normalizeBeat(attrs, text) {
     const speaker = member(['inner', 'yuma', 'lutie', 'npc'], attrs.speaker);
     if (!speaker || !text.trim())
@@ -58,16 +66,18 @@ export function normalizeBeat(attrs, text) {
     const rawName = (attrs.name ?? attrs.npc ?? '').trim();
     const name = speaker === 'npc' ? ([...(rawName || '来客')].slice(0, 24).join('')) : undefined;
     const silhouette = member(GUEST_SILHOUETTE_STATES, attrs.silhouette ?? attrs.guest);
-    const body = member(BODY_CUES, attrs.body), glow = member(beatGlows, attrs.glow);
+    const body = member(BODY_CUES, attrs.body);
+    const glow = member(beatGlows, attrs.glow);
+    const expression = member(EXPRESSIONS, attrs.expr ?? attrs.expression);
     const glass = attrs.glass ?? attrs.glasstouch;
     return { speaker, ...(name && { name }), ...(silhouette && { silhouette }), text: text.trim(),
-        expression: member(EXPRESSIONS, attrs.expr ?? attrs.expression) ?? 'calm',
+        ...(expression && { expression }),
         ...(body && { body }), ...(glow && { glow }),
         ...(['true', 'false'].includes(attrs.pulse) && { pulse: attrs.pulse === 'true' }),
         ...(['true', 'false'].includes(glass) && { glassTouch: glass === 'true' }) };
 }
 export function parseWhisper(text) {
-    const cueMatch = /<cue(?=[\s/>])([^>]*?)(?:\/>|>([\s\S]*?)<\/cue\s*>)/i.exec(text);
+    const cueMatch = text.matchAll(cueTag).next().value;
     const openCount = [...text.matchAll(/<lutie\s*>/gi)].length;
     const closeCount = [...text.matchAll(/<\/lutie\s*>/gi)].length;
     const lutieBlocks = [...text.matchAll(/<lutie\s*>([\s\S]*?)<\/lutie\s*>/gi)]
@@ -83,20 +93,15 @@ export function parseWhisper(text) {
     if (!body && cueMatch && !/<\/?lutie\b/i.test(text)) {
         const bare = text
             .replace(/<exp-think\b[^>]*>[\s\S]*?<\/exp-think\s*>/gi, '')
-            .replace(/<cue(?=[\s/>])[^>]*?(?:\/>|>[\s\S]*?<\/cue\s*>)/gi, '')
+            .replace(cueTag, '')
             .trim();
-        if (bare && !/<\/?(?:lutie|cue|think|exp-think|beat)\b|[<>]/i.test(bare))
+        if (bare && !/[<>]/.test(bare))
             body = bare;
     }
-    const badTag = /<\/?(?:lutie|cue|think|exp-think|beat)\b/i;
+    const badTag = /<\/?(?:lutie|lutie_cue|cue|think|exp-think|beat)\b/i;
     if (!body || badTag.test(body) || (followUp && badTag.test(followUp)))
         throw new SyntaxError('低语正文缺失或损坏。');
-    const cue = {};
-    if (cueMatch) {
-        Object.assign(cue, parseTagAttrs(cueMatch[1]));
-        if (cueMatch[2])
-            mergeCueJson(cue, cueMatch[2]);
-    }
+    const cue = cueMatch ? readCue(cueMatch) : {};
     const movement = member(BODY_CUES, cue.body);
     const glass = cue.glass ?? cue.glasstouch;
     return {
@@ -182,18 +187,18 @@ export function parseWriterTurn(text, opening = false, hosted = false, allowGlas
         throw new SyntaxError('缺少正文');
     const beats = [...source.matchAll(/<beat(?=[\s>])([^>]*)>/gi)].map((m, index) => {
         const attrs = parseTagAttrs(m[1]);
-        let raw = bodies[index];
-        for (const cueMatch of raw.matchAll(/<cue(?=[\s/>])([^>]*?)(?:\/>|>([\s\S]*?)<\/cue\s*>)/gi)) {
-            Object.assign(attrs, parseTagAttrs(cueMatch[1]));
-            if (cueMatch[2])
-                mergeCueJson(attrs, cueMatch[2]);
+        const content = bodies[index].replace(/<exp-think\b[^>]*>[\s\S]*?<\/exp-think\s*>/gi, '');
+        for (const match of content.matchAll(cueTag)) {
+            const cue = readCue(match);
+            // A performance cannot reassign speaker, NPC name or silhouette.
+            for (const key of ['expr', 'expression', 'body', 'glow', 'pulse', 'glass', 'glasstouch']) {
+                if (Object.hasOwn(cue, key))
+                    attrs[key] = cue[key];
+            }
         }
-        raw = raw
-            .replace(/<exp-think\b[^>]*>[\s\S]*?<\/exp-think\s*>/gi, '')
-            .replace(/<cue(?=[\s/>])[^>]*?(?:\/>|>[\s\S]*?<\/cue\s*>)/gi, '')
-            .trim();
-        if (/<\/?(?:exp-think|planning|scene_plan)\b/i.test(raw))
-            throw new SyntaxError('幕内思考标签未闭合');
+        const raw = content.replace(cueTag, '').trim();
+        if (/<\/?(?:exp-think|planning|scene_plan|lutie_cue|cue)\b/i.test(raw))
+            throw new SyntaxError('幕内控制标签未闭合');
         const lineText = /<text\b/i.test(raw) ? extractXmlBlock(raw, 'text') : raw;
         if (/<\/?(?:exp-think|cue|text|beat|planning|scene_plan)\b/i.test(lineText))
             throw new SyntaxError('幕正文含有未闭合的控制标签');

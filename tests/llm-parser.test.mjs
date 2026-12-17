@@ -4,7 +4,7 @@ import { cleanModelText, normalizeBeat, parseLooseJson, parseWhisper, parseWrite
 import { buildOpeningAnchor, buildTurnAnchor, compileWriterPreset, extractCleanStPresetPrompts } from '../src/llm/preset.ts';
 import { performanceMatrix } from '../src/llm/prompts.ts';
 import { serializeBeatsXml } from '../src/llm/writer-fast.ts';
-import { BODY_CUES, EXPRESSIONS, validBeat } from '../src/game/providers.ts';
+import { BODY_CUES, EXPRESSIONS, validBeat, lutiePerformance } from '../src/game/providers.ts';
 import { emptyConfig } from '../src/browser/preferences.ts';
 import { compileEventChronicle, compileWhisperContext } from '../src/llm/context.ts';
 import { startNewRun } from '../src/game/engine-v3.ts';
@@ -17,16 +17,47 @@ test('cleaning preserves rule order, skips one bad regex, and strips truncated t
 
 test('all expression and body cues round trip; damaged optional cues require no repair',()=>{
   for(const [i,expr] of EXPRESSIONS.entries()){
-    const attrs={expr,body:BODY_CUES[i],glow:'pulse',glass:true,water:'warm'};
+    const attrs={expr,body:BODY_CUES[i % BODY_CUES.length],glow:'pulse',glass:true,water:'warm'};
     const reply=parseWhisper('<cue>'+JSON.stringify(attrs)+'</cue><lutie>还在</lutie>');
     assert.deepEqual(reply,{expression:expr,body:attrs.body,glow:'pulse',glassTouch:true,water:'warm',text:'还在'});
+    assert.equal(parseWhisper(`<lutie>嗯</lutie><cue expr="${expr}"/>`).expression, expr);
+    assert.ok(validBeat({speaker:'lutie',text:'嗯',expression:expr}));
   }
   const defaults={text:'水',expression:'calm',glow:'steady',glassTouch:false,water:'none'};
+  for (const expr of ['heart', 'cry_panic', 'stunned', 'drool', 'closed_chill', 'chu', 'cat_plump']) {
+    assert.deepEqual(parseWhisper(`<cue expr="${expr}"/><lutie>水</lutie>`), defaults);
+    assert.equal(validBeat({speaker:'lutie',text:'水',expression:expr}), false);
+  }
   for(const cue of ['','<cue>坏</cue>','<cue>{"expr":"bad","water":9}</cue>']) assert.deepEqual(parseWhisper(cue+'<lutie>水</lutie>'),defaults);
   assert.throws(()=>parseWhisper('<lutie>没有结束'),SyntaxError);
   const beat=normalizeBeat({speaker:'inner',expr:'bad',body:'bad',glow:'bad',glass:'maybe'},'留影');
-  assert.deepEqual(beat,{speaker:'inner',expression:'calm',text:'留影'});assert.ok(validBeat(beat));
+  assert.deepEqual(beat,{speaker:'inner',text:'留影'});assert.ok(validBeat(beat));
   assert.throws(()=>normalizeBeat({speaker:'other'},'声'),SyntaxError);
+});
+
+test('Lutie cues keep the speaker separate, hold the face and reserve nods and shakes for replies', () => {
+  const { beats } = parseWriterTurn(`
+    <beat speaker="lutie"><text>……疼。</text><lutie_cue expr="teary" glow="soft" glass="true" pulse="true"/></beat>
+    <beat speaker="inner"><text>灯暗了下来。</text><lutie_cue/></beat>
+    <beat speaker="yuma"><text>还疼吗？</text><lutie_cue speaker="lutie" body="nod"/></beat>
+    <beat speaker="inner"><text>她轻轻摇了摇头。</text><lutie_cue>{"body":"shake"}</lutie_cue></beat>
+    <beat speaker="npc" name="来客"><text>要坐下吗？</text><cue body="shake"/></beat>
+    <beat speaker="lutie"><text>嗯。</text><lutie_cue expr="calm" body="nod"/></beat>
+    <beat speaker="inner">我坐到旁边。</beat><snapshot>嗯。</snapshot><journal>记下来了。</journal>`);
+  assert.equal(beats[2].speaker, 'yuma');
+  assert.deepEqual(beats.map(b => b.body), [undefined, undefined, 'nod', 'shake', 'shake', 'nod', undefined]);
+  assert.deepEqual(beats[1], {speaker:'inner', text:'灯暗了下来。'});
+  assert.deepEqual(lutiePerformance(beats, 2), {expression:'teary', glow:'soft', afterLine:'nod'});
+  assert.deepEqual(lutiePerformance(beats, 3), {expression:'teary', glow:'soft', body:'shake'});
+  assert.equal(lutiePerformance(beats, 4).afterLine, 'shake');
+  assert.equal(lutiePerformance(beats, 5).body, 'nod');
+  assert.equal(lutiePerformance(beats, 6).expression, 'calm');
+  assert.ok(beats.every(validBeat));
+  const xml = serializeBeatsXml(beats);
+  assert.doesNotMatch(xml, /<cue\b|undefined/);
+  assert.deepEqual(parseWriterTurn(xml + '<snapshot>嗯。</snapshot><journal>记下来了。</journal>').beats, beats);
+  assert.equal(parseWhisper('<lutie>嗯。</lutie><lutie_cue body="nod"/>').body, 'nod');
+  assert.equal(parseWhisper('<lutie_cue>{"expr":"gentle"}</lutie_cue>听到了。').expression, 'gentle');
 });
 
 test('repair uses fast or the initiating slot, traces both attempts and stops on transport failure',async t=>{

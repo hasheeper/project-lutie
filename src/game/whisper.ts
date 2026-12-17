@@ -19,7 +19,7 @@ export interface WhisperContext {
 export interface WhisperReply {
   text: string;
   followUp?: string;
-  expression: Beat['expression'];
+  expression: NonNullable<Beat['expression']>;
   body?: Beat['body'];
   glassTouch?: boolean;
   glow?: 'pulse' | 'steady' | 'flicker';
@@ -67,7 +67,7 @@ export class LocalWhisperProvider implements WhisperProvider {
       ({ text: pick(lines, ctx.recent), expression: 'curious', glow: 'steady', water: 'none', ...extra });
     if (ctx.pressBand === 'overload') return answer(['……唔……','……停……'], {expression:'overload', body:'flinch', glow:'flicker'});
     if (ctx.hydBand === 'critical') return answer(ctx.cycle === 1 ? ['……呜……'] : ['……干……','……好累……'], {expression:'drowsy'});
-    if (ctx.cycle === 1) return answer(['……咕噜？','……啵。','……呜？'], {glassTouch:true, water:'ripple'});
+    if (ctx.cycle === 1) return answer(['……咕噜？','……啵。','……呜？'], {water:'ripple'});
     const starPool = new Map<string, { zh: string; dynamic: boolean }>();
     for (const node of namesByLength) starPool.set(node.id, { zh: node.zh, dynamic: false });
     for (const star of [...(ctx.extinguishedStars ?? []), ...(ctx.liveStars ?? [])]) {
@@ -94,9 +94,9 @@ export class LocalWhisperProvider implements WhisperProvider {
     }
     if (ctx.cycle === 2) {
       const echo = word?.echo ?? named?.zh ?? Array.from(input.trim()).slice(0, 2).join('、');
-      return answer(echo ? ['……' + echo + '。','……' + echo + '？'] : ['……嗯？'], {glassTouch:true});
+      return answer(echo ? ['……' + echo + '。','……' + echo + '？'] : ['……嗯？']);
     }
-    if (word) return answer(isLit(word.id) ? word.known : word.newWord, {glassTouch:true, glow:'pulse', water:'ripple'});
+    if (word) return answer(isLit(word.id) ? word.known : word.newWord, {glow:'pulse', water:'ripple'});
     if (named) return answer(isLit(named.id)
       ? ['……' + named.zh + '。我还记得。', '嗯。你以前说给我听过。']
       : ['……' + named.zh + '？', '……你再说一遍，好吗？']);

@@ -24,7 +24,7 @@ import { hydBand } from './runtime/game/readings.js';
   const LINE_CUES = {
     idle: [
       { name: 'happy', body: 'open', holdMs: 2800 },
-      { name: 'curious', body: 'peek', holdMs: 3600, glassTouch: { active: true, holdMs: 3800, press: 0.86 } },
+      { name: 'curious', body: 'peek', holdMs: 3600 },
       { name: 'sparkle', body: 'peek', holdMs: 2800, pulse: true },
       { name: 'squeeze', body: 'nestle', holdMs: 2600 },
       { name: 'happy', body: 'open', holdMs: 2800 },
@@ -43,10 +43,10 @@ import { hydBand } from './runtime/game/readings.js';
     ],
     web: [
       { name: 'puzzled', body: 'flinch', holdMs: 3400 },
-      { name: 'puzzled', body: 'pause', holdMs: 3800, glassTouch: { active: true, holdMs: 3800, press: 0.80 } },
+      { name: 'puzzled', body: 'pause', holdMs: 3800 },
     ],
     boundary: [
-      { name: 'sparkle', body: 'open', holdMs: 4200, glassTouch: { active: true, holdMs: 4400, press: 0.96 }, pulse: true },
+      { name: 'sparkle', body: 'open', holdMs: 4200, pulse: true },
     ],
   };
   const cursor = {};

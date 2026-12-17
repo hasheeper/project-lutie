@@ -29,7 +29,7 @@ export class LocalWhisperProvider {
         if (ctx.hydBand === 'critical')
             return answer(ctx.cycle === 1 ? ['……呜……'] : ['……干……', '……好累……'], { expression: 'drowsy' });
         if (ctx.cycle === 1)
-            return answer(['……咕噜？', '……啵。', '……呜？'], { glassTouch: true, water: 'ripple' });
+            return answer(['……咕噜？', '……啵。', '……呜？'], { water: 'ripple' });
         const starPool = new Map();
         for (const node of namesByLength)
             starPool.set(node.id, { zh: node.zh, dynamic: false });
@@ -59,10 +59,10 @@ export class LocalWhisperProvider {
         }
         if (ctx.cycle === 2) {
             const echo = word?.echo ?? named?.zh ?? Array.from(input.trim()).slice(0, 2).join('、');
-            return answer(echo ? ['……' + echo + '。', '……' + echo + '？'] : ['……嗯？'], { glassTouch: true });
+            return answer(echo ? ['……' + echo + '。', '……' + echo + '？'] : ['……嗯？']);
         }
         if (word)
-            return answer(isLit(word.id) ? word.known : word.newWord, { glassTouch: true, glow: 'pulse', water: 'ripple' });
+            return answer(isLit(word.id) ? word.known : word.newWord, { glow: 'pulse', water: 'ripple' });
         if (named)
             return answer(isLit(named.id)
                 ? ['……' + named.zh + '。我还记得。', '嗯。你以前说给我听过。']

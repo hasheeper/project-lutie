@@ -20,7 +20,8 @@ function publicBrief(brief: SceneBrief | undefined) {
 }
 
 export function scenePerformance(run: RunV3) {
-  return hasObservationGlass(run) ? performanceMatrix : performanceMatrix.replace(/^  glass:.*\n/m, '');
+  return hasObservationGlass(run) ? performanceMatrix
+    : performanceMatrix.replace(/^  glass:.*$/m, '  当前镜头中露缇与 Yuma 之间没有观察窗，省略 glass 并让双手自然放松。');
 }
 
 export function sceneSetting(run: RunV3) {

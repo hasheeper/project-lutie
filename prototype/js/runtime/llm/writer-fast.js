@@ -2,11 +2,11 @@ import { hasObservationGlass } from "../game/scenes-v3.js";
 import { scenePerformance, writerText, compileEndingContext, compileWhisperContext, compileWordContext, compileRoomSceneContext } from "./context.js";
 import { parseReviewWord, parseWriterTurn, parseWhisper, runWithFormatRepair, WATERS, WHISPER_GLOWS } from "./parser.js";
 import { buildOpeningAnchor, buildTurnAnchor } from "./preset.js";
-import { performanceMatrix, budDirection, endingDirection, reunionDirection, waningDirection, reviewDirection, whisperPrompt, roomPrompt } from "./prompts.js";
+import { beatFormat, performanceMatrix, budDirection, endingDirection, reunionDirection, waningDirection, reviewDirection, whisperPrompt, roomPrompt } from "./prompts.js";
 import { personaText } from "./persona-tiers.js";
 import habitat from './habitat.generated.json' with { type: 'json' };
 import { requestModel } from "./providers.js";
-const whisperCue = '表演可另附 <cue>{"expr":"curious","glow":"steady","water":"none","glass":false}</cue>，可选 body。' +
+const whisperCue = '表演可另附 <lutie_cue>{"expr":"curious","glow":"steady","water":"none","glass":false}</lutie_cue>，可选 body。' +
     'glow 可用 ' + WHISPER_GLOWS.join('/') + '；water 可用 ' + WATERS.join('/') + '。';
 export async function requestWhisperReply(config, run, place, input, signal) {
     const context = compileWhisperContext(run, place, input);
@@ -28,7 +28,7 @@ export async function requestReviewWord(config, run, nodeId, signal) {
     }, signal);
     return runWithFormatRepair(config, initial, parseReviewWord, format, signal);
 }
-const sceneFormat = '<beat speaker="inner|yuma|lutie|npc" expr="calm" body="rest" glow="soft" glass="false">一幕正文</beat> 可重复（仅场景确有外部人物插话时用 speaker="npc" name="称呼" silhouette="researcher|courier|vendor|felinid|envoy"，离场时附 silhouette="none"）。互动时最后附 <choices>[{"label":"回应","hint":"提示","tendency":"gentle|guide|bold"}]</choices>。';
+const sceneFormat = beatFormat + '互动时最后附 <choices>[{"label":"回应","hint":"提示","tendency":"gentle|guide|bold"}]</choices>。';
 export function serializeBeatsXml(beats, visible = (s) => s) {
     const blocks = beats.map(beat => {
         const glass = typeof beat.glassTouch === 'object' ? beat.glassTouch.active : beat.glassTouch;
@@ -38,13 +38,13 @@ export function serializeBeatsXml(beats, visible = (s) => s) {
             ...(beat.silhouette ? ['silhouette="' + beat.silhouette + '"'] : []),
         ].join(' ');
         const cueAttrs = [
-            'expr="' + beat.expression + '"',
+            ...(beat.expression ? ['expr="' + beat.expression + '"'] : []),
             ...(beat.body ? ['body="' + beat.body + '"'] : []),
             ...(beat.glow ? ['glow="' + beat.glow + '"'] : []),
             ...(beat.pulse !== undefined ? ['pulse="' + beat.pulse + '"'] : []),
             ...(glass !== undefined ? ['glass="' + glass + '"'] : []),
         ].join(' ');
-        return '<beat ' + beatAttrs + '>\n<text>' + visible(beat.text) + '</text>\n<cue ' + cueAttrs + '/>\n</beat>';
+        return '<beat ' + beatAttrs + '>\n<text>' + visible(beat.text) + '</text>\n<lutie_cue' + (cueAttrs ? ' ' + cueAttrs : '') + '/>\n</beat>';
     });
     const lastChoices = beats.at(-1)?.choices;
     if (lastChoices?.length) {
@@ -83,7 +83,7 @@ export function requestSceneOpening(config, run, signal) {
 export function requestEndingOpening(config, state, stage, signal) {
     const context = compileEndingContext(state, stage);
     const anchor = buildOpeningAnchor(briefDirectionText(context), state.run.cycle);
-    return opening(config, direction(config, state.run, stage), context, 'ending-' + stage.stageId, stage.title, anchor, signal);
+    return opening(config, direction(config, state.run, stage), context, 'ending-' + stage.stageId, stage.title, anchor, signal, context.隔窗);
 }
 export function requestEndingTurn(config, state, stage, pick, signal) {
     const input = turnInput(state.run, pick);

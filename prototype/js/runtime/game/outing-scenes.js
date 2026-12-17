@@ -96,8 +96,6 @@ export function outingScene(outing, item) {
             {
                 speaker: 'inner',
                 text: '我们把「' + item.name + '」安放在' + table + '。下次走到这里，还能取下来一起看。',
-                expression: 'calm',
-                body: 'rest',
             },
         ],
         journal: { entry: (solo ? '我独自去了' : '水箱陪我们一起到了') + where + '，带回「' + item.name + '」。' },

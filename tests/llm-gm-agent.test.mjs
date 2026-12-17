@@ -45,7 +45,7 @@ test('writer rebuilds precisely the saved conversation and GM receives the actua
   const requests=stub(t,[fork,fork,close,close,'<scene_settle>{"pressureDelta":14}</scene_settle>','<season_settlement>{}</season_settlement>']);
   let s=E.cacheSceneBrief(E.commitAction(E.startNewRun(),{kind:'room',room:'office'}),{focus:'玻璃',relatedStars:['水']});
   const {value:script}=await requestSceneOpening(cfg,s.run);
-  assert.equal(script.beats[0].expression,'calm');assert.equal(script.beats[0].choices[0].hyd,undefined);
+  assert.equal(script.beats[0].expression,undefined);assert.equal(script.beats[0].choices[0].hyd,undefined);
   s=E.playScene(s,script);
   const pick={kind:'custom',text:'  轻轻敲一下  '};
   s=E.applyChoice(s,pick,(await requestSceneTurn(cfg,s.run,pick)).value);

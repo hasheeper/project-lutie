@@ -374,7 +374,7 @@ export function seasonalStudy(ctx: SliceContext, original: SliceScript, preferIn
         ],
       },
     ],
-    close: [{ speaker: 'inner', text: '我记下她自己说出的那句话，合起了观察本。', expression: 'calm' }],
+    close: [{ speaker: 'inner', text: '我记下她自己说出的那句话，合起了观察本。' }],
     journal: { entry: study.observation },
   };
 }

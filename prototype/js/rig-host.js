@@ -10,9 +10,11 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
   const runtimeUrl = new URL(slot.dataset.rigRuntime || 'vendor/koma-live/player.js', document.baseURI).href;
   const lutieEl = slot.closest('.lutie');
   const stage = slot.closest('.stage');
+  const dialog = document.querySelector('#dialog');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const controlsSelector = '.w, #dialog, #choices, button, input, select, textarea, [contenteditable="true"]';
   let touchRegion;
+  let canPlay;
   let moods;
   let pointerId = null;
   let cursor = null;
@@ -36,12 +38,12 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
   const normalizeMood = (name) => typeof name === 'string' && (!moods || moods.has(name)) ? name : 'calm';
   const THINK_MODES = new Set(['calm', 'excited', 'sad']);
   L.resolveThinkingMode = (opts = {}) => {
-    if (typeof opts.think === 'string' && THINK_MODES.has(opts.think)) return opts.think;
+    if (THINK_MODES.has(opts.think)) return opts.think;
     const mood = normalizeMood(opts.mood ?? L.store.get('mood'));
     const press = readings?.press ?? 0;
     const hyd = readings?.hyd ?? 100;
-    if (['teary', 'hollow', 'overload', 'blank', 'drowsy'].includes(mood) || press > 70 || hyd < 28) return 'sad';
-    if (['happy', 'sparkle', 'yummy', 'squeeze'].includes(mood) || opts.tendency === 'bold') return 'excited';
+    if (['teary', 'hollow', 'overload', 'blank', 'drowsy', 'sleepy', 'weary'].includes(mood) || press > 70 || hyd < 28) return 'sad';
+    if (['happy', 'sparkle', 'yummy', 'squeeze'].includes(mood)) return 'excited';
     return 'calm';
   };
   L.setThinking = (mode) => {
@@ -49,13 +51,13 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     thinkingActive = !!next;
     if (live) live.trigger('think', { mode: next || null });
     else pendingThinking = next;
+    syncGlassInput();
   };
   L.greetRig = (opts = {}) => {
-    if (disposed || !live || !canFollow() || thinkingActive) return false;
-    if (stage.hasAttribute('data-opening') || stage.dataset.title === 'open' || stage.dataset.title === 'leaving') return false;
-    if (L.Theatre && L.Theatre.phase() !== 'idle') return false;
+    if (pointerId !== null || !canInteract() || (opts.style === 'glass' && !canUseGlass())) return false;
+    if (!opts.style && !canPlay(L.store.get('mood'), readings)) return false;
     lastGreetAt = performance.now();
-    live.trigger('greet', { allowGlass: !L.Shore?.place?.(), ...opts });
+    live.trigger('greet', opts);
     L.Hud?.pulseWhisperDock?.();
     return true;
   };
@@ -63,6 +65,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     const payload = typeof active === 'object' && active !== null
       ? { active: active.active !== false, ...active }
       : { active: Boolean(active), ...(opts || {}) };
+    if (!atWindow()) payload.active = false;
     if (live) live.trigger('glass_touch', payload);
     else pendingGlassTouch = payload;
     if (payload.active) L.Audio?.paneContact(true);
@@ -71,6 +74,12 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     const key = normalizeMood(name);
     const { glassTouch, pulse, ...rest } = opts || {};
     const payload = { ...rest, name: key };
+    clearHoverWatch();
+    if (pointerId !== null) clearPointer();
+    if (!payload.keepThinking) {
+      thinkingActive = false;
+      pendingThinking = null;
+    }
     if (!(payload.holdMs > 0)) {
       // Send the face and its choreography to the rig in a single pose update.
       settingExpression = true;
@@ -85,7 +94,13 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
       pendingExpression = payload;
       pendingReaction = null;
     }
-    if (glassTouch !== undefined) L.setGlassTouch(glassTouch);
+    L.setGlassTouch(glassTouch ?? false);
+    syncGlassInput();
+  };
+  L.replyGesture = (body) => {
+    if (!isVisible() || motion.matches) return;
+    if (body === 'nod') live?.trigger('nod');
+    if (body === 'shake') live?.trigger('no');
   };
   L.setSpeaking = (active) => {
     if (speaking === Boolean(active)) return;
@@ -97,6 +112,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     growth = growthProfile(stage.dataset.engine === 'v3' ? v.slice : undefined);
     paintAge();
     live?.trigger('vitals', v);
+    syncGlassInput();
   };
 
   let live = null;
@@ -116,11 +132,22 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
   const IDLE_GREET_MS = 22000;
   const HOVER_COOLDOWN_MS = 25000;
 
+  function atWindow() {
+    return !L.Shore?.place?.() && stage.dataset.place !== 'shore';
+  }
+
+  function canUseGlass() {
+    return atWindow() && canInteract() && (readings?.cycle ?? 1) < 8 && !L.reducedMotion;
+  }
+
   function canHoverGlass() {
-    if (!canAutoGreet()) return false;
-    if (L.Shore?.place?.()) return false;
-    if ((readings?.cycle ?? 1) >= 8) return false;
-    return !motion.matches && !L.reducedMotion;
+    return canUseGlass() && canPlay(L.store.get('mood'), readings);
+  }
+
+  function syncGlassInput() {
+    if (!live) return;
+    if (!canHoverGlass()) clearHoverWatch();
+    live.trigger('fx', { glassAvailable: atWindow(), hoverGlass: canUseGlass() });
   }
 
   function clearHoverWatch() {
@@ -155,35 +182,34 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     }, delayMs);
   }
 
-  function canAutoGreet() {
+  function canInteract() {
     if (disposed || !live || !canFollow() || thinkingActive) return false;
     if (stage.hasAttribute('data-opening') || stage.dataset.title === 'open' || stage.dataset.title === 'leaving') return false;
     if (stage.hasAttribute('data-ceremony') || stage.hasAttribute('data-memory-replay')) return false;
     if (L.Theatre && L.Theatre.phase() !== 'idle') return false;
-    const dlg = document.querySelector('#dialog');
-    if (dlg?.dataset.whisper && dlg.dataset.whisper !== 'idle') return false;
+    if (dialog?.dataset.whisper && dialog.dataset.whisper !== 'idle') return false;
     return true;
   }
 
   function scheduleGreet(delayMs = 600) {
     clearTimeout(greetTimer);
-    if (!canAutoGreet() || performance.now() - lastGreetAt < GREET_COOLDOWN_MS) return;
+    if (!canInteract() || performance.now() - lastGreetAt < GREET_COOLDOWN_MS) return;
     greetTimer = setTimeout(() => {
-      if (canAutoGreet() && performance.now() - lastGreetAt >= GREET_COOLDOWN_MS) {
-        L.greetRig({ allowGlass: true });
-      }
+      if (performance.now() - lastGreetAt >= GREET_COOLDOWN_MS) L.greetRig();
     }, delayMs);
   }
 
   function noteActivity() {
     lastActivityAt = performance.now();
+    clearTimeout(greetTimer);
   }
 
   subscriptions.push(L.store.on('mood', (mood) => {
     if (settingExpression) return;
-    pendingExpression = pendingReaction = null;
+    pendingExpression = pendingReaction = pendingGlassTouch = null;
     if (isVisible()) live?.setState(normalizeMood(mood));
     else live?.trigger('expr', { name: normalizeMood(mood), quietBody: true });
+    syncGlassInput();
   }, true));
 
   function isVisible() {
@@ -249,10 +275,10 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     if (disposed || !live) return;
     clearTimeout(pauseTimer);
     syncGaze();
-    live.trigger('fx', { hoverGlass: canHoverGlass() });
+    syncGlassInput();
     if (isVisible() && !motion.matches) {
       live.play();
-      const greetable = canAutoGreet();
+      const greetable = canInteract();
       if (greetable && !wasGreetVisible) scheduleGreet(650);
       wasGreetVisible = greetable;
     } else {
@@ -294,6 +320,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     if (!pt || pt.x < 0 || pt.x > live.puppet.spec.canvas.width || pt.y < 0 || pt.y > live.puppet.spec.canvas.height) return null;
     const contact = contactAt(pt);
     const { kind } = contact;
+    if (!canInteract()) return kind ? 'tap' : null;
     if (kind === 'pat_bell' || kind === 'poke_cheek') {
       pointerId = e.pointerId;
       follow(e, true);
@@ -314,8 +341,9 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     syncPlayback(true);
   }
 
-  const modal = new MutationObserver(syncGaze);
+  const modal = new MutationObserver(() => { syncGaze(); syncGlassInput(); });
   modal.observe(stage, { attributes:true, attributeFilter:['data-modal'] });
+  if (dialog) modal.observe(dialog, { attributes:true, attributeFilter:['data-whisper'] });
   const route = new MutationObserver(() => syncPlayback(true));
   route.observe(stage, { attributes:true, attributeFilter:['data-route', 'data-title', 'data-opening'] });
   const lutieVis = new MutationObserver(() => syncPlayback(true));
@@ -394,6 +422,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     ]);
     moods = new Set(controls.meta.states);
     touchRegion = controls.touchRegion;
+    canPlay = controls.canPlay;
     const loaded = await mountPerformance(slot, {
       work: workUrl,
       performance: growingPerformance(controls, () => growth, () => L.Audio?.dew()),
@@ -417,7 +446,8 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     live = loaded;
     paintAge();
     // Hand ambient room glow, motes, bubbles & glass ripples to the native observation chamber.
-    loaded.trigger('fx', { ambient: false, tapRipple: false, hostPointer: true, hoverGlass: canHoverGlass(), still: L.reducedMotion });
+    loaded.trigger('fx', { ambient: false, tapRipple: false, hostPointer: true, still: L.reducedMotion });
+    syncGlassInput();
     if (readings) loaded.trigger('vitals', readings);
     // Loading may outlast a line. Restore its held posture without replaying a past accent.
     const current = pendingExpression || { name: L.store.get('mood') };
@@ -440,19 +470,17 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     L.beginRigTouch = beginRigTouch;
     subscriptions.push(L.store.on('view', () => syncPlayback(false), true));
     subscriptions.push(L.store.on('mode', () => syncPlayback(false), true));
-    if (L.Shore) subscriptions.push(L.Shore.on(() => syncPlayback(true)));
+    if (L.Shore) subscriptions.push(L.Shore.on(() => { forgetPointer(); syncPlayback(true); }));
     if (L.Theatre?.on) {
       L.Theatre.on((phase) => {
-        live?.trigger('fx', { hoverGlass: canHoverGlass() });
+        syncGlassInput();
         if (phase === 'idle') scheduleGreet(900);
         else { clearTimeout(greetTimer); clearHoverWatch(); }
       });
     }
     idleGreetCheck = setInterval(() => {
       const now = performance.now();
-      if (canAutoGreet() && now - lastActivityAt >= IDLE_GREET_MS && now - lastGreetAt >= GREET_COOLDOWN_MS) {
-        L.greetRig({ allowGlass: true });
-      }
+      if (now - lastActivityAt >= IDLE_GREET_MS && now - lastGreetAt >= GREET_COOLDOWN_MS) L.greetRig();
     }, 4000);
 
     window.addEventListener('pointerup', onPointerUp);

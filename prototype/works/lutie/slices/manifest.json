@@ -395,6 +395,23 @@
       "groupId": "grp_head"
     },
     {
+      "layerId": "face_cheek_default",
+      "name": "默认暖鹅黄颊晕",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/face_cheek_default.png",
+      "rect": [
+        672,
+        436,
+        352,
+        342
+      ],
+      "visible": true,
+      "opacity": 1
+    },
+    {
       "layerId": "expr_fx_blush",
       "name": "透光颊晕",
       "groups": [
@@ -402,6 +419,40 @@
       ],
       "groupId": "grp_head",
       "texture": "textures/expr_fx_blush.png",
+      "rect": [
+        672,
+        436,
+        352,
+        342
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_fx_puff",
+      "name": "鼓腮柔光",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_fx_puff.png",
+      "rect": [
+        672,
+        436,
+        352,
+        342
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_fx_blush_hatch",
+      "name": "害羞斜线腮红",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_fx_blush_hatch.png",
       "rect": [
         672,
         436,
@@ -636,6 +687,193 @@
       "opacity": 1
     },
     {
+      "layerId": "expr_mouth_drowsy_o",
+      "name": "困困呼吸小嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_drowsy_o.png",
+      "rect": [
+        831,
+        694,
+        29,
+        18
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_smile_soft",
+      "name": "柔和微笑闭嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_smile_soft.png",
+      "rect": [
+        822,
+        696,
+        47,
+        13
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_bite",
+      "name": "克制轻咬嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_bite.png",
+      "rect": [
+        822,
+        697,
+        48,
+        11
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_huh",
+      "name": "软圆小粉嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_huh.png",
+      "rect": [
+        830,
+        692,
+        29,
+        24
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_panic_open",
+      "name": "慌张大波浪嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_panic_open.png",
+      "rect": [
+        807,
+        684,
+        77,
+        36
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_awawa",
+      "name": "害羞 awawa 嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_awawa.png",
+      "rect": [
+        813,
+        691,
+        64,
+        26
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_laugh_soft",
+      "name": "轻笑小开口",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_laugh_soft.png",
+      "rect": [
+        820,
+        685,
+        52,
+        34
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_chu",
+      "name": "吹气 3 字嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_chu.png",
+      "rect": [
+        836,
+        690,
+        17,
+        25
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_pout_puff",
+      "name": "正宗 -( 气鼓鼓",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_pout_puff.png",
+      "rect": [
+        833,
+        688,
+        25,
+        21
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_cat_plump",
+      "name": "饱满 ω 猫嘴",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_cat_plump.png",
+      "rect": [
+        812,
+        688,
+        65,
+        26
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_mouth_drool",
+      "name": "流口水嘴 (lm1)",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_mouth_drool.png",
+      "rect": [
+        817,
+        679,
+        55,
+        62
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
       "layerId": "nose",
       "name": "鼻子与鼻头高光",
       "groups": [
@@ -843,6 +1081,57 @@
       "opacity": 1
     },
     {
+      "layerId": "expr_brow_serious",
+      "name": "严肃认真眉",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_brow_serious.png",
+      "rect": [
+        731,
+        559,
+        229,
+        18
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_brow_question",
+      "name": "疑问高低眉",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_brow_question.png",
+      "rect": [
+        729,
+        538,
+        221,
+        26
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_brow_drowsy",
+      "name": "柔垂困倦眉",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_brow_drowsy.png",
+      "rect": [
+        725,
+        556,
+        231,
+        21
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
       "layerId": "eye_white_r",
       "name": "右眼白",
       "groups": [
@@ -852,9 +1141,9 @@
       "sourceIndex": 8,
       "rect": [
         702,
-        588,
-        88,
-        75
+        585,
+        104,
+        78
       ],
       "visible": true,
       "opacity": 1,
@@ -869,10 +1158,10 @@
       "texture": "textures/22.png",
       "sourceIndex": 9,
       "rect": [
-        892,
-        582,
-        92,
-        74
+        880,
+        580,
+        104,
+        80
       ],
       "visible": true,
       "opacity": 1,
@@ -913,6 +1202,40 @@
       "visible": true,
       "opacity": 1,
       "groupId": "grp_head"
+    },
+    {
+      "layerId": "expr_fx_eye_heart_r",
+      "name": "左瞳爱心(右眼)",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_fx_eye_heart_r.png",
+      "rect": [
+        731,
+        591,
+        65,
+        70
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_fx_eye_heart_l",
+      "name": "右瞳爱心(左眼)",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_fx_eye_heart_l.png",
+      "rect": [
+        890,
+        585,
+        66,
+        71
+      ],
+      "visible": false,
+      "opacity": 1
     },
     {
       "layerId": "lash_low_r",
@@ -1222,6 +1545,244 @@
         579,
         349,
         87
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_closed_serene",
+      "name": "静谧长睫闭眼",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_closed_serene.png",
+      "rect": [
+        686,
+        617,
+        318,
+        47
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_closed_chill",
+      "name": "水平眯线闭眼",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_closed_chill.png",
+      "rect": [
+        685,
+        625,
+        319,
+        27
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_comic_circle",
+      "name": "漫符圆圈呆眼",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_comic_circle.png",
+      "rect": [
+        725,
+        586,
+        239,
+        78
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_serious_flat",
+      "name": "冷静严肃眼 (la1)",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_serious_flat.png",
+      "rect": [
+        669,
+        582,
+        353,
+        82
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_lash_serious_flat",
+      "name": "冷静严肃眼 (la1) · 上睫毛",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_lash_serious_flat.png",
+      "rect": [
+        669,
+        582,
+        353,
+        82
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_drowsy",
+      "name": "水光困眼 (la2)",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_drowsy.png",
+      "rect": [
+        673,
+        580,
+        343,
+        85
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_lash_drowsy",
+      "name": "水光困眼 (la2) · 上睫毛",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_lash_drowsy.png",
+      "rect": [
+        673,
+        580,
+        343,
+        85
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_serious_bite",
+      "name": "严肃咬唇眼 (la3)",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_serious_bite.png",
+      "rect": [
+        667,
+        579,
+        356,
+        86
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_lash_serious_bite",
+      "name": "严肃咬唇眼 (la3) · 上睫毛",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_lash_serious_bite.png",
+      "rect": [
+        667,
+        579,
+        356,
+        86
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_sleepy_slit",
+      "name": "极困细缝眼 (la5)",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_sleepy_slit.png",
+      "rect": [
+        667,
+        613,
+        356,
+        42
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_lash_sleepy_slit",
+      "name": "极困细缝眼 (la5) · 上睫毛",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_lash_sleepy_slit.png",
+      "rect": [
+        667,
+        613,
+        356,
+        42
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_jitome_flat",
+      "name": "平涂盯——眼 (la6)",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_jitome_flat.png",
+      "rect": [
+        684,
+        586,
+        324,
+        77
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_lash_jitome_flat",
+      "name": "平涂盯——眼 (la6) · 上睫毛",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_lash_jitome_flat.png",
+      "rect": [
+        684,
+        586,
+        324,
+        77
+      ],
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "layerId": "expr_eyes_squeeze_cry",
+      "name": "原版挤眼和泪珠",
+      "groups": [
+        "头部主体"
+      ],
+      "groupId": "grp_head",
+      "texture": "textures/expr_eyes_squeeze_cry.png",
+      "rect": [
+        694,
+        611,
+        300,
+        86
       ],
       "visible": false,
       "opacity": 1

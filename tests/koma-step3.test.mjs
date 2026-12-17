@@ -426,7 +426,7 @@ test('NPC beats preserve speaker name and silhouette across opening, chat histor
   assert.doesNotMatch(historyMsgs, /露缇：Yuma，这是档案室托我转交的回执。/);
 });
 
-test('whisper routes to writer profile with anti-cliche guidance while review stays on fast and close preserves full cue template', async () => {
+test('whisper and close use Lutie-only cues while review stays on fast', async () => {
   const { reviewAssembly } = await import('../src/koma-app/text-pipeline.ts');
   const f = fixture();
   const whisperAssembly = app.agent.projectWriter(
@@ -435,6 +435,7 @@ test('whisper routes to writer profile with anti-cliche guidance while review st
     { presetId: 'whisper', mode: 'whisper', decision: 'whisper', brief: null },
   );
   assert.equal(whisperAssembly.preset.generationProfileRef, 'whisper_writer');
+  assert.match(whisperAssembly.format, /<lutie_cue /);
   assert.ok(whisperAssembly.preset.sequence.some(n => n.id === 'whisper-anti-cliche'));
 
   const reviewSpec = reviewAssembly(f.run, 'water');
@@ -447,9 +448,11 @@ test('whisper routes to writer profile with anti-cliche guidance while review st
     { action: 'respondScene', payload: { pick: { kind: 'close' } } },
     { presetId: 'close', mode: 'close', decision: 'close', brief: null },
   );
-  assert.match(closeAssembly.format, /body="rest" glow="steady"/);
+  assert.match(closeAssembly.format, /<lutie_cue\/>/);
+  assert.doesNotMatch(closeAssembly.format, /<cue\b|expr="calm"/);
+  assert.match(closeAssembly.preset.sequence.find(n => n.id === 'beat').text, /Yuma 是第一人称 POV/);
   const tail = closeAssembly.preset.sequence.find(n => n.id === 'direction');
-  assert.match(tail?.text ?? '', /每幕保留完整表演差分/);
+  assert.match(tail?.text ?? '', /延续露缇的神情/);
 });
 
 test('proactive whisper supports outing_return sensory masking, pre/outing/post three slots, two-segment followUp, and hidden companionship probability', async () => {

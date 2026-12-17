@@ -14,7 +14,7 @@ function presentation(beat) {
   const touch = typeof glassTouch === 'boolean' ? glassTouch : typeof glassTouch?.active === 'boolean'
     ? { active: glassTouch.active, ...(Number.isFinite(glassTouch.press) ? { press: glassTouch.press } : {}) }
     : undefined;
-  return { speaker, text, expression,
+  return { speaker, text, ...(expression && { expression }),
     ...(BODY_CUES.includes(body) ? { body } : {}),
     ...(typeof glow === 'string' ? { glow } : {}),
     ...(pulse === true ? { pulse } : {}),
@@ -23,14 +23,14 @@ function presentation(beat) {
   };
 }
 
-const decisionBeat = (text, expression = 'calm') => ({ speaker: 'inner', expression, text, decision: true });
+const decisionBeat = text => ({ speaker: 'inner', text, decision: true });
 
 // V3 recordings made before decision positions existed all used the same three-beat opening.
 export function replayBeats(record) {
   const decisions = record.decisions ?? (record.choice ? [{ afterBeat: 2, ...record.choice }] : []);
   const byBeat = new Map(decisions.map(d => [d.afterBeat, d.label]));
   return record.beats.flatMap((beat, index) => byBeat.has(index)
-    ? [beat, decisionBeat(byBeat.get(index), beat.expression)] : [beat]);
+    ? [beat, decisionBeat(byBeat.get(index))] : [beat]);
 }
 
 export function captureMemory(run) {
@@ -44,7 +44,8 @@ export function captureMemory(run) {
 }
 
 function validBeat(beat) {
-  return beat && typeof beat.text === 'string' && speakers.has(beat.speaker) && EXPRESSIONS.includes(beat.expression);
+  return beat && typeof beat.text === 'string' && speakers.has(beat.speaker) &&
+    (beat.expression === undefined || EXPRESSIONS.includes(beat.expression));
 }
 
 export function readMemory(entry, run, place) {

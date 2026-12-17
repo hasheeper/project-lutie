@@ -68,10 +68,11 @@ async function checkSite(base) {
     assert.deepEqual(portraitRequests, []);
     assert.equal(await page.locator('#webEntry.has-news, .web__node[aria-label^="鼓点"]').count(), 0);
     await capture('observation');
+    const moodBeforeKnock = await page.locator('#stage').getAttribute('data-mood');
     await page.mouse.click(810, 470);
     await page.locator('#webEntry.has-news').waitFor();
     assert.equal(await page.locator('.tap').last().locator('i').count(), 3);
-    await page.locator('#stage[data-mood="curious"]').waitFor();
+    assert.equal(await page.locator('#stage').getAttribute('data-mood'), moodBeforeKnock);
     const pulse = page.getByRole('button', { name: /^鼓点 Pulse/, includeHidden: true });
     const number = await pulse.locator('.web__cap').textContent();
     await capture('knock');

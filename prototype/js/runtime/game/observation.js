@@ -1,6 +1,6 @@
-/** Every accepted knock gets a reaction, even when Pulse is already known. */
+/** A knock can discover Pulse independently of Lutie's current performance. */
 export function knock(mode, onControl) {
     if (onControl || mode === 'map' || mode === 'web' || mode === 'archive')
         return null;
-    return { discovery: 'pulse', mood: 'curious', seconds: 4, line: 'tap' };
+    return { discovery: 'pulse' };
 }

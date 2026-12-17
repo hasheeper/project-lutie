@@ -1,0 +1,358 @@
+{
+  "aTrackCount" : 8,
+  "bTrackCount" : 19,
+  "count" : 27,
+  "parts" : [
+    {
+      "file" : "parts\/expr_eyes_closed_serene.png",
+      "id" : "expr_eyes_closed_serene",
+      "label" : "静谧长睫闭眼",
+      "rectIn1696" : [
+        690,
+        611,
+        318,
+        47
+      ],
+      "source" : "03_closed_serene.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_eyes_closed_chill.png",
+      "id" : "expr_eyes_closed_chill",
+      "label" : "水平眯线闭眼",
+      "rectIn1696" : [
+        689,
+        611,
+        319,
+        27
+      ],
+      "source" : "06_closed_chill.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_eyes_comic_circle.png",
+      "id" : "expr_eyes_comic_circle",
+      "label" : "漫符圆圈呆眼",
+      "rectIn1696" : [
+        732,
+        564,
+        239,
+        78
+      ],
+      "source" : "09_comic_circle.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_eyes_comic_dot.png",
+      "id" : "expr_eyes_comic_dot",
+      "label" : "石化豆豆眼",
+      "rectIn1696" : [
+        747,
+        580,
+        200,
+        45
+      ],
+      "source" : "11_comic_dot.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_brow_serious.png",
+      "id" : "expr_brow_serious",
+      "label" : "严肃认真眉",
+      "rectIn1696" : [
+        731,
+        559,
+        229,
+        18
+      ],
+      "source" : "05_serious_bite.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_brow_question.png",
+      "id" : "expr_brow_question",
+      "label" : "疑问高低眉",
+      "rectIn1696" : [
+        729,
+        538,
+        221,
+        26
+      ],
+      "source" : "14_part_brow_q_chu.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_brow_drowsy.png",
+      "id" : "expr_brow_drowsy",
+      "label" : "柔垂困倦眉",
+      "rectIn1696" : [
+        725,
+        556,
+        231,
+        21
+      ],
+      "source" : "02_drowsy.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_mouth_drowsy_o.png",
+      "id" : "expr_mouth_drowsy_o",
+      "label" : "困困呼吸小嘴",
+      "rectIn1696" : [
+        833,
+        694,
+        29,
+        18
+      ],
+      "source" : "02_drowsy.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_mouth_smile_soft.png",
+      "id" : "expr_mouth_smile_soft",
+      "label" : "柔和微笑闭嘴",
+      "rectIn1696" : [
+        824,
+        694,
+        47,
+        13
+      ],
+      "source" : "03_closed_serene.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_mouth_bite.png",
+      "id" : "expr_mouth_bite",
+      "label" : "克制轻咬嘴",
+      "rectIn1696" : [
+        827,
+        693,
+        48,
+        11
+      ],
+      "source" : "05_serious_bite.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_mouth_huh.png",
+      "id" : "expr_mouth_huh",
+      "label" : "软圆小粉嘴",
+      "rectIn1696" : [
+        835,
+        693,
+        29,
+        24
+      ],
+      "source" : "07_sleepy_slit.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_mouth_panic_open.png",
+      "id" : "expr_mouth_panic_open",
+      "label" : "慌张大波浪嘴",
+      "rectIn1696" : [
+        814,
+        675,
+        77,
+        36
+      ],
+      "source" : "10_comic_squeeze_cry.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_mouth_awawa.png",
+      "id" : "expr_mouth_awawa",
+      "label" : "害羞 awawa 嘴",
+      "rectIn1696" : [
+        819,
+        695,
+        64,
+        26
+      ],
+      "source" : "12_part_mouth_awawa.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_mouth_laugh_soft.png",
+      "id" : "expr_mouth_laugh_soft",
+      "label" : "轻笑小开口",
+      "rectIn1696" : [
+        827,
+        684,
+        52,
+        34
+      ],
+      "source" : "13_part_mouth_laugh.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_mouth_chu.png",
+      "id" : "expr_mouth_chu",
+      "label" : "吹气 3 字嘴",
+      "rectIn1696" : [
+        844,
+        686,
+        17,
+        25
+      ],
+      "source" : "14_part_brow_q_chu.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_mouth_pout_puff.png",
+      "id" : "expr_mouth_pout_puff",
+      "label" : "正宗 -( 气鼓鼓",
+      "rectIn1696" : [
+        837,
+        680,
+        25,
+        21
+      ],
+      "source" : "15_part_mouth_pout.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_mouth_cat_plump.png",
+      "id" : "expr_mouth_cat_plump",
+      "label" : "饱满 ω 猫嘴",
+      "rectIn1696" : [
+        822,
+        675,
+        65,
+        26
+      ],
+      "source" : "18_part_mouth_cat.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_fx_eye_heart_r.png",
+      "id" : "expr_fx_eye_heart_r",
+      "label" : "左瞳爱心(右眼)",
+      "rectIn1696" : [
+        745,
+        610,
+        38,
+        32
+      ],
+      "source" : "17_part_fx_eye_heart.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_fx_eye_heart_l.png",
+      "id" : "expr_fx_eye_heart_l",
+      "label" : "右瞳爱心(左眼)",
+      "rectIn1696" : [
+        906,
+        605,
+        35,
+        31
+      ],
+      "source" : "17_part_fx_eye_heart.png",
+      "track" : "B"
+    },
+    {
+      "file" : "parts\/expr_eyes_serious_flat.png",
+      "id" : "expr_eyes_serious_flat",
+      "label" : "冷静严肃眼 (la1)",
+      "rectIn1696" : [
+        671,
+        579,
+        353,
+        82
+      ],
+      "source" : "01_serious_flat.png",
+      "track" : "A"
+    },
+    {
+      "file" : "parts\/expr_eyes_drowsy.png",
+      "id" : "expr_eyes_drowsy",
+      "label" : "水光困眼 (la2)",
+      "rectIn1696" : [
+        676,
+        577,
+        343,
+        85
+      ],
+      "source" : "02_drowsy.png",
+      "track" : "A"
+    },
+    {
+      "file" : "parts\/expr_eyes_serious_bite.png",
+      "id" : "expr_eyes_serious_bite",
+      "label" : "严肃咬唇眼 (la3)",
+      "rectIn1696" : [
+        670,
+        574,
+        356,
+        86
+      ],
+      "source" : "05_serious_bite.png",
+      "track" : "A"
+    },
+    {
+      "file" : "parts\/expr_eyes_jitome_aqua.png",
+      "id" : "expr_eyes_jitome_aqua",
+      "label" : "水光轻盯眼 (la4)",
+      "rectIn1696" : [
+        670,
+        585,
+        356,
+        74
+      ],
+      "source" : "04_jitome_aqua.png",
+      "track" : "A"
+    },
+    {
+      "file" : "parts\/expr_eyes_sleepy_slit.png",
+      "id" : "expr_eyes_sleepy_slit",
+      "label" : "极困细缝眼 (la5)",
+      "rectIn1696" : [
+        670,
+        602,
+        356,
+        42
+      ],
+      "source" : "07_sleepy_slit.png",
+      "track" : "A"
+    },
+    {
+      "file" : "parts\/expr_eyes_jitome_flat.png",
+      "id" : "expr_eyes_jitome_flat",
+      "label" : "平涂盯——眼 (la6)",
+      "rectIn1696" : [
+        681,
+        586,
+        324,
+        77
+      ],
+      "source" : "08_jitome_flat.png",
+      "track" : "A"
+    },
+    {
+      "file" : "parts\/expr_eyes_squeeze_cry.png",
+      "id" : "expr_eyes_squeeze_cry",
+      "label" : "含泪 >< 眼 (la7)",
+      "rectIn1696" : [
+        706,
+        571,
+        289,
+        79
+      ],
+      "source" : "10_comic_squeeze_cry.png",
+      "track" : "A"
+    },
+    {
+      "file" : "parts\/expr_mouth_drool.png",
+      "id" : "expr_mouth_drool",
+      "label" : "流口水嘴 (lm1)",
+      "rectIn1696" : [
+        822,
+        676,
+        55,
+        62
+      ],
+      "source" : "16_part_mouth_drool.png",
+      "track" : "A"
+    }
+  ]
+}

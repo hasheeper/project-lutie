@@ -1,6 +1,6 @@
 const roomScene =
   '<beat speaker="inner"><text>我向露缇伸出手。</text></beat>' +
-  '<beat speaker="lutie"><text>亮点，也跟着过来了。</text><cue expr="curious"/></beat>' +
+  '<beat speaker="lutie"><text>亮点，也跟着过来了。</text><lutie_cue expr="curious"/></beat>' +
   '<choices>[{"label":"翻过手掌","hint":"看光往哪里走"}]</choices>'
 
 const opening = {
@@ -19,7 +19,7 @@ const opening = {
 }
 
 const whisperSample =
-  '<lutie>我听到了。窗上的水纹还在动。</lutie><cue>{"expr":"curious","glow":"steady"}</cue>'
+  '<lutie>我听到了。窗上的水纹还在动。</lutie><lutie_cue>{"expr":"curious","glow":"steady"}</lutie_cue>'
 
 export const modelSamples = {
   gm: {

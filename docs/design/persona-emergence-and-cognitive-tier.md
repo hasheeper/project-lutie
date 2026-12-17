@@ -157,16 +157,14 @@ export type PersonaState = Readonly<{
 
 ---
 
-## 六、 配套美术补充差分规格（排期备忘）
+## 六、三阶人格与表情差分
 
-露缇现行 14 态语义表情见 [lutie-rig-spec.md](../systems/lutie-rig-spec.md)，全部偏向柔顺、开心、受惊或脆弱，缺少中后期微进攻表情。由于 Rig 为分层纹理部件，后续排期建议美术补充 **2 组高频表情部件**：
+Writer 的 26 态表情白名单覆盖两种三阶偏向。先根据当句情绪选择表情，偏向用于判断反应时机。完整矩阵见 [露缇 Rig 契约](../systems/lutie-rig-spec.md)。
 
-| 表情 Key | 优先级 | 定位 | 视觉要点（守住水母透明灵动感，不画凶相） | 过渡期代码兜底方案 |
-| :--- | :--- | :--- | :--- | :--- |
-| **`pout`** | **必做（P0）** | 鼓腮吃醋 / 小别扭 | 半边或双腮微鼓、眉尾轻压、嘴抿成略翘短线、眼神微斜（装作不看实则偷瞄），伞盖边缘泛起轻微发急亮边或点缀 1～2 颗小水泡 | 美术到位前暂用 `puzzled + shake/pause` |
-| **`deadpan`** | **必做（P0）** | 半眯眼盯 / 直球吐槽 | 上眼睑微垂成柔和“半月审视眼”、一平一微挑眉、淡淡平嘴或极浅猫嘴，发侧/额边可配一颗极小的透明水滴 | 美术到位前暂用 `blank/calm + pause` |
-
-> 代码架构与美术排期完全解耦：美术出图前可先跑通认知阶位、均衡基线、双偏向示例与 GM 判断机制；待新切片合入 `prototype/works/lutie/slices/` 后，再统一注册进 `EXPRESSIONS` 白名单与 `performanceMatrix`。
+| 偏向 | 表情 | 典型时机 | 演出 |
+| --- | --- | --- | --- |
+| `clingy` | `pout` | Yuma 走神或多次提起别的幼体，露缇想把目光拉回来 | 抿嘴鼓腮，轻轻别过头再斜眼回看。被哄软后可转 `shy` 或 `gentle` |
+| `candid` | `deadpan` | 听出 Yuma 嘴硬，安静点出前后矛盾 | 平涂盯眼配平眉、平嘴，停半拍再接话。遇到正事可转 `serious` |
 
 ---
 
@@ -181,7 +179,7 @@ export type PersonaState = Readonly<{
 | **Phase 3 · 分阶文案与示例** | `characters/lutie/profile.yaml`、`src/llm/persona-tiers.ts`、`src/koma-app/text-pipeline.ts` | 房间与低语按阶位装配，三阶覆盖均衡基线 `none` 与双偏向 `candid / clingy`，各有退潮示例 |
 | **Phase 4 · GM 复盘** | `src/koma-app/SKILL.md`、`src/koma-app/director.ts`、`src/llm/gm-formats.ts`、`src/llm/state-vfs.ts` | 两端对 `personaSignal` 使用相同的取值和资格条件，均衡时省略 |
 | **Phase 5 · 全量回归与实机剧本抽测** | `tests/` + 5 组实机剧本对照 | 实机对比：① C2 低认知档（Tier 1）；② C5 摆烂低认知档（仍停 Tier 1）；③ C4 统一二阶段档（Tier 2 平衡）；④ C5 均衡基线与两种偏向（Tier 3）；⑤ C7 退潮保星 vs 失星档 |
-| **Phase 6 · 美术新差分合入（后置）** | `src/game/providers.ts`、`src/llm/prompts.ts`、Rig 切片资源 | 合入 `pout / deadpan` 两组部件，更新表情白名单与 `performanceMatrix` |
+| **Phase 6 · 美术新差分合入** | `src/game/providers.ts`、`src/llm/prompts.ts`、Rig 切片资源 | `pout` 与 `deadpan` 已接入，剧场和低语均可通过 `<cue expr="..."/>` 选择 |
 
 ---
 

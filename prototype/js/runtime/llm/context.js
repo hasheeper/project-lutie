@@ -15,7 +15,8 @@ function publicBrief(brief) {
         tone: typeof brief.tone === 'string' ? brief.tone : undefined, relatedStars: Array.isArray(brief.relatedStars) ? brief.relatedStars.filter(s => typeof s === 'string') : [] };
 }
 export function scenePerformance(run) {
-    return hasObservationGlass(run) ? performanceMatrix : performanceMatrix.replace(/^  glass:.*\n/m, '');
+    return hasObservationGlass(run) ? performanceMatrix
+        : performanceMatrix.replace(/^  glass:.*$/m, '  当前镜头中露缇与 Yuma 之间没有观察窗，省略 glass 并让双手自然放松。');
 }
 export function sceneSetting(run) {
     const turn = run.turn, target = turn?.target;

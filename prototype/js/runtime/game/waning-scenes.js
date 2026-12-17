@@ -25,7 +25,7 @@ function lookbackChoice() {
         effects: [{ kind: 'lookback' }],
         then: [
             { speaker: 'inner', text: caseLine, expression: 'teary', body: 'droop' },
-            { speaker: 'yuma', text: '昔日二十公斤的重量，如今轻如一捧水。', expression: 'calm', body: 'nestle' },
+            { speaker: 'yuma', text: '昔日二十公斤的重量，如今轻如一捧水。', body: 'nestle' },
         ],
     };
 }
@@ -148,7 +148,7 @@ export function waningScript(ctx) {
         effects: [],
         snapshotQuote: voice === '……' ? note : voice,
         then: [
-            { speaker: 'inner', text: note, expression: 'calm', body: 'rest' },
+            { speaker: 'inner', text: note },
             {
                 speaker: 'lutie',
                 text: voice,
@@ -178,7 +178,7 @@ export function waningScript(ctx) {
             { speaker: 'inner', text: e.prompt, expression: 'teary', body: 'droop', choices },
         ],
         close: [
-            { speaker: 'inner', text: '我把今天这一刻写在页边，等她安静地回到水里。', expression: 'calm', body: 'rest' },
+            { speaker: 'inner', text: '我把今天这一刻写在页边，等她安静地回到水里。' },
         ],
         journal: { entry: e.memory },
     };

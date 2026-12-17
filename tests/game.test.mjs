@@ -6,7 +6,7 @@ import { knock } from '../src/game/observation.ts';
 import { discover, initialProgress, readProgress, viewDiscoveries } from '../src/game/progress.ts';
 
 test('a clear pane reacts to every knock, including the exposed area beside settings', () => {
-  const feedback = { discovery: 'pulse', mood: 'curious', seconds: 4, line: 'tap' };
+  const feedback = { discovery: 'pulse' };
   assert.deepEqual(knock('observe', false), feedback);
   assert.deepEqual(knock('system', false), feedback);
   assert.equal(knock('observe', true), null);

@@ -3,7 +3,7 @@ import { yearStamp, seasonStamp } from './season-brief.js';
 import { renderLedger, flyLedger, skipLedgerFlight } from './settle-ledger.js';
 import { formatBeatText } from './memory-record.js';
 import { placeNames, guestArt } from './scene-backgrounds.js';
-import { sceneChoiceIndices } from './runtime/game/providers.js';
+import { lutiePerformance, sceneChoiceIndices } from './runtime/game/providers.js';
 import { sceneSelection } from './runtime/game/scenes-v3.js';
 
 
@@ -414,7 +414,7 @@ export function installTheatre(L, game, {
     if (phase !== 'act' || replay || typeof chunk !== 'string' || !chunk) return;
     if (!streaming) {
       typing++; streaming = true; setReady(false); activeSpans = []; whisperEl.replaceChildren();
-      finishTyping = () => arrive(beats[index]);
+      finishTyping = pageOnDone || finishTyping || (() => arrive(beats[index]));
     }
     const fragment = document.createDocumentFragment();
     for (const ch of chunk) {
@@ -422,7 +422,7 @@ export function installTheatre(L, game, {
       activeSpans.push(span);fragment.append(span);
     }
     whisperEl.append(fragment); L.setSpeaking?.(dialogEl.dataset.speaker === 'lutie');
-    L.Audio?.speak(dialogEl.dataset.speaker, chunk, beats[index]?.expression);
+    L.Audio?.speak(dialogEl.dataset.speaker, chunk, L.store.get('mood'));
   }
   function finishStream() {
     if (!streaming) return;
@@ -476,7 +476,7 @@ export function installTheatre(L, game, {
     }
 
     const speaker = dialogEl.dataset.speaker;
-    const expression = beats[index]?.expression;
+    const expression = L.store.get('mood');
     finishTyping = onDone || null;
     const pace = L.store.get('pace') || 1;
     const base = speaker === 'lutie' ? 44 : 28;
@@ -629,18 +629,22 @@ export function installTheatre(L, game, {
     setReady(false);
     setSpeaker(beat.speaker, beat.name);
     setGuest(resolveGuest(sequence, at), beat.speaker === 'npc');
-    stage.dataset.glow = beat.glow || 'steady';
-    const expression = beat.expression || L.store.get('mood');
+    const cue = lutiePerformance(sequence, at);
+    stage.dataset.glow = cue.glow || 'steady';
+    const expression = cue.expression ?? (replay ? 'calm' : L.store.get('mood'));
     if (L.setExpression) L.setExpression(expression, {
-      body: beat.body,
-      quietBody: !!instant,
+      body: cue.body,
+      quietBody: !!instant || (!beat.expression && !cue.body && !beat.pulse),
       speechPulse: beat.speaker === 'lutie' && !instant,
-      glassTouch: L.Shore.place() ? false : beat.glassTouch ?? false,
+      glassTouch: beat.glassTouch ?? false,
       pulse: !!beat.pulse,
     });
     else L.store.set('mood', expression);
 
-    say(beat.text, instant, onDone);
+    say(beat.text, instant, () => {
+      if (cue.afterLine && !instant && !L.reducedMotion) L.replyGesture?.(cue.afterLine);
+      onDone();
+    });
   }
 
   function arrive(beat) {
@@ -770,7 +774,7 @@ export function installTheatre(L, game, {
       closeChoices();
       L.AgentPresence.showDialogLoading();
       const chosen = beats[fork]?.choices?.[k];
-      L.setThinking?.(L.resolveThinkingMode?.({ think: chosen?.think, tendency: chosen?.tendency }) || 'calm');
+      L.setThinking?.(L.resolveThinkingMode?.({ think: chosen?.think }) || 'calm');
       let received = false;
       try {
         resolution = await prepareReply(ticket.signal, k, run);

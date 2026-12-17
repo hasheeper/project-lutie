@@ -115,8 +115,8 @@ function specialScene(state) {
                 snapshotQuote: `……${name}。原来它们，连在一起。`,
                 effects: [],
                 then: [
-                    { speaker: 'yuma', text: '你刚才停住的时候，想到什么了？', expression: 'curious', body: 'peek', glassTouch: { active: true, press: 0.78 } },
-                    { speaker: 'lutie', text: `……${name}。原来它们，连在一起。`, expression: 'sparkle', body: 'open', pulse: true, glow: 'bright', glassTouch: { active: true, press: 0.92 } },
+                    { speaker: 'yuma', text: '你刚才停住的时候，想到什么了？', expression: 'curious', body: 'peek' },
+                    { speaker: 'lutie', text: `……${name}。原来它们，连在一起。`, expression: 'sparkle', body: 'open', pulse: true, glow: 'bright' },
                 ],
             },
             {
@@ -126,8 +126,8 @@ function specialScene(state) {
                 snapshotQuote: `……${name}。这个声音，刚刚好。`,
                 effects: [],
                 then: [
-                    { speaker: 'yuma', text: `像是「${name}」，对吗？`, expression: 'curious', body: 'nod', glassTouch: { active: true, press: 0.82 } },
-                    { speaker: 'lutie', text: `……${name}。这个声音，刚刚好。`, expression: 'happy', body: 'nestle', pulse: true, glow: 'warm', glassTouch: { active: true, press: 0.9 } },
+                    { speaker: 'yuma', text: `像是「${name}」，对吗？`, expression: 'curious', body: 'peek' },
+                    { speaker: 'lutie', text: `……${name}。这个声音，刚刚好。`, expression: 'happy', body: 'nod', pulse: true, glow: 'warm' },
                 ],
             },
         ];
@@ -136,12 +136,12 @@ function specialScene(state) {
             where: '顿悟',
             beats: [
                 { speaker: 'inner', text: opening, expression: 'curious', body: 'sway', glow: 'soft' },
-                { speaker: 'lutie', text: `……${parents[0] ?? '那边'}，和刚才不一样了。在发光。`, expression: 'puzzled', body: 'peek', glassTouch: { active: true, press: 0.74 } },
-                { speaker: 'inner', text: `我没有打断水流，只把笔搁在手记旁，等她把${parentText}拼成自己的词。`, expression: 'curious', body: 'pause', choices },
+                { speaker: 'lutie', text: `……${parents[0] ?? '那边'}，和刚才不一样了。在发光。`, expression: 'puzzled', body: 'peek' },
+                { speaker: 'inner', text: `我没有打断水流，只把笔搁在手记旁，等她把${parentText}拼成自己的词。`, choices },
             ],
             close: [
                 { speaker: 'inner', text: `新凝成的微光在她额前停留了片刻，才缓缓沉进透明的伞盖。`, expression: 'happy', body: 'sway', glow: 'soft' },
-                { speaker: 'inner', text: `我在空白页角写下「${name}」，墨迹干得很慢。`, expression: 'calm', body: 'rest' },
+                { speaker: 'inner', text: `我在空白页角写下「${name}」，墨迹干得很慢。` },
             ],
             journal: { entry: [opening, `她自己说出了「${name}」，那一瞬水里的光比平时更亮。`] },
         };
@@ -168,8 +168,8 @@ function specialScene(state) {
             snapshotQuote: `……${name}。我好像，一直记得。`,
             effects: [],
             then: [
-                { speaker: 'yuma', text: `「${name}」——听起来耳熟吗？`, expression: 'puzzled', body: 'nod', glassTouch: { active: true, press: 0.8 } },
-                { speaker: 'lutie', text: `……${name}。我好像，一直记得。`, expression: 'happy', body: 'open', pulse: true, glow: 'bright', glassTouch: { active: true, press: 0.9 } },
+                { speaker: 'yuma', text: `「${name}」——听起来耳熟吗？`, expression: 'puzzled', body: 'pause' },
+                { speaker: 'lutie', text: `……${name}。我好像，一直记得。`, expression: 'happy', body: 'nod', pulse: true, glow: 'bright' },
             ],
         },
     ];
@@ -178,12 +178,12 @@ function specialScene(state) {
         where: '重逢',
         beats: [
             { speaker: 'inner', text: opening, expression: 'curious', body: 'pause', glow: 'soft' },
-            { speaker: 'lutie', text: '……等等。刚才那一下，好像在哪里见过。', expression: 'puzzled', body: 'peek', glassTouch: { active: true, press: 0.84 } },
-            { speaker: 'inner', text: '她没有退开，只是偏过头，安静地隔着玻璃端详我的手。', expression: 'calm', body: 'sway', choices },
+            { speaker: 'lutie', text: '……等等。刚才那一下，好像在哪里见过。', expression: 'puzzled', body: 'peek' },
+            { speaker: 'inner', text: '她没有退开，只是偏过头，安静地隔着玻璃端详我的手。', body: 'peek', choices },
         ],
         close: [
             { speaker: 'inner', text: `那点跨越潮汐的微光重新落稳在她身边，像从来没有离开过。`, expression: 'happy', body: 'nestle', glow: 'warm' },
-            { speaker: 'inner', text: `我合上手记，把「${name}」重返水中的时刻留在了这一页。`, expression: 'calm', body: 'rest' },
+            { speaker: 'inner', text: `我合上手记，把「${name}」重返水中的时刻留在了这一页。` },
         ],
         journal: { entry: [opening, `在重逢的片刻里，她重新认出了「${name}」。`] },
     };
@@ -199,7 +199,7 @@ function welcomeScene(run, ctx) {
     const options = [];
     function option(id, label, text) {
         options.push({ id, label, hint: '', nodeId, effects: [], snapshotQuote: text,
-            then: [{ speaker: 'inner', expression: 'calm', text }] });
+            then: [{ speaker: 'inner', text }] });
     }
     if (item) {
         const show = '陪她认一认「' + item.name + '」';
@@ -222,8 +222,8 @@ function welcomeScene(run, ctx) {
             ...(first && sameDay && !run.proactiveGreetSlots?.outing ? [{
                     speaker: 'lutie', expression: 'calm', text: '……回来了。'
                 }] : []),
-            { speaker: 'inner', expression: 'calm', text: '她的目光停在我手边。', choices: options }],
-        close: [{ speaker: 'inner', expression: 'calm', text: '我们又一起待了一会儿。' }],
+            { speaker: 'inner', text: '她的目光停在我手边。', choices: options }],
+        close: [{ speaker: 'inner', text: '我们又一起待了一会儿。' }],
         journal: { entry: opening },
     };
 }
@@ -282,6 +282,6 @@ export function localSceneClosing(run) {
         journal: { entry: line }, settlement: { resolveLoadIds: ['first_solo'] } };
 }
 export const defaultSceneClosing = {
-    kind: 'close', beats: [{ speaker: 'inner', expression: 'calm', text: '我又陪她待了一会儿，才把这一页轻轻翻过去。' }],
+    kind: 'close', beats: [{ speaker: 'inner', text: '我又陪她待了一会儿，才把这一页轻轻翻过去。' }],
     snapshotQuote: '我们一起待了一会儿。', journal: { entry: '我收起记录时，她还停在我身边。' }, settlement: {},
 };

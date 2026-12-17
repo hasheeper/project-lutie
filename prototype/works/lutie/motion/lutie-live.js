@@ -1,31 +1,57 @@
 // Single-file self-contained ES Module (no external imports)
 // The face selects art independently of the continuous jellyfish propulsion cycle.
-function expression(eye, brow, mouth, blush, strain, motion, symbol = '') {
-  return { eye, brow, mouth, blush, strain, motion, symbol }
+function expression(eye, brow, mouth, blush, strain, motion, symbol = '', warmth = 1) {
+  return { eye, brow, mouth, blush, strain, motion, symbol, warmth }
 }
 const EXPRESSIONS = {
   calm: expression('live', 'live', 'default', 0, 0, 'drift'),
   happy: expression('happy', 'happy', 'smile_open', .45, 0, 'bloom', 'note'),
   sparkle: expression('sparkle', 'raised', 'small_o', .28, 0, 'bloom', 'star'),
-  curious: expression('live', 'worried', 'small_o', .08, 0, 'bloom', 'question'),
+  curious: expression('live', 'question', 'small_o', .08, 0, 'bloom', 'question'),
   squeeze: expression('squeeze', 'squeeze', 'cat_w', .65, 0, 'bloom', 'heart'),
   yummy: expression('wet', 'soft_droop', 'yummy', .52, 0, 'bloom', 'gold'),
   puzzled: expression('worried', 'worried', 'pout', 0, .12, 'drift', 'dots'),
   dizzy: expression('dizzy', 'dizzy', 'wavy', .18, .15, 'drift', 'spiral'),
   shock: expression('shock', 'high', 'gasp_o', .10, 0, 'bloom', 'exclaim'),
   teary: expression('teary', 'sad', 'sad', .22, .32, 'deep', 'tear'),
-  drowsy: expression('live', 'flat', 'default', .05, .08, 'deep', 'bubble'),
+  drowsy: expression('drowsy', 'drowsy', 'drowsy_o', .05, .08, 'deep', 'bubble'),
   blank: expression('blank', 'flat', 'flat', 0, .18, 'deep'),
-  overload: expression('blank', 'sad', 'flat', 0, .78, 'strained', 'stress'),
-  hollow: expression('blank', 'flat', 'flat', 0, .52, 'deep'),
+  overload: expression('blank', 'sad', 'flat', 0, .78, 'strained', 'stress', .30),
+  hollow: expression('blank', 'flat', 'flat', 0, .52, 'deep', '', .15),
+  pout: expression('live', 'serious', 'pout_puff', .30, 0, 'bloom', 'puff', .30),
+  deadpan: expression('jitome_flat', 'flat', 'flat', 0, 0, 'drift', '', .85),
+  serious: expression('serious_flat', 'serious', 'flat', 0, 0, 'drift', '', .50),
+  huff: expression('serious_bite', 'serious', 'bite', .23, 0, 'bloom', 'huff'),
+  weary: expression('drowsy', 'sad', 'flat', 0, .24, 'deep', 'sigh', .25),
+  closed: expression('closed_serene', 'soft_droop', 'smile_soft', 0, 0, 'deep'),
+  gentle: expression('live', 'happy', 'smile_soft', .15, 0, 'drift'),
+  shy: expression('live', 'worried', 'awawa', .90, 0, 'bloom', 'fluster', .10),
+  sleepy: expression('sleepy_slit', 'drowsy', 'huh', .08, .06, 'deep', 'bubble', .42),
+  wink: expression('live', 'raised', 'laugh_soft', .26, 0, 'bloom', 'glint', .40),
+  humble: expression('live', 'soft_droop', 'smile_soft', .28, 0, 'drift', 'ripple', .36),
+  sheepish: expression('live', 'worried', 'wavy', .33, .08, 'drift', 'sweat', .38),
+
+  // Available to the workbench and directed interactions, outside the Writer vocabulary.
+  closed_chill: expression('closed_chill', 'flat', 'smile_soft', .08, 0, 'deep'),
+  stunned: expression('comic_circle', 'high', 'flat', 0, 0, 'bloom', 'exclaim'),
+  cry_panic: expression('squeeze_cry', 'sad', 'panic_open', .16, .18, 'strained', 'splash'),
+  heart: expression('live', 'happy', 'laugh_soft', .38, 0, 'bloom', 'heart'),
+  drool: expression('wet', 'soft_droop', 'drool', .24, 0, 'bloom', 'gold'),
+  chu: expression('live', 'question', 'chu', .18, 0, 'drift', 'kiss'),
+  cat_plump: expression('happy', 'happy', 'cat_plump', .30, 0, 'bloom', 'note'),
 }
 const ALIASES = { drift: 'calm', bloom: 'curious', deep: 'drowsy' }
 const MOUTHS = ['default', ...new Set(Object.values(EXPRESSIONS).map(e => e.mouth).filter(m => m !== 'default'))]
+const SPEECH_REST = {
+  smile_open: 'default', small_o: 'default', yummy: 'default', gasp_o: 'small_o',
+  laugh_soft: 'smile_soft', drowsy_o: 'default', huh: 'default', panic_open: 'awawa', drool: 'default',
+}
 const EYES = new Set(Object.values(EXPRESSIONS).map(e => e.eye))
 const BROWS = new Set(Object.values(EXPRESSIONS).map(e => e.brow))
 const BROW_CASTERS = Array.from(BROWS).flatMap(key => key === 'live' ? ['brow_r', 'brow_l'] : ['expr_brow_' + key])
 const STARS = ['expr_sparkle_white', 'expr_sparkle_iris', 'expr_sparkle_hi', 'expr_sparkle_lash']
-const CLOSED = new Set(['happy', 'squeeze'])
+const CLOSED = new Set(['happy', 'squeeze', 'closed_serene', 'closed_chill', 'squeeze_cry', 'comic_circle'])
+const HEARTS = ['expr_fx_eye_heart_r', 'expr_fx_eye_heart_l']
 // Rest-canvas samples: x, open upper lash, painted closed seam, live lower rim.
 const LID_GUIDES = [
   [[669,639,639,640],[685,638,639,641],[697,630,637,644],[704,625,634,648],[712,609,639,654],
@@ -44,17 +70,33 @@ function lidAt(x, which) {
 }
 const LIVE_EYE_LAYERS = ['eye_white_r','eye_white_l','iris_r','iris_l','highlight_r','highlight_l',
   'lash_up_r','lash_up_l','lash_low_r','lash_low_l','lid_low_r','lid_low_l']
-const LIVE_IN_APERTURE = LIVE_EYE_LAYERS.filter(id => /^(eye_white|iris|highlight)_/.test(id))
 const LIVE_LOWER_LID = ['lash_low_r','lash_low_l','lid_low_r','lid_low_l']
 const LID_COLUMNS = [660, ...LID_GUIDES.flat().map(p => p[0]), 1030]
 // The upper ink sits at different heights on the registered expression sheets.
-const LASH_OFFSET = { sparkle: -4, shock: -4, blank: 1, worried: 3, dizzy: 5, teary: 7, wet: 7 }
+const LASH_OFFSET = {
+  sparkle: -4, shock: -4, blank: 1, worried: 3, dizzy: 5, teary: 7, wet: 7,
+}
+// Resting centreline of each independent upper lash, from the outer corner
+// toward the nose. Samples start at x=695 and 993, spaced 20 art pixels apart.
+const UPPER_LASH = {
+  serious_flat: [629, 604, 596, 592, 591, 592],
+  drowsy:       [628, 614, 606, 602, 600, 601],
+  serious_bite: [630, 604, 593, 587, 588, 593],
+  sleepy_slit:  [639, 630, 626, 625, 624, 626],
+  jitome_flat:  [615, 612, 609, 608, 607, 606],
+}
 const layeredEye = eye => eye === 'live' || eye === 'sparkle'
 // Centres of the painted pupils. The local displacement dies out inside each iris.
 const PAINTED_PUPILS = {
   worried: [773, 630, 916, 627], wet: [774, 630, 918, 627],
   teary: [773, 629, 916, 626], shock: [777, 629, 912, 627],
+  serious_flat: [767, 626, 919, 624], drowsy: [768, 634, 915, 633],
+  serious_bite: [768, 630, 914, 629],
+  sleepy_slit: [764, 638, 925, 638], jitome_flat: [764, 625, 927, 624],
 }
+// Preserve the intentional stillness of the original single-painting reactions.
+const PAINTED_TRACK = { serious_flat: .8, drowsy: .55, serious_bite: .8, sleepy_slit: .18, jitome_flat: 0 }
+const canBlink = eye => layeredEye(eye) || Object.hasOwn(UPPER_LASH, eye)
 // Temporary double-eye meshes share a 96-vertex grid, in the same Pixi batch mode as their resting quads.
 const EYE_DETAIL_GRID = [15, 5]
 // Each half is the ink's x interval followed by its centreline y at five stations.
@@ -69,6 +111,9 @@ const BROW_GUIDES = {
   sad: [751,795,576,573,569,563,554, 892,932,554,562,568,571,574],
   high: [732,786,565,549,541,538,539, 905,957,538,537,541,549,563],
   soft_droop: [719,795,597,586,579,574,564, 896,969,565,572,575,581,590],
+  serious: [734,803,562,564,567,571,573, 889,957,573,571,567,564,561],
+  question: [732,796,551,546,544,542,541, 895,935,560,554,551,549,550],
+  drowsy: [731,796,572,566,562,561,563, 897,952,562,560,560,562,565],
 }
 
 function browField(source, guide) {
@@ -84,12 +129,24 @@ function browField(source, guide) {
 }
 
 function lidOpening(eye, x) {
+  const guide = UPPER_LASH[eye]
+  if (guide) {
+    const t = clamp((149 - Math.abs(x - 844)) / 20, 0, 5)
+    const i = Math.min(4, Math.floor(t))
+    const offset = eye === 'jitome_flat' ? (x < 844 ? 2 : -2) : 0
+    return guide[i] + (guide[i + 1] - guide[i]) * (t - i) + offset
+  }
   const open = lidAt(x, 1), closed = lidAt(x, 2)
   const arch = clamp((closed - open) / 42, 0, 1)
   return open + (LASH_OFFSET[eye] ?? 0) * arch
 }
 
-function eyeAperture(eye, lidAtX) {
+function lowerLift(x, smile) {
+  const distance = (x - (x < 844 ? 751 : 934)) / 60
+  return smile * 9 * Math.max(0, 1 - distance * distance)
+}
+
+function paintedAperture(eye, lidAtX) {
   const upper = [], lower = []
   for (const x of LID_COLUMNS) {
     const close = lidAtX(x)
@@ -97,195 +154,387 @@ function eyeAperture(eye, lidAtX) {
     const open = lidOpening(eye, x)
     // Let the moving ink cover the cut edge. Initially allow room for the full
     // thickness of the painted upper lash; the bottom clears even the tear beads.
-    const pad = eye === 'live' ? 0 : 15 * (1 - smoothstep(close / .23))
+    const pad = canBlink(eye) ? 0 : 15 * (1 - smoothstep(close / .23))
     upper.push([x, seam + (open - pad - seam) * (1 - close)])
     const rim = lidAt(x, 3) - seam
-    const lowerTravel = eye === 'teary' ? smoothstep((close - .45) / .55) : close
-    const margin = eye === 'live' ? 0 : (eye === 'teary' ? 17 : 12) * (1 - lowerTravel)
+    // The split paintings lift the lower ink with the eye itself. Keep the
+    // bottom stencil clear of that line throughout the blink.
+    const lowerTravel = UPPER_LASH[eye] ? 0 : eye === 'teary' ? smoothstep((close - .45) / .55) : close
+    const margin = (eye === 'teary' ? 17 : 12) * (1 - lowerTravel)
     lower.push([x, seam + (rim + margin) * (1 - lowerTravel)])
   }
   return upper.concat(lower.reverse())
 }
 
 // Draw in small local coordinates; the head anchor sets the on-screen size.
-// A coloured edge keeps pale watery ink legible against both the bell and dark rooms.
-const MARK_EDGE = 'rgba(44, 79, 91, .68)'
-function pearlInk(g, tint) {
-  const ink = g.createLinearGradient(-6, -13, 5, 12)
-  ink.addColorStop(0, '#fffdf1')
-  ink.addColorStop(.32, tint)
-  ink.addColorStop(.68, tint + 'ad')
-  ink.addColorStop(1, '#e0fff2')
-  return ink
-}
-function markFill(g, tint, width = 1.05) {
-  g.fillStyle = pearlInk(g, tint)
-  g.fill()
-  g.strokeStyle = MARK_EDGE
-  g.lineWidth = width
-  g.stroke()
-}
-function markLine(g, tint, width) {
-  g.strokeStyle = MARK_EDGE
-  g.lineWidth = width + 1.55
-  g.stroke()
-  g.strokeStyle = pearlInk(g, tint)
-  g.lineWidth = width
-  g.stroke()
-}
-function pearl(g, x, y, radius, color) {
+// The bell shines through the film. The thicker gel inside it catches a warm
+// reflection at the top and a band of refracted light along its lower edge.
+const MINT = { edge: '#226476', body: '#65ead8', light: '#dbfff0' }
+const ROSE = { edge: '#884c69', body: '#ff8fa5', light: '#ffe2c5' }
+const HONEY = { edge: '#98674e', body: '#ffbf67', light: '#fff6b8' }
+const ICE = { edge: '#386289', body: '#74d3ff', light: '#ccfff7' }
+const LILAC = { edge: '#4c578a', body: '#afa6fb', light: '#e2f1ff' }
+
+function gleam(g, x, y, rx, ry = rx, angle = 0) {
   g.beginPath()
-  g.arc(x, y, radius, 0, Math.PI * 2)
-  markFill(g, color, 1)
-  g.beginPath()
-  g.arc(x - radius * .27, y - radius * .32, radius * .25, 0, Math.PI * 2)
-  g.fillStyle = '#fbfff7'
+  g.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2)
+  g.fillStyle = '#fffef4'
   g.fill()
+}
+
+function gel(g, tint, width = 0) {
+  const ink = g.createLinearGradient(-2, -12, 0, 12)
+  ink.addColorStop(0, '#fffef0')
+  ink.addColorStop(.28, tint.light)
+  ink.addColorStop(.66, tint.body)
+  ink.addColorStop(1, tint.light)
+  g.strokeStyle = tint.edge + 'e6'
+  if (width) {
+    g.lineWidth = width + 1.85
+    g.stroke()
+    g.strokeStyle = ink
+    g.lineWidth = width
+    g.stroke()
+  } else {
+    g.lineWidth = 2
+    g.stroke()
+    g.fillStyle = ink
+    g.fill()
+  }
+}
+
+function pearl(g, x, y, r, tint = MINT) {
+  const body = g.createRadialGradient(x + r * .2, y + r * .42, 0, x, y, r)
+  body.addColorStop(0, tint.light)
+  body.addColorStop(.58, tint.body + 'dc')
+  body.addColorStop(1, tint.edge + 'cc')
+  g.beginPath()
+  g.arc(x, y, r, 0, Math.PI * 2)
+  g.fillStyle = body
+  g.fill()
+  g.lineWidth = Math.min(.8, r * .19)
+  g.strokeStyle = '#ecfff9'
+  g.stroke()
+  gleam(g, x - r * .32, y - r * .42, r * .31, r * .18, -.57)
+}
+
+function bubbleFilm(g, tint, age, radius = 24) {
+  const swell = Math.sin(age * 2.4) * .031
+  const glint = Math.sin(age * 1.8) * .08
+  pearl(g, -radius * .87, radius * .82 + 1.5 * Math.sin(age * 2), 4.2, tint)
+  pearl(g, -radius * 1.13, radius * 1.10 + Math.cos(age * 2), 1.85)
+  g.save()
+  g.scale(radius * (1 + swell), radius * (1 - swell))
+  const film = g.createRadialGradient(.12, .24, .08, 0, 0, 1)
+  film.addColorStop(0, '#32688458')
+  film.addColorStop(.67, '#2857788c')
+  film.addColorStop(.83, '#38879ca0')
+  film.addColorStop(.96, tint.body + 'b0')
+  film.addColorStop(1, '#eefffcd9')
+  g.beginPath()
+  g.arc(0, 0, 1, 0, Math.PI * 2)
+  g.fillStyle = film
+  g.fill()
+  g.strokeStyle = '#3459759c'
+  g.lineWidth = .081
+  g.stroke()
+  const rim = g.createLinearGradient(-.68, -.76, .65, .76)
+  rim.addColorStop(0, '#fffdef')
+  rim.addColorStop(.32, '#9ff6f5')
+  rim.addColorStop(.60, '#f1d7ff')
+  rim.addColorStop(.84, tint.light)
+  rim.addColorStop(1, '#fbffff')
+  g.strokeStyle = rim
+  g.lineWidth = .044
+  g.stroke()
+  // Two broken reflections leave the centre clear for the silhouette.
+  g.rotate(glint)
+  g.beginPath()
+  g.moveTo(-.84, -.24)
+  g.bezierCurveTo(-.82, -.61, -.41, -.91, -.04, -.86)
+  g.bezierCurveTo(-.39, -.77, -.59, -.65, -.73, -.33)
+  g.quadraticCurveTo(-.80, -.17, -.84, -.24)
+  g.fillStyle = '#fffff4e8'
+  g.fill()
+  gleam(g, -.84, -.075, .055)
+  gleam(g, .48, -.73, .117, .058, .53)
+  g.beginPath()
+  g.moveTo(-.26, .88)
+  g.quadraticCurveTo(.58, .96, .88, .16)
+  g.bezierCurveTo(.87, .57, .33, 1.10, -.26, .88)
+  g.fillStyle = tint.light
+  g.fill()
+  gleam(g, .58, .62, .098, .04, -.73)
+  g.restore()
+}
+
+function waterStar(g, x, y, size, tint) {
+  g.save()
+  g.translate(x, y)
+  g.scale(size, size)
+  g.beginPath()
+  g.moveTo(0, -14)
+  g.quadraticCurveTo(1.8, -2.1, 11.8, 0)
+  g.quadraticCurveTo(1.8, 2.1, 0, 14)
+  g.quadraticCurveTo(-1.8, 2.1, -11.8, 0)
+  g.quadraticCurveTo(-1.8, -2.1, 0, -14)
+  gel(g, tint)
+  gleam(g, -1.8, -2.1, 2.3, .95, -.82)
+  g.restore()
+}
+
+function waterHeart(g) {
+  g.beginPath()
+  g.moveTo(0, 12)
+  g.bezierCurveTo(-3, 11, -17, 1, -12, -8)
+  g.bezierCurveTo(-9, -13, -3, -12, 0, -7)
+  g.bezierCurveTo(4, -13, 11, -12, 13, -6)
+  g.bezierCurveTo(15, 1, 5, 10, 0, 12)
+  gel(g, ROSE)
+  gleam(g, -7.9, -6.8, 2.9, 1.45, -.72)
+  gleam(g, -10, -3, .95)
+  gleam(g, 8, -7.6, 1.8, 1, .42)
+}
+
+function waterDrop(g, tint) {
+  g.beginPath()
+  g.moveTo(0, -14)
+  g.bezierCurveTo(-1, -7, -9, -1, -8.6, 5)
+  g.bezierCurveTo(-8.1, 16, 8.6, 16, 8.6, 5)
+  g.bezierCurveTo(8.6, -1, 2, -6, 0, -14)
+  gel(g, tint)
+  gleam(g, -4.1, 1, 1.55, 3.25, .45)
+  gleam(g, -5.1, 6.1, .94)
+  gleam(g, 3.6, 8.1, 2.15, .84, -.58)
 }
 
 function paintMark(g, kind, age) {
   const wave = Math.sin(age * 3)
+  const beat = Math.max(0, Math.cos(age * 3.8)) ** 6
   switch (kind) {
-    case 'exclaim': {
-      // A quick lift on entry, then a smaller upbeat while the surprised face holds.
-      const beat = Math.max(0, Math.cos(age * 3.8)) ** 6
-      g.translate(0, -4 * beat)
-      g.rotate(.12 + wave * .055)
-      g.beginPath(); g.moveTo(-2.4, 3)
-      g.bezierCurveTo(-3, -4, -6, -13, -4, -17)
-      g.bezierCurveTo(-2, -21, 5, -20, 5.1, -15)
-      g.quadraticCurveTo(4.8, -7, 2, 3)
-      g.closePath(); markFill(g, '#edc4b0')
-      g.beginPath(); g.moveTo(-2.3, -15.5); g.quadraticCurveTo(-2.7, -11, -1.5, -8)
-      g.strokeStyle = '#fff3dc'; g.lineWidth = 1.5; g.stroke()
-      pearl(g, 0, 10, 3.5, '#ffd6ab')
-      g.beginPath(); g.moveTo(10, -8); g.lineTo(14 + 2 * beat, -12 - beat)
-      g.moveTo(12, -3); g.lineTo(16 + beat, -4); markLine(g, '#ffebba', 1.6)
-      break
-    }
     case 'question':
-      g.rotate(wave * .12 - .10)
-      g.beginPath(); g.moveTo(-8, -9)
-      g.bezierCurveTo(-7, -21, 12, -20, 10, -9)
-      g.bezierCurveTo(9, -3, 1, -4, 1, 4); markLine(g, '#b2f6e5', 4.7)
-      g.beginPath(); g.moveTo(-7.8, -10.5); g.quadraticCurveTo(-6.3, -15.2, -2.6, -15.7)
-      g.strokeStyle = '#f8fff5'; g.lineWidth = 1.45; g.stroke()
-      pearl(g, 1, 11 + .8 * wave, 3, '#d2fff1')
+      bubbleFilm(g, MINT, age)
+      g.rotate(wave * .12 - .1)
+      g.beginPath()
+      g.moveTo(-7.2, -6.4)
+      g.bezierCurveTo(-6.4, -16.8, 10, -15, 8, -5.9)
+      g.bezierCurveTo(7, -1, .2, -1.4, .2, 4)
+      gel(g, MINT, 5.6)
+      gleam(g, -5.9, -9.6, 2.7, 1, -.94)
+      pearl(g, .2, 11.6 + .6 * wave, 3.5)
+      break
+    case 'exclaim':
+      bubbleFilm(g, ROSE, age)
+      g.translate(0, -2.3 * beat)
+      g.rotate(.12 + wave * .055)
+      g.beginPath()
+      g.moveTo(-2.2, 3)
+      g.bezierCurveTo(-3, -2, -6, -10, -4.3, -13)
+      g.bezierCurveTo(-2.2, -17.4, 5.3, -16.6, 5, -10.9)
+      g.quadraticCurveTo(4.4, -4, 2.1, 3)
+      g.quadraticCurveTo(0, 5, -2.2, 3)
+      gel(g, ROSE)
+      gleam(g, -2.1, -10.1, 1.1, 3, -.11)
+      pearl(g, 0, 11.1, 3.9, ROSE)
       break
     case 'note':
-      g.rotate(-.17 + .12 * wave)
-      g.beginPath(); g.moveTo(-3, 7); g.lineTo(-3, -15)
-      g.bezierCurveTo(0, -10, 13, -13, 8, -3); markLine(g, '#f4d6c8', 3.6)
-      g.beginPath(); g.ellipse(-6.3, 8, 5.7, 3.8, -.48, 0, Math.PI * 2); markFill(g, '#f4d6c8')
-      pearl(g, 12, -7 - 4 * wave, 1.9, '#ffe8af')
+      bubbleFilm(g, ROSE, age)
+      g.rotate(.14 + .12 * wave)
+      g.beginPath()
+      g.moveTo(-3, 4)
+      g.lineTo(-3, -13)
+      g.quadraticCurveTo(-2.4, -15.7, 0, -14)
+      g.bezierCurveTo(4, -10, 15, -11, 10, -.5)
+      g.quadraticCurveTo(7, -5, 2, -5)
+      g.lineTo(2, 7)
+      g.bezierCurveTo(2, 15, -13, 16, -12, 9)
+      g.quadraticCurveTo(-11, 3.5, -3, 4)
+      gel(g, ROSE)
+      gleam(g, -7.4, 7.1, 2.7, 1.2, -.41)
+      gleam(g, -.9, -8, .74, 3.2)
       break
-    case 'star':
     case 'gold':
-      for (let i = 0; i < 3; i++) {
-        const pulse = .78 + .22 * Math.sin(age * 3.8 + i * 2)
-        g.save(); g.translate([0, 14, -12][i], [0, -11, 8][i] - 2 * pulse)
-        g.rotate(.16 * Math.sin(age * 2 + i)); g.scale(pulse, pulse)
-        const r = [13, 6.2, 4.8][i]
-        g.beginPath(); g.moveTo(0, -r)
-        g.quadraticCurveTo(1.5, -2, r * .8, 0); g.quadraticCurveTo(2, 1.5, 0, r)
-        g.quadraticCurveTo(-1.5, 2, -r * .8, 0); g.quadraticCurveTo(-2, -1.5, 0, -r)
-        markFill(g, kind === 'gold' || i === 1 ? '#eed9a9' : '#bdfae6')
-        if (i === 0) {
-          g.beginPath(); g.moveTo(0, -r * .73); g.lineTo(0, 0); g.lineTo(-r * .45, 0)
-          g.closePath(); g.fillStyle = '#ffffe5'; g.fill()
-        }
-        g.restore()
-      }
+    case 'star':
+      bubbleFilm(g, kind === 'gold' ? HONEY : MINT, age)
+      g.rotate(.12 * wave)
+      waterStar(g, -1, 0, .94 + .11 * wave, kind === 'gold' ? HONEY : MINT)
+      waterStar(g, 11, -9, .39 + .08 * Math.cos(age * 4), HONEY)
+      gleam(g, -11, 8, 1.35)
+      break
+    case 'glint':
+      waterStar(g, 0, 0, .94 + wave * .16, HONEY)
+      waterStar(g, 14, -12, .48 - wave * .10, MINT)
+      pearl(g, 15, 5 + wave, 2.7, HONEY)
       break
     case 'heart':
-      for (let i = 0; i < 2; i++) {
-        const u = (age / 1.85 + i * .5) % 1
-        g.save(); g.translate(i * 10 + 3 * Math.sin(u * 4 + i), 11 - 24 * u)
-        g.globalAlpha *= Math.sin(Math.PI * u) ** .6
-        g.scale(1 - i * .28, 1 - i * .28)
-        g.beginPath(); g.moveTo(0, 6)
-        g.bezierCurveTo(-18, -3, -8, -17, 0, -8)
-        g.bezierCurveTo(9, -18, 18, -4, 0, 6); markFill(g, i ? '#c4f9e9' : '#f1c9c6'); g.restore()
-      }
-      break
-    case 'dots':
-      for (let i = 0; i < 3; i++) {
-        const hop = Math.max(0, Math.sin(age * 4.4 - i * .85))
-        pearl(g, (i - 1) * 10, 3 - 6 * hop, 3.1 + .6 * hop, '#c9f8ed')
-      }
-      break
-    case 'think_calm':
-      // Calm contemplation: slow, serene aqua pearls drifting in a gentle wave
-      g.translate(-4, -10)
-      for (let i = 0; i < 3; i++) {
-        const lift = 0.5 + 0.5 * Math.sin(age * 2.5 - i * 0.95)
-        pearl(g, (i - 1) * 10.5, 4 - 4.8 * lift, 2.9 + 0.55 * lift, '#c4f5ec')
-      }
-      break
-    case 'think_excited': {
-      // Excited ideation: brisk warm gold-aqua hopping dots + tiny twinkling 4-point star
-      g.translate(-4, -10)
-      for (let i = 0; i < 3; i++) {
-        const hop = Math.max(0, Math.sin(age * 5.8 - i * 0.72))
-        pearl(g, (i - 1) * 10, 4 - 7.5 * hop, 3.0 + 0.8 * hop, i === 1 ? '#ffe7ad' : '#bdfae6')
-      }
-      const sp = 0.72 + 0.28 * Math.sin(age * 6.4)
-      g.save(); g.translate(13, -10 - 2.2 * sp); g.scale(sp, sp)
-      const r = 6.2
-      g.beginPath(); g.moveTo(0, -r)
-      g.quadraticCurveTo(1.2, -1.5, r * .8, 0); g.quadraticCurveTo(1.5, 1.2, 0, r)
-      g.quadraticCurveTo(-1.2, 1.5, -r * .8, 0); g.quadraticCurveTo(-1.5, -1.2, 0, -r)
-      markFill(g, '#ffe6a8'); g.restore()
+    case 'kiss': {
+      if (kind === 'heart') bubbleFilm(g, ROSE, age)
+      else pearl(g, -13, 13 + wave, 3.4, ROSE)
+      const pulse = 1 + .11 * beat
+      g.scale(pulse, pulse)
+      g.rotate(.11 * wave - .1)
+      waterHeart(g)
       break
     }
-    case 'think_sad':
-      // Melancholy reflection: hushed, dim cool-blue slow breathing dots
-      g.translate(-4, -6)
-      g.globalAlpha *= 0.76
-      for (let i = 0; i < 3; i++) {
-        const breath = 0.5 + 0.5 * Math.sin(age * 1.45 - i * 0.9)
-        pearl(g, (i - 1) * 10, 5 - 2.2 * breath, 2.55 + 0.35 * breath, '#a9d3e6')
+    case 'huff':
+      bubbleFilm(g, ROSE, age)
+      g.rotate(-.16 + .12 * beat)
+      for (let i = 0; i < 4; i++) {
+        g.beginPath()
+        g.moveTo(3.8, -11.2)
+        g.quadraticCurveTo(3, -3, 11.2, -3.8)
+        gel(g, ROSE, 4.4)
+        g.rotate(Math.PI / 2)
       }
       break
     case 'spiral':
-      g.rotate(wave * .25)
+      bubbleFilm(g, LILAC, age)
+      g.rotate(wave * .16)
       g.beginPath()
-      for (let i = 0; i <= 32; i++) {
-        const u = i / 32, a = u * 2.05 * Math.PI + age * 1.8, r = 2 + 12 * u
-        g.lineTo(Math.cos(a) * r, Math.sin(a) * r * .76)
+      for (let i = 0; i <= 56; i++) {
+        const u = i / 56
+        const a = u * 2.55 * Math.PI + age * 1.75
+        const r = 1 + 14 * u
+        g.lineTo(Math.cos(a) * r, Math.sin(a) * r * .84)
       }
-      markLine(g, '#c9d4ff', 2.7)
-      pearl(g, 12 * Math.cos(age * 1.8 + 1.4), 10 * Math.sin(age * 1.8 + 1.4), 2, '#fff0b1')
-      break
-    case 'stress':
-      for (let i = 0; i < 3; i++) {
-        const y = -9 + i * 3 + 1.6 * Math.sin(age * 4.2 - i)
-        g.beginPath(); g.moveTo(-9 + i * 8, y)
-        g.quadraticCurveTo(-12 + i * 8, y + 5, -12 + i * 8, y + 14 - i * 2)
-        markLine(g, '#c3cbed', 2.7)
-      }
+      gel(g, LILAC, 3.5)
+      pearl(g, 14 * Math.cos(age * 1.75 + 3), 13 * Math.sin(age * 1.75 + 3), 2.3, HONEY)
       break
     case 'bubble': {
-      const r = 9 + 2.5 * Math.sin(age * 2.2)
-      pearl(g, 1, 0, r, '#bde5ec')
-      pearl(g, -11, 10 + 2 * wave, 3.7, '#c8f4ee')
+      // The little Zs drift up in the wake of the breathing sleep bubble.
+      for (let i = 0; i < 3; i++) {
+        const breath = Math.sin(age * 1.85 - i * .9)
+        g.save()
+        g.translate([0, 21, 33][i], [0, -15, -28][i] - i * 1.4 * breath)
+        const size = [1, .64, .44][i] * (1 + .055 * breath)
+        g.scale(size, size)
+        if (i === 0) bubbleFilm(g, ICE, age, 16)
+        g.rotate(-.18 + .09 * breath + i * .14)
+        g.beginPath()
+        g.moveTo(-5.6, -6)
+        g.quadraticCurveTo(0, -6.8, 5.5, -6.1)
+        g.lineTo(-5.6, 6)
+        g.quadraticCurveTo(-.5, 5.1, 5.7, 6)
+        gel(g, i === 1 ? LILAC : ICE, 3.8)
+        g.restore()
+      }
       break
     }
+    case 'dots':
+    case 'think_calm':
+    case 'think_excited':
+    case 'think_sad': {
+      const excited = kind === 'think_excited'
+      const sad = kind === 'think_sad'
+      const speed = { dots: 3.9, think_calm: 2.4, think_excited: 5.6, think_sad: 1.5 }[kind]
+      for (let i = 0; i < 3; i++) {
+        const lift = .5 + .5 * Math.sin(age * speed - i * .96)
+        const y = 3 - (excited ? 9 : sad ? 2.5 : 5) * lift
+        const tint = sad ? LILAC : excited && i === 1 ? HONEY : MINT
+        pearl(g, (i - 1) * 13, y, 4.3 + .85 * lift, tint)
+      }
+      if (excited) waterStar(g, 17, -17, .42 + wave * .08, HONEY)
+      break
+    }
+    case 'ripple': {
+      const phase = age / 2.15
+      const fall = Math.sin(Math.PI * (phase % 1))
+      for (let i = 0; i < 2; i++) {
+        const u = (phase + i * .5) % 1
+        g.save()
+        g.globalAlpha *= 1 - smoothstep((u - .55) / .45)
+        g.beginPath()
+        g.ellipse(0, 8, 6 + 15 * u, 2 + 5 * u, 0, -.42, Math.PI + .42)
+        gel(g, MINT, 1.9 - .7 * u)
+        g.restore()
+      }
+      pearl(g, 0, 5 - 13 * fall, 5.9 + .6 * fall)
+      waterStar(g, 11, -7, .27 + .12 * fall, HONEY)
+      break
+    }
+    case 'sweat':
+      g.translate(0, 5 * Math.sin(age * 1.8 - 1))
+      g.rotate(-.21)
+      waterDrop(g, ICE)
+      pearl(g, 10, -8, 2.7, ICE)
+      break
     case 'tear':
-      g.beginPath(); g.moveTo(0, -6)
-      g.bezierCurveTo(-1, -2, -6, 3, -5, 6)
-      g.bezierCurveTo(-3, 12, 6, 10, 5, 4)
-      g.quadraticCurveTo(3, -1, 0, -6); markFill(g, '#b5edf2', 1.1)
-      g.beginPath(); g.arc(-1.8, 4.5, 1.4, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill()
+      waterDrop(g, ICE)
+      break
+    case 'stress':
+    case 'fluster':
+    case 'splash': {
+      const stress = kind === 'stress'
+      const tint = stress ? LILAC : kind === 'fluster' ? ROSE : ICE
+      for (let i = -1; i <= 1; i++) {
+        const lift = Math.sin(age * 4 - i)
+        g.save()
+        if (stress) {
+          g.translate(i * 9, i * 3 + lift)
+          g.rotate(.09)
+          g.scale(.37, .87 - i * .13)
+        } else {
+          g.rotate(.71 + i * .69)
+          g.translate(0, -13 - 1.6 * lift)
+          g.rotate(Math.PI)
+          g.scale(.41, i ? .51 : .74)
+        }
+        waterDrop(g, tint)
+        g.restore()
+      }
+      break
+    }
+    case 'puff':
+      g.translate(3 * wave, -2 * wave)
+      g.beginPath()
+      g.moveTo(-15, 7)
+      g.quadraticCurveTo(-8, 5, -9, -2)
+      g.bezierCurveTo(-10, -13, 2, -16, 6, -10)
+      g.bezierCurveTo(16, -14, 21, -2, 15, 3)
+      g.bezierCurveTo(16, 11, 5, 14, 1, 9)
+      g.quadraticCurveTo(-2, 6, -15, 7)
+      gel(g, ROSE)
+      gleam(g, -4, -7, 3.1, 1.35, -.79)
+      gleam(g, 11, -6, 1.6, .97, .41)
+      pearl(g, -19, 10, 2.6, ROSE)
+      break
+    case 'sigh':
+      g.translate(3 * wave, -2 * wave)
+      pearl(g, -16, 8, 3.2)
+      pearl(g, -5, 3, 5.1, ICE)
+      pearl(g, 11, -6, 9 + wave, ICE)
       break
   }
 }
+
+// Most symbols float just outside the hair. Drops and short accents sit
+// closer to the temple, closed eye or cheek that starts the motion.
+const MARK_ANCHORS = {
+  sweat: [1041, 538, 3.25],
+  splash: [1015, 588, 2.85],
+  fluster: [1043, 490, 2.65],
+  glint: [1058, 576, 2.65],
+  stress: [1038, 510, 3.1],
+  puff: [1139, 645, 2.65],
+  sigh: [1125, 674, 2.25],
+  kiss: [1128, 634, 2.75],
+  ripple: [1148, 466, 3.05],
+  bubble: [1132, 471, 2.9],
+  dots: [1126, 472, 2.95],
+}
+const BUBBLE_ANCHOR = [1164, 450, 2.9]
 
 export function touchRegion(x, y) {
   if (x >= 300 && x <= 1390 && y >= 30 && y <= 440) return 'pat_bell'
   if (x >= 665 && x <= 1030 && y >= 500 && y <= 780) return 'poke_cheek'
   if (y >= 360 && y <= 1520) return 'tap'
   return null
+}
+
+// Only spontaneous cheerful reactions need permission to change the face.
+const PLAYFUL_MOODS = new Set(['calm', 'curious', 'gentle', 'happy', 'sparkle', 'squeeze', 'yummy', 'wink'])
+export function canPlay(mood, vitals) {
+  return PLAYFUL_MOODS.has(mood) && (vitals?.press ?? 0) <= 70 && (vitals?.hyd ?? 100) >= 28
 }
 
 export const meta = {
@@ -403,6 +652,9 @@ const PULSE_MEAN = 0.135
 const BODY_BY_MOOD = {
   happy: 'open', sparkle: 'bounce', curious: 'peek', yummy: 'peek', puzzled: 'pause',
   squeeze: 'nestle', shock: 'flinch', teary: 'droop', drowsy: 'sleep', overload: 'brace', dizzy: 'sway',
+  pout: 'puff', deadpan: 'pause', serious: 'pause', huff: 'peek', weary: 'droop', shy: 'nestle',
+  sleepy: 'sleep', wink: 'peek', stunned: 'flinch', cry_panic: 'brace', drool: 'peek', heart: 'bounce',
+  humble: 'pause', sheepish: 'pause',
 }
 const BODY_CUES = new Set(['rest', 'double', 'nod', 'agree', 'shake', ...Object.values(BODY_BY_MOOD)])
 
@@ -513,20 +765,80 @@ function moodPostureTarget(name, dir, t, still) {
       p.bellTilt = 1.8; p.bellOpen = 0.16; p.wingSpread = -3.6
       p.tideScale = 0.6; p.armWaveScale = 0.55
       break
+    case 'pout':
+      p.yawBias = -dir * .32
+      p.pitchBias = -.10
+      p.headRot = -dir * 3.2
+      p.chestRot = dir * .65
+      p.shRY = p.shLY = -2.2
+      p.armUR = p.armUL = -2.4
+      p.bellOpen = -.12
+      break
+    case 'huff':
+      p.yawBias = -dir * .23
+      p.pitchBias = .12
+      p.headRot = -dir * 2.5
+      p.shRY = p.shLY = -2.2
+      p.bellOpen = -.12
+      break
+    case 'gentle':
+    case 'closed':
+    case 'closed_chill':
+      p.headRot = dir * (2.4 + breath * .6)
+      p.pitchBias = .07
+      p.armWaveScale = .65
+      p.tideScale = .82
+      break
+    case 'humble':
+      p.tuck = 3.8 + .6 * breath
+      p.pitchBias = .28
+      p.headRot = dir * (2.8 + .45 * breath)
+      p.shRY = p.shLY = 1.4
+      p.handR = p.handL = -2.2
+      p.armWaveScale = .55
+      p.tideScale = .72
+      break
+    case 'sheepish':
+      p.tuck = 2.8
+      p.yawBias = dir * .46
+      p.pitchBias = .10
+      p.headRot = dir * 3.6
+      p.shRY = -2.6 - dir
+      p.shLY = -2.6 + dir
+      p.armUR = -1.5 + dir * 1.2; p.armUL = -1.5 - dir * 1.2
+      p.armFR = -3.2 + dir * 2.2; p.armFL = -3.2 - dir * 2.2
+      p.handR = -4 + cozy * 1.8; p.handL = -4 - cozy * 1.8
+      p.armWaveScale = .38
+      break
+    case 'shy':
+      p.tuck = 3.4
+      p.yawBias = -dir * .16
+      p.pitchBias = .22
+      p.headRot = -dir * 3.2
+      p.shRY = p.shLY = -2.6
+      // Draw the whole arm in so the wrist can slip behind the skirt with a soft elbow.
+      p.armUR = -2.4; p.armUL = -2.6
+      p.armFR = -13 + dir * .8; p.armFL = -13 - dir * .8
+      p.handR = p.handL = -5.5
+      p.armWaveScale = .25
+      break
+    case 'wink':
+      p.headRot = 5 + breath * .6
+      p.bellTilt = -2
+      p.floatY = -6
+      break
+    case 'sleepy':
     case 'drowsy': {
-      const cycle = still ? 0.3 : ((t + 1.0) % 5.0) / 5.0
-      let nod
-      if (cycle < 0.66) nod = smoothstep(cycle / 0.66) * 0.55
-      else if (cycle < 0.78) nod = 0.55 + smoothstep((cycle - 0.66) / 0.12) * 0.45
-      else nod = 1.0 - smootherstep((cycle - 0.78) / 0.22)
-      p.floatY = 14 + breath * 4.5 + nod * 4; p.chestY = 3.8 + nod * 2.2
+      p.floatY = 14 + breath * 4.5; p.chestY = 3.8
       p.chestRot = 0.55 + breath * 0.30
-      p.neckRot = 1.1; p.headRot = 3.4 + nod * 2.2; p.tuck = 4.0 + nod * 4.2
-      p.pitchBias = 0.26 + nod * 0.34
+      p.neckRot = 1.1
+      p.headRot = name === 'sleepy' ? 1.05 : 2.2
+      p.tuck = 4.0
+      p.pitchBias = name === 'sleepy' ? .27 : .16
       p.shRY = 4.2; p.shLY = 5.2
       p.armUR = 1.0; p.armUL = 0.6; p.armFR = -0.6; p.armFL = -0.8
       p.handR = -4.4; p.handL = -4.8
-      p.bellTilt = -2.0 - nod; p.bellOpen = 0.09; p.wingSpread = -1.4; p.legSpread = 0.4
+      p.bellTilt = -2.0; p.bellOpen = 0.09; p.wingSpread = -1.4; p.legSpread = 0.4
       p.tideScale = 0.92; p.armWaveScale = 0.78
       break
     }
@@ -553,6 +865,7 @@ function moodPostureTarget(name, dir, t, still) {
       p.bellOpen = 0.22; p.wingSpread = -2.6
       p.tideScale = 0.5; p.armWaveScale = 0.42
       break
+    case 'weary':
     case 'blank':
       p.floatY = 15; p.chestY = 3.4; p.tuck = 3.2; p.pitchBias = 0.18
       p.shRY = p.shLY = 3.8
@@ -575,7 +888,7 @@ function moodPostureTarget(name, dir, t, still) {
 const CALM_POSTURE = moodPostureTarget('calm', 0, 0, true)
 
 function initialBody() {
-  return { cue: '', aimX: 0, age: 0, temporary: false, quiet: false, speechPulse: false,
+  return { cue: '', aimX: 0, age: 0, tapAge: Infinity, temporary: false, quiet: false, speechPulse: false,
     floatY: 0, chestX: 0, chestY: 0, lean: 0, tuck: 0, shoulderY: 0, gazeY: 0,
     nodPitch: 0, shakeYaw: 0, bellNod: 0, bellShake: 0, squash: 0, armBloom: 0 }
 }
@@ -771,13 +1084,6 @@ function solveGlassArmIK(shX, shY, shRotDeltaDeg, targetX, targetY, scale) {
 export default function createPerformance(ctx) {
   const { puppet, size, back, front } = ctx
   const kin = buildRigKinematics(puppet.spec.bones)
-  // The eye-depth ratios in head-rig.json are measured in half face widths (176 px).
-  const calibration = puppet.spec.headCalibration
-  const yawAngle = (calibration?.yaw.deg ?? 16) * DEG
-  const eyeDepthX = 176 * Math.sin(yawAngle)
-  const eyeDepthUp = 176 * .82 * Math.sin((calibration?.pitch.upDeg ?? 12) * DEG)
-  const eyeDepthDown = 176 * .82 * Math.sin((calibration?.pitch.downDeg ?? 15.5) * DEG)
-  const cornerDepthLoss = 1 - Math.cos(yawAngle)
 
   // Underwater viscous damping (zeta ~ 0.85..0.95 -> silky fluid glide, generous maxVal to prevent hard-clamp sticking)
   const springs = {
@@ -853,7 +1159,7 @@ export default function createPerformance(ctx) {
     bodyLookX: createSpring(9.5, 5.8, 1.4),
     bodyLookY: createSpring(9.5, 5.8, 1.4),
 
-    // Curious observation-glass tap reaction springs (snappy, critically damped, zero wobble)
+    // Contact tilt and glow
     tapTilt: createSpring(38, 11.8, 12.0),
     tapGlow: createSpring(22, 6.4, 0.72),
 
@@ -915,7 +1221,6 @@ export default function createPerformance(ctx) {
       pointerNear: 0,
       holdGlassTime: 0,
       heldByPointer: false,
-      lastTapSec: -99,
       seeded: false,
       vaporAge: 9,
       vaporSnap: null,
@@ -935,6 +1240,26 @@ export default function createPerformance(ctx) {
   let thinking = initialThinking()
   let hoverGlass = initialHoverGlass()
 
+  function releaseGlass() {
+    if (contact.down) contact.waitForLift = true
+    glassTouch.active = false
+    glassTouch.heldByPointer = false
+    glassTouch.holdRemaining = 0
+    glassTouch.holdGlassTime = 0
+    if (still) glassTouch.progress = 0
+    hoverGlass.active = false
+    hoverGlass.dwell = 0
+    hoverGlass.noticing = false
+    greeting.ackWindow = 0
+  }
+
+  function endInteraction() {
+    releaseGlass()
+    greeting.active = false
+    contact.kind = ''
+    contact.held = 0
+  }
+
   function setThinkingMode(raw) {
     const mode = typeof raw === 'string' && Object.hasOwn(THINK_MODES, raw) ? raw : null
     if (mode) {
@@ -945,8 +1270,7 @@ export default function createPerformance(ctx) {
       thinking.mode = mode
       thinking.active = true
       if (still) thinking.weight = 1
-      greeting.active = false
-      greeting.ackWindow = 0
+      endInteraction()
     } else {
       thinking.active = false
       if (still) {
@@ -958,16 +1282,14 @@ export default function createPerformance(ctx) {
 
   function startGreeting(payload) {
     const opts = payload && typeof payload === 'object' ? payload : null
-    const weak = vitals.press > 70 || vitals.hyd < 28 || vitals.cycle >= 7
+    if (thinking.active || reaction || contact.down || glassTouch.active) return
+    const playful = canPlay(state, vitals)
     let style = opts?.style
+    if (style === 'glass' && (!glassAvailable || opts.allowGlass === false)) return
     if (style !== 'wave' && style !== 'glass' && style !== 'shy') {
-      if (weak) style = 'shy'
-      else if (opts?.allowGlass && !still && vitals.cycle < 8 && rand() < 0.28) style = 'glass'
-      else style = 'wave'
+      style = !playful || vitals.cycle >= 7 ? 'shy' : 'wave'
     }
     const side = opts?.side === -1 ? -1 : opts?.side === 1 ? 1 : (rand() < 0.72 ? 1 : -1)
-    thinking.active = false
-    if (still) { thinking.weight = 0; thinking.mode = null }
     greeting = {
       active: true,
       age: 0,
@@ -981,16 +1303,20 @@ export default function createPerformance(ctx) {
     if (style === 'wave') {
       springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 1.55)
       if (impulses.length < 4) impulses.push({ age: 0, strength: 0.34 })
-      react('happy', 2.6, { body: 'open', symbol: 'note' }, 0.45)
-      reaction.aimX = side * 0.22
+      if (playful) {
+        react('happy', 2.6, { body: 'open', symbol: 'note' }, 0.45)
+        reaction.aimX = side * 0.22
+      }
       if (fxAmbient) {
         spawnBubble(side > 0 ? 1140 : 540, 1380, 0.85)
         spawnBubble(side > 0 ? 1190 : 490, 1440, 0.65)
       }
     } else if (style === 'glass') {
       springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 1.65)
-      react('curious', 2.85, { body: 'peek', symbol: '' }, 0.76)
-      reaction.aimX = -0.25
+      if (playful) {
+        react('curious', 2.85, { body: 'peek', symbol: '' }, 0.76)
+        reaction.aimX = -0.25
+      }
       if (!still && vitals.cycle < 8) {
         glassTouch.active = true
         glassTouch.heldByPointer = false
@@ -1002,12 +1328,12 @@ export default function createPerformance(ctx) {
     } else {
       springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 0.90)
       body.cue = ''
-      react(state, 1.9, { body: 'nod' }, 0.65)
+      react(state, 1.9, { body: 'nestle' }, 0.65)
     }
   }
 
   function acknowledgeGreeting() {
-    if (greeting.ackWindow <= 0 || greeting.acked) return false
+    if (greeting.ackWindow <= 0 || greeting.acked || !canPlay(state, vitals)) return false
     greeting.acked = true
     greeting.ackWindow = 0
     springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 2.1)
@@ -1033,10 +1359,11 @@ export default function createPerformance(ctx) {
   function initialFace() {
     return { first: true, name: '', tiltDir: 1, gazeBiasScale: 1, age: 0, eye: 'live', brow: 'live', phase: 'idle', phaseTime: 0, startClose: 0, close: 0, squint: 0,
       browWeights: { live: 1 }, browFrom: null, browTime: 0, closedFrom: '', closedU: 1,
-      mouth: 'default', from: 'default', mouthU: 1, talkTime: 0, talkTail: 0, marks: {}, blush: 0, strain: 0, gaze: 1, light: 1 }
+      mouth: 'default', from: 'default', mouthU: 1, talkTime: 0, talkTail: 0, marks: {}, blush: 0, strain: 0,
+      warmth: 1, hatch: 0, wink: 0, smile: 0, heart: 0, puff: 0, gaze: 1, glance: 0, light: 1 }
   }
   function initialContact() {
-    return { down: false, kind: '', held: 0, pressure: 0, cheek: 0, x: 844, y: 200 }
+    return { down: false, waitForLift: false, kind: '', held: 0, pressure: 0, cheek: 0, x: 844, y: 200 }
   }
   function react(name, seconds, overrides = {}, strength = 1) {
     reaction = { name, remaining: seconds, overrides, strength }
@@ -1087,25 +1414,8 @@ export default function createPerformance(ctx) {
     const t = body.age
     let floatY = 0, chestX = 0, chestY = 0, lean = 0, tuck = 0, shoulderY = 0, gazeY = 0
     let nodPitch = 0, shakeYaw = 0, bellNod = 0, bellShake = 0, squash = 0, armBloom = 0
-    let rate = 15
+    let rate = 15, doze = 0
     switch (cue) {
-      case 'bounce': {
-        // Elastic jellyfish hop: crisp anticipation dip + jelly squash -> joyful propulsion launch + arm bloom!
-        const gather = accent(t, 0, .09, .20), rise = accent(t, .085, .24, .61)
-        const settle = accent(t, .46, .62, .80)
-        floatY = 10.0 * gather - 28.0 * rise + 3.0 * settle
-        chestY = 5.5 * gather - 4.8 * rise
-        shoulderY = 3.5 * gather - 5.0 * rise
-        tuck = 3.8 * gather - 2.8 * rise
-        lean = 2.2 * rise - 1.2 * gather
-        nodPitch = .22 * gather - .24 * rise
-        bellNod = .34 * gather - .32 * accent(t, .13, .32, .74)
-        squash = .028 * gather - .010 * rise
-        // Let the hands finish opening gracefully after the bell has lifted the body.
-        armBloom = 13.5 * accent(t, .09, .36, 1.10) - 2.4 * gather
-        rate = 38
-        break
-      }
       case 'double': {
         const first = accent(t, 0, .16, .29), echo = accent(t, .28, .44, .71)
         floatY = -20 * first - 11.0 * echo
@@ -1195,10 +1505,70 @@ export default function createPerformance(ctx) {
       }
       case 'open': chestY = -2.8; tuck = -1.6; nodPitch = -.06; armBloom = 2.2 * accent(t, .06, .45, 1.2); rate = 13; break
       case 'brace': shoulderY = -4.2; tuck = 4.0; nodPitch = .12; break
-      case 'sleep': tuck = 4.0 + 3.6 * accent(t, .05, .48, 1.12); chestY = 2.2; gazeY = .28; nodPitch = .16 * accent(t, .05, .48, 1.12); rate = 5; break
+      case 'sleep': {
+        if (name !== 'sleepy' && name !== 'drowsy') {
+          const settle = accent(t, .05, .48, 1.12)
+          tuck = 4 + 3.6 * settle; chestY = 2.2; gazeY = .28; nodPitch = .16 * settle
+          rate = 5
+          break
+        }
+        // The lids lead the chin. A second, slower dip catches her mid-recovery.
+        const deep = name === 'sleepy'
+        const phase = (face.age + dt) % (deep ? 4.4 : 5.2)
+        const dip = deep
+          ? accent(phase, .42, .71, 1.43) + .84 * accent(phase, 1.30, 1.59, 2.62)
+          : accent(phase, .83, 1.12, 1.74)
+        const nod = still || thinking.active ? 0 : dip * (deep ? 1 : .52)
+        tuck = 3.2 + 12 * nod
+        chestY = 2.2 + 3 * nod
+        gazeY = .18 + .28 * nod
+        nodPitch = .53 * nod
+        bellNod = .34 * nod
+        lean = 1.15 * nod
+        rate = 19
+        if (nod > 0 && face.phase === 'idle' && (face.eye === 'sleepy_slit' || face.eye === 'drowsy')) {
+          doze = smoothstep((dip - .10) / (deep ? .62 : .87))
+        }
+        break
+      }
       case 'nestle': lean = direction * 2.4; shoulderY = -2.4; tuck = 2.8; break
+      case 'puff': {
+        // Draw in, then turn the chin away as the cheeks fill.
+        const inhale = accent(t, 0, .11, .28)
+        const turn = accent(t, .09, .32, .87)
+        shoulderY = -3.5 * inhale - 1.6 * turn
+        chestY = -2.6 * inhale
+        tuck = 2.8 * inhale - 1.7 * turn
+        nodPitch = .11 * inhale - .13 * turn
+        shakeYaw = -face.tiltDir * .28 * turn
+        lean = -face.tiltDir * 1.4 * turn
+        bellNod = .14 * inhale - .16 * accent(t, .21, .46, .96)
+        rate = 24
+        break
+      }
       case 'pause': lean = direction * 1.4; break
       case 'sway': lean = 2.8 * accent(t, 0, .23, .69) - 1.2 * accent(t, .39, .67, 1.0); break
+    }
+    // Sparkle and tap share one hop. Keep the underlying gesture and its clock running.
+    body.tapAge += dt
+    const tapped = cue !== 'bounce' || body.tapAge < t
+    const hop = tapped ? body.tapAge : t
+    if (hop < 1.10) {
+      const amplitude = tapped ? .8 : 1
+      const gather = amplitude * accent(hop, 0, .09, .20)
+      const rise = amplitude * accent(hop, .085, .24, .61)
+      const settle = amplitude * accent(hop, .46, .62, .80)
+      floatY += 10.0 * gather - 28.0 * rise + 3.0 * settle
+      chestY += 5.5 * gather - 4.8 * rise
+      shoulderY += 3.5 * gather - 5.0 * rise
+      tuck += 3.8 * gather - 2.8 * rise
+      lean += 2.2 * rise - 1.2 * gather
+      nodPitch += .22 * gather - .24 * rise
+      bellNod += .34 * gather - .32 * amplitude * accent(hop, .13, .32, .74)
+      squash += .028 * gather - .010 * rise
+      // The hands open a beat after the shoulders lift.
+      armBloom += 13.5 * amplitude * accent(hop, .09, .36, 1.10) - 2.4 * gather
+      rate = 38
     }
     const ease = still ? 1 : 1 - Math.exp(-rate * dt)
     body.floatY += (strength * floatY - body.floatY) * ease
@@ -1215,8 +1585,10 @@ export default function createPerformance(ctx) {
     body.armBloom += (strength * armBloom - body.armBloom) * ease
     const gazeRate = cue !== 'nod' && cue !== 'agree' && body.gazeY > gazeY + .08 ? 5 : Math.max(rate, 16)
     body.gazeY += (gazeY - body.gazeY) * (still ? 1 : 1 - Math.exp(-gazeRate * dt))
+    return doze
   }
   function touch(kind, pointer = {}) {
+    const playful = !thinking.active && canPlay(reaction?.name ?? state, vitals)
     contact.kind = kind
     contact.held = 0
     contact.x = Number.isFinite(pointer.x) ? pointer.x : (kind === 'poke_cheek' ? 940 : 844)
@@ -1225,13 +1597,15 @@ export default function createPerformance(ctx) {
       contact.pressure = .8
       springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 1.9)
       if (impulses.length < 4) impulses.push({ age: 0, strength: .28 })
-      react('happy', 3.1)
+      if (playful) react('happy', 3.1)
     } else if (kind === 'poke_cheek') {
       contact.cheek = 1
-      const mood = ['puzzled', 'yummy', 'squeeze'][Math.floor(rand() * 3)]
-      react(mood, 2.8)
-      const px = clamp((contact.x - 844) / 145, -1, 1)
-      reaction.aimX = Math.abs(px) < 0.2 ? (contact.x >= 844 ? 0.5 : -0.5) : px
+      if (playful) {
+        const mood = ['puzzled', 'yummy', 'squeeze'][Math.floor(rand() * 3)]
+        react(mood, 2.8)
+        const px = clamp((contact.x - 844) / 145, -1, 1)
+        reaction.aimX = Math.abs(px) < 0.2 ? (contact.x >= 844 ? 0.5 : -0.5) : px
+      }
       focusContact(contact.x, contact.y, .85)
       springs.tapTilt.vel += (contact.x < 844 ? 18 : -18)
       springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 1.5)
@@ -1359,16 +1733,11 @@ export default function createPerformance(ctx) {
     const mod = .72 + .28 * Math.cos(phase * .37)
     const voice = activeSpeak * wave * mod
     // Every expression — including open-mouth bases (happy, curious, sparkle, yummy, shock) — alternates open <-> closed during speech.
-    const openMouth = base === 'smile_open' || ['happy', 'sparkle', 'squeeze'].includes(face.name)
-      ? 'smile_open'
-      : base === 'gasp_o'
-        ? 'gasp_o'
-        : 'small_o'
-    const closedMouth = (base === 'smile_open' || base === 'small_o' || base === 'yummy')
-      ? 'default'
-      : base === 'gasp_o'
-        ? 'small_o'
-        : base
+    let openMouth = 'small_o'
+    if (['smile_open', 'cat_w', 'cat_plump'].includes(base) || face.name === 'sparkle') openMouth = 'smile_open'
+    if (['laugh_soft', 'smile_soft'].includes(base)) openMouth = 'laugh_soft'
+    if (['gasp_o', 'panic_open', 'huh', 'drowsy_o'].includes(base)) openMouth = base
+    const closedMouth = SPEECH_REST[base] ?? base
     const target = activeSpeak > 0 ? (voice > .34 ? openMouth : closedMouth) : base
     if (still || face.first) {
       face.mouth = face.from = target
@@ -1387,9 +1756,13 @@ export default function createPerformance(ctx) {
       const id = key === 'default' ? 'mouth' : 'expr_mouth_' + key
       if (key !== 'default') slots['mouth_' + key] = 'on'
       opacity[id] = alpha
-      const sx = 1 - .32 * envelope
+      const purse = key === 'pout_puff' ? face.puff : 0
+      const sx = 1 - .32 * envelope - .08 * purse
       const sy = (1 - .46 * envelope) * (activeSpeak > 0 && key === openMouth ? .80 + .26 * voice : 1)
-      deform[id] = { grid: [4, 3], field: (_u, _v, x, y) => [(x - 846.5) * (sx - 1), (y - 704) * (sy - 1)] }
+      // Keep a slight tilt in the soft laugh and level the two lobes of the cat mouth.
+      const slope = key === 'laugh_soft' ? .045 : key === 'cat_plump' ? .043 : 0
+      deform[id] = { grid: [4, 3], field: (_u, _v, x, y) =>
+        [(x - 846.5) * (sx - 1), (y - 704) * (sy - 1) + slope * (x - 846.5) - 1.8 * purse] }
     }
     if (u < 1) {
       const out = smoothstep(u / .52)
@@ -1416,18 +1789,22 @@ export default function createPerformance(ctx) {
         const [x, y] = puppet.projectRestPoint('expr_eyes_teary', [968, 656])
         const u = age % 1.85 / 1.85
         g.translate(x + 3 * u, y + 60 * u * u)
-        const grow = 1.25 + .65 * smoothstep(u / .38)
+        const grow = .74 + .39 * smoothstep(u / .38)
         g.scale(grow, grow)
         g.globalAlpha *= smoothstep(u / .20) * (1 - smoothstep((u - .76) / .24))
         if (face.eye !== 'teary') g.globalAlpha = 0
         else g.globalAlpha *= 1 - face.close
       } else {
-        const [x, y] = puppet.projectRestPoint('face', [1110, 482])
+        const anchor = kind.startsWith('think_') ? 'dots' : kind
+        const [ax, ay, size] = MARK_ANCHORS[anchor] ?? BUBBLE_ANCHOR
+        const [x, y] = puppet.projectRestPoint('face', [ax, ay])
         const pop = still ? 1 : 1 - Math.exp(-age * 8.5) * Math.cos(age * 11)
         const breath = Math.sin(age * (kind === 'bubble' ? 2.2 : 3))
-        g.translate(x + 3.5 * Math.sin(age * 2), y + 14 * (1 - pop) - 6 * breath)
-        const scale = 2.65 * (.76 + .24 * pop) * (1 + .028 * breath)
-        g.scale(scale, scale)
+        const rise = kind === 'sweat' ? -18 : 22
+        g.translate(x + 3.5 * Math.sin(age * 2), y + rise * (1 - pop) - 5 * breath)
+        const scale = size * (.55 + .45 * pop) * (1 + .024 * breath)
+        const wobble = still ? 0 : .16 * Math.sin(age * 17) * Math.exp(-age * 6)
+        g.scale(scale * (1 - wobble), scale * (1 + wobble))
         g.rotate(-.08 * (1 - pop))
       }
       paintMark(g, kind, age)
@@ -1445,23 +1822,22 @@ export default function createPerformance(ctx) {
   let lastDripTipR = [408, 845]
   let lastDripTipL = [1326, 868]
 
-  // Glass-tap acoustic ripples & snappy curious reactions (100% deterministic)
+  // Optional pane rings are independent of the character's performance.
   let tapEvents = []
   let tapTiltTarget = 0
   let tapTiltHold = 0
   let focusX = 0
   let focusY = 0
   let tapLookHold = 0
-  let tapSideToggle = 1
-  let lastPointer = { nx: 0, ny: 0, inside: false }
   function focusContact(x, y, seconds) {
     focusX = clamp((x / size.width - .5) * 2, -1, 1)
     focusY = clamp((y / size.height - .5) * 2, -1, 1)
     tapLookHold = seconds
   }
-  // Host-configurable presentation toggles (default true for standalone Koma Live; preserved across reset())
+  // Physical pane availability and idle pointer input are independent of scripted cues.
   let fxAmbient = true
-  let fxTapRipple = true
+  let fxTapRipple = false
+  let glassAvailable = true
   let fxHoverGlass = true
 
   let eyeLookX = 0
@@ -1574,8 +1950,6 @@ export default function createPerformance(ctx) {
     focusX = 0
     focusY = 0
     tapLookHold = 0
-    tapSideToggle = 1
-    lastPointer = { nx: 0, ny: 0, inside: false }
     eyeLookX = 0
     eyeLookY = 0
     prevEyeLookX = 0
@@ -1631,7 +2005,8 @@ export default function createPerformance(ctx) {
       }
     } else if (simTimeSec >= nextBlinkSec) {
       blinkAge = 0
-      blinkDuration = .38 + rand() * .035
+      const resting = face.eye === 'sleepy_slit' || face.eye === 'drowsy'
+      blinkDuration = (resting ? .60 : .38) + rand() * .035
     }
 
     if (blinkAge < 0) return 0
@@ -1642,7 +2017,7 @@ export default function createPerformance(ctx) {
   }
 
   function requestBlink(duration) {
-    if (still || face.phase !== 'idle' || !layeredEye(face.eye)) return
+    if (still || face.phase !== 'idle' || !canBlink(face.eye)) return
     blinkAge = 0
     blinkDuration = duration
     pendingDoubleBlink = false
@@ -1650,6 +2025,7 @@ export default function createPerformance(ctx) {
 
   return {
     setState(next) {
+      endInteraction()
       state = validName(next)
       baseOverrides = {}
       if (reaction) body.temporary = false
@@ -1660,6 +2036,7 @@ export default function createPerformance(ctx) {
     },
     trigger(name, payload) {
       if (name === 'expr') {
+        endInteraction()
         const opts = payload ?? {}
         const key = validName(opts.name ?? state)
         if (!opts.keepThinking) {
@@ -1675,6 +2052,7 @@ export default function createPerformance(ctx) {
         }
         body.quiet = opts.quietBody === true
         body.speechPulse = opts.speechPulse === true
+        if (opts.body === 'nod' || opts.body === 'shake') body.cue = ''
       } else if (name === 'greet') {
         startGreeting(payload)
       } else if (name === 'think') {
@@ -1700,8 +2078,21 @@ export default function createPerformance(ctx) {
         if (typeof payload.ambient === 'boolean') fxAmbient = payload.ambient
         if (typeof payload.tapRipple === 'boolean') fxTapRipple = payload.tapRipple
         if (typeof payload.hostPointer === 'boolean') hostPointer = payload.hostPointer
-        if (typeof payload.hoverGlass === 'boolean') fxHoverGlass = payload.hoverGlass
-        if (typeof payload.still === 'boolean') still = payload.still
+        if (typeof payload.glassAvailable === 'boolean' && glassAvailable !== payload.glassAvailable) {
+          glassAvailable = payload.glassAvailable
+          endInteraction()
+          glassTouch = initialGlassTouch()
+          hoverGlass = initialHoverGlass()
+          tapEvents = []
+        }
+        if (typeof payload.hoverGlass === 'boolean') {
+          fxHoverGlass = payload.hoverGlass
+          if (!fxHoverGlass && (hoverGlass.active || glassTouch.heldByPointer)) releaseGlass()
+        }
+        if (typeof payload.still === 'boolean') {
+          still = payload.still
+          if (still) body.tapAge = Infinity
+        }
         if (!fxAmbient) bubbles = []
       } else if (name === 'pulse') {
         if (impulses.length < 4) impulses.push({ age: 0, strength: 0.72 })
@@ -1736,80 +2127,28 @@ export default function createPerformance(ctx) {
           : Number.isFinite(opts?.holdMs) && opts.holdMs > 0
             ? true
             : !glassTouch.active
-        glassTouch.active = nextActive
+        if (!nextActive || !glassAvailable) return releaseGlass()
+        glassTouch.active = true
         glassTouch.heldByPointer = false
-        if (!nextActive) {
-          hoverGlass.active = false
-          hoverGlass.dwell = 0
-          hoverGlass.noticing = false
-        }
-        glassTouch.holdRemaining = nextActive && Number.isFinite(opts?.holdMs) && opts.holdMs > 0
+        glassTouch.holdRemaining = Number.isFinite(opts?.holdMs) && opts.holdMs > 0
           ? opts.holdMs / 1000
           : 0
         if (Number.isFinite(opts?.press)) glassTouch.pressLevel = clamp(opts.press, 0.2, 1.2)
-        if (nextActive) {
-          glassTouch.kissTriggered = false
-          glassTouch.vaporAge = 9
-          if (still) {
-            glassTouch.progress = 1
-            glassTouch.kissTriggered = true
-            glassTouch.kissAge = 0.35
-          }
-        } else if (still) {
-          glassTouch.progress = 0
+        if (glassTouch.progress < .5) glassTouch.kissTriggered = false
+        glassTouch.vaporAge = 9
+        if (still) {
+          glassTouch.progress = 1
+          glassTouch.kissTriggered = true
+          glassTouch.kissAge = 0.35
         }
       } else if (name === 'tap') {
-        // Glass knock: instant eye dart + canopy flash + buoyant pop, then crisp 45 ms curious reflex!
-        // If Lutie just waved/greeted within 3.4s, tapping completes a warm mutual-response loop.
+        // Finish takeoff before accepting another hop, even during a burst of clicks.
+        if (!still && body.tapAge >= .46 && (body.cue !== 'bounce' || body.age >= .46)) body.tapAge = 0
         const opts = payload && typeof payload === 'object' ? payload : null
         const showRipple = typeof opts?.ripple === 'boolean' ? opts.ripple : fxTapRipple
-        const ackedGreet = acknowledgeGreeting()
-        let rawX
-        let rawY
-        if (Number.isFinite(opts?.x) && Number.isFinite(opts?.y)) {
-          rawX = opts.x
-          rawY = opts.y
-        } else if (lastPointer.inside) {
-          rawX = (lastPointer.nx * 0.5 + 0.5) * size.width
-          rawY = (lastPointer.ny * 0.5 + 0.5) * size.height
-        } else {
-          tapSideToggle = -tapSideToggle
-          rawX = 848 + tapSideToggle * (260 + rand() * 110)
-          rawY = 520 + (rand() - 0.5) * 140
-        }
-        const tx = clamp(rawX, 220, size.width - 220)
-        const ty = clamp(rawY, 220, size.height - 260)
-        const dir = rawX >= 848 ? 1 : -1
-        const nx = clamp((rawX - 848) / 520, -0.95, 0.95)
-        const sincePrevTap = simTimeSec - glassTouch.lastTapSec
-        glassTouch.lastTapSec = simTimeSec
-        if (sincePrevTap > 0.08 && sincePrevTap <= 2.5 && !still && vitals.cycle < 8) {
-          glassTouch.active = true
-          glassTouch.heldByPointer = false
-          glassTouch.holdRemaining = 4.6
-          glassTouch.pressLevel = 0.96
-          if (glassTouch.progress < 0.5) glassTouch.kissTriggered = false
-          glassTouch.vaporAge = 9
-        }
-        // Immediate 0 ms acoustic notice: eyes snap toward knock, head gets crisp reflex kick, canopy glows, water lifts.
-        focusContact(rawX, rawY, 1.25)
-        springs.headLookX.vel += clamp((focusX - springs.headLookX.pos) * 3.2, -3.2, 3.2)
-        springs.headLookY.vel += clamp((focusY - springs.headLookY.pos) * 2.6, -2.6, 2.6)
-        springs.tapGlow.vel = Math.max(springs.tapGlow.vel, 2.6)
-        if (impulses.length < 4) impulses.push({ age: 0, strength: 0.40 })
-        spawnDroplet(lastDripTipR[0], lastDripTipR[1], 10)
-        spawnDroplet(lastDripTipL[0], lastDripTipL[1], 10)
+        if (!showRipple || !glassAvailable || still || !Number.isFinite(opts?.x) || !Number.isFinite(opts?.y)) return
         if (tapEvents.length >= 4) tapEvents.shift()
-        tapEvents.push({
-          x: tx,
-          y: ty,
-          age: 0,
-          duration: 1.75,
-          reacted: ackedGreet,
-          showRipple,
-          dir,
-          nx,
-        })
+        tapEvents.push({ x: opts.x, y: opts.y, age: 0, duration: 1.75 })
       }
     },
     reset() {
@@ -1822,6 +2161,7 @@ export default function createPerformance(ctx) {
 
       if (reaction && (reaction.remaining -= dt) <= 0) reaction = null
       const down = Boolean(pointer?.inside && pointer.down)
+      if (!down) contact.waitForLift = false
       if (down && !contact.down && !hostPointer) {
         const kind = touchRegion(pointer.x, pointer.y)
         if (kind === 'tap') this.trigger('tap', pointer)
@@ -1831,12 +2171,13 @@ export default function createPerformance(ctx) {
         contact.held += dt
         contact.x = pointer.x
         contact.y = pointer.y
-        if (contact.held >= .65) react('squeeze', 2.8)
+        if (contact.held >= .65 && !thinking.active && canPlay(reaction?.name ?? state, vitals)) react('squeeze', 2.8)
       } else if (contact.down) { contact.kind = ''; contact.held = 0 }
       // Press & hold on the observation glass (>= 0.35 s) invites Lutie to meet your hand against the pane!
-      const holdingGlass = down && contact.kind !== 'pat_bell' && contact.kind !== 'poke_cheek' &&
+      const holdingGlass = down && !contact.waitForLift && contact.kind !== 'pat_bell' && contact.kind !== 'poke_cheek' &&
         Number.isFinite(pointer.x) && Number.isFinite(pointer.y) && touchRegion(pointer.x, pointer.y) === 'tap'
-      if (holdingGlass && !still && vitals.cycle < 8) {
+      const glassInput = glassAvailable && fxHoverGlass && !still && !thinking.active && vitals.cycle < 8
+      if (holdingGlass && glassInput) {
         glassTouch.holdGlassTime += dt
         if (glassTouch.holdGlassTime >= 0.35) {
           if (!glassTouch.heldByPointer) {
@@ -1860,7 +2201,7 @@ export default function createPerformance(ctx) {
       }
       // Quiet middle-glass hover dwell -> Lutie gradually notices your resting hand and presses her palm to the pane
       if (hoverGlass.cooldown > 0) hoverGlass.cooldown = Math.max(0, hoverGlass.cooldown - dt)
-      const hoverEligible = !still && fxHoverGlass && !down && !thinking.active && vitals.cycle < 8 &&
+      const hoverEligible = glassInput && !down && canPlay(reaction?.name ?? state, vitals) &&
         pointer?.inside && Number.isFinite(pointer.x) && Number.isFinite(pointer.y) &&
         pointer.x >= 380 && pointer.x <= 1316 && pointer.y >= 460 && pointer.y <= 1460
       if (hoverEligible && hoverGlass.cooldown <= 0) {
@@ -1972,16 +2313,14 @@ export default function createPerformance(ctx) {
       const directedAim = reaction?.aimX
       const aimX = directedAim ?? (pointer?.inside ? clamp(pointer.nx, -1, 1) : 0)
       // Choose the side of the acting pose on entry or on a directed touch.
-      if (face.name !== name || directedAim !== undefined) {
-        face.tiltDir = Math.abs(aimX) > .14 ? Math.sign(aimX) : tapSideToggle
-      }
+      if ((face.name !== name || directedAim !== undefined) && Math.abs(aimX) > .14) face.tiltDir = Math.sign(aimX)
       if (face.name !== name) {
         face.name = name
         face.age = 0
       }
       const cue = name === 'hollow' ? 'rest' : (mood.body ?? BODY_BY_MOOD[name] ?? 'rest')
       const strength = name === 'hollow' ? 1 : (reaction?.strength ?? 1)
-      stepBody(cue, !!reaction && name !== 'hollow', aimX, name, dt, strength)
+      const doze = stepBody(cue, !!reaction && name !== 'hollow', aimX, name, dt, strength)
       stepPosture(name, face.tiltDir, t, dt, strength)
       // Speech uses the ordinary bell pulse only on neutral, unchoreographed lines.
       if (body.speechPulse && !body.quiet && !still && !reaction && name !== 'hollow' &&
@@ -1992,13 +2331,37 @@ export default function createPerformance(ctx) {
       const dry = clamp((30 - vitals.hyd) / 30, 0, 1)
       const pressure = clamp((vitals.press - 70) / 30, 0, 1)
       face.blush += (mood.blush - face.blush) * ease(6)
+      const directed = !thinking.active
+      const pouting = directed && mood.mouth === 'pout_puff'
+      let puff = 0
+      if (pouting) {
+        // Seal the lips before the cheeks inflate, then ease back to a held pout.
+        const fill = still ? 1 : smoothstep((face.age - .05) / .21)
+        const peak = still ? 0 : accent(face.age, .13, .30, .59)
+        puff = fill * (.84 + .20 * peak) * (speaking > 0 ? .32 : 1)
+      }
+      face.puff += (puff - face.puff) * ease(puff > face.puff ? 19 : 12)
+      const hatched = directed && name === 'shy'
+      const cooling = Math.max(dry * .8, pressure * .75, clamp((vitals.cycle - 6) * .35, 0, .7))
+      const warm = Math.min(mood.warmth, 1 - .90 * smoothstep(mood.blush / .54), 1 - cooling)
+      face.warmth += (warm - face.warmth) * ease(8)
+      face.hatch += ((hatched ? 1 : 0) - face.hatch) * ease(12)
+      const liveMood = directed && mood.eye === 'live'
+      const listening = liveMood && name === 'humble'
+      const smileTarget = listening ? .24 : liveMood && name === 'gentle' ? 1 : 0
+      face.smile += (smileTarget - face.smile) * ease(12)
+      face.heart += ((liveMood && name === 'heart' ? 1 : 0) - face.heart) * ease(15)
+      const wink = liveMood && name === 'wink' ? 1 : 0
+      face.wink += clamp(wink - face.wink, -dt / .19, dt / .145)
+      if (still || face.first) face.wink = wink
       face.strain += (Math.max(mood.strain, dry * .22, pressure * .68) - face.strain) * ease(5)
       const desiredGaze = name === 'hollow' ? .17 : name === 'blank' ? .25 : 1
       face.gaze += (desiredGaze - face.gaze) * ease(4)
       const desiredLight = (name === 'hollow' ? .42 : 1) * (vitals.cycle >= 8 ? .88 : vitals.cycle >= 7 ? .94 : 1) * (1 - .22 * dry) * (thinkSpec ? 1 + (thinkSpec.lightScale - 1) * thinkW : 1)
       face.light += (desiredLight - face.light) * ease(3)
       updateEyes(mood, dt)
-      const squint = mood.eye === 'live' ? (name === 'drowsy' ? .58 : dry * .19) : 0
+      const lowered = listening ? .17 : 0
+      const squint = mood.eye === 'live' ? Math.max(lowered, dry * .19) : 0
       face.squint += (squint - face.squint) * ease(10)
       const targetPreset = STATE_PRESETS[mood.motion]
       const lerpRate = dt === 0 && face.first ? 1 : 1 - Math.exp(-3.0 * dt)
@@ -2033,23 +2396,7 @@ export default function createPerformance(ctx) {
       }
       const pLift = jellyLift(pulsePhase - 0.08) * blend.floatPx + liftBoost
 
-      // The 45 ms reflex carries the knock's side even if the cursor has already moved on.
-      if (pointer) {
-        lastPointer = { nx: pointer.nx ?? 0, ny: pointer.ny ?? 0, inside: !!pointer.inside }
-      }
-      for (const ev of tapEvents) {
-        ev.age += dt
-        if (!ev.reacted && ev.age >= 0.045) {
-          ev.reacted = true
-          tapSideToggle = ev.dir
-          react(rand() < .20 ? 'sparkle' : 'curious', 2.6, {}, 0.90)
-          reaction.aimX = Math.abs(ev.nx) < 0.25 ? ev.dir * 0.55 : ev.nx
-          tapTiltTarget = (ev.dir * 0.45 + ev.nx * 0.55) * 2.8
-          tapTiltHold = 0.78
-          // Crisp reactive blink
-          if (blinkAge < 0) requestBlink(.19)
-        }
-      }
+      for (const ev of tapEvents) ev.age += dt
       while (tapEvents.length && tapEvents[0].age >= tapEvents[0].duration) tapEvents.shift()
       if (tapTiltHold > 0) {
         tapTiltHold = Math.max(0, tapTiltHold - dt)
@@ -2156,6 +2503,26 @@ export default function createPerformance(ctx) {
           targetLookY += (-0.10 - targetLookY) * gEnv * 0.85
         }
       }
+      if (listening) {
+        const dip = still ? .35 : accent(face.age, 0, .36, 1.48)
+        targetLookY = offsetGaze(targetLookY, .14 + .42 * dip)
+      }
+      let glance = 0
+      if (pouting && liveMood) {
+        const peek = still ? 1 : smoothstep((face.age - .26) / .30)
+        glance = face.tiltDir * (.15 + .36 * peek)
+        targetLookY = offsetGaze(targetLookY, -.09 * peek)
+      }
+      if (liveMood && name === 'sheepish') {
+        // A quick sidelong glance, then a hesitant check back toward the listener.
+        const peek = still ? 0 : accent(face.age % 4.8, 1.45, 1.83, 2.55)
+        const avert = 1 - .84 * peek
+        glance = -face.tiltDir * avert
+        targetLookX += (-face.tiltDir * .90 - targetLookX) * .87 * avert
+        targetLookY = offsetGaze(targetLookY, .24 * avert)
+      }
+      face.glance += (glance - face.glance) * ease(16)
+      if (hatched && !still) targetLookX = offsetGaze(targetLookX, .28 * Math.sin(face.age * 5.5) * Math.exp(-face.age))
       const eyeAlpha = dt === 0 && face.first ? 1 : 1 - Math.exp(-18.5 * dt)
       prevEyeLookX = eyeLookX
       prevEyeLookY = eyeLookY
@@ -2177,8 +2544,9 @@ export default function createPerformance(ctx) {
       const bodyLookY = springs.bodyLookY.step(headLookY, dt)
 
       // Blink & Jelly-Eye physics (eyes lead crisply on eyeLook!)
-      const natural = !still && face.phase === 'idle' && layeredEye(face.eye) ? stepBlink(dt) : 0
-      const blink = Math.max(face.close, natural, face.eye === 'live' ? face.squint : 0)
+      const natural = !still && face.phase === 'idle' && canBlink(face.eye) ? stepBlink(dt) : 0
+      const blink = Math.max(face.close, natural, doze, face.eye === 'live' ? face.squint : 0)
+      const tapSurprise = face.eye === 'live' ? accent(body.tapAge, .025, .18, .54) * (1 - smoothstep(blink / .65)) : 0
       let eyeJelly = 0, hiJellyX = 0, hiJellyY = 0
       const paintedPupils = PAINTED_PUPILS[face.eye]
       if (!still && (layeredEye(face.eye) || paintedPupils)) {
@@ -2556,12 +2924,12 @@ export default function createPerformance(ctx) {
         // 3D cylindrical forehead-bang perspective & foreground float:
         // far bang narrows & wraps cleanly; bang tips arc noticeably ahead of the forehead!
         const yawAbs = Math.abs(headYaw)
-        let perspDx = headYaw * 3.8 * smoothstep(v / 0.85)
+        let perspDx = headYaw * 1.8 * smoothstep(v / 0.85)
         if (sideSign !== 0 && yawAbs > 1e-4) {
           const isFar = (sideSign > 0 && headYaw < 0) || (sideSign < 0 && headYaw > 0)
           const bangW = 82
           const free = smoothstep((v - .12) / .53)
-          perspDx += free * (u - 0.5) * bangW * (isFar ? -0.16 * yawAbs : 0.05 * yawAbs)
+          perspDx += free * (u - 0.5) * bangW * (isFar ? -0.08 * yawAbs : 0.035 * yawAbs)
         }
         const s = smoothstep((v - 0.22) / 0.78)
         if (s <= 1e-4) return [perspDx, 0]
@@ -2588,16 +2956,18 @@ export default function createPerformance(ctx) {
       const sideWR1 = springs.sideR1.step(headWorldRot * 0.44 - pSide1 * 0.65 + sampleTide(0.18) * 0.42 * ts + dX1 * 0.10, dt)
       const sideWR2 = springs.sideR2.step(sideWR1 * 0.58 - pSide2 * 1.05 + sampleTide(0.30) * 0.58 * ts + dX2 * 0.16, dt)
       const sideWR3 = springs.sideR3.step(sideWR2 * 0.65 - pSide3 * 1.65 + sampleTide(0.42) * 0.80 * ts + dX3 * 0.22, dt)
-      const sR1 = softRange(sideWR1 - headWorldRot, -18, 18)
-      const sR2 = softRange(sideWR2 - sideWR1, -12, 12)
-      const sR3 = softRange(sideWR3 - sideWR2, -12, 12)
+      // Bend around the cheek and recover the original tip angle along the chain.
+      const cheekBend = face.puff * 1.8
+      const sR1 = softRange(sideWR1 - headWorldRot + cheekBend, -18, 18)
+      const sR2 = softRange(sideWR2 - sideWR1 - 2 * cheekBend, -12, 12)
+      const sR3 = softRange(sideWR3 - sideWR2 + cheekBend, -12, 12)
 
       const sideWL1 = springs.sideL1.step(headWorldRot * 0.44 + pSide1 * 0.65 + sampleTide(0.18) * 0.42 * ts + dX1 * 0.10, dt)
       const sideWL2 = springs.sideL2.step(sideWL1 * 0.58 + pSide2 * 1.05 + sampleTide(0.30) * 0.58 * ts + dX2 * 0.16, dt)
       const sideWL3 = springs.sideL3.step(sideWL2 * 0.65 + pSide3 * 1.65 + sampleTide(0.42) * 0.80 * ts + dX3 * 0.22, dt)
-      const sL1 = softRange(sideWL1 - headWorldRot, -18, 18)
-      const sL2 = softRange(sideWL2 - sideWL1, -12, 12)
-      const sL3 = softRange(sideWL3 - sideWL2, -12, 12)
+      const sL1 = softRange(sideWL1 - headWorldRot - cheekBend, -18, 18)
+      const sL2 = softRange(sideWL2 - sideWL1 + 2 * cheekBend, -12, 12)
+      const sL3 = softRange(sideWL3 - sideWL2 - cheekBend, -12, 12)
 
       // 6c. Long Hair-Wings: crown locked (w1=0), smooth world-space S-chain distributes bend organically
       //     from shoulder down to tip (zero sharp shoulder hinge at wing_2!)
@@ -2725,8 +3095,9 @@ export default function createPerformance(ctx) {
       const nearR = Math.max(0, headYaw)
       const farL = Math.max(0, headYaw)
       const nearL = Math.max(0, -headYaw)
-      const irisDxR = eyeLookX * (6.2 + nearR * 0.55 - farR * 1.45) + nearR * 1.05 + farR * 1.15
-      const irisDxL = eyeLookX * (6.2 + nearL * 0.55 - farL * 1.45) - farL * 1.15 - nearL * 1.05
+      const sideGlance = 8.5 * face.glance
+      const irisDxR = eyeLookX * (6.2 + nearR * 0.55 - farR * 1.45) + nearR * 1.05 + farR * 1.15 + sideGlance
+      const irisDxL = eyeLookX * (6.2 + nearL * 0.55 - farL * 1.45) - farL * 1.15 - nearL * 1.05 + sideGlance
       const irisDy = eyeLookY * 4.0
       const irisShiftR = canvasDeltaToParentLocal(irisDxR, irisDy, headWorldRest)
       const irisShiftL = canvasDeltaToParentLocal(irisDxL, irisDy, headWorldRest)
@@ -2741,7 +3112,7 @@ export default function createPerformance(ctx) {
 
       const browShift = canvasDeltaToParentLocal(
         0,
-        4.2 * blink - pBellApex * 0.9 - tapGlow * 2.0,
+        4.2 * blink - pBellApex * 0.9 - tapGlow * 2.0 - 5 * tapSurprise,
         headWorldRest,
       )
       // Keep hair_cap at natural 1:1 proportions (no vertical cone stretch!);
@@ -2952,7 +3323,7 @@ export default function createPerformance(ctx) {
         deform.arm_r_upper = { grid: [4, 7], field: makeShoulderPinField(680, 875, upperRotR, 855, 980) }
       }
       if (Math.abs(foreRotR) > 0.08 && glassOldArmAlpha > 0.01) {
-        deform.arm_r_forearm = { grid: [6, 10], field: makeJointPinField(643, 1127, -0.4194, 0.9078, foreRotR, -8, 52) }
+        deform.arm_r_forearm = { grid: [6, 12], field: makeJointPinField(643, 1127, -0.4194, 0.9078, foreRotR, 18, 122) }
       }
       if (Math.abs(handRotR) > 0.08 && glassOldArmAlpha > 0.01) {
         deform.arm_r_hand = { grid: [8, 6], field: makeJointPinField(503, 1430, -0.8922, 0.4517, handRotR, -8, 38) }
@@ -2961,7 +3332,7 @@ export default function createPerformance(ctx) {
         deform.arm_l_upper = { grid: [4, 7], field: makeShoulderPinField(990, 880, upperRotL, 855, 980) }
       }
       if (Math.abs(foreRotL) > 0.08) {
-        deform.arm_l_forearm = { grid: [6, 10], field: makeJointPinField(1051, 1135, 0.4321, 0.9018, foreRotL, -8, 52) }
+        deform.arm_l_forearm = { grid: [6, 12], field: makeJointPinField(1051, 1135, 0.4321, 0.9018, foreRotL, 18, 122) }
       }
       if (Math.abs(handRotL) > 0.08) {
         deform.arm_l_hand = { grid: [8, 6], field: makeJointPinField(1184, 1413, 0.8910, 0.4540, handRotL, -8, 38) }
@@ -3002,13 +3373,12 @@ export default function createPerformance(ctx) {
       const clipPolygons = []
       const eye = face.eye
       const eyeId = 'expr_eyes_' + eye
+      const winkClose = eye === 'live' ? smoothstep(face.wink) : 0
+      const smile = eye === 'live' && face.smile > .001 ? face.smile : 0
+      const hearts = eye === 'live' && face.heart > .002
       bones.expr_brow_ctrl = browShift
-      // The paired paintings share the iris-depth lattice. The lid travels to its
-      // painted seam (+.025) as it closes, regardless of which eye is underneath.
-      const depthX = headYaw * eyeDepthX
-      const depthY = headPitch * (headPitch < 0 ? eyeDepthUp : eyeDepthDown) * (1 - Math.abs(headYaw) * cornerDepthLoss)
-      const closedDepth = eye === 'live' || CLOSED.has(eye) ? 1 : smoothstep(blink)
-      bones.expr_eye_ctrl = canvasDeltaToParentLocal(.090 * closedDepth * depthX, .090 * closedDepth * depthY, headWorldRest)
+      // The aperture, painted pairs and closed seam share one eye line in head-rig.
+      // Move only the pupil inside it, including during a change of expression.
       bones.expr_sparkle_iris_ctrl = canvasDeltaToParentLocal(
         eyeLookX * 7.6 - headLookX * 1.0,
         eyeLookY * 4 + eyeJelly * 18 - headLookY * 1.2,
@@ -3025,7 +3395,7 @@ export default function createPerformance(ctx) {
         deform.iris_r = deform.iris_l = { grid: [4, 4], field: irisLiquid }
       }
       if (paintedPupils && !still) {
-        const open = 1 - smoothstep(blink / .55)
+        const open = (1 - smoothstep(blink / .55)) * (PAINTED_TRACK[eye] ?? 1)
         // The cut to the small painted pupils keeps the incoming gaze on each side.
         const lookR = eye === 'shock' ? .82 * irisDxR : eyeLookX * 2.8
         const lookL = eye === 'shock' ? .82 * irisDxL : eyeLookX * 2.8
@@ -3033,7 +3403,8 @@ export default function createPerformance(ctx) {
         const dxR = (lookR + hiJellyX * .85) * open
         const dxL = (lookL + hiJellyX * .85) * open
         const dy = (lookY + hiJellyY * .45 + eyeJelly * 38) * open
-        if (Math.max(Math.abs(dxR), Math.abs(dxL)) + Math.abs(dy) > .04) {
+        const lift = UPPER_LASH[eye] && eye !== 'sleepy_slit' ? blink : 0
+        if (lift || Math.max(Math.abs(dxR), Math.abs(dxL)) + Math.abs(dy) > .04) {
           deform[eyeId] = { grid: EYE_DETAIL_GRID, field: (_u, _v, x, y) => {
             const i = x < 844 ? 0 : 2
             const rx = x - paintedPupils[i], ry = y - paintedPupils[i + 1]
@@ -3042,7 +3413,8 @@ export default function createPerformance(ctx) {
             const w = eye === 'shock'
               ? (1 - smoothstep((Math.abs(rx) - 24) / 12)) * (1 - smoothstep((Math.abs(ry) - 21) / 8))
               : 1 - smoothstep((rx / 29) ** 2 + (ry / 25) ** 2)
-            return [(i === 0 ? dxR : dxL) * w, dy * w]
+            const rim = lift * smoothstep((y - 608) / 48) * (lidAt(x, 2) - 660)
+            return [(i === 0 ? dxR : dxL) * w, dy * w + rim]
           } }
         }
       }
@@ -3071,13 +3443,14 @@ export default function createPerformance(ctx) {
           slotMix.eye_expr = { [face.closedFrom]: 1 - f, [eye]: f }
           opacity['expr_eyes_' + face.closedFrom] = 1 - face.close
         }
-      } else if (blink > 0 || (eye === 'sparkle' && (depthX || depthY))) {
+      } else if (eye === 'live' || blink > 0) {
         // A little lead at the centre of each lid; both sides still land on the painted seam.
         const stagger = face.phase !== 'idle' ? blink * (1 - blink) : 0
         const lidAtX = x => {
           const left = x < 844
           const corner = Math.min(1, Math.abs(x - (left ? 750 : 932)) / 64)
-          return blink + stagger * ((left ? .065 : -.035) - .07 * corner)
+          const close = blink + stagger * ((left ? .065 : -.035) - .07 * corner)
+          return left ? close : Math.max(close, winkClose)
         }
         const active = eye === 'live' ? LIVE_EYE_LAYERS : eye === 'sparkle' ? STARS : [eyeId]
         const hidden = blink >= .985
@@ -3087,38 +3460,64 @@ export default function createPerformance(ctx) {
           // The moving aperture hides the artwork and the gaze continues under the lid.
           if (eye === 'sparkle') {
             // This sclera already supplies the shared alpha mask for the star and glint.
-            const openDepth = 1 - closedDepth
-            const whiteDepth = .025 * openDepth // iris -.065 to sclera -.040
             deform.expr_sparkle_white = { grid: [16, 2], field: (_u, _v, x, y) =>
-              [whiteDepth * depthX, whiteDepth * depthY + (lidAt(x, 2) - y) * lidAtX(x)] }
+              [0, (lidAt(x, 2) - y) * lidAtX(x)] }
             // The two ink strokes share a cutout. Keep the upper stroke's thickness
             // and carry the lower one with the sclera so it never floats below it.
             deform.expr_sparkle_lash = { grid: EYE_DETAIL_GRID, field: (_u, _v, x, y) => {
-              const top = lidOpening(eye, x), bottom = lidAt(x, 3)
-              const upper = smoothstep((bottom - y) / Math.max(1, bottom - top))
-              const lashDepth = whiteDepth + upper * openDepth * .095 // upper ink +.055
-              const ink = .62 * clamp(y - top, -8, 4)
-              return [lashDepth * depthX, lashDepth * depthY + (lidAt(x, 2) + ink - y) * lidAtX(x)]
+              const ink = .62 * clamp(y - lidOpening(eye, x), -8, 4)
+              return [0, (lidAt(x, 2) + ink - y) * lidAtX(x)]
             } }
-          } else {
-            const masked = eye === 'live' ? LIVE_IN_APERTURE : [eyeId]
-            clipPolygons.push({ anchor: 'expr_blink_lashes', followMorph: true, points: eyeAperture(eye, lidAtX), layers: masked })
-          }
-          if (eye === 'live') {
+          } else if (eye === 'live') {
+            // Lift the upper ink and its mask together, tapering to zero at both corners.
+            const upperLift = x => tapSurprise * .095 * Math.max(0, lidAt(x, 2) - lidAt(x, 1)) * (1 - lidAtX(x))
+            // A polygon would replace the soft alpha mask on the first blink
+            // frame. Fold the mask itself with the ink, including during a wink.
+            const aperture = (_u, v, x, y) => {
+              const close = Math.min(lidAtX(x), .90)
+              const bottom = smoothstep(v)
+              const lift = lowerLift(x, smile) * bottom * (1 - close) + upperLift(x) * (1 - bottom)
+              return [0, (lidAt(x, 2) - y) * close - lift]
+            }
+            deform.eye_white_r = deform.eye_white_l = { grid: [12, 4], field: aperture }
             const fold = (_u, _v, x, y) => {
               const open = lidAt(x, 1)
-              return [0, lidAtX(x) * (lidAt(x, 2) - open - .38 * (y - open))]
+              return [0, lidAtX(x) * (lidAt(x, 2) - open - .38 * (y - open)) - upperLift(x)]
             }
             for (const id of ['lash_up_r', 'lash_up_l']) deform[id] = { grid: [16, 3], field: fold }
-            for (const id of LIVE_LOWER_LID) deform[id] = { grid: [10, 2], field: (_u, _v, x, y) =>
-              [0, (lidAt(x, 2) - y) * lidAtX(x)] }
+            for (const id of LIVE_LOWER_LID) deform[id] = { grid: [10, 2], field: (_u, _v, x, y) => {
+              const close = Math.min(lidAtX(x), .98)
+              return [0, (lidAt(x, 2) - y) * close - lowerLift(x, smile) * (1 - close)]
+            } }
+          } else {
+            clipPolygons.push({ anchor: 'expr_blink_lashes', followMorph: true,
+              points: paintedAperture(eye, lidAtX), layers: [eyeId] })
           }
-          const fade = smoothstep((blink - .87) / (.985 - .87))
-          if (fade > 0) for (const id of active) opacity[id] = 1 - fade
+          if (eye === 'live') {
+            // The iris and glint inherit this fade through the mask. Fading
+            // them twice would leave a bright sliver under the closed lash.
+            const apertureAlpha = 1 - smoothstep((blink - .74) / .13)
+            opacity.eye_white_r = opacity.eye_white_l = apertureAlpha
+            if (apertureAlpha < 1) for (const id of LIVE_LOWER_LID) opacity[id] = apertureAlpha
+          } else {
+            const fade = smoothstep((blink - .87) / (.985 - .87))
+            if (fade > 0) for (const id of active) opacity[id] = 1 - fade
+          }
         }
-        // Layered eyes have their own traveling upper ink. The flattened paintings
-        // borrow the reference lash as soon as the stencil passes their original ink.
-        const painted = layeredEye(eye) ? smoothstep((blink - .65) / .32) : smoothstep(blink / .22)
+        // The hand-drawn upper ink leads the stencil. Only hand over to the
+        // closed lash near the seam, after the iris is covered.
+        const painted = canBlink(eye) ? smoothstep((blink - .74) / .23) : smoothstep(blink / .22)
+        if (UPPER_LASH[eye]) {
+          const lash = 'expr_lash_' + eye
+          opacity[lash] = 1 - painted
+          opacity[eyeId] = 1 - painted
+          if (painted < 1) {
+            deform[lash] = { grid: [16, 2], field: (_u, _v, x, y) => {
+              const open = lidOpening(eye, x)
+              return [0, lidAtX(x) * (lidAt(x, 2) - open - .43 * (y - open))]
+            } }
+          }
+        }
         if (painted > 0) {
           slots.eye_closure = 'on'
           opacity.expr_blink_lashes = painted
@@ -3131,20 +3530,57 @@ export default function createPerformance(ctx) {
               [0, (1 - lidAtX(x)) * (lidOpening(eye, x) - lidAt(x, 2))] }
           }
         }
+        // Reveal only the character's left smile arc. The other eye keeps its live gaze.
+        const arc = smoothstep((winkClose - .62) / .35) * (1 - painted)
+        if (arc > 0) {
+          for (const id of LIVE_EYE_LAYERS) {
+            if (id.endsWith('_l')) opacity[id] = (opacity[id] ?? 1) * (1 - arc)
+          }
+          slotMix ??= {}
+          slotMix.eye_expr = { live: 1, happy: arc }
+          clipPolygons.push({ anchor: 'expr_eyes_happy', followMorph: true, layers: ['expr_eyes_happy'],
+            points: [[844, 540], [1050, 540], [1050, 690], [844, 690]] })
+        }
+      }
+      if (hearts) {
+        slots.fx_eye_heart = 'on'
+        for (const id of HEARTS) {
+          const iris = 'iris_' + id.at(-1)
+          opacity[id] = face.heart * (opacity[iris] ?? 1)
+          if (deform[iris]) deform[id] = deform[iris]
+        }
       }
       if (eye === 'sparkle' && !still) {
         opacity.expr_sparkle_hi = (opacity.expr_sparkle_hi ?? 1) * (.96 + .04 * Math.cos(t * 5.2))
       }
       poseMouth(mood.mouth, dt, slots, opacity, deform)
       face.first = false
-      if (contact.cheek > .001) {
-        const side = contact.x < 844 ? 1 : -1
-        deform.face = { grid: [12, 10], field: (_u, _v, x, y) => {
-          const pull = contact.cheek * Math.exp(-(((x - (844 - side * 103)) / 74) ** 2 + ((y - 665) / 54) ** 2))
-          return [4.8 * side * pull, -1.4 * pull]
+      if (contact.cheek > .001 || face.puff > .001) {
+        const touchSide = contact.x < 844 ? 1 : -1
+        const pressure = contact.cheek
+        const puff = face.puff
+        // Keep the eye sockets, mouth and chin anchored. Round the two lower
+        // contours together with their colour, with less travel on the far side.
+        deform.face = { grid: [16, 16], field: (_u, _v, x, y) => {
+          const pull = pressure * Math.exp(-(((x - (844 - touchSide * 103)) / 74) ** 2 + ((y - 665) / 54) ** 2))
+          const side = Math.sign(x - 846)
+          const radius = ((Math.abs(x - 846) - 111) / 48) ** 2 + ((y - 715) / 41) ** 2
+          const bulge = puff * Math.exp(-radius) * smoothstep((y - 647) / 36) * (1 - .18 * side * headYaw)
+          return [4.8 * touchSide * pull + side * 9.5 * bulge, -1.4 * pull + 7.5 * bulge]
         } }
       }
-      for (const [kind, amount] of [['blush', face.blush * (.86 + .05 * pBellApex)], ['strain', face.strain - .40 * Math.max(0, face.strain - .40)]]) {
+      opacity.face_cheek_default = face.warmth
+      // The original lower-lid fills carry the same yellow as the old cheeks.
+      // Fade just the fills, leaving the separate lower lash ink in place.
+      const lidWarmth = smoothstep((face.warmth - .25) / .75) * (1 - smoothstep(face.blush / .30))
+      for (const id of ['lid_low_r', 'lid_low_l']) opacity[id] = (opacity[id] ?? 1) * lidWarmth
+      if (deform.face) deform.face_cheek_default = deform.face
+      for (const [kind, amount] of [
+        ['blush', face.blush * (1 - face.hatch) * (.86 + .05 * pBellApex)],
+        ['puff', face.puff],
+        ['blush_hatch', face.blush * face.hatch],
+        ['strain', face.strain - .40 * Math.max(0, face.strain - .40)],
+      ]) {
         if (amount <= .002) continue
         slots['face_' + kind] = 'on'
         const id = 'expr_fx_' + kind
@@ -3153,11 +3589,19 @@ export default function createPerformance(ctx) {
       }
       // Skip the full-canvas mask passes while their expression layers are hidden.
       const clipTo = {}
+      // Keep even a strong sideways glance inside the painted sclera.
+      if (eye === 'live') {
+        clipTo.iris_r = clipTo.highlight_r = 'eye_white_r'
+        clipTo.iris_l = clipTo.highlight_l = 'eye_white_l'
+      }
       if (face.eye !== 'sparkle') {
         clipTo.expr_sparkle_iris = null
         clipTo.expr_sparkle_hi = null
       }
       if (!slots.face_blush) clipTo.expr_fx_blush = null
+      if (!slots.face_puff) clipTo.expr_fx_puff = null
+      if (!slots.face_blush_hatch) clipTo.expr_fx_blush_hatch = null
+      if (!hearts) for (const id of HEARTS) clipTo[id] = null
       if (!slots.face_strain) clipTo.expr_fx_strain = null
 
       // Crisp 2.5D anime cel cast shadows with live headYaw/headPitch air-gap parallax (blur: 0, tight AABB)
@@ -3191,7 +3635,7 @@ export default function createPerformance(ctx) {
         },
         {
           casters: ['bang_l', 'bang_c', 'bang_r'],
-          receivers: ['eye_white_r', 'eye_white_l', 'iris_r', 'iris_l', 'expr_sparkle_white', 'expr_sparkle_iris'],
+          receivers: UPPER_LASH[eye] ? [eyeId] : ['eye_white_r', 'eye_white_l', 'iris_r', 'iris_l', 'expr_sparkle_white', 'expr_sparkle_iris'],
           offset: [2.0 + headYaw * 9.5, 11.0 + headPitch * 5.2],
           color: 0x93bdc6,
           opacity: 0.24,
@@ -3209,14 +3653,15 @@ export default function createPerformance(ctx) {
         },
       ]
       if ((face.eye === 'live' || face.eye === 'sparkle') && blink < 0.85) {
-        const lidShadowAlpha = (0.46 + face.squint * 0.16) * (1 - smoothstep(Math.max(face.close, natural) / 0.85))
+        const shadowDepth = face.eye === 'live' ? .6 : 1
+        const lidShadowAlpha = (.46 * shadowDepth + face.squint * .16) * (1 - smoothstep(Math.max(face.close, natural) / .85))
         if (lidShadowAlpha > 0.01) {
           shadows.push({
             casters: face.eye === 'sparkle' ? ['expr_sparkle_lash'] : ['lash_up_r', 'lash_up_l'],
             receivers: face.eye === 'sparkle'
               ? ['expr_sparkle_white', 'expr_sparkle_iris']
-              : ['eye_white_r', 'eye_white_l', 'iris_r', 'iris_l'],
-            offset: [headYaw * 3.0, 7.0 + Math.max(0, headPitch) * 4.0 + face.squint * 3.0],
+              : ['eye_white_r', 'eye_white_l'],
+            offset: [headYaw * 3.0, (7 + Math.max(0, headPitch) * 4 + face.squint * 3) * shadowDepth],
             color: 0x86b1bf,
             opacity: lidShadowAlpha,
             blur: 0,
@@ -3577,7 +4022,6 @@ export default function createPerformance(ctx) {
 
         // 9c. Observation-glass knock acoustic ripple rings (skipped when host draws native glass ripples)
         for (const ev of tapEvents) {
-          if (!ev.showRipple) continue
           // Subtle glass contact flash right at impact
           if (ev.age < 0.24) {
             const flash = Math.sin((ev.age / 0.24) * Math.PI) * 0.55

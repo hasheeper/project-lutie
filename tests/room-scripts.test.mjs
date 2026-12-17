@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { StaticContentProvider, EXPRESSIONS, BODY_CUES } from '../src/game/providers.ts';
+import { StaticContentProvider, EXPRESSIONS, BODY_CUES, lutiePerformance } from '../src/game/providers.ts';
 import { commitAction, contextFor, previewSlice, startNewRun } from '../src/game/state.ts';
 
 test('each room ends its opening with a choice and keeps a line from the played branch', async () => {
@@ -16,9 +16,10 @@ test('each room ends its opening with a choice and keeps a line from the played 
       const path = [...play.beats, ...choice.then, ...play.close];
       assert.ok(choice.then.some(beat => beat.text === choice.snapshotQuote));
       assert.ok(choice.nodeId);
-      for (const beat of path) {
+      for (const [at, beat] of path.entries()) {
         if (room === 'office') assert.ok(!beat.glassTouch);
-        assert.ok(EXPRESSIONS.includes(beat.expression));
+        assert.ok(EXPRESSIONS.includes(lutiePerformance(path, at).expression));
+        if (beat.speaker === 'yuma') assert.ok(!['nod', 'shake'].includes(beat.body));
         if (beat.body) assert.ok(BODY_CUES.includes(beat.body));
       }
     }

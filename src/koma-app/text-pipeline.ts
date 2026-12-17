@@ -2,9 +2,10 @@ import type { AssemblyItem, LoreCatalog, Json, ReadingBlock, SequenceNode, Write
 import { cleanModelText, extractXmlBlocks, parseWhisper, parseWriterTurn } from '../llm/codec.ts'
 import { DEFAULT_WRITER_PRESET, WHISPER_ANTI_CLICHE } from '../llm/preset.ts'
 import { personaText } from '../llm/persona-tiers.ts'
-import { galgameStyle, expRule, statusGuidance, roomPerspective, whisperPrompt,
+import { galgameStyle, expRule, beatFormat, statusGuidance, roomPerspective, whisperPrompt,
   reviewDirection, budDirection, reunionDirection, waningDirection, endingDirection } from '../llm/prompts.ts'
 import type { RunV3 } from '../game/core-types.ts'
+import { lutiePerformance } from '../game/providers.ts'
 import { eventPremise } from '../game/event-director.ts'
 import {projectBooks} from './lorebooks.ts'
 import { compileItemSensory, compileWordContext, loreTextFilter, presentedUnrecognizedItem, sceneDialogueText, scenePerformance } from '../llm/context.ts'
@@ -74,9 +75,8 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
     input:[star.名称, ...star.印象, ...context.共同经历].join('\n'),
   }
 }
-const beatFormat = '<beat speaker="inner|lutie|yuma|npc"><text>正文</text><exp-think>简析</exp-think><cue expr="calm" body="rest" glow="steady" pulse="false" glass="false"/></beat> 可多幕交错。仅当场景确有外部人物在场搭话（如外出市集/浅滩/研究所，或事件卡明确有来客）时，克制使用 speaker="npc" name="简短称呼" silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"，仅隔门传声可省略 silhouette）；室内双人独处严禁无故加入 NPC。'
 const interactionFormat = '阶段：ongoing。'+beatFormat+'末尾附 <choices>[{"label":"4～10字简要意图","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"}]</choices>（2～3 项，紧扣当前话题，给出供玩家选择的行动方向，体现不同的行动方式、回应态度或切入角度；think 为选定该项后露缇思考回应时的情绪底色；若画面已进入安静余韵，则转为轻声回味或柔和收整）。当眼前这件小事已经抵达值得记住的温暖落点时，放慢收气并在末尾附 <suggest_close>true</suggest_close>。'
-const whisperCue = '另附一个 <cue expr="calm" body="peek" glow="steady" water="none" glass="false"/>。'
+const whisperCue = '另附一个 <lutie_cue expr="calm" body="peek" glow="steady" water="none" glass="false"/>。'
 export const formats = {
   whisper:'用 1 个 <lutie>放露缇说的一两句自然轻语</lutie>（仅当情境明确适合轻停半拍再补一句时，最多拆成 2 个 <lutie>…</lutie>；绝不写旁白、舞台动作或替 Yuma 说话）。' + whisperCue,
   opening:interactionFormat,
@@ -118,7 +118,7 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     if (run.turn?.finale) voice.push(layer('finale','尾声',endingDirection+'\n'+sentence(context.语气)))
   }
   const completedTurns = history.filter(h => h.role === 'assistant').length
-  const whisperAnchor = '<depth_anchor>本轮指定 whisper。平时用 1 个 <lutie>自然轻柔的完整应答</lutie>；仅在需要停顿再补一句时最多拆成 2 个短 <lutie>…</lutie>（避免滥用省略号或破折号硬拼电报碎片），另附一个 <cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
+  const whisperAnchor = '<depth_anchor>本轮指定 whisper。平时用 1 个 <lutie>自然轻柔的完整应答</lutie>；仅在需要停顿再补一句时最多拆成 2 个短 <lutie>…</lutie>（避免滥用省略号或破折号硬拼电报碎片），另附一个 <lutie_cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
   const tailText = mode === 'opening'
     ? '<depth_anchor>本轮指定 opening。先用短旁白铺出当下房间画面与起手小动静，顺着氛围演到需要决定下一步时停笔；末尾选项紧扣眼前话题，提供不同的行动或回应角度。</depth_anchor>'
     : mode === 'continue'
@@ -127,8 +127,16 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
         : '<depth_anchor>本轮指定 continue。顺着本轮互动方向按实际停笔点弹性决定幕数（可三五幕利落短切，方向清晰时也可十来幕舒展演透，单幕保持短句轻快，不必对齐上轮幕数）；末尾选项紧扣当前话题，给出不同的行动或回应角度。</depth_anchor>'
       : mode === 'whisper'
         ? whisperAnchor
-        : '<depth_anchor>本轮指定 close。温和收束当前互动，每幕保留完整表演差分（<cue expr="..." body="..." glow="..." pulse="..." glass="..."/>），末尾只附 <snapshot> 与 <journal>，不出 <choices>。</depth_anchor>'
+        : '<depth_anchor>本轮指定 close。温和收束当前互动，每幕用 <lutie_cue/> 延续露缇的神情，有变化时填写相应属性，末尾只附 <snapshot> 与 <journal>，不出 <choices>。</depth_anchor>'
   const characterAndScene = sceneText(context)
+  const previous = run.turn?.script?.beats
+  if ((mode === 'continue' || mode === 'close') && previous?.length) {
+    const { expression } = lutiePerformance(previous, previous.length - 1)
+    if (expression) characterAndScene.push({
+      id: 'lutie-expression', title: '露缇当前神情', role: 'user',
+      text: '上一幕结束时露缇的神情为 ' + expression + '。神情延续时省略 expr。',
+    })
+  }
   if (mode !== 'whisper' && !run.turn?.finale) {
     const presented = presentedUnrecognizedItem(run)
     if (presented) {
