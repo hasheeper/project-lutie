@@ -1,7 +1,7 @@
 import { lightSeed, liveEdges, liveStars, starMetrics } from "./concept-graph.js";
 import { placeOf } from "./growth.js";
 import { readyLoop, scanLoops } from "./loops.js";
-import { readStability, readTexture } from "./readings.js";
+import { pressBand, readStability, readTexture } from "./readings.js";
 import { clamp } from "./state.js";
 const baseFactor = [0, 1.15, 1.15, 1.05, 1, 1, 1, .75, .55];
 const surgeFactor = [0, 1.35, 1.35, 1.1, 1, 1, 1, 2.1, 2.5];
@@ -58,12 +58,12 @@ export function interactionSurge(before, after) {
         const value = weight(star, starMetrics(after, star.id));
         weights.set(star.id, value);
         if (!before.nodes[star.id]?.alive)
-            total += 4 * value;
+            total += 3 * value;
     }
     for (const sat of Object.values(after.satellites)) {
-        if (sat.status !== 'attached' || before.satellites[sat.id] || !['event', 'link'].includes(sat.source))
+        if (sat.status !== 'attached' || before.satellites[sat.id] || sat.source !== 'event')
             continue;
-        total += 3 * hostWeight(after, sat.attachment, weights);
+        total += 1.5 * hostWeight(after, sat.attachment, weights);
     }
     for (const edge of liveEdges(after)) {
         if (before.edges[edge.id]?.status !== 'live')
@@ -90,6 +90,14 @@ const distance = { street: 24, shoal: 28, institute: 26 };
 export function recognizedNowForLoad(before, after) {
     return after.recognitions?.slice(before.recognitions?.length ?? 0).some(item => keepsakes.has(item.templateId));
 }
+export function gmReliefLimit(vitals) {
+    const band = pressBand(vitals);
+    if (band === 'overload')
+        return Math.max(10, Math.round(vitals.pressCap * .22));
+    if (band === 'strained')
+        return Math.max(10, Math.round(vitals.pressCap * .18));
+    return 10;
+}
 export function loadPlan(run, target, outing) {
     const air = climate[run.air];
     const fork = run.air === 'tide' && run.research.claimed.includes('ether_tuning_fork');
@@ -111,10 +119,12 @@ export function loadPlan(run, target, outing) {
         digestion = Math.min(.8, air.digestion * room.digestion + (familiar ? .15 : 0));
     }
     const seasonal = outing?.mode === 'solo' ? 0 : run.seasonBrief.modifiers.pressDelta ?? 0;
-    return { floating: floating(run.vitals), digestion, stimulus, multiplier, seasonal };
+    const reliefCap = gmReliefLimit(run.vitals);
+    return { floating: floating(run.vitals), digestion, stimulus, multiplier, seasonal, ...(reliefCap > 10 && { reliefCap }) };
 }
 export function remainingFloating(plan, interaction = 0, adjustment = 0) {
-    const gm = clamp(adjustment, -10, 12);
+    const maxRelief = plan.reliefCap ?? 10;
+    const gm = clamp(adjustment, -maxRelief, 12);
     const old = plan.floating * (1 - plan.digestion);
     const surge = (plan.stimulus + interaction + Math.max(0, gm)) * plan.multiplier;
     return Math.max(0, Math.round(old + surge + plan.seasonal + Math.min(0, gm)));

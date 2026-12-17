@@ -70,7 +70,7 @@ flowchart TD
 完全依托现有引擎最稳定的星图数据（[concept-graph.ts](../../src/game/concept-graph.ts)、[spectrum.ts](../../src/game/spectrum.ts#L43)）：
 - `learnedStars`：存活且 `!isInstinctBase` 的主星数（排除初始「水 / 光 / 触碰」本能星）；
 - `liveEdges`：`status === 'live'` 的活星线数；
-- `mindStars`：存活且 `isMind(spectrum)`（即 `m >= 0.2`，意愿、自我与他者心灵维）的主星数；
+- `mindStars`：存活且 `isMind(spectrum)`（即 `m >= 0.25` 且 `M` 为主导轴，意愿、自我与他者心灵维）的主星数；
 - `crystallizedBuds`：`status === 'crystallized'` 且对应概念仍存活的星蕾数。
 
 引擎根据年份上限和星网选择满足条件的最高阶位。

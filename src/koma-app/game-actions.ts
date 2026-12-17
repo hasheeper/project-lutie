@@ -29,7 +29,7 @@ import { isRoom } from '../game/state.ts'
 import { instrumentNames } from '../game/profile-v3.ts'
 import { DESTINATIONS, OUTING_MODES, type Destination, type OutingMode } from '../game/outings.ts'
 import { sceneSetting } from '../llm/context.ts'
-import { requestsSceneClose, type SliceScript } from '../game/providers.ts'
+import type { SliceScript } from '../game/providers.ts'
 import { localSceneClosing, sceneBeats, sceneSelection } from '../game/scenes-v3.ts'
 import { guardSeasonSettlement, reviewWord } from '../llm/cognition-guard.ts'
 import { lingerReview, reviewPlan } from '../game/decay-v3.ts'
@@ -49,6 +49,18 @@ export const pickSchema = z.strictObject({
   ]),
   fullSerial: z.boolean().optional(),
 })
+export const settlement = {
+  submit:'commit_scene_settlement', confirm:'completeScene', localSubmit:'finishSceneNotesLocally', legacyQuotePrefix:'留影 · ',
+}
+export const actionPolicies = {
+  openDining: {entryAction:'enterDining'},
+  openScene: {entryAction:'enterScene'},
+  respondDining: {reroll:true},
+  respondScene: {reroll:true},
+  whisper: {reroll:true},
+  commit_scene_settlement: {recapTool:'commit_scene_settlement'},
+  finishSceneSeason: {recapTool:'advance_season'},
+}
 export const closeSceneLabel = '合上手记'
 const empty = z.strictObject({})
 const outingSchema = z.strictObject({
@@ -209,20 +221,22 @@ export function materialize(
       const local=action==='respondSceneLocally'
       const turn=room(game,'theatre')
       const manualClose = typeof pick !== 'number' && pick.kind === 'close'
-      const typedClose = typeof pick !== 'number' && pick.kind === 'custom' && requestsSceneClose(pick.text)
       const oldClose = typeof pick === 'number' && run.turn?.script?.beats.at(-1)?.choices?.[pick]?.intent === 'close'
-      if (local && !turn.finale && !manualClose && !typedClose && !oldClose) return invalid()
+      if (local && !manualClose && !oldClose) return invalid()
       const response = local ? localClosing(game) : prepared as unknown as SceneResponse
       if (!response || !id) return invalid()
       const reply = turn.finale && response.kind === 'close' ? {...response, settlement:null} : response
       let next: GameV3
-      if (typeof pick !== 'number' && pick.kind === 'lookback') {
+      if (typeof pick !== 'number' && pick.kind === 'close') {
+        if (reply.kind !== 'close') return invalid()
+        next = closeSceneWithResponse(game,closeSceneLabel,reply)
+      } else if (typeof pick !== 'number' && pick.kind === 'lookback') {
         if (reply.kind !== 'continue') return invalid()
         next = applyLookbackChoice(game, reply)
-      } else if (typeof pick !== 'number' && (pick.kind === 'close' || typedClose)) {
-        if (reply.kind !== 'close') return invalid()
-        next = closeSceneWithResponse(game,pick.kind === 'custom' ? pick.text : closeSceneLabel,reply)
-      } else next = applyChoice(game,pick,reply)
+      } else {
+        if ((reply.kind === 'close') !== oldClose) return invalid()
+        next = applyChoice(game,pick,reply)
+      }
       if (next === game) return invalid()
       const t = next.run.turn!,
         script = t.script!

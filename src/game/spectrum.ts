@@ -40,7 +40,8 @@ export function dominantAxis(points: Points) {
   return AXES.reduce((best, axis) => points[axis] > points[best] ? axis : best);
 }
 
-export const isMind = (spectrum: Spectrum) => spectrum.m + EPS >= 0.2;
+export const isMind = (spectrum: Spectrum) =>
+  spectrum.m + EPS >= 0.25 && spectrum.m + EPS >= spectrum.p && spectrum.m + EPS >= spectrum.k;
 
 export function reinforcementOf(spectrum: Spectrum, ordinary: number, connections: number, repeats: number) {
   const activity = 1 + 0.3 * Math.max(0, dimensionCount(effectiveMask(spectrum)) - 1) + spectrum.m;

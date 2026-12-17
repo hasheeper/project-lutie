@@ -10,7 +10,7 @@ import { sceneSelection } from '../game/scenes-v3.ts'
 import { endingLocation, endingSheet } from '../game/endings.ts'
 import { ROOM_NAMES, isRoom } from '../game/state.ts'
 import { DESTINATIONS, OUTING_MODES } from '../game/outings.ts'
-import { decision, greetReasonSchema, invalid, materialize, sceneAction, specialTitles, whisperCombinedText, whisperReplySchema } from './game-actions.ts'
+import { actionPolicies, settlement, decision, greetReasonSchema, invalid, materialize, sceneAction, specialTitles, whisperCombinedText, whisperReplySchema } from './game-actions.ts'
 import { director } from './director.ts'
 import { defineKomaApp, z, loreRef, lensEntry, zoneRef, zoneState, type EpisodeStep, type Json } from '@koma/protocol'
 import { startNewRun, startNextRun, restartObservation, selectAir, addLink, advanceSlice, settleSlice, supplySceneSettlement, readGame, canRecallAtWindow, companionshipOf, type GameV3, type ProactiveGreetReason } from '../game/engine-v3.ts'
@@ -139,6 +139,11 @@ export const extension = defineKomaApp<State>({
   agent: director,
   describePlayer,
   requiresModels: ['enterScene'],
+  settlement,
+  actionPolicies,
+  stateOnlyActions: ['prologueSeen','completeScene','openSceneWeb','claimInstrument','lingerReview',
+    'departOuting','chooseOuting','addLink','selectAir','advanceSeason','nextRun',
+    'activateLoreEntry','appendZoneNote','curateSceneContext'],
   floorActions: ['reserveEnding','enterScene','settleScene','commit_scene_settlement','finishSceneNotesLocally','completeOuting'],
   internalActions: ['settleScene','advanceSeason','commit_scene_settlement','appendZoneNote','activateLoreEntry','curateSceneContext'],
   apply(s, action, payload, floorId, prepared, requestId) {
@@ -213,9 +218,10 @@ export const extension = defineKomaApp<State>({
         outing_return: '独行带回新信物，露缇游近窗边开口',
         after_scene: '场后回到窗前，露缇轻声补话',
       }
+      const greeting = action === 'greetWhisper' ? greetReasonSchema.parse(payload).reason : undefined
       const displayText=action==='enterScene' || action==='openScene' ? '前往'+title+(carried?' · 携带'+carried.name:'') :
         action==='whisper' ? z.object({input:z.string()}).parse(payload).input :
-        action==='greetWhisper' ? greetDisplayTexts[greetReasonSchema.parse(payload).reason] :
+        greeting ? greetDisplayTexts[greeting] :
         responseTurn ? turn?.decisions?.at(-1)?.label : undefined
       const response=action==='whisper' || action==='greetWhisper' ? whisperCombinedText(whisperReplySchema.parse(prepared)) : undefined
       let zone = s.zone
@@ -261,6 +267,7 @@ export const extension = defineKomaApp<State>({
           ...(localClose && {summary:sceneSelection(turn?.script,turn?.choice)?.then?.map(beat=>beat.text)}),
           ...(zone && (responseTurn || entering || opening || localOpening) && {zone:zoneRef.parse(zone)}),
           ...(season && {featured:true}),
+          ...(greeting && greeting !== 'hover_glass' && {eventOrigin:greeting}),
           ...(displayText && {text:displayText}),...(response && {response})}}
     }
     if(action==='retrySceneNotes' && s.game.run.turn?.journalRequested) return {state:s,result:null,kind:'read'}

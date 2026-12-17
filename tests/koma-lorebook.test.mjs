@@ -154,7 +154,7 @@ test('Lens applies only to masked facts and never drops the loss boundary, inclu
 test('the full directory survives six-node scene framing and uses the same qualitative grades on both sides',()=>{
   const state=structuredClone(initial()), run=state.game.run
   const nodes=run.web.nodes
-  nodes.echo={...nodes.light,id:'echo',name:'回声',intrinsic:{p:0,k:0,m:20}}
+  nodes.echo={...nodes.light,id:'echo',name:'回声',intrinsic:{p:0,k:0,m:25}}
   nodes.glass.intrinsic={p:20,k:20,m:0}
   const gm=app.agent.projectContext(state,opening,books)
   assert.equal(gm.活星.length,7)

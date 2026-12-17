@@ -1,4 +1,4 @@
-import { incidentLoad } from "../game/cognitive-load.js";
+import { gmReliefLimit, incidentLoad } from "../game/cognitive-load.js";
 import { clamp } from "../game/state.js";
 import { canProposePersona, isPersonaSignal } from "../game/cognitive-tier.js";
 import { connect, findConcept, lightSeed, liveStar, nodeWord, linkPoints, reinforce, validRatio, semanticKey, validName } from "../game/concept-graph.js";
@@ -216,8 +216,9 @@ export function guardSceneSettlement(run, raw, scene) {
     }
     if (raw.recognizedItemId !== undefined && !recognizedItemId)
         audit('recognizedItemId', shown ? '此信物已经认识' : '本场未展示此信物');
+    const maxRelief = run.turn?.loadPlan?.reliefCap ?? gmReliefLimit(run.vitals);
     const settlement = { ...common, ...(recognizedItemId && { recognizedItemId }), ...(nodeId && { nodeId }),
-        ...(Number.isFinite(raw.pressureDelta) && { pressureDelta: clamp(Number(raw.pressureDelta), -10, 12) }),
+        ...(Number.isFinite(raw.pressureDelta) && { pressureDelta: clamp(Number(raw.pressureDelta), -maxRelief, 12) }),
         ...(Number.isFinite(raw.hydDelta) && { hydDelta: clamp(Number(raw.hydDelta), -10, 10) }),
         ...(resolveLoadIds.length && { resolveLoadIds }), ...(incident && { flagAcuteLoad: flag }),
         ...(typeof raw.gmNote === 'string' && raw.gmNote.trim() && { gmNote: raw.gmNote.trim() }) };

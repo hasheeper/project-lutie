@@ -25,6 +25,10 @@ export const modelSamples = {
   gm: {
     openScene: opening,
     openEnding: opening,
+    closeScene: {
+      tool: 'run_writer',
+      input: { presetId: 'close', mode: 'close', decision: 'close', brief: null },
+    },
     respondScene: {
       tool: 'run_writer',
       input: { presetId: 'continue', mode: 'continue', decision: 'continue', brief: null },

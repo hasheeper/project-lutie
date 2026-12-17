@@ -3,7 +3,7 @@ import type { Attachment, Id, LoadPlan, RunV3, SceneSettlement, SceneTarget, Sta
 import { placeOf } from './growth.ts';
 import { readyLoop, scanLoops } from './loops.ts';
 import type { Outing } from './outings.ts';
-import { readStability, readTexture } from './readings.ts';
+import { pressBand, readStability, readTexture } from './readings.ts';
 import { clamp, type RoomId, type Vitals } from './state.ts';
 
 const baseFactor = [0, 1.15, 1.15, 1.05, 1, 1, 1, .75, .55];
@@ -61,11 +61,11 @@ export function interactionSurge(before: WebV3, after: WebV3) {
   for (const star of liveStars(after)) {
     const value = weight(star, starMetrics(after, star.id));
     weights.set(star.id, value);
-    if (!before.nodes[star.id]?.alive) total += 4 * value;
+    if (!before.nodes[star.id]?.alive) total += 3 * value;
   }
   for (const sat of Object.values(after.satellites)) {
-    if (sat.status !== 'attached' || before.satellites[sat.id] || !['event','link'].includes(sat.source)) continue;
-    total += 3 * hostWeight(after, sat.attachment, weights);
+    if (sat.status !== 'attached' || before.satellites[sat.id] || sat.source !== 'event') continue;
+    total += 1.5 * hostWeight(after, sat.attachment, weights);
   }
   for (const edge of liveEdges(after)) {
     if (before.edges[edge.id]?.status !== 'live') total += 2 * hostWeight(after, {kind:'edge', edgeId:edge.id}, weights);
@@ -94,6 +94,13 @@ export function recognizedNowForLoad(before: RunV3, after: RunV3) {
   return after.recognitions?.slice(before.recognitions?.length ?? 0).some(item => keepsakes.has(item.templateId));
 }
 
+export function gmReliefLimit(vitals: Readonly<Pick<Vitals, 'press' | 'pressCap'>>): number {
+  const band = pressBand(vitals);
+  if (band === 'overload') return Math.max(10, Math.round(vitals.pressCap * .22));
+  if (band === 'strained') return Math.max(10, Math.round(vitals.pressCap * .18));
+  return 10;
+}
+
 export function loadPlan(run: RunV3, target: SceneTarget, outing?: Outing): LoadPlan {
   const air = climate[run.air];
   const fork = run.air === 'tide' && run.research.claimed.includes('ether_tuning_fork');
@@ -113,11 +120,13 @@ export function loadPlan(run: RunV3, target: SceneTarget, outing?: Outing): Load
     digestion = Math.min(.8, air.digestion * room.digestion + (familiar ? .15 : 0));
   }
   const seasonal = outing?.mode === 'solo' ? 0 : run.seasonBrief.modifiers.pressDelta ?? 0;
-  return { floating: floating(run.vitals), digestion, stimulus, multiplier, seasonal };
+  const reliefCap = gmReliefLimit(run.vitals);
+  return { floating: floating(run.vitals), digestion, stimulus, multiplier, seasonal, ...(reliefCap > 10 && { reliefCap }) };
 }
 
 export function remainingFloating(plan: LoadPlan, interaction = 0, adjustment = 0) {
-  const gm = clamp(adjustment, -10, 12);
+  const maxRelief = plan.reliefCap ?? 10;
+  const gm = clamp(adjustment, -maxRelief, 12);
   const old = plan.floating * (1 - plan.digestion);
   const surge = (plan.stimulus + interaction + Math.max(0, gm)) * plan.multiplier;
   return Math.max(0, Math.round(old + surge + plan.seasonal + Math.min(0, gm)));

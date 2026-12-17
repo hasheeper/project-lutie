@@ -1,4 +1,3 @@
-import { requestsSceneClose } from './runtime/game/providers.js';
 import { cameraKey, placeNames } from './scene-backgrounds.js';
 
 const screens = {
@@ -239,12 +238,11 @@ export function createHostedFlow(L, game) {
     const dialogue = action === 'respondScene';
     const head = game.checkpointId;
     const choice=typeof payload.pick==='number' ? game.chamber.turn?.script?.beats.at(-1)?.choices?.[payload.pick] : undefined;
-    const typedClose=payload.pick?.kind==='custom' && requestsSceneClose(payload.pick.text);
     const pending=game.chamber.pendingEnding;
     const exit = action==='openEnding' && pending ? {label:'播放尾声底本',run:signal=>game.command('finishSceneNotesLocally',{decisionId:pending.decisionId},signal)}
       : action==='openScene' ? {label:'取消入场',run:signal=>game.command('returnBeforeEntry',{openingAction:action},signal)}
-      : dialogue && game.chamber.turn?.finale ? {label:'使用舞台底本收尾',run:signal=>game.command('respondSceneLocally',payload,signal)}
-      : dialogue && (payload.pick?.kind==='close' || choice?.intent==='close' || typedClose) ? {label:'使用本地默认继续',run:signal=>game.command('respondSceneLocally',payload,signal)}
+      : dialogue && (payload.pick?.kind==='close' || choice?.intent==='close')
+        ? {label:game.chamber.turn?.finale ? '使用舞台底本收尾' : '使用本地默认继续',run:signal=>game.command('respondSceneLocally',payload,signal)}
       : action==='finishSceneSeason' ? {label:'使用本地默认继续',run:async signal=>{await game.command('finishSceneSeasonLocally',{},signal);L.Web.close();}}
       : ['departOuting','chooseOuting','completeOuting','claimInstrument'].includes(action) ? {local:true}
       : undefined;
@@ -252,7 +250,8 @@ export function createHostedFlow(L, game) {
     try {
       while (!signal.aborted) {
         const onActivity = activityFor(action);
-        const hide=loading(action,{think:choice?.think});
+        const closing = dialogue && (payload.pick?.kind === 'close' || choice?.intent === 'close');
+        const hide=loading(action,{think:choice?.think, closing});
         let error;
         try {
           return await perform(() => request(signal, fresh, onActivity));

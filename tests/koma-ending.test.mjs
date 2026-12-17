@@ -152,12 +152,12 @@ test('local takeovers preserve the reservation, performed lines and player input
   assert.deepEqual(record.beats,record.stage.fallbackBeats)
   assert.ok(record.beats.every(beat=>!beat.glassTouch))
   const opened=perform(reserved,'openEnding')
-  const pick={kind:'custom',text:'继续'}
-  const failed=roundTrip(apply(opened,'respondSceneLocally',{pick}).state)
+  assert.throws(()=>apply(opened,'respondSceneLocally',{pick:{kind:'custom',text:'继续'}}))
+  const failed=roundTrip(apply(opened,'respondSceneLocally',{pick:{kind:'close'}}).state)
   assert.equal(app.agent.pending(failed),undefined)
   const finished=apply(failed,'finishSceneNotesLocally',{decisionId:'local/request'})
   const ending=roundTrip(finished.state).game.run.ending
-  assert.equal(ending.decisions[0].label,pick.text)
+  assert.equal(ending.decisions[0].label,'合上手记')
   assert.deepEqual(ending.beats.map(beat=>beat.text),[...opened.game.run.turn.script.beats,...record.beats].map(beat=>beat.text))
   const closingState=perform(opened,'respondScene',closing)
   const waiting=roundTrip(apply(closingState,'completeScene',decision).state)

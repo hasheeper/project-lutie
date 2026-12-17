@@ -154,12 +154,6 @@ export function isSceneExitChoice({ intent, label, hint }: Pick<OpeningChoice, '
 export function sceneChoiceIndices(choices: readonly Pick<OpeningChoice, 'intent' | 'label' | 'hint'>[]) {
   return choices.flatMap((choice, index) => isSceneExitChoice(choice) ? [] : [index]).slice(0, MAX_SCENE_CHOICES);
 }
-export function requestsSceneClose(text: string) {
-  const command = text.trim().replace(/[。！!…]+$/u, '').trim().replace(/[吧了]$/u, '').trim()
-    .replace(/^(?:请|我想|我们|现在)?(?:就|先)?/u, '');
-  if (/^(?:(?:结束|收束)(?:这(?:一)?幕|本场|这场(?:戏|相处)?|这次相处|当前场景|这个场景)|合上手记|离开(?:餐厨|客厅|卧室|(?:错层)?观察室|(?:维生与)?培育区|浅水平台|主水池|房间|现场)|(?:今天|这次)(?:就|先|就先)?到这里)$/u.test(command)) return true;
-  return /^(?:我)?(?:先)?(?:收拾[^。！？?!]*)?(?:送(?:她|露缇|你)|把(?:她|露缇|你)送)回(?:到)?(?:池边|水池[边里]?|水里|去休息)(?:休息)?$/u.test(command);
-}
 export interface SliceScript {
   id: string;
   where: string;

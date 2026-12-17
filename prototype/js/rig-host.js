@@ -40,9 +40,14 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
   L.resolveThinkingMode = (opts = {}) => {
     if (THINK_MODES.has(opts.think)) return opts.think;
     const mood = normalizeMood(opts.mood ?? L.store.get('mood'));
+    if (opts.closing) {
+      return ['teary', 'hollow', 'overload'].includes(mood) ? 'sad' : 'calm';
+    }
     const press = readings?.press ?? 0;
+    const pressCap = readings?.pressCap ?? 100;
     const hyd = readings?.hyd ?? 100;
-    if (['teary', 'hollow', 'overload', 'blank', 'drowsy', 'sleepy', 'weary'].includes(mood) || press > 70 || hyd < 28) return 'sad';
+    const hydCap = readings?.hydCap ?? 100;
+    if (['teary', 'hollow', 'overload'].includes(mood) || press >= pressCap * 0.95 || hyd <= Math.min(20, hydCap * 0.25)) return 'sad';
     if (['happy', 'sparkle', 'yummy', 'squeeze'].includes(mood)) return 'excited';
     return 'calm';
   };

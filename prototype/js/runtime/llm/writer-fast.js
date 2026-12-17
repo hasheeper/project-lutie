@@ -1,3 +1,4 @@
+import { sceneVoice } from "../game/cognitive-tier.js";
 import { hasObservationGlass } from "../game/scenes-v3.js";
 import { scenePerformance, writerText, compileEndingContext, compileWhisperContext, compileWordContext, compileRoomSceneContext } from "./context.js";
 import { parseReviewWord, parseWriterTurn, parseWhisper, runWithFormatRepair, WATERS, WHISPER_GLOWS } from "./parser.js";
@@ -13,7 +14,7 @@ export async function requestWhisperReply(config, run, place, input, signal) {
     const persona = personaText(run, true);
     const whisperFormat = '<lutie>只放露缇说的话</lutie>。' + whisperCue;
     const initial = await requestModel(config, 'fast', {
-        system: [whisperPrompt(run.cycle, config.stylePrompt), persona.description,
+        system: [whisperPrompt(run.cycle, config.stylePrompt, true, run.turn?.voice ?? sceneVoice(run)), persona.description,
             ...habitat.after.map(note => writerText(run, note)), whisperFormat].join('\n\n'),
         user: JSON.stringify({ 此刻: context, Yuma: input }),
     }, signal);

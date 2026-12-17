@@ -69,11 +69,11 @@ test('pending has no topology or metrics, survives crossing a season, materializ
   }
 });
 
-test('guard conserves 22 integer points, with deterministic ties, zero fallback and strict finite non-negative input',()=>{
+test('guard conserves 16 integer points, with deterministic ties, zero fallback and strict finite non-negative input',()=>{
   const {run}=start();
-  for (const [points,expected] of [[{p:1,k:1,m:1},[8,7,7]],[{p:1,k:2,m:3},[4,7,11]],
-    [{p:Number.MAX_VALUE,k:Number.MAX_VALUE,m:0},[11,11,0]],[{p:0,k:Number.MIN_VALUE,m:0},[0,22,0]],
-    [{p:0,k:0,m:0},[11,11,0]]]) {
+  for (const [points,expected] of [[{p:1,k:1,m:1},[6,5,5]],[{p:1,k:2,m:3},[3,5,8]],
+    [{p:Number.MAX_VALUE,k:Number.MAX_VALUE,m:0},[8,8,0]],[{p:0,k:Number.MIN_VALUE,m:0},[0,16,0]],
+    [{p:0,k:0,m:0},[8,8,0]]]) {
     const accepted=guard(run,{newLinks:[{...pair,points}]}).settlement.links[0];
     assert.deepEqual(Object.values(accepted.points),expected);
     const web=narrativeLink(run.web,accepted.from,accepted.to,accepted.bridgeZh,5,accepted.points);
@@ -89,7 +89,7 @@ test('guard conserves 22 integer points, with deterministic ties, zero fallback 
     const [link]=guard(run,{links:[{...pair,points:{p,k,m}}]}).settlement.links;
     const allocated=Object.values(link.points);
     assert.ok(allocated.every(n=>Number.isInteger(n) && n>=0));
-    assert.equal(allocated.reduce((sum,n)=>sum+n,0),22);
+    assert.equal(allocated.reduce((sum,n)=>sum+n,0),16);
   }
   assert.equal(nodeWord('湿凉。'),'湿凉');
   assert.equal(nodeWord('窗外有光，窗前有水，轻轻晃动。'),undefined);

@@ -102,7 +102,8 @@ export async function connectHosted() {
     backgroundErrors = new Set<(id: string, error: HostedFailure) => void>(),
     externalReceipts = new Set<(receipt: Receipt) => void>(),
     retries = new Set<(attempt:HostedRetry)=>void>(),
-    seenReceipts = new Set<string>()
+    seenReceipts = new Set<string>(),
+    interrupted = new Set<string>()
   let recentRetry: (HostedRetry & {complete?:(outcome:RetryOutcome)=>void}) | undefined
   let lastBackgroundError: { id: string; error: HostedFailure } | undefined
   let modelSettings: { id: string; finish: () => void } | undefined
@@ -135,6 +136,7 @@ export async function connectHosted() {
     modelSettings?.finish()
     for (const [key, p] of pending)
       if (key !== except) {
+        interrupted.add(key)
         p.reject(new DOMException('已切换观测', 'AbortError'))
         pending.delete(key)
       }
@@ -144,11 +146,12 @@ export async function connectHosted() {
     if (recentRetry?.requestId === r.clientRequestId) recentRetry.onActivity = undefined
     const request=pending.get(r.clientRequestId)
     pending.delete(r.clientRequestId)
+    const wasInterrupted = interrupted.delete(r.clientRequestId)
     if (request) request.resolve(r)
     if (seenReceipts.has(r.executionId)) return
     seenReceipts.add(r.executionId)
     if (seenReceipts.size>64) seenReceipts.delete(seenReceipts.values().next().value!)
-    if (!request) for (const fn of externalReceipts) fn(r)
+    if (!wasInterrupted && !request) for (const fn of externalReceipts) fn(r)
   }
   port.onmessage = (e) => {
     const v = down.safeParse(e.data)
@@ -171,6 +174,7 @@ export async function connectHosted() {
       if (replace) {
         focus = null
         cancel(m.completed?.clientRequestId)
+        interrupted.clear()
       }
       const continuous = !replace && m.revision === snapshot.revision + 1 && previous.hud.runIndex === next.hud.runIndex
       const events = continuous ? [{type:'commit'}, ...diffViewAnimations(previous.hud, next.hud)] : [{type:'replace'}]
@@ -208,6 +212,7 @@ export async function connectHosted() {
         for (const fn of backgroundErrors) fn(id, m.error)
         return
       }
+      interrupted.delete(m.clientRequestId)
       pending.get(m.clientRequestId)?.reject(Object.assign(Error(m.error.code), m.error))
       pending.delete(m.clientRequestId)
     } else if (m.type === 'ui.surface.restoreFocus') {
@@ -238,10 +243,13 @@ export async function connectHosted() {
       return new Promise((resolve, reject) => {
         lifetime.throwIfAborted()
         const abort = () => {
+          // The host can still commit. Keep the new view, but do not replay its reply as external.
+          interrupted.add(requestId)
           pending.delete(requestId)
           reject(lifetime.reason)
         }
         lifetime.addEventListener('abort', abort, { once: true })
+        interrupted.delete(requestId)
         pending.set(requestId, {
           onActivity,
           resolve: (r) => {

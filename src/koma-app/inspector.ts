@@ -1,6 +1,6 @@
 import { type PlayerMessage, type TaskEvent } from '@koma/protocol'
-import { closeSceneLabel, entrySchema, greetReasonSchema, sceneAction, pickSchema, inputSchema, specialTitles, type WorkState } from './game-actions.ts'
-import { LOOKBACK_INTENT, type ProactiveGreetReason } from '../game/engine-v3.ts'
+import { actionPolicies, settlement, closeSceneLabel, entrySchema, greetReasonSchema, sceneAction, pickSchema, inputSchema, specialTitles, type WorkState } from './game-actions.ts'
+import { LOOKBACK_INTENT } from '../game/engine-v3.ts'
 import type { RunV3 } from '../game/core-types.ts'
 
 import { ROOM_NAMES } from '../game/state.ts'
@@ -25,16 +25,10 @@ export function describePlayer({game}: WorkState, {action, payload}: TaskEvent):
   }
   if (action === 'greetWhisper') {
     const parsed = greetReasonSchema.safeParse(payload)
-    if (parsed.success) {
-      const labels: Record<ProactiveGreetReason, string> = {
-        season: '新季来到观察窗前',
-        hover_glass: '隔窗静候对望',
-        outing_return: '独行归来，回到观察窗前',
-        after_scene: '场后余韵，回到观察窗前',
-      }
+    if (parsed.success && parsed.data.reason === 'hover_glass') {
       return {
-        text: labels[parsed.data.reason],
-        playerOrigin: { method: 'action', channel: { id: 'whisper', label: '观察窗低语' } },
+        text: '隔窗静候对望',
+        playerOrigin: { method: 'gesture', channel: { id: 'whisper', label: '观察窗低语' } },
       }
     }
   }
@@ -57,7 +51,7 @@ export const inspector = {
   stream: {
     actions:['reserveEnding','openEnding','enterScene','openScene','respondScene','respondSceneLocally','whisper','greetWhisper','completeOuting','commit_scene_settlement','finishSceneNotesLocally','finishSceneSeason','finishSceneSeasonLocally',
       'enterDining','openDining','respondDining','respondDiningLocally','finishDiningNotesLocally','finishDiningSeason','finishDiningSeasonLocally'],
-    settlement:{submit:'commit_scene_settlement', confirm:'completeScene', localSubmit:'finishSceneNotesLocally', legacyQuotePrefix:'留影 · '},
+    settlement:{...settlement},
     recapRulesFile:'presentation/scene-recap.json',
   },
   speakers: { inner: '旁白', lutie: '露缇', yuma: 'Yuma', npc: '来客' },
@@ -82,19 +76,19 @@ export const inspector = {
   },
   actions: {
     enterDining: { label:'前往餐厨', featured:true },
-    openDining: { label:'前往餐厨', featured:true, entryAction:'enterDining' },
-    respondDining: { label:'场内回应', reroll:true },
+    openDining: { label:'前往餐厨', featured:true, ...actionPolicies.openDining },
+    respondDining: { label:'场内回应', ...actionPolicies.respondDining },
     enterScene: { label: '进入场景', featured: true },
     reserveEnding: { label:'凝晶', featured:true },
     openEnding: { label:'尾声开场' },
-    openScene: { label: '进入场景', featured: true, entryAction: 'enterScene' },
-    respondScene: { label: '场内回应', reroll:true },
+    openScene: { label: '进入场景', featured: true, ...actionPolicies.openScene },
+    respondScene: { label: '场内回应', ...actionPolicies.respondScene },
     respondSceneLocally: { label:'本地收尾' },
     completeOuting: { label:'外出归来', summary:true },
-    whisper: { label: '观察窗低语', reroll:true },
+    whisper: { label: '观察窗低语', ...actionPolicies.whisper },
     greetWhisper: { label: '露缇主动轻语' },
-    commit_scene_settlement: { label: '场后复盘', summary: true, recapTool:'commit_scene_settlement' },
-    finishSceneSeason: { label: '季末总结', featured: true, summary: true, recapTool:'advance_season' },
+    commit_scene_settlement: { label: '场后复盘', summary: true, ...actionPolicies.commit_scene_settlement },
+    finishSceneSeason: { label: '季末总结', featured: true, summary: true, ...actionPolicies.finishSceneSeason },
     finishSceneSeasonLocally: { label:'季末总结',featured:true,summary:true },
   },
 }

@@ -149,13 +149,13 @@ export function linkPoints(web, a, b, ratio) {
     const sources = ratio && AXES.some(k => ratio[k] > 0) ? [ratio] : [starMetrics(web, a).points, starMetrics(web, b).points];
     const max = Math.max(...sources.flatMap(points => AXES.map(k => points[k])));
     if (!max)
-        return { p: 22, k: 0, m: 0 };
+        return { p: 16, k: 0, m: 0 };
     const scaled = AXES.map(k => sources.reduce((n, points) => n + points[k] / max, 0));
     const sum = scaled.reduce((n, v) => n + v, 0);
-    const shares = scaled.map(v => v / sum * 22);
+    const shares = scaled.map(v => v / sum * 16);
     const counts = shares.map(Math.floor);
     const order = [0, 1, 2].sort((i, j) => (shares[j] - counts[j]) - (shares[i] - counts[i]));
-    const left = 22 - counts.reduce((n, v) => n + v, 0);
+    const left = 16 - counts.reduce((n, v) => n + v, 0);
     for (const i of order.slice(0, left))
         counts[i]++;
     return { p: counts[0], k: counts[1], m: counts[2] };
@@ -198,7 +198,7 @@ export function playerLink(web, from, to, bridge, bornSlice) {
     const text = bridge && validName(bridge.zh)
         ? { zh: bridge.zh.trim(), ...(validName(bridge.en) ? { en: bridge.en.trim() } : {}) }
         : { zh: associated?.[1] ?? a.name + '与' + b.name, ...(associated ? { en: associated[0] } : {}) };
-    const points = clampPoints(sumPoints(starMetrics(web, from).points, starMetrics(web, to).points), 22, 22);
+    const points = clampPoints(sumPoints(starMetrics(web, from).points, starMetrics(web, to).points), 16, 16);
     return connect(web, from, to, text, { source: 'link', points }, bornSlice);
 }
 export function birthStar(web, concept, place, parentIds, slice, runIndex, options = {}) {
@@ -232,10 +232,13 @@ export function birthStar(web, concept, place, parentIds, slice, runIndex, optio
     const names = [label + '的第一眼', label + '的余响', label + '的另一面'];
     const count = options.companions ? 2 : (node.name.codePointAt(0) ?? 0) % 2 + 2;
     const axis = dominantAxis(intrinsic);
+    const fillerPoints = axis === 'm' && node.role !== 'fruit'
+        ? { p: 3, k: 3, m: 4 }
+        : { ...ZERO, [axis]: 10 };
     for (const name of names) {
         if (companionCount >= count)
             break;
-        attach({ name, points: { ...ZERO, [axis]: 10 } });
+        attach({ name, points: fillerPoints });
     }
     return next;
 }
@@ -260,7 +263,7 @@ export function promoteSatellite(web, satelliteId, concept, place, slice, runInd
     next = { ...next, satellites: { ...next.satellites, [sat.id]: { ...sat, status: 'promoted', promotedTo: nodeId } } };
     if (edge)
         next = { ...next, edges: { ...next.edges, [edge.id]: { ...edge, status: 'split' } } };
-    const points = scalePoints(sat.contribution, edge ? .8 : .9);
+    const points = scalePoints(sat.contribution, edge ? .45 : .9);
     for (const parent of parents)
         next = connect(next, parent, nodeId, { zh: validName(bridgeZh) ? bridgeZh.trim() : '由此想起' }, { points, source: 'distillation' }, slice);
     return next;

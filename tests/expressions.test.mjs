@@ -431,6 +431,14 @@ test('leaving the research expression releases its forehead shadow down to the c
   assert.equal(dining.clipTo.expr_fx_strain, null);
   driver.trigger('vitals', { press: 85 });
   assert.ok(run(1500).opacity.expr_fx_strain > .33);
+  driver.setState('happy');
+  assert.ok((run(1200).opacity.expr_fx_strain ?? 0) < .10);
+  driver.setState('closed');
+  const serene = run(1200);
+  assert.equal(serene.slots.eye_expr, 'happy');
+  assert.equal(serene.slots.brow_expr, 'live');
+  assert.equal(serene.slots.mouth_smile_soft, 'on');
+  assert.ok((serene.opacity.expr_fx_strain ?? 0) < .10);
 });
 
 test('a held pat respects distress, and a playful pat expires back to the current scene', () => {
@@ -456,7 +464,7 @@ test('a held pat respects distress, and a playful pat expires back to the curren
 });
 
 test('painted eyes close under the travelling seam and return to their own ink', () => {
-  for (const name of ['serious', 'drowsy', 'huff', 'sleepy', 'deadpan']) {
+  for (const name of ['drowsy', 'huff', 'sleepy', 'deadpan']) {
     const { driver, run } = harness();
     driver.setState(name);
     const eye = run(20).slots.eye_expr;
@@ -472,6 +480,16 @@ test('painted eyes close under the travelling seam and return to their own ink',
     assert.equal(open.slots.eye_expr, eye);
     assert.equal(open.slots.eye_closure, undefined);
   }
+  const { driver, run } = harness();
+  const calm = run(300);
+  driver.setState('serious');
+  const focused = run(800);
+  assert.equal(focused.slots.eye_expr, 'live');
+  assert.equal(focused.slots.brow_expr, 'serious');
+  assert.ok(focused.bones.iris_r.scaleX < 0.97 && focused.bones.iris_r.scaleX > 0.95);
+  assert.ok(focused.bones.iris_l.scaleX < 0.97 && focused.bones.iris_l.scaleX > 0.95);
+  assert.ok(focused.bones.iris_r.x > calm.bones.iris_r.x + 0.8);
+  assert.ok(focused.deform.lash_up_r.field(0.5, 0.5, 758, 584)[1] > 1.5);
 });
 
 test('wink keeps one eye tracking, gentle lifts both lower lids, and heart follows iris occlusion', () => {

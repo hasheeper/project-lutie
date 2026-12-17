@@ -38,8 +38,11 @@ test('V3 spectrum fills empty space, conserves all four shares over capacity and
   assert.equal(readFullness(spectrumOf({ p: 40, k: 0, m: 0 })).kind, 'filling');
   assert.equal(readFullness(spectrumOf({ p: 60, k: 40, m: 0 })).kind, 'full');
   assert.equal(effectiveMask(spectrumOf({ p: 10, k: 10, m: 9.99 })), 3);
-  assert.equal(isMind(spectrumOf({ p: 60, k: 20, m: 20 })), true);
-  assert.equal(isMind(spectrumOf({ p: 61, k: 20, m: 20 })), false);
+  assert.equal(isMind(spectrumOf({ p: 60, k: 20, m: 20 })), false);
+  assert.equal(isMind(spectrumOf({ p: 36, k: 30, m: 34 })), false);
+  assert.equal(isMind(spectrumOf({ p: 20, k: 20, m: 25 })), true);
+  assert.equal(isMind(spectrumOf({ p: 5, k: 7, m: 25 })), true);
+  assert.equal(isMind(spectrumOf({ p: 0, k: 10, m: 30 })), true);
   close(reinforcementOf(spectrumOf({ p: 30, k: 10, m: 20 }), 1, 1, 1), 4.5 * 1.8);
   assert.equal(readTexture(spectrumOf({ p: 30, k: 10, m: 10 })).kind, 'triple');
   assert.equal(readStability(7).kind, 'rooted');
@@ -78,8 +81,12 @@ test('both promotion topologies retain the specified endpoint weights and respec
   const newStar = findConcept(web, '余温');
   assert.equal(web.edges[distilled.id].status, 'split');
   assert.equal(web.satellites[distilled.satelliteId].promotedTo, newStar.id);
-  close(starMetrics(web, 'water').points.p, 30 + oldPoints * .8);
+  close(starMetrics(web, 'water').points.p, 30 + oldPoints * .45);
   assert.equal(Object.values(web.edges).filter(edge => edge.ends.includes(newStar.id)).length, 2);
+  const emoWeb = birthStar(blank, { name: '约定', points: { p: 5, k: 5, m: 15 } }, 'pool', ['touch'], 10, 1);
+  const emoStar = findConcept(emoWeb, '约定');
+  const fillers = starMetrics(emoWeb, emoStar.id).satellites;
+  assert.ok(fillers.length >= 2 && fillers.every(s => s.contribution.p === 3 && s.contribution.k === 3 && s.contribution.m === 4));
 
   web = addSatellite(web, 'water', { name: '探温', points: { p: 13, k: 0, m: 0 } }, 'event');
   const second = Object.values(web.satellites).at(-1);

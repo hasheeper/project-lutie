@@ -5,6 +5,7 @@ import { personaText } from '../llm/persona-tiers.ts'
 import { galgameStyle, expRule, beatFormat, statusGuidance, roomPerspective, whisperPrompt,
   reviewDirection, budDirection, reunionDirection, waningDirection, endingDirection } from '../llm/prompts.ts'
 import type { RunV3 } from '../game/core-types.ts'
+import { sceneVoice } from '../game/cognitive-tier.ts'
 import { lutiePerformance } from '../game/providers.ts'
 import { eventPremise } from '../game/event-director.ts'
 import {projectBooks} from './lorebooks.ts'
@@ -78,7 +79,7 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
 const interactionFormat = '阶段：ongoing。'+beatFormat+'末尾附 <choices>[{"label":"4～10字简要意图","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"}]</choices>（2～3 项，紧扣当前话题，给出供玩家选择的行动方向，体现不同的行动方式、回应态度或切入角度；think 为选定该项后露缇思考回应时的情绪底色；若画面已进入安静余韵，则转为轻声回味或柔和收整）。当眼前这件小事已经抵达值得记住的温暖落点时，放慢收气并在末尾附 <suggest_close>true</suggest_close>。'
 const whisperCue = '另附一个 <lutie_cue expr="calm" body="peek" glow="steady" water="none" glass="false"/>。'
 export const formats = {
-  whisper:'用 1 个 <lutie>放露缇说的一两句自然轻语</lutie>（仅当情境明确适合轻停半拍再补一句时，最多拆成 2 个 <lutie>…</lutie>；绝不写旁白、舞台动作或替 Yuma 说话）。' + whisperCue,
+  whisper:'用 1 个 <lutie>放露缇说的一两句自然轻语</lutie>（有需要补问时最多拆成 2 个 <lutie>…</lutie>；绝不写旁白、舞台动作或替 Yuma 说话）。' + whisperCue,
   opening:interactionFormat,
   continue:interactionFormat,
   close:'阶段：closing。'+beatFormat+'末尾附 <snapshot>留影原句</snapshot><journal>观察手记</journal>。',
@@ -97,7 +98,7 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   ))
   const voice = mode === 'whisper'
     ? [
-        layer('whisper','观察窗声线',whisperPrompt(run.cycle,'',false)),
+        layer('whisper','观察窗声线',whisperPrompt(run.cycle,'',false,run.turn?.voice ?? sceneVoice(run))),
         ...personaLayers,
         layer('whisper-anti-cliche','防八股与自然口语',WHISPER_ANTI_CLICHE),
       ]
@@ -118,7 +119,7 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     if (run.turn?.finale) voice.push(layer('finale','尾声',endingDirection+'\n'+sentence(context.语气)))
   }
   const completedTurns = history.filter(h => h.role === 'assistant').length
-  const whisperAnchor = '<depth_anchor>本轮指定 whisper。平时用 1 个 <lutie>自然轻柔的完整应答</lutie>；仅在需要停顿再补一句时最多拆成 2 个短 <lutie>…</lutie>（避免滥用省略号或破折号硬拼电报碎片），另附一个 <lutie_cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
+  const whisperAnchor = '<depth_anchor>本轮指定 whisper。按露缇此刻的自然口吻随口接话，平时用 1 个 <lutie>…</lutie> 即可，有需要补问时最多拆成 2 个 <lutie>…</lutie>（只挑眼前一点说，不写成工整总结或书面长句），另附一个 <lutie_cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
   const tailText = mode === 'opening'
     ? '<depth_anchor>本轮指定 opening。先用短旁白铺出当下房间画面与起手小动静，顺着氛围演到需要决定下一步时停笔；末尾选项紧扣眼前话题，提供不同的行动或回应角度。</depth_anchor>'
     : mode === 'continue'
@@ -204,8 +205,9 @@ export function serializeWhisperHistory(run: RunV3): WriterAssembly['history'] {
     const turn = index + 1
     const userText = filter(entry.input).trim()
     const replyText = filter(entry.reply).trim()
-    if (!userText || !replyText) return
-    turns.push({ role: 'user', turn, content: userText })
+    if (!replyText) return
+    if (entry.source === 'player' && userText) turns.push({ role: 'user', turn, content: userText })
+    if (entry.source === 'hover_glass') turns.push({ role: 'user', turn, content: '[玩家手势] '+userText })
     turns.push({ role: 'assistant', turn, content: `<lutie>${replyText}</lutie>` })
   })
   return turns

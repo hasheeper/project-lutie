@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as E from '../src/game/engine-v3.ts'
-import { basePressure, floating, interactionSurge, loadPlan, rebase } from '../src/game/cognitive-load.ts'
+import { basePressure, floating, gmReliefLimit, interactionSurge, loadPlan, rebase } from '../src/game/cognitive-load.ts'
 import { addSatellite, connect, lightSeed, liveEdges, liveStars, narrativeLink, reinforce, reserveLink } from '../src/game/concept-graph.ts'
 import { RETURN_EVENT } from '../src/game/event-director.ts'
 import { parseGame } from '../src/game/save-v3.ts'
@@ -71,7 +71,7 @@ test('one pending line becoming live and its single companion are charged once',
   assert.equal(interactionSurge(before,pending),0)
   const live = narrativeLink(pending,'glass','light','一束光',5)
   assert.equal(liveEdges(live).length,liveEdges(before).length+1)
-  assert.equal(interactionSurge(pending,live),5*(1.5+.5)/2)
+  assert.equal(interactionSurge(pending,live),2*(1.5+.5)/2)
   assert.equal(interactionSurge(live,reinforce(live,'glass')),0)
 })
 
@@ -114,7 +114,7 @@ test('the map and settlement use one frozen digestion pass, bounded GM relief an
   assert.equal(floating(close(state,pool,{pressureDelta:-999}).run.vitals),8)
   assert.equal(E.settleSlice(angry),angry)
   const actual=close(state,pool,{satellites:[{nodeId:'water',concept:{name:'短波',points:{p:10,k:0,m:0}}}]})
-  assert.equal(floating(actual.run.vitals),Math.round(18+1.5*.81))
+  assert.equal(floating(actual.run.vitals),Math.round(18+.75*.81))
 })
 
 test('first solo preempts all seven rooms and all climates once per run, including delayed and late returns',()=>{
@@ -278,4 +278,27 @@ test('legacy migration preserves floating pressure and supplies a missed reunion
   const done = E.settleSlice(chosen,[])
   assert.equal(floating(done.run.vitals),15)
   assert.equal(basePressure(done.run),done.run.vitals.basePress)
+})
+
+test('high-pressure entry unlocks stronger GM relief caps and scales with waning pressCap',()=>{
+  assert.equal(gmReliefLimit({press:50,pressCap:100}),10)
+  assert.equal(gmReliefLimit({press:75,pressCap:100}),18)
+  assert.equal(gmReliefLimit({press:100,pressCap:100}),22)
+  assert.equal(gmReliefLimit({press:45,pressCap:55}),10)
+  assert.equal(gmReliefLimit({press:55,pressCap:55}),12)
+  const strained = E.startNewRun()
+  strained.run.vitals.press = 85
+  const sPlan = loadPlan(strained.run,'pool')
+  assert.equal(sPlan.reliefCap,18)
+  const enteredStrained = reopen(E.commitAction(strained,pool,'narrative'))
+  assert.equal(enteredStrained.run.turn.loadPlan.reliefCap,18)
+  assert.equal(guardSceneSettlement(enteredStrained.run,{pressureDelta:-30}).settlement.pressureDelta,-18)
+  const soothed = close(strained,pool,{pressureDelta:-30})
+  assert.equal(floating(soothed.run.vitals),Math.max(0,Math.round((85-strained.run.vitals.basePress)*.45 - 18)))
+
+  const over = E.startNewRun()
+  over.run.vitals.press = 100
+  const enteredOver = reopen(E.commitAction(over,pool,'narrative'))
+  assert.equal(enteredOver.run.turn.loadPlan.reliefCap,22)
+  assert.equal(guardSceneSettlement(enteredOver.run,{pressureDelta:-40}).settlement.pressureDelta,-22)
 })

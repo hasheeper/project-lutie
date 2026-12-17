@@ -3,8 +3,11 @@ import { endingLocation } from "../game/endings.js";
 import { readStar } from "../game/view-v3.js";
 import { eventById, eventPremise } from "../game/event-director.js";
 import { DESTINATIONS, OUTING_MODES } from "../game/outings.js";
+import { gmReliefLimit } from "../game/cognitive-load.js";
+import { pressBand, pressLabels } from "../game/readings.js";
 import { isRoom, ROOM_NAMES as rooms } from "../game/state.js";
-import { performanceMatrix } from "./prompts.js";
+import { sceneVoice } from "../game/cognitive-tier.js";
+import { performanceMatrixFor } from "./prompts.js";
 import { writerFields } from "./perception.js";
 import { readMemory } from "./state-vfs.js";
 export { lostWords, writerText, sceneDialogueText, presentedUnrecognizedItem, loreTextFilter, compilePhysiologyCue, compileItemSensory } from "./perception.js";
@@ -15,8 +18,9 @@ function publicBrief(brief) {
         tone: typeof brief.tone === 'string' ? brief.tone : undefined, relatedStars: Array.isArray(brief.relatedStars) ? brief.relatedStars.filter(s => typeof s === 'string') : [] };
 }
 export function scenePerformance(run) {
-    return hasObservationGlass(run) ? performanceMatrix
-        : performanceMatrix.replace(/^  glass:.*$/m, '  当前镜头中露缇与 Yuma 之间没有观察窗，省略 glass 并让双手自然放松。');
+    const matrix = performanceMatrixFor(run.turn?.voice ?? sceneVoice(run));
+    return hasObservationGlass(run) ? matrix
+        : matrix.replace(/^  glass:.*$/m, '  当前镜头中露缇与 Yuma 之间没有观察窗，省略 glass 并让双手自然放松。');
 }
 export function sceneSetting(run) {
     const turn = run.turn, target = turn?.target;
@@ -105,6 +109,9 @@ export function compileDirectorContext({ run, profile }, scope = {}) {
     const scene = scope.stage ? endingSetting(run, scope.stage) : { ...sceneSetting(run), 起手: publicBrief(run.turn?.sceneBrief) };
     const soloThisSlice = run.items.find(i => i.mode === 'solo' && i.slice === run.slice);
     const activeEvent = !scope.season ? eventById(run.turn?.eventId) : undefined;
+    const pBand = pressBand(run.vitals);
+    const reliefCap = run.turn?.loadPlan?.reliefCap ?? gmReliefLimit(run.vitals);
+    const pressureStatus = `${pressLabels[pBand]}（${run.vitals.press}/${run.vitals.pressCap}，底压 ${run.vitals.basePress} + 浮压 ${run.vitals.press - run.vitals.basePress}${pBand === 'strained' || pBand === 'overload' ? `；高压显著安抚上限 -${reliefCap}` : ''}）`;
     return {
         年: run.cycle, 切面: run.slice, 活星: memory.stars, 信物: memory.items, 经历: memory.experiences,
         ...(memory.settled.length && { 已沉淀的默契: memory.settled }),
@@ -114,7 +121,7 @@ export function compileDirectorContext({ run, profile }, scope = {}) {
                 .filter(n => n.alive && core.parentAnchors.includes(n.semanticKey)).map(n => n.name) }),
         本季: {
             入场认知阶位: memory.tier, 气质: memory.persona,
-            未消化心事: memory.loads, 底压: run.vitals.basePress, 浮压: run.vitals.press - run.vitals.basePress,
+            未消化心事: memory.loads, 压力状态: pressureStatus, 底压: run.vitals.basePress, 浮压: run.vitals.press - run.vitals.basePress,
             初次独行重逢: run.firstSolo,
             ...(run.turn?.loadPlan && !scope.season && { 本场负荷预期: run.turn.loadPlan }),
             备忘: memory.memo, 酝酿池: memory.brewing, 星蕾: memory.buds,

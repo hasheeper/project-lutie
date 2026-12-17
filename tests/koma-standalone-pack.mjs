@@ -411,12 +411,16 @@ test('standalone .koma-app boots offline via --app only, loads all runtime asset
   });
   await frame.locator('#actionConfirm [data-answer="accept"]').click();
   await frame.waitForFunction(() => !!window.Lutie?.Shore?.place?.() && window.Lutie?.Theatre?.phase?.() !== 'idle', { timeout: 20_000 });
-  const choiceDeadline = Date.now() + 20_000;
-  while (Date.now() < choiceDeadline) {
-    if (await frame.locator('#choices.is-open button.choice').first().isVisible().catch(() => false)) break;
-    await frame.locator('#dialog').click().catch(() => {});
-    await page.waitForTimeout(120);
+  async function readToChoice() {
+    const choiceDeadline = Date.now() + 20_000;
+    while (Date.now() < choiceDeadline) {
+      if (await frame.locator('#choices.is-open button.choice').first().isVisible()) return;
+      await frame.locator('#dialog').click({ timeout: 500 }).catch(() => {});
+      await page.waitForTimeout(120);
+    }
+    assert.fail('Theatre did not return to the choice page');
   }
+  await readToChoice();
   await frame.locator('#choices.is-open button.choice').first().click();
   const respondDeadline = Date.now() + 20_000;
   while (Date.now() < respondDeadline) {
@@ -436,6 +440,21 @@ test('standalone .koma-app boots offline via --app only, loads all runtime asset
   }
   const finalView = await readHostView();
   assert.ok((finalView.view?.chamber?.turn?.decisions?.length ?? 0) >= 1, 'fullSerial respondScene should commit cleanly');
+
+  await readToChoice();
+  const free = frame.locator('#sceneInputForm input');
+  const text = '收拾东西，但不要送她回池边。';
+  await free.fill(text);
+  await free.press('Enter');
+  await readToChoice();
+  const continued = (await readHostView()).view.chamber.turn;
+  assert.equal(continued.decisions.at(-1).label, text);
+  assert.equal(continued.closingDecisionId, undefined);
+  const close = page.waitForResponse(r => r.url().endsWith('/api/command') &&
+    r.request().postDataJSON()?.payload?.pick?.kind === 'close');
+  await frame.getByRole('button', { name: '主动合上手记' }).click();
+  assert.equal((await close).status(), 200);
+  assert.ok((await readHostView()).view.chamber.turn.closingDecisionId);
 
   // Verify the deliberately delayed pre-reset whisper was rejected as MOUNT_STALE, with zero unexpected HTTP or page errors.
   assert.equal(staleRequestRejected, true, 'Delayed pre-reset in-flight whisper should receive expected 409 MOUNT_STALE');

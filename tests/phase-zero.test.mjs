@@ -179,7 +179,7 @@ test('Turn 3 keeps all valid satellites, pool entries, buds, notes and the memo,
   const warn = t.mock.method(console, 'warn', () => {});
   const whisper = {input:'听到了吗'.repeat(50),reply:'……听见了。'.repeat(250)};
   const initial = roundTrip(E.recordWhisper(E.startNewRun(),whisper.input,whisper.reply));
-  assert.deepEqual(initial.run.whispersThisSlice, [whisper]);
+  assert.deepEqual(initial.run.whispersThisSlice, [{...whisper,source:'player'}]);
   const scene=E.playScene(E.commitAction(initial,{kind:'room',room:'pool'}),fork);
   const web=roundTrip(after(E.applyChoice(scene,0,{...resolve,satellite:sat('余温')})));
   const old=owners(web)[0], pool=Array.from({length:7}, (_, index) =>

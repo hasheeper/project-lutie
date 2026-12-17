@@ -37,10 +37,10 @@
 | **`hollow`** | 归海失焦 | `blank` | `flat` | `flat` | `0.00` | `0.52` | `deep`（`0.55×`） | 荧光渐熄、无漫符、失焦 | Cycle 07–08 终局萎缩 |
 | **`pout`** | 鼓腮吃醋 | `live` 斜睨 | `serious` | `pout_puff` | 0.30 | 0 | `bloom` | 桃粉气团 | 小别扭、争取关注 |
 | **`deadpan`** | 平涂盯 | `jitome_flat` | `flat` | `flat` | 0 | 0 | `drift` | 固定瞳色 | 平静点破矛盾 |
-| **`serious`** | 冷静严肃 | `serious_flat` | `serious` | `flat` | 0 | 0 | `drift` | 颊晕 0.50 | 专注观察 |
+| **`serious`** | 冷静严肃 | `live`（虹膜微缩至 0.96 + 极轻压上睑） | `serious` | `flat` | 0 | 0 | `drift` | 颊晕 0.85 | 专注观察 |
 | **`huff`** | 认真小恼 | `serious_bite` | `serious` | `bite` | 0.23 | 0 | `bloom` | 珊瑚色小怒筋泡 | 被敷衍、坚持主见 |
 | **`weary`** | 倦累强撑 | `drowsy` | `sad` | `flat` | 0 | 0.24 | `deep` | 叹气小泡 | 缺水、负荷高、晚年 |
-| **`closed`** | 静谧闭眼 | `closed_serene` | `soft_droop` | `smile_soft` | 0 | 0 | `deep` | 安稳暖色 | 听心跳、道别 |
+| **`closed`** | 安静弯月浅笑 | `happy` | `live` | `smile_soft` | 0.20 | 0 | `deep` | 无漫符、淡暖颊晕 | 安静浅笑、听心跳、轻柔安抚 |
 | **`gentle`** | 睁眼恬笑 | `live` 下睑上托 | `happy` | `smile_soft` | 0.15 | 0 | `drift` | 轻暖 | 陪伴、重逢 |
 | **`shy`** | 害羞慌乱 | `live` | `worried` | `awawa` | 0.90 | 0 | `bloom` | 双手收向身后，斜线腮红与桃粉水花 | 被夸、突然成为焦点 |
 | **`sleepy`** | 极困迷糊 | `sleepy_slit` | `drowsy` | `huh` | 0.08 | 0.06 | `deep` | 连打两次瞌睡，第二次慢慢抬头，睡眠泡 `Zzz` | 哈欠、快睡着 |

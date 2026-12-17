@@ -148,7 +148,7 @@ export type UnresolvedLoad = Readonly<{
   label: string; weight: number; anchorNodeId?: Id; reliefHint: string; createdSlice: number;
 }>;
 export type LoadPlan = Readonly<{
-  floating: number; digestion: number; stimulus: number; multiplier: number; seasonal: number;
+  floating: number; digestion: number; stimulus: number; multiplier: number; seasonal: number; reliefCap?: number;
 }>;
 export type SceneTurn = Frozen<Omit<CurrentTurn, 'target' | 'script'> & {
   target: SceneTarget; script: SliceScript | null;
@@ -173,7 +173,11 @@ export type SceneTurn = Frozen<Omit<CurrentTurn, 'target' | 'script'> & {
   resonance?: { coreId: Id; anchor: string; nodeId: Id };
 }> & Readonly<{ sceneBrief?: SceneBrief }>;
 export type BrewingEntry = Readonly<{ id: Id; nodeIds: readonly Id[]; note: string }>;
-export type WhisperEntry = Readonly<{ input: string; reply: string }>;
+export type WhisperEntry = Readonly<{
+  source: 'player' | 'season' | 'hover_glass' | 'outing_return' | 'after_scene';
+  input: string;
+  reply: string;
+}>;
 export type ProactiveGreetSlots = Readonly<{ slice: number; pre?: boolean; post?: boolean; outing?: boolean }>;
 export type ChoicePick = number | Readonly<{ kind: 'custom'; text: string }>;
 export type ChoiceResolution = Frozen<{

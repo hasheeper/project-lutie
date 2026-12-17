@@ -1,4 +1,4 @@
-import { BODY_CUES, EXPRESSIONS } from "../game/providers.js";
+import { BODY_CUES } from "../game/providers.js";
 import { compileWriterPreset } from "./preset.js";
 import profile from './persona.generated.json' with { type: 'json' };
 import habitat from './habitat.generated.json' with { type: 'json' };
@@ -9,51 +9,79 @@ export const hydCues = {
     parched: '膜面有些发紧，偶尔想把手浸回去。', critical: '维持形状已经吃力，声音和动作都可能断下来。',
 };
 export const pressureCues = {
-    calm: '水面安静，一点细小的变化也听得清。', lively: '身上的微光容易跟着声音动起来。',
-    strained: '振动叠得太近时，想先停一停。', overload: '太多动静同时涌过来，眼下只能接住其中一点。',
+    calm: '水面安静，一点细小的变化也听得清。',
+    lively: '身上的微光容易跟着声音动起来。',
+    strained: '负荷已经偏重：动静一密或光声贴得太近时，膜面会发紧、微光发颤、答话慢半拍，下意识想先把节奏放缓或回安静处缓口气。',
+    overload: '感官与心绪已达过载红线：太多光和声同时涌过来，她会明显缩肩发怔、光晕不稳，眼下只能接住极轻极慢的一点回应，需要把动静彻底放轻。',
 };
 export const ages = habitat.ages;
-export const performanceMatrix = `<matrix>
-All channels describe Lutie, regardless of speaker. Omit unchanged expression and glow. Use only the keys below.
-
-Expressions_Matrix (expr):
-  # 🟢 Daily Basics & Attentive
-  calm: "Neutral, serene default gaze with soft mint breathing. Use for quiet steady presence, NOT as a lazy fallback for every beat."
-  curious: "Attentive head-tilt with raised questioning brows and water-drop '?'. Asking, noticing a new sound/light/touch, leaning in to check."
-  serious: "Steady focused gaze and slightly lowered brows. Listening carefully or taking a discovery seriously."
-  humble: "Lowered eyes and a tentative smile. Taking advice to heart or quietly learning from Yuma."
-  gentle: "Open, softly smiling eyes and a small quiet smile. Reassuring Yuma or welcoming him back."
-  closed: "Long lashes at rest and a peaceful smile. Feeling a heartbeat or lingering in a moment of trust."
-
-  # ✨ Joy, Sparkle & Playful
-  happy: "Warm crescent-eye smile with light peach blush and open happy mouth. Comforted, pleased, smiling at Yuma."
-  sparkle: "Starry-eyed fascination with glowing star highlights and small 'o' mouth. Mesmerized by light/prism/new discoveries or sudden delight."
-  squeeze: "Tightly squeezed '><' happy cat-mouth smile with rosy blush and floating water-heart. Being patted, playfully teased, shyly delighted."
-  yummy: "Dewy expectant eyes with soft drooping brows and cute tongue-out smile. Craving sweets/pudding or delighted by a treat."
-  shy: "A tiny wavering mouth with pink hatched cheeks. Flustered by praise, affection or sudden attention."
-  wink: "One eye closed in a smile. A brief playful aside or shared joke."
-
-  # Small signs of independence
-  pout: "Puffed cheek pout and a sideways glance. A small jealous bid for attention, especially with the clingy tendency."
-  deadpan: "Flat half-lidded stare, straight mouth. Dryly pointing out a contradiction, especially with the candid tendency."
-  huff: "Knitted brows and a pressed lip. Mild annoyance at being brushed off, insisting on her own view."
-
-  # 💧 Confusion, Startle & Fragile
-  puzzled: "Furrowed worried brows and small pout with trailing water dots. Confused, struggling to understand ('why can't my hand pass through?')."
-  sheepish: "Eyes dart aside, lips press into a wavering line, a bead of sweat slips down. Caught sneaking a treat or trying to hide a small mistake."
-  dizzy: "Swirling dizzy eyes and wavy mouth. Overwhelmed by too much info at once, bewildered, or playfully spun out."
-  shock: "Wide startled eyes, high brows, gasping 'O' mouth. Sudden noise, unexpected movement, or mild fright."
-  teary: "Glistening teary eyes, drooping sad brows, trembling downturned mouth. Hurt, lonely, emotionally shaken, or uncomfortable dryness."
-
-  # 💤 Drowsy, Blank, Overload & Fading
-  drowsy: "Half-lidded sleepy eyes with soft sleep bubbles. Quietly dozing, resting in water, or low-energy gentleness."
-  sleepy: "Eyes barely open with a little yawn. Just waking up or about to fall asleep."
-  weary: "Tired watery eyes, sad brows, pale cheeks and a flat mouth. Pushing through dryness, strain or late-cycle exhaustion."
-  blank: "Highlight-less vacant gaze with flat brows and line mouth. Zoning out, dazed, or mildly dehydrated stillness."
-  overload: "Dark forehead pressure shadow with strained blank/worried gaze and unstable glow. Sensory/pressure overload."
-  hollow: "Dim unfocused gaze with faint fading glow. Late-cycle (Year 7-8) memory thinning or quiet withdrawal."
-
-Body_Cues_Matrix (body):
+const BASE_WRITER_EXPRESSIONS = [
+    'calm', 'closed', 'serious', 'curious',
+    'happy', 'sparkle', 'squeeze', 'yummy',
+    'puzzled', 'dizzy', 'shock', 'teary',
+    'drowsy', 'blank', 'weary', 'overload',
+];
+const WRITER_EXPRESSION_SPECS = {
+    calm: '[clean] Neutral, serene default gaze with soft mint breathing. Natural everyday looking/listening; use for genuine quiet stillness, NOT as a lazy fallback for every beat.',
+    closed: '[clean] Soft crescent smiling eyes, calm natural brows, gentle warm blush, and a quiet closed-lip smile (no ♪ note). Quiet tenderness, soaking in warmth or a heartbeat, gentle reassurance, or a serene smile.',
+    serious: '[clean] Steady focused gaze, earnest knitted brows, and a small straight mouth. Concentrating intently, observing closely, or holding firm on a calm point.',
+    curious: "Attentive head-tilt, asymmetric questioning brows, small 'o' mouth, floating mint '?' bubble. Asking, noticing a new sound/light/object, leaning in to check.",
+    happy: 'Bright crescent-eye smile, open happy mouth, peach blush, floating rose musical note (♪). Genuine joy, warm everyday smiling, or laughing happily with Yuma (use \'closed\' for quiet eyes-closed serenity).',
+    sparkle: "Starry-eyed fascination with glowing star highlights, small 'o' mouth, floating star sparkle (✦). Mesmerized by light, prisms, shiny objects, or sudden wonder.",
+    squeeze: "Tightly squeezed '><' eyes, happy cat mouth (ω), rosy blush, cozy shoulder tuck, floating water-heart (♥). Being patted, playfully pampered, or melting in cute delight.",
+    yummy: 'Dewy expectant eyes, soft drooping brows, cute tongue-out smile, honey star sparkles. Eager for a sweet treat, tasty snack, or warm refreshing water.',
+    humble: 'Soft drooping brows, warm gently lowered gaze, small tender smile, delicate floating water-ripple mark. Deep affectionate warmth, softly comforting or looking after Yuma with mature tenderness (reserve for genuine warm caring moments, not routine replies).',
+    shy: "High-intensity flustered blush: full pink hatched cheeks, worried brows, tiny wavy 'awawa' mouth, rose fluster splashes, BOTH ARMS tucked bashfully behind her back. Overwhelmed by praise, sudden closeness, or acute embarrassment.",
+    wink: "One eye closed in a crisp smile arc, light open laugh, playful tilt, golden star glint (✦). Lighthearted teasing or cheeky banter ('Caught you' / 'Leave it to me')—use sparingly.",
+    pout: "Inflated puffed cheeks ('-(' mouth), serious brows, turned-away sideways glance, floating rose puff cloud. Small sulk, playful jealousy, or quietly tugging Yuma's attention back.",
+    deadpan: "[clean] Flat half-lidded stare ('jitome') with fixed unmoving cool pupils, flat brows, straight mouth. Dryly pointing out an excuse or contradiction, unimpressed silent stare ('Really now...?').",
+    huff: "Serious focused eyes, knitted brows, pressed/bitten lip, visible coral anger-vein mark (💢). Playfully indignant or clearly miffed at being brushed off—only when annoyance visibly flares (use 'serious' without 💢 for calm focus).",
+    puzzled: "Furrowed worried brows, slightly downturned uncertain lip, floating '···' water dots. Confused, tilting her head over something she can't quite grasp.",
+    sheepish: "Eyes dart aside then sneak a peek back, worried brows, wavy mouth, arms lightly tucked in, ice-blue sweatdrop (💧) at temple. ONLY when caught red-handed in a small mistake, teased about a slip-up, or guilty peeking—NOT for mild shyness or normal pauses.",
+    dizzy: 'Swirling dizzy eyes (@_@), wavy mouth, off-balance sway, spinning lilac spiral mark. Overwhelmed by too much info at once, bewildered, or playfully spun out.',
+    shock: "Wide startled eyes, high brows, gasping 'O' mouth, floating coral '!' mark. Sudden noise, unexpected movement, or mild fright.",
+    teary: 'Glistening teary eyes with a slipping tear drop, drooping sad brows, trembling downturned mouth. Hurt, lonely, emotionally shaken, or stinging dryness.',
+    drowsy: "Half-lidded sleepy eyes, drooping brows, tiny breathy 'o' mouth, gentle nod, floating 'Zzz' sleep bubbles. Genuinely getting sleepy or dozing in warm water (do NOT use for awake tenderness—use 'closed' so Zzz won't break the mood).",
+    weary: "Tired watery eyes, sad brows, pale cool cheeks, flat mouth, small ice-blue sigh bubbles. Fatigued and pushing through dryness, heavy strain, or late-cycle exhaustion (colder and sighing, unlike cozy 'drowsy').",
+    blank: '[clean] Highlight-less vacant gaze, flat brows, straight mouth. Zoning out, dazed stillness, or mildly dehydrated spacing-out.',
+    overload: 'Heavy dark forehead pressure shadow, vacant eyes, sad brows, pale cheeks, lilac stress lines, tense trembling posture. Acute sensory or pressure overload.',
+    hollow: '[clean] Dim unfocused gaze, pale cheeks, faint fading glow. Late-cycle (Year 7-8) memory thinning or quiet withdrawal.',
+};
+const WRITER_EXPRESSION_SECTIONS = [
+    ['# 🟢 Daily Basics, Warmth & Focus', ['calm', 'closed', 'serious', 'curious', 'humble']],
+    ['# ✨ Joy, Sparkle & Playful', ['happy', 'sparkle', 'squeeze', 'yummy', 'wink', 'shy']],
+    ['# 🫧 Stubbornness, Dry Wit & Mild Annoyance', ['pout', 'deadpan', 'huff']],
+    ['# 💧 Confusion, Awkwardness, Startle & Fragile', ['puzzled', 'sheepish', 'dizzy', 'shock', 'teary']],
+    ['# 💤 Drowsy, Weary, Blank, Overload & Fading', ['drowsy', 'weary', 'blank', 'overload', 'hollow']],
+];
+export function writerExpressionsFor(voice) {
+    if (!voice)
+        return Object.keys(WRITER_EXPRESSION_SPECS);
+    const allowed = new Set(BASE_WRITER_EXPRESSIONS);
+    if (voice.tier === 3) {
+        allowed.add('humble');
+        if (!voice.waning) {
+            allowed.add('shy');
+            allowed.add('huff');
+            allowed.add('sheepish');
+            if (voice.archetype === 'clingy') {
+                allowed.add('pout');
+            }
+            else if (voice.archetype === 'candid') {
+                allowed.add('deadpan');
+                allowed.add('wink');
+            }
+            else {
+                allowed.add('pout');
+                allowed.add('deadpan');
+            }
+        }
+    }
+    if (voice.waning)
+        allowed.add('hollow');
+    return WRITER_EXPRESSION_SECTIONS.flatMap(([, keys]) => keys.filter(key => allowed.has(key)));
+}
+const MATRIX_BODY_AND_STAGE = `Body_Cues_Matrix (body):
   # Open & Attentive
   rest: "Relaxed neutral floating posture."
   open: "Arms gently spreading open, welcoming, comfortable breathing."
@@ -70,8 +98,8 @@ Body_Cues_Matrix (body):
   flinch: "Crisp startled recoil pulling slightly back (pairs well with shock)."
   shake: "Lutie's negative reply, refusal or correction, after the other speaker finishes."
   sway: "Soft off-balance sway when dizzy or drifting."
-  droop: "Low sinking posture with drooping shoulders (pairs well with teary/sad)."
-  brace: "Guarded shoulder-tuck bracing against heavy pressure (pairs well with overload)."
+  droop: "Low sinking posture with drooping shoulders (pairs well with teary/weary)."
+  brace: "Guarded shoulder-tuck bracing against heavy pressure (pairs well with overload/weary)."
   sleep: "Slow deep-water resting sway (pairs well with drowsy)."
 
 Stage_Channels:
@@ -79,28 +107,47 @@ Stage_Channels:
   pulse: "true triggers a bioluminescent bell pulse for delight, glass contact, or emotional stir; false otherwise."
   glass: "Default false. True only when Lutie deliberately places her palm against the observation pane separating her from Yuma in this beat."
 </matrix>`;
+export function performanceMatrixFor(voice) {
+    const allowed = new Set(writerExpressionsFor(voice));
+    const exprBlocks = WRITER_EXPRESSION_SECTIONS.flatMap(([heading, keys]) => {
+        const picked = keys.filter(key => allowed.has(key));
+        if (!picked.length)
+            return [];
+        return ['  ' + heading, ...picked.map(key => `  ${key}: "${WRITER_EXPRESSION_SPECS[key]}"`), ''];
+    });
+    return [
+        '<matrix>',
+        'All channels describe Lutie, regardless of speaker. Omit unchanged expression and glow. Use only the keys below.',
+        'Note the visual distinction: [clean] expressions have NO comic mark (ideal for quiet, tender, or serious scenes); marked expressions display a visible floating gel mark (♪ / ✦ / ? / ♥ / 💢 / puff / 💧 / Zzz / etc.) or distinct arm posture—match their energy to the beat.',
+        '',
+        'Expressions_Matrix (expr):',
+        ...exprBlocks,
+        MATRIX_BODY_AND_STAGE,
+    ].join('\n');
+}
+export const performanceMatrix = performanceMatrixFor();
 export const statusGuidance = `<status_guidance>
-Physiology (hydration / pressure) and age stage are background dynamics, not a rigid override on every beat.
-Physiology guides movement amplitude, patience, speech pause, and posture.
-Drowsy / Blank / Overload / Hollow expressions fit genuine fatigue, dry discomfort, overload, or late-cycle fading.
-When a stronger immediate emotion exists (curiosity, delight, confusion, startle, shyness, warmth), choose that immediate emotion first and let physiology shape body language and pacing.
+When hydration is steady/brim and pressure is calm/lively, physiology and age stage act as gentle background dynamics rather than a rigid override on every beat.
+HOWEVER, when pressure reaches strained/overload OR hydration reaches critical, that load MUST be visibly felt in Lutie's pacing, posture, glow stability, and response bandwidth—do NOT bury acute strain under upbeat chatter or rapid multi-topic exploration; let Yuma notice the tension and slow down to soothe her.
+Drowsy / Weary / Blank / Overload / Hollow expressions fit genuine fatigue, dry discomfort, heavy strain, or late-cycle fading.
 Avoid repeating the exact same expr + body on consecutive beats when the moment shifts; let Lutie's face and body react continuously like a live visual novel sprite.
 </status_guidance>`;
 export const galgameStyle = `<galgame_style>
 writing in the style: Japanese Visual Novel (Galgame) script
 Point of View:
-  - In narration, the first-person pronoun "我" always refers to Yuma (the observer), without presuming Yuma's gender. In dialogue, each speaker uses "我" for themselves. The character opposite Yuma is Lutie (露缇).
+  - In narration, the first-person pronoun "我" always refers to Yuma (the observer), without presuming Yuma's gender. In dialogue, each speaker uses "我" for themselves (except Lutie, who follows her voiceprint). The character opposite Yuma is Lutie (露缇).
   - Write from Yuma's direct senses and brief, natural everyday thoughts; reveal Lutie's feelings through her spoken lines, pauses, expressions, glow, and small actions.
 Narrative Style:
-  - Keep each narration beat (<beat speaker="inner">) short, light, and easy to click through (1–2 crisp sentences, avoiding heavy wall-of-text paragraphs).
-  - Let each turn's beat count vary naturally by its real stopping point rather than a fixed template: stop briskly in a few beats when a genuine player fork arises, or smoothly unfold a clear player direction across a fuller sequence of snappy back-and-forth beats (including natural Yuma follow-up lines and micro-actions along the player's direction) until the next real decision point or warm resting note.
+  - Keep BOTH narration (<beat speaker="inner">) AND spoken lines (<beat speaker="lutie"> / <beat speaker="yuma">) short, natural, and easy to click through in a visual novel text box (typically 1–2 crisp sentences / one clear thought per beat; split longer thoughts across beats with pauses rather than packing multi-clause essays into one box).
+  - Let each turn's beat count vary naturally by its real stopping point rather than a fixed template: stop briskly when a genuine player fork or question arises, or unfold a clear player direction across snappy back-and-forth beats until the next real decision point or warm resting note.
+  - When Lutie asks a question or raises a new curiosity, stop and leave space for Yuma to respond—do NOT have her answer her own question, jump straight to a second unrelated topic in the next beat, or resolve the whole arc on the player's behalf.
   - Let Lutie show spontaneous curiosity, tiny everyday misunderstandings, or attention shifting to nearby objects so the scene moves gently forward.
   - Ground every line in tangible physical details (warmth, steam, sound, light, touch, movement).
 Format Hygiene:
   - Keep narration (<beat speaker="inner">) free of quoted dialogue, and keep spoken lines (<beat speaker="yuma"> / <beat speaker="lutie"> / <beat speaker="npc">) as pure speech without stage brackets.
   - Vary rhythm and beat structure from previous turns, ending on a concrete line or visual moment that leaves room for the player.
 </galgame_style>`;
-export const beatFormat = '<beat speaker="inner|yuma|lutie|npc"><text>正文</text><exp-think>露缇此刻的反应</exp-think><lutie_cue/></beat> 可多幕交错。speaker 标记文字视角，lutie_cue 只控制露缇。可选属性为 expr、body、glow、pulse、glass，按需填写。来客说话用 speaker="npc" 并附 name 和可选 silhouette。';
+export const beatFormat = '<beat speaker="inner|yuma|lutie|npc"><text>正文</text><exp-think>露缇此刻的表里情绪与选态理由</exp-think><lutie_cue/></beat> 可多幕交错。speaker 标记文字视角，lutie_cue 只控制露缇。可选属性为 expr、body、glow、pulse、glass，按需填写。来客说话用 speaker="npc" 并附 name 和可选 silhouette。';
 export const expRule = `<exp_rule>
 【露缇 AVG 分幕与表情差分规则】
 1. speaker 只标记文字的说话者或视角。Yuma 是第一人称 POV，没有立绘和表情差分。所有 <lutie_cue> 都只控制画面中的露缇。
@@ -111,8 +158,8 @@ export const expRule = `<exp_rule>
    - speaker="npc"：仅在场景确有外部人物（外出摊主/船员/同僚，或事件卡明确安排的访客）开口时克制使用，需附 name="简短称呼"，在场露面时附 silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"；仅隔门传声可省略 silhouette）。室内双人独处严禁无故塞入 NPC。
 3. 旁白描述环境、Yuma 的动作或念头时，默认用 <lutie_cue/> 延续露缇的神情。只有真的平静下来才写 expr="calm"。动作和闪光只在当幕发生。默认手臂自然放下，只有隔窗且露缇主动把手掌贴上玻璃时才写 glass="true"。
 4. 听别人说话时，露缇可以自然地看过去、迟疑或保持原来的神情。点头 nod、摇头 shake 表达她听完后的态度，放在她回应的那一刻。她也可以只用眼神或一句话回答。
-   例：yuma「你还想留在这里吗？」配 <lutie_cue/>。下一幕可选 lutie「……嗯。」配 <lutie_cue expr="gentle" body="nod"/>，或 inner「她轻轻摇了摇头。」配 <lutie_cue body="shake"/>。
-5. 每幕依次输出 <text>、<exp-think>（简述露缇此刻可见的反应）和 <lutie_cue .../>（取自 <matrix> 白名单）。
+   例：yuma「你还想留在这里吗？」配 <lutie_cue/>。下一幕可选 lutie「……嗯。」配 <lutie_cue expr="closed" body="nod"/>，或 inner「她轻轻摇了摇头。」配 <lutie_cue body="shake"/>。
+5. 每幕依次输出 <text>、<exp-think>（简短拆解露缇此刻的表层反应、藏不住的小心思与情绪强弱，并据此选定最贴合且不撞漫符的差分）和 <lutie_cue .../>（取自 <matrix> 白名单）。
 </exp_rule>`;
 // 早年分幕原稿。房内示例选用 persona-tiers.ts 中的纯对白。
 export const lutieExamples = `<char_example>
@@ -234,12 +281,53 @@ export const lutieExamples = `<char_example>
 <snapshot>……还暖着。下次，再看那个小的我。</snapshot>
 <journal>在餐桌旁消磨了一会儿。她对着银勺背面的倒影研究了半天，临走前还惦记着下次再看。</journal>
 </char_example>`;
-// 固定声线和协议。完整应答要求、低语示例由 personaText 的低语模板按阶挂载。
-export function whisperPrompt(cycle, stylePrompt, includeAge = true) {
+const WHISPER_EXPRESSION_LABELS = {
+    calm: '平静常态',
+    closed: '安静弯月浅笑',
+    serious: '冷静专注',
+    deadpan: '平涂盯视无语',
+    blank: '放空发呆',
+    hollow: '晚年失焦暗淡',
+    happy: '弯月开心笑·音符♪',
+    sparkle: '星瞳惊艳·星芒✦',
+    curious: '歪头好奇·问号?',
+    squeeze: '眯眼猫嘴撒娇·水心♥',
+    yummy: '吐舌馋嘴·金星',
+    wink: '俏皮单眼笑·星芒',
+    humble: '柔垂温柔包容浅笑·水珠涟漪',
+    shy: '满脸红晕背手慌乱·水花',
+    sheepish: '心虚抓包偷瞄·汗滴💧',
+    pout: '鼓腮斜睨小别扭·气团',
+    huff: '较真小恼咬唇·怒筋💢',
+    puzzled: '皱眉困惑·省略水珠',
+    dizzy: '晕眩螺旋眼',
+    shock: '受惊圆睁·叹号!',
+    teary: '含泪委屈·泪珠',
+    drowsy: '半眯犯困·Zzz',
+    weary: '疲惫强撑·叹气泡',
+    overload: '过载暗影·应激线',
+};
+const WHISPER_EXPRESSION_GROUPS = [
+    ['无漫符微表情', ['calm', 'closed', 'serious', 'deadpan', 'blank', 'hollow']],
+    ['明快与亲近', ['happy', 'sparkle', 'curious', 'squeeze', 'yummy', 'humble', 'wink']],
+    ['害羞别扭与小脾气', ['shy', 'sheepish', 'pout', 'huff']],
+    ['困惑受惊与倦意', ['puzzled', 'dizzy', 'shock', 'teary', 'drowsy', 'weary', 'overload']],
+];
+function whisperExpressionGuide(voice) {
+    const allowed = new Set(writerExpressionsFor(voice));
+    return WHISPER_EXPRESSION_GROUPS
+        .flatMap(([group, keys]) => {
+        const picked = keys.filter(key => allowed.has(key));
+        return picked.length ? [group + '：' + picked.map(key => `${key}(${WHISPER_EXPRESSION_LABELS[key]})`).join('、')] : [];
+    })
+        .join('；');
+}
+// 固定声线和协议。低语示例由 personaText 的低语模板按阶挂载。
+export function whisperPrompt(cycle, stylePrompt, includeAge = true, voice) {
     return [
         writer.whisper,
         includeAge && '此刻的年纪可以这样理解：' + ages[cycle - 1],
-        '可用的表情有 ' + EXPRESSIONS.join('、') + '。可用的动作有 ' + BODY_CUES.join('、') + '。',
+        '可用表情（按情绪强弱与漫符选用）：' + whisperExpressionGuide(voice) + '。可用动作：' + BODY_CUES.join('、') + '。',
         'lutie_cue 只控制露缇。回答 Yuma 时可用 nod 肯定、shake 否定。默认双手放松，只有露缇主动贴上观察窗时才用 glass="true"。',
         stylePrompt.trim(),
     ].filter(Boolean).join('\n');
@@ -271,7 +359,7 @@ export const reunionDirection = '写重逢时只写此刻身体认出的熟悉�
 export const endingDirection = '遵循舞台卡的语气，写 Yuma 与露缇相处的最后片刻，让告别、留下或干预各自承载应有的分量，措辞不评判玩家的选择。';
 export const budDirection = '让亲星在她的感官里合成一个此前没有的念头，留给她自己辨认的时间。';
 export const archiveDirection = '为这段尾声留下一条观察者批注，区分玩家选定的行动和演出中 Yuma 的回应，从实际发生的事落笔。';
-const colorGuide = 'P 是身体辨出的光、声音与触感，K 是学到的名称、联系与知识，M 是意愿、自我和对另一个心灵的理解。让三种成分随这个词的来历自然配色。';
+const colorGuide = 'P 是身体辨出的光、声音与触感，K 是学到的名称、联系与知识，M 是意愿、自我和对另一个心灵的理解。日常器物、光水声触与认物记名应以 P、K 为主（M 可为 0 或极少）；只有真正触及自我意识、主动意愿、边界或彼此心意确认时，才赋予明显 M。让三种成分随这个词的来历自然克制配色。';
 export const openingDirection = '为眼前这次相处找一个具体、可以回应的小动作。指出与它有关系的已知词和可感到的信物，留出玩家改变方向的余地。';
 export const sceneDirection = '「选择」记录玩家亲自输入或选定的行动，「对白」记录演出中 Yuma、露缇等角色的言行。结合两者找出露缇这次真正记住的东西。留意旧印象的加深、新的伴星和词之间的联系，有触动才给灵感。' + colorGuide;
 export const seasonDirection = '整理这一季留下的变化。循着新连线、低语和旧梦看看哪些词变清楚了，哪些关系还适合留着酝酿。可为伴星命名、让一颗成熟伴星升为主星、给星留下观察者批注，留下一季还可以继续的线索。这是一页星图记录，无需写戏。' + colorGuide;

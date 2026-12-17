@@ -111,6 +111,6 @@ const data = manifest.parse({
   release,
   protocolVersion: 1,
   viewSchemaVersion: 1,
-  entries: { shared, lorebooks:'lorebooks', surface: 'prototype/index.html', server: { path: 'server/index.mjs', sha256 } },
+  entries: { shared, publicDirs:['prototype','references','design-studio'], lorebooks:'lorebooks', surface: 'prototype/index.html', server: { path: 'server/index.mjs', sha256 } },
 })
 await writeFile(root + '/manifest.json', JSON.stringify(data, null, 2) + '\n')

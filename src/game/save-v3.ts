@@ -12,6 +12,14 @@ import { EPS, validPoints } from './spectrum.ts';
 import { cycleOfV3, inspirationSupply, validInspirationDelta } from './season-v3.ts';
 import { AIR, ROOMS, capOf, cycleOf } from './state.ts';
 
+// A pre-source save only stored the rendered situation. Resolve it once on load.
+const legacyGreetings = new Map([
+  ['（新的观测切面开始，Yuma 走回观察窗前）', 'season'],
+  ['（Yuma 把手静静停在观察窗玻璃外侧没有移开）', 'hover_glass'],
+  ['（Yuma 独自出门带回新信物，回到观察窗前）', 'outing_return'],
+  ['（本季相处刚结束，Yuma 回到观察窗前）', 'after_scene'],
+]);
+const whisperSources = new Set(['player', ...legacyGreetings.values()]);
 const phases = ['brief', 'choose', 'prelude', 'theatre', 'settle', 'web_step', 'summary'];
 const stages = ['STILL_WATER', 'LETTING_GO', 'PRIVATE_GARDEN', 'NORLENS', 'FOG_SEA', 'REVERSAL'];
 const facts = ['dried_out', 'outing_strain', 'cycle_7_decay'];
@@ -295,7 +303,8 @@ function validTurn(turn: unknown, phase: unknown): boolean {
       (turn.loadPlan !== undefined && (!record(turn.loadPlan) || !Number.isFinite(turn.loadPlan.seasonal) ||
         !integer(turn.loadPlan.floating) || typeof turn.loadPlan.digestion !== 'number' ||
         turn.loadPlan.digestion < 0 || turn.loadPlan.digestion > .8 || !Number.isFinite(turn.loadPlan.stimulus) ||
-        !Number.isFinite(turn.loadPlan.multiplier))) ||
+        !Number.isFinite(turn.loadPlan.multiplier) ||
+        (turn.loadPlan.reliefCap !== undefined && (!integer(turn.loadPlan.reliefCap, 10) || turn.loadPlan.reliefCap > 22)))) ||
       [turn.interactionSurge, turn.choicePressure, turn.choiceAdjustment].some(n => n !== undefined && !Number.isFinite(n)) ||
       (turn.closingDecisionId !== undefined && (!safeId(turn.closingDecisionId) || turn.choice === null || turn.settlement === undefined)) ||
       (turn.presentedItemId != null && (!safeId(turn.presentedItemId) || turn.presentedItemId !== turn.itemId)) || !safeId(turn.target) || !integer(turn.beat) || !record(turn.before) ||
@@ -377,7 +386,7 @@ function validSave(input: unknown): input is GameV3 {
   if ((run.nextSeasonMemo !== undefined && !text(run.nextSeasonMemo)) ||
       (run.brewingPool !== undefined && !validPool(run.brewingPool,id => Object.hasOwn((run.web as GameV3['run']['web']).nodes,id))) ||
       (run.whispersThisSlice !== undefined && (!Array.isArray(run.whispersThisSlice) ||
-        !run.whispersThisSlice.every(e => record(e) && text(e.input) && text(e.reply)))) ||
+        !run.whispersThisSlice.every(e => record(e) && typeof e.source === 'string' && whisperSources.has(e.source) && text(e.input) && text(e.reply)))) ||
       (run.proactiveGreetSlice !== undefined && (!integer(run.proactiveGreetSlice, 1) || run.proactiveGreetSlice > run.slice)) ||
       (run.proactiveGreetSlots !== undefined && !validProactiveSlots(run.proactiveGreetSlots, run.slice)) ||
       (run.companionship !== undefined && (!integer(run.companionship, 0) || run.companionship > 100))) return false;
@@ -484,6 +493,12 @@ export function parseGame(json: string | null): GameV3 | null {
         Object.assign(run, supply, { inspiration: Math.max(0, inspirationSupply(supply) - run.inspirationSpent) });
       }
       if (typeof run.nextSeasonMemo === 'string' && !run.nextSeasonMemo.trim()) delete run.nextSeasonMemo;
+      if (Array.isArray(run.whispersThisSlice)) {
+        for (const entry of run.whispersThisSlice) {
+          if (record(entry) && entry.source === undefined && typeof entry.input === 'string')
+            entry.source = legacyGreetings.get(entry.input) ?? 'player';
+        }
+      }
       restorePersona(run);
       const legacy = run.unresolvedLoads === undefined && run.firstSolo === undefined;
       if (legacy) {

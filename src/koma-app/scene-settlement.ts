@@ -34,14 +34,14 @@ const episodeProposal = recapEpisode.extend({
   startTurn: z.int(),
   endTurn: z.int(),
   summary: nonempty.describe('区分玩家亲自输入或选定的行动与演出中 Yuma 的言行，按本幕实证概括'),
-  digest: nonempty.optional().describe('写给下一幕的衔接摘要，用 Yuma、露缇称呼角色，最多 25 字'),
+  digest: nonempty.optional().describe('写给下一幕的衔接摘要，用 Yuma、露缇称呼角色，16～24 字内写完一句完整短话'),
   touch: z.array(nonempty).max(2).optional().describe('仅显式高光。已有 /graph/nodes/{活星ID}、/graph/edges/{实线ID}、/graph/satellites/{伴星ID} 或 /items/{在场物品ID}'),
 }).strict()
 export const sceneProposal = z.strictObject({
   title: nonempty,
   overview: nonempty.optional(),
   focusStar: nonempty.optional(),
-  pressureDelta: z.number().optional().describe('整场一次，正常陪伴 −4～−10，刺激 +4～+12'),
+  pressureDelta: z.number().optional().describe('整场一次，常规陪伴 −4～−10，刺激 +4～+12；紧绷/过载入场且明显安抚缓和时可达 −12～−18 / −22'),
   hydDelta: z.number().optional().describe('仅限实际补水或失水，±10 以内'),
   resolveLoadIds: z.array(nonempty).optional().describe('只填本场确有安抚实证的未消化心事 ID'),
   flagAcuteLoad: z.strictObject({eventId:nonempty, evidenceTurn:z.int().positive(), unsettled:z.literal(true)})
@@ -50,6 +50,18 @@ export const sceneProposal = z.strictObject({
   gmNote: nonempty.optional(),
   episodes: episodeProposal.array().min(1),
 })
+
+function fitDigest(text: string, max = 25) {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  const chars = [...clean]
+  if (chars.length <= max) return clean
+  for (let i = max - 1; i >= 8; i--) {
+    const ch = chars[i]
+    if ('。！？!?'.includes(ch)) return chars.slice(0, i + 1).join('')
+    if ('，,、；;：:'.includes(ch)) return chars.slice(0, i).join('')
+  }
+  return chars.slice(0, max - 1).join('').trimEnd() + '…'
+}
 
 export function guardSceneDelivery(run: RunV3, raw: unknown) {
   const proposal = sceneProposal.parse(raw)
@@ -90,9 +102,10 @@ export function guardSceneDelivery(run: RunV3, raw: unknown) {
       auditLog.push(part.id+' · 未采纳无效高光路径 '+path)
       return false
     })
+    const digest = fitDigest(part.digest ?? part.summary)
     episodes.push({
       ...checked.settlement, sourceEpisodeId:part.id, title:part.title, startTurn, endTurn,
-      summary:part.summary, digest:[...(part.digest ?? part.summary)].slice(0,25).join(''), quote, touch,
+      summary:part.summary, digest, quote, touch,
     })
     part.startTurn = startTurn
     part.endTurn = endTurn

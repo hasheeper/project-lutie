@@ -672,16 +672,15 @@ const proactiveGreetLabels = {
     outing_return: '（Yuma 独自出门带回新信物，回到观察窗前）',
     after_scene: '（本季相处刚结束，Yuma 回到观察窗前）',
 };
-const proactiveLabelSet = new Set(Object.values(proactiveGreetLabels));
 export function recordWhisper(state, input, reply) {
     if (!['brief', 'choose', 'web_step'].includes(state.run.phase) || state.run.turn?.seasonEndRequested || typeof input !== 'string' ||
         !input.trim() || typeof reply !== 'string' || !reply.trim())
         return state;
-    const playerCount = (state.run.whispersThisSlice ?? []).filter(entry => !proactiveLabelSet.has(entry.input)).length;
+    const playerCount = (state.run.whispersThisSlice ?? []).filter(entry => entry.source === 'player').length;
     const gain = playerCount < 2 ? 14 : 6;
     return updateRun(state, {
         companionship: clampCompanionship(companionshipOf(state.run) + gain),
-        whispersThisSlice: [...(state.run.whispersThisSlice ?? []), { input, reply }],
+        whispersThisSlice: [...(state.run.whispersThisSlice ?? []), { source: 'player', input, reply }],
     });
 }
 export function proactiveSlotsOf(run) {
@@ -771,7 +770,7 @@ export function recordProactiveWhisper(state, reason, reply) {
         proactiveGreetSlots: slots,
         ...(isPre || isPost ? { proactiveGreetSlice: run.slice } : {}),
         ...(reason === 'hover_glass' ? { companionship: clampCompanionship(companionshipOf(run) + 4) } : {}),
-        whispersThisSlice: [...(run.whispersThisSlice ?? []), { input: proactiveGreetLabels[reason], reply: reply.trim() }],
+        whispersThisSlice: [...(run.whispersThisSlice ?? []), { source: reason, input: proactiveGreetLabels[reason], reply: reply.trim() }],
     });
 }
 export function updateEdgeBridge(state, edgeId, bridge) {

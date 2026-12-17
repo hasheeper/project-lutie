@@ -20,10 +20,10 @@ const EXPRESSIONS = {
   hollow: expression('blank', 'flat', 'flat', 0, .52, 'deep', '', .15),
   pout: expression('live', 'serious', 'pout_puff', .30, 0, 'bloom', 'puff', .30),
   deadpan: expression('jitome_flat', 'flat', 'flat', 0, 0, 'drift', '', .85),
-  serious: expression('serious_flat', 'serious', 'flat', 0, 0, 'drift', '', .50),
+  serious: expression('live', 'serious', 'flat', 0, 0, 'drift', '', .85),
   huff: expression('serious_bite', 'serious', 'bite', .23, 0, 'bloom', 'huff'),
   weary: expression('drowsy', 'sad', 'flat', 0, .24, 'deep', 'sigh', .25),
-  closed: expression('closed_serene', 'soft_droop', 'smile_soft', 0, 0, 'deep'),
+  closed: expression('happy', 'live', 'smile_soft', .20, 0, 'deep'),
   gentle: expression('live', 'happy', 'smile_soft', .15, 0, 'drift'),
   shy: expression('live', 'worried', 'awawa', .90, 0, 'bloom', 'fluster', .10),
   sleepy: expression('sleepy_slit', 'drowsy', 'huh', .08, .06, 'deep', 'bubble', .42),
@@ -46,7 +46,7 @@ const SPEECH_REST = {
   smile_open: 'default', small_o: 'default', yummy: 'default', gasp_o: 'small_o',
   laugh_soft: 'smile_soft', drowsy_o: 'default', huh: 'default', panic_open: 'awawa', drool: 'default',
 }
-const EYES = new Set(Object.values(EXPRESSIONS).map(e => e.eye))
+const EYES = new Set([...Object.values(EXPRESSIONS).map(e => e.eye), 'closed_serene'])
 const BROWS = new Set(Object.values(EXPRESSIONS).map(e => e.brow))
 const BROW_CASTERS = Array.from(BROWS).flatMap(key => key === 'live' ? ['brow_r', 'brow_l'] : ['expr_brow_' + key])
 const STARS = ['expr_sparkle_white', 'expr_sparkle_iris', 'expr_sparkle_hi', 'expr_sparkle_lash']
@@ -531,6 +531,10 @@ export function touchRegion(x, y) {
   return null
 }
 
+// Positive smiling expressions suppress heavy passive forehead strain shadows to avoid creepy dark smiles.
+const BRIGHT_SMILE_MOODS = new Set([
+  'happy', 'sparkle', 'squeeze', 'yummy', 'closed', 'closed_chill', 'gentle', 'humble', 'wink', 'heart', 'cat_plump',
+])
 // Only spontaneous cheerful reactions need permission to change the face.
 const PLAYFUL_MOODS = new Set(['calm', 'curious', 'gentle', 'happy', 'sparkle', 'squeeze', 'yummy', 'wink'])
 export function canPlay(mood, vitals) {
@@ -1357,7 +1361,7 @@ export default function createPerformance(ctx) {
   }
 
   function initialFace() {
-    return { first: true, name: '', tiltDir: 1, gazeBiasScale: 1, age: 0, eye: 'live', brow: 'live', phase: 'idle', phaseTime: 0, startClose: 0, close: 0, squint: 0,
+    return { first: true, name: '', tiltDir: 1, gazeBiasScale: 1, age: 0, eye: 'live', brow: 'live', phase: 'idle', phaseTime: 0, startClose: 0, close: 0, squint: 0, focus: 0,
       browWeights: { live: 1 }, browFrom: null, browTime: 0, closedFrom: '', closedU: 1,
       mouth: 'default', from: 'default', mouthU: 1, talkTime: 0, talkTail: 0, marks: {}, blush: 0, strain: 0,
       warmth: 1, hatch: 0, wink: 0, smile: 0, heart: 0, puff: 0, gaze: 1, glance: 0, light: 1 }
@@ -2348,19 +2352,24 @@ export default function createPerformance(ctx) {
       face.hatch += ((hatched ? 1 : 0) - face.hatch) * ease(12)
       const liveMood = directed && mood.eye === 'live'
       const listening = liveMood && name === 'humble'
+      const focusing = liveMood && name === 'serious'
       const smileTarget = listening ? .24 : liveMood && name === 'gentle' ? 1 : 0
       face.smile += (smileTarget - face.smile) * ease(12)
+      face.focus += ((focusing ? 1 : 0) - face.focus) * ease(10)
       face.heart += ((liveMood && name === 'heart' ? 1 : 0) - face.heart) * ease(15)
       const wink = liveMood && name === 'wink' ? 1 : 0
       face.wink += clamp(wink - face.wink, -dt / .19, dt / .145)
       if (still || face.first) face.wink = wink
-      face.strain += (Math.max(mood.strain, dry * .22, pressure * .68) - face.strain) * ease(5)
+      const passiveStrain = BRIGHT_SMILE_MOODS.has(name)
+        ? pressure * (vitals.press >= 95 ? .24 : .08)
+        : pressure * .68
+      face.strain += (Math.max(mood.strain, dry * .22, passiveStrain) - face.strain) * ease(5)
       const desiredGaze = name === 'hollow' ? .17 : name === 'blank' ? .25 : 1
       face.gaze += (desiredGaze - face.gaze) * ease(4)
       const desiredLight = (name === 'hollow' ? .42 : 1) * (vitals.cycle >= 8 ? .88 : vitals.cycle >= 7 ? .94 : 1) * (1 - .22 * dry) * (thinkSpec ? 1 + (thinkSpec.lightScale - 1) * thinkW : 1)
       face.light += (desiredLight - face.light) * ease(3)
       updateEyes(mood, dt)
-      const lowered = listening ? .17 : 0
+      const lowered = listening ? .17 : focusing ? .05 : 0
       const squint = mood.eye === 'live' ? Math.max(lowered, dry * .19) : 0
       face.squint += (squint - face.squint) * ease(10)
       const targetPreset = STATE_PRESETS[mood.motion]
@@ -3101,9 +3110,12 @@ export default function createPerformance(ctx) {
       const irisDy = eyeLookY * 4.0
       const irisShiftR = canvasDeltaToParentLocal(irisDxR, irisDy, headWorldRest)
       const irisShiftL = canvasDeltaToParentLocal(irisDxL, irisDy, headWorldRest)
-      // On iris_r/l (rot 0° under -90° head), scaleY = horizontal width: keep far pupil plump & balanced!
-      const irisWidthGuardR = 1 + farR * 0.10 - nearR * 0.025
-      const irisWidthGuardL = 1 + farL * 0.10 - nearL * 0.025
+      // On iris_r/l (rot 0° under -90° head), scaleX = vertical height & scaleY = horizontal width.
+      // Subtle centered pupil contraction on 'serious' sharpens focus while preserving highlight alignment.
+      const focusScale = 1 - 0.04 * face.focus
+      const focusLift = (1 - focusScale) * 32
+      const irisWidthGuardR = (1 + farR * 0.10 - nearR * 0.025) * focusScale
+      const irisWidthGuardL = (1 + farL * 0.10 - nearL * 0.025) * focusScale
 
       const hiDX = hiJellyX + eyeLookX * 1.2 * (1 - Math.abs(headYaw) * 0.18) + tide * 0.4
       const hiDY = hiJellyY + eyeLookY * .75
@@ -3216,8 +3228,8 @@ export default function createPerformance(ctx) {
         bang_r: { rotation: bangRRot },
         bang_l: { rotation: bangLRot },
 
-        iris_r: { ...irisShiftR, scaleY: irisWidthGuardR },
-        iris_l: { ...irisShiftL, scaleY: irisWidthGuardL },
+        iris_r: { x: irisShiftR.x + focusLift, y: irisShiftR.y, scaleX: focusScale, scaleY: irisWidthGuardR },
+        iris_l: { x: irisShiftL.x + focusLift, y: irisShiftL.y, scaleX: focusScale, scaleY: irisWidthGuardL },
         highlight_r: { x: hiShiftR.x, y: hiShiftR.y },
         highlight_l: { x: hiShiftL.x, y: hiShiftL.y },
         brow_r: { x: browShift.x, y: browShift.y, rotation: -1.5 * blink },

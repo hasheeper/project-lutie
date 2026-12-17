@@ -7,6 +7,7 @@ import { compileWriterPreset } from '@koma/protocol';
 import { parsePresentation } from '../src/koma-app/text-pipeline.ts';
 import { DEFAULT_WRITER_PRESET } from '../src/llm/preset.ts';
 import { compileDirectorContext, compileSeasonIncrement } from '../src/llm/context.ts';
+import { guardSceneDelivery } from '../src/koma-app/scene-settlement.ts';
 import { galgameStyle, roomVoice } from '../src/llm/prompts.ts';
 
 const options = '<choices>[{"label":"碰一下杯沿","hint":"听声音"}]</choices>';
@@ -72,7 +73,7 @@ test('Hosted reunion joins either receipt order once, including the recognition,
     assert.deepEqual(f.run.unresolvedLoads,[]);
     assert.equal(f.run.recognitions.length,1);
     assert.equal(f.run.history.length,1);
-    assert.deepEqual([f.run.vitals.basePress,f.run.vitals.press,f.run.vitals.hyd],[9,23,85]);
+    assert.deepEqual([f.run.vitals.basePress,f.run.vitals.press,f.run.vitals.hyd],[9,22,85]);
     results.push(f.run.vitals);
     await assert.rejects(f.issue(order[1],{decisionId:'bye'},order[1],{proposal}));
   }
@@ -277,25 +278,24 @@ test('Only the current turn can suggest a pause, with independent GM concurrence
   assert.ok(system.includes(roomVoice.split('\n').slice(0,3).join('\n')));
   assert.doesNotMatch(system.join('\n'), /6～9|300～500|4～6 轮|当前为第 5 轮/);
 });
-test('Explicit typed farewells commission a closing on the GM lane and keep the original player input',async()=>{
-  for (const text of ['结束这一幕','收拾东西送她回池边']) {
-    const f=fixture();
-    await f.issue('enterScene',{room:'dining'});
-    const opening=await f.issue('openScene');
+test('自由输入交给 GM 理解，只有合书动作能确认离场',async()=>{
+  const f=fixture();
+  await f.issue('enterScene',{room:'dining'});
+  await f.issue('openScene');
+  for (const text of ['结束这一幕','收拾东西送她回池边','收拾东西，但不要送她回池边。']) {
     const payload={pick:{kind:'custom',text}};
-    await assert.rejects(f.issue('respondScene',payload,'wrong-mode'));
-    const closed=await f.issue('respondScene',payload,'typed-close',{mode:'close'});
+    await assert.rejects(f.issue('respondScene',payload,'wrong-mode',{mode:'close'}));
+    assert.throws(()=>app.apply(f.state,'respondSceneLocally',payload,'local',undefined,'forced'));
+    const run=await f.issue('respondScene',payload,text);
     const call=f.calls.at(-1);
     assert.equal(call.lane,'agent');
-    assert.equal(call.presetId,'close');
-    assert.ok(call.messages.findLast(m=>m.role==='user').content.startsWith('Yuma 此刻的言行意图：'+text));
-    assert.ok(call.messages.at(-1).content.includes('<think_format>'));
-    assert.equal(closed.turn.closingDecisionId,'typed-close');
-    assert.equal(closed.turn.decisions.at(-1).label,text);
-    assert.deepEqual(closed.turn.script.beats.at(-1).choices,opening.turn.script.beats.at(-1).choices);
-    await f.issue('commit_scene_settlement',{decisionId:'typed-close'});
-    assert.equal((await f.issue('completeScene',{decisionId:'typed-close'})).phase,'settle');
+    assert.equal(call.presetId,'continue');
+    assert.ok(call.messages.findLast(m=>m.role==='user').content.includes(text));
+    assert.equal(run.turn.closingDecisionId,undefined);
+    assert.equal(run.turn.decisions.at(-1).label,text);
   }
+  await f.issue('respondScene',{pick:{kind:'close'}},'confirmed');
+  assert.equal(f.run.turn.closingDecisionId,'confirmed');
 });
 for(const notesFirst of [false,true]) test('餐厨同一决定跨反序列化汇合一次，先收到'+(notesFirst?'结算':'末页'),async()=>{
   const f=fixture();
@@ -331,7 +331,26 @@ for(const notesFirst of [false,true]) test('餐厨同一决定跨反序列化汇
   await assert.rejects(f.issue(second,payload));
 });
 
-test('greetWhisper uses fast whisper lane at most once per slice, keeps old saves valid, and choices expose think', async () => {
+test('自动轻语记为事件，贴窗记为手势，玩家输入同文案仍按玩家来源计分', async () => {
+  const f = fixture();
+  const raw='<lutie>窗边亮了。</lutie><cue expr="curious"/>';
+  for (const reason of ['season','outing_return','after_scene']) {
+    assert.equal(app.describePlayer(f.state,{action:'greetWhisper',payload:{reason}}),undefined);
+  }
+  const gesture=app.describePlayer(f.state,{action:'greetWhisper',payload:{reason:'hover_glass'}});
+  assert.equal(gesture.playerOrigin.method,'gesture');
+  await f.issue('greetWhisper',{reason:'season'},'season',{raw});
+  const [{input,reply,source}]=f.run.whispersThisSlice;
+  assert.equal(source,'season');
+  const old=structuredClone(f.state);
+  old.game.run.whispersThisSlice=[{input,reply},{input:'你好',reply}];
+  assert.deepEqual(app.state.parse(old).game.run.whispersThisSlice.map(w=>w.source),['season','player']);
+  for (const id of ['one','two','three']) await f.issue('whisper',{input},id,{raw});
+  assert.equal(f.run.companionship,40+14+14+6);
+  assert.deepEqual(f.run.whispersThisSlice.map(w=>w.source),['season','player','player','player']);
+});
+
+test('greetWhisper uses the whisper lane at most once per slot, keeps old saves valid, and choices expose think', async () => {
   const f = fixture();
   // Legacy saves without proactiveGreetSlice remain valid
   const legacy = JSON.parse(JSON.stringify(app.initial()));
@@ -569,6 +588,9 @@ test('dual-POV presented item preserves Yuma naming in zone notes and mid-scene 
     ...f.state,
     game: { ...f.state.game, run: { ...f.run, items: [pudding, otherItem] } },
   };
+  const itemNodes=[...app.agent.stateVfs(withOther,{action:'openScene',payload:{}})];
+  assert.equal(itemNodes.find(n=>n.path==='/items/'+pudding.id).focusable,false);
+  assert.equal(itemNodes.find(n=>n.path==='/items/'+otherItem.id).focusable,true);
   // GM add_zone_note preserves presented item display name for Yuma, while masking internal ID & unpresented item name.
   const noteRes = app.agent.tools.add_zone_note.execute(
     withOther,
@@ -587,4 +609,21 @@ test('dual-POV presented item preserves Yuma naming in zone notes and mid-scene 
   const turn2Msgs = f.calls.at(-1).messages.map(m => m.content).join('\n');
   assert.match(turn2Msgs, /Yuma：这叫焦糖布丁，尝一口看看。/);
   assert.doesNotMatch(turn2Msgs, /caramel-cup/);
+
+  // GM context exposes explicit pressure band and relief cap when strained, and episode digest trims cleanly on punctuation.
+  const strainedRun = { ...f.run, vitals: { ...f.run.vitals, press: 93, basePress: 23 } };
+  const dirCtx = compileDirectorContext({ run: strainedRun, profile: f.state.game.profile });
+  assert.match(dirCtx.本季.压力状态, /紧绷.*93\/100.*-18/);
+  const delivered = guardSceneDelivery(f.run, {
+    title: '试尝布丁',
+    episodes: [{
+      id: 'ep-1', title: '初尝焦糖', startTurn: 1, endTurn: 2,
+      summary: 'Yuma 隔窗贴掌轻叩，露缇接住深水裹软的鼓点并按光回应，定下新约定。',
+      digest: 'Yuma隔窗贴掌轻叩，露缇接住深水裹软的鼓点并按光回应，定下新约定。',
+      highlight: '光到了。',
+      deltas: [],
+    }],
+  });
+  assert.equal(delivered.settlement.episodes[0].digest, 'Yuma隔窗贴掌轻叩');
+  assert.ok([...delivered.settlement.episodes[0].digest].length <= 25);
 });

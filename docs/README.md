@@ -29,6 +29,7 @@
 | 要查什么 | 文档 |
 | --- | --- |
 | **双仓现行进度、已接通链路与剩余工程唯一看板** | [Koma Stage × Lutie 集成路线图](hosted/integration-roadmap.md) |
+| 宪章落地、宿主与作品职责、第二部作品接入及隔离验证 | [Koma Stage × Lutie 职责边界调查（2026-12-17）](hosted/koma-stage-lutie-boundary-audit-2026-12-17.md) |
 | 七个房间（含浅水平台、卧室）、六种外出、晚年十潮、终局与多周目 | [Hosted 现状勘探与分步接入计划](hosted/rooms-to-next-run-plan.md) |
 | 《光与水的孩子》面向 Koma Stage 0.5.0 的适配定案与三本世界书规范 | [Lutie Hosted 适配总案（v2.1）](hosted/lutie-adapter.md) |
 | 本作 Markdown 世界书编辑与宿主外挂指南 | [lorebooks/README.md](../lorebooks/README.md) |

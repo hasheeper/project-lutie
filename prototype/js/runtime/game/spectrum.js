@@ -34,7 +34,7 @@ export function dimensionCount(mask) {
 export function dominantAxis(points) {
     return AXES.reduce((best, axis) => points[axis] > points[best] ? axis : best);
 }
-export const isMind = (spectrum) => spectrum.m + EPS >= 0.2;
+export const isMind = (spectrum) => spectrum.m + EPS >= 0.25 && spectrum.m + EPS >= spectrum.p && spectrum.m + EPS >= spectrum.k;
 export function reinforcementOf(spectrum, ordinary, connections, repeats) {
     const activity = 1 + 0.3 * Math.max(0, dimensionCount(effectiveMask(spectrum)) - 1) + spectrum.m;
     return (1 + ordinary + 1.5 * connections + repeats) * activity;

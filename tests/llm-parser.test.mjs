@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cleanModelText, normalizeBeat, parseLooseJson, parseWhisper, parseWriterTurn, runWithFormatRepair } from '../src/llm/parser.ts';
 import { buildOpeningAnchor, buildTurnAnchor, compileWriterPreset, extractCleanStPresetPrompts } from '../src/llm/preset.ts';
-import { performanceMatrix } from '../src/llm/prompts.ts';
+import { performanceMatrix, performanceMatrixFor, writerExpressionsFor } from '../src/llm/prompts.ts';
 import { serializeBeatsXml } from '../src/llm/writer-fast.ts';
 import { BODY_CUES, EXPRESSIONS, validBeat, lutiePerformance } from '../src/game/providers.ts';
 import { emptyConfig } from '../src/browser/preferences.ts';
@@ -142,9 +142,27 @@ test('text-first beats strip exp-think/planning, parse pulse and cues, reject un
   const roundTrip = parseWriterTurn(xml, true);
   assert.deepEqual(roundTrip.beats, turn.beats);
 
-  for (const key of [...EXPRESSIONS, ...BODY_CUES]) {
+  for (const retired of ['gentle', 'sleepy']) {
+    assert.ok(!performanceMatrix.includes(`  ${retired}:`), 'retired Writer key should be absent: ' + retired);
+  }
+  for (const key of [...EXPRESSIONS.filter(k => k !== 'gentle' && k !== 'sleepy'), ...BODY_CUES]) {
     assert.ok(performanceMatrix.includes(key + ':'), 'performanceMatrix missing key: ' + key);
   }
+  const t2 = writerExpressionsFor({ tier: 2, waning: false, archetype: 'none' });
+  assert.equal(t2.length, 16);
+  for (const locked of ['gentle', 'sleepy', 'humble', 'shy', 'huff', 'sheepish', 'pout', 'deadpan', 'wink', 'hollow']) {
+    assert.ok(!t2.includes(locked), 'tier 2 should not include ' + locked);
+  }
+  const t3None = writerExpressionsFor({ tier: 3, waning: false, archetype: 'none' });
+  for (const key of ['humble', 'shy', 'huff', 'sheepish', 'pout', 'deadpan']) assert.ok(t3None.includes(key));
+  assert.ok(!t3None.includes('wink') && !t3None.includes('hollow'));
+  const t3Clingy = writerExpressionsFor({ tier: 3, waning: false, archetype: 'clingy' });
+  assert.ok(t3Clingy.includes('pout') && !t3Clingy.includes('deadpan') && !t3Clingy.includes('wink'));
+  const t3Candid = writerExpressionsFor({ tier: 3, waning: false, archetype: 'candid' });
+  assert.ok(t3Candid.includes('deadpan') && t3Candid.includes('wink') && !t3Candid.includes('pout'));
+  const t3Waning = writerExpressionsFor({ tier: 3, waning: true, archetype: 'candid' });
+  assert.ok(t3Waning.includes('hollow') && t3Waning.includes('humble') && !t3Waning.includes('wink') && !t3Waning.includes('deadpan'));
+  assert.ok(!performanceMatrixFor({ tier: 2, waning: false, archetype: 'none' }).includes('  wink:'));
 });
 
 test('layered writer preset, Depth-0 cadence anchors, scene_plan parsing, and clean ST preset extractor',()=>{

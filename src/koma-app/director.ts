@@ -34,7 +34,7 @@ import { DESTINATIONS } from '../game/outings.ts'
 import { endingSheet } from '../game/endings.ts'
 import { archiveDirection, endingDirection, openingDirection } from '../llm/prompts.ts'
 import { hasObservationGlass } from '../game/scenes-v3.ts'
-import { requestsSceneClose, sceneChoiceIndices } from '../game/providers.ts'
+import { sceneChoiceIndices } from '../game/providers.ts'
 import { sceneAction, closeSceneLabel, room, decision, endingNote, invalid, pickSchema, inputSchema, greetReasonSchema, reviewTarget, type WorkState } from './game-actions.ts'
 import { spectrum, conceptName, bridgeWord, concept, growthFields, sceneProposal, guardSceneDelivery } from './scene-settlement.ts'
 import {
@@ -92,7 +92,7 @@ function response({ game }: WorkState, event: TaskEvent): {
   }
   if (typeof pick !== 'number') return pick.kind === 'close'
     ? { text:closeSceneLabel, mode:'close' as const, ...(serial && { fullSerial:true }) }
-    : { text:pick.text, mode:requestsSceneClose(pick.text) ? 'close' as const : 'continue' as const, freeText:true, ...(serial && { fullSerial:true }) }
+    : { text:pick.text, mode:'continue' as const, freeText:true, ...(serial && { fullSerial:true }) }
   const choice = options[pick]
   if (!choice) return invalid()
   // Old receipts may reference the former explicit exit at its saved index.
@@ -177,7 +177,7 @@ const canWhisperPhase = (run: WorkState['game']['run']) =>
 function proactivePrompt(run: WorkState['game']['run'], reason: ProactiveGreetReason) {
   if (reason === 'hover_glass') {
     const scene = '[现场情境] 此刻在观察窗前。Yuma 把手静静停在玻璃外侧一阵没有移开，露缇轻轻游近，把掌心隔着玻璃贴了上去。掌心还贴在玻璃上，'
-    return scene + '主动轻声对 Yuma 说一句自然的话；若适合轻停半拍再补一句极短追问，可最多写两个 <lutie>…</lutie>（不要旁白、不替 Yuma 说话；<lutie_cue> 保留 glass="true"）。'
+    return scene + '主动对 Yuma 自然说一两句（1 个或最多 2 个 <lutie>…</lutie>，不要旁白、不替 Yuma 说话；<lutie_cue> 保留 glass="true"）。'
   }
   if (reason === 'outing_return') {
     let soloItem: WorkState['game']['run']['items'][number] | undefined
@@ -189,8 +189,8 @@ function proactivePrompt(run: WorkState['game']['run'], reason: ProactiveGreetRe
     }
     const sensory = soloItem ? writerText(run, compileItemSensory(soloItem, run)) : '一件带着外界气息的新东西'
     const where = soloItem && isRoom(soloItem.room) ? ROOM_NAMES[soloItem.room] : '隔壁房间'
-    const scene = `[现场情境] Yuma 刚才独自出了趟门，顺路带回了一样新东西放在${where}，现在刚走回观察窗前。露缇刚才隔着水隐约听见门响、瞥见或闻到一点外界气息（关于这样东西，露缇目前只觉察到：${sensory}；露缇不能凭空猜出还没人教过她的正式名称）。露缇主动游近窗边轻声迎上来，`
-    return scene + '对 Yuma 说一句自然的话；若有好奇也可轻停半拍再补一句极短追问（用 1 个或最多 2 个 <lutie>…</lutie> 包裹，不要旁白、不替 Yuma 说话；可附 <lutie_cue .../>）。'
+    const scene = `[现场情境] Yuma 刚才独自出了趟门，顺路带回了一样新东西放在${where}，现在刚走回观察窗前。露缇刚才隔着水隐约听见门响、瞥见或闻到一点外界气息（关于这样东西，露缇目前只觉察到：${sensory}；露缇不能凭空猜出还没人教过她的正式名称）。露缇主动游近窗边，`
+    return scene + '自然对 Yuma 搭一两句话（1 个或最多 2 个 <lutie>…</lutie>，不要旁白、不替 Yuma 说话；未贴掌时 glass="false"）。'
   }
   if (reason === 'after_scene') {
     let lastEntry: WorkState['game']['run']['history'][number] | undefined
@@ -200,25 +200,15 @@ function proactivePrompt(run: WorkState['game']['run'], reason: ProactiveGreetRe
         break
       }
     }
-    let lastSnap: WorkState['game']['run']['snapshots'][number] | undefined
-    for (let i = run.snapshots.length - 1; i >= 0; i--) {
-      if (run.snapshots[i].slice === run.slice) {
-        lastSnap = run.snapshots[i]
-        break
-      }
-    }
     const lastWhere = lastEntry?.outing
       ? DESTINATIONS[lastEntry.outing.dest]
       : lastEntry && isRoom(lastEntry.room)
         ? ROOM_NAMES[lastEntry.room]
         : '刚才待过的地方'
-    const lastQuote = lastSnap?.quote ? writerText(run, lastSnap.quote) : ''
-    const scene = `[现场情境] 两人这一季刚结束在${lastWhere}的相处${lastQuote ? `（留下的印象：「${lastQuote}」）` : ''}，现在回到观察窗前静了下来。水里的余韵还没完全散去，露缇主动朝窗外的 Yuma `
-    return scene + '轻声补一句自然的话；若还有未说完的小念头，可轻停半拍再补一句（用 1 个或最多 2 个 <lutie>…</lutie> 包裹，不要旁白、不替 Yuma 说话；可附 <lutie_cue .../>）。'
+    const scene = `[现场情境] 刚结束在${lastWhere}的相处回到观察窗前，水里安静下来。顺着刚才的余韵朝窗外的 Yuma `
+    return scene + '随口补一两句就行（1 个或最多 2 个 <lutie>…</lutie>，不要旁白、不替 Yuma 说话；未贴掌时 glass="false"）。'
   }
-  const brief = writerText(run, [run.seasonBrief.title, run.seasonBrief.summary].filter(Boolean).join(' · '))
-  const scene = `[现场情境] 新的观测切面刚落定（${brief}）。Yuma 刚走回观察窗前看着水里的露缇。露缇主动朝窗边轻轻打个招呼，`
-  return scene + '说一句应景的自然短话；需要轻呼吸停顿再补一句时最多用两个 <lutie>…</lutie>（不要旁白、不替 Yuma 说话；可附 <lutie_cue .../>）。'
+  return '[现场情境] 新一季开始，Yuma 刚走回观察窗前。朝窗边自然打个招呼就行（1 个或最多 2 个 <lutie>…</lutie>，不要旁白、不替 Yuma 说话；未贴掌时 glass="false"）。'
 }
 function sceneLens(state:WorkState, event:TaskEvent): readonly LensEntry[] | undefined {
   if (state.zone && ['openScene','openEnding','respondScene'].includes(sceneAction(event.action))) {
@@ -307,9 +297,10 @@ export const director: AgentExtension<WorkState> = {
         if (!freeText && !fullSerial) return fast(mode)
         if (mode === 'close') return {
           ...task('玩家已明确要求结束本场，直接调用 run_writer({presetId: "close", mode: "close", decision: "close", brief: null}) 交付温和收束。','run_writer'),
+          sampleId: 'closeScene',
           tools: ['run_writer'],
         }
-        const lead = freeText ? '玩家亲自输入了本轮回应。' : '当前处于全量串行调度，玩家选定了本轮行动。'
+        const lead = freeText ? '玩家亲自输入了本轮回应。结合语境辨别告别、否定和转述，若玩家想离场，只用 gmSuggestClose 建议合书，由玩家确认。' : '当前处于全量串行调度，玩家选定了本轮行动。'
         return sceneTask(s, lead + '先审视本场已演出的对白：流动顺畅时传 brief: null 直接交演；若发现话题打转、需补开世界书、信物命名悬而未决或访客该自然退场，先用对应工具介入，再调用 run_writer（presetId、mode、decision 均为 continue）；抵达自然落点时附 gmSuggestClose: true。')
       }
       case 'whisper':

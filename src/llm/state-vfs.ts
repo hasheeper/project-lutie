@@ -289,7 +289,7 @@ export function* lutieState(run: RunV3, scope: Scope = {}): Generator<StateNode<
     const path = `/items/${encodeURIComponent(item.id)}` as const;
     const selected = scope.lens?.some(l=>l.target === 'path' && l.id === path && l.mode !== 'suppress');
     const summary = () => here || known ? {present:here, knownItem:known ? clean(item.name) : undefined} : undefined;
-    yield { path, tier:'persistent', visibility:'masked', focusable:here || known,
+    yield { path, tier:'persistent', visibility:'masked', focusable:item.id !== presented && (here || known),
       touched:here || selected || (!!known && !!scope.input?.includes(item.name)),
       persist:()=>({item,recognition:run.recognitions?.find(r=>r.itemId===item.id)}),
       read:{0:summary, 1:()=>here || item.id === run.turn?.itemId ? {item:itemEvidence(run,item)} : undefined,
@@ -314,7 +314,7 @@ export function* lutieState(run: RunV3, scope: Scope = {}): Generator<StateNode<
   const count = () => ({whisperCount:whispers.length});
   yield { path:'/whispers/current', tier:'ephemeral', visibility:'masked',
     read:{0:count, 1:()=>({whispers}), 2:()=>whispers},
-    writer:{0:count, 1:()=>({whispers:whispers.map(w=>({input:clean(w.input),reply:clean(w.reply)}))})} };
+    writer:{0:count, 1:()=>({whispers:whispers.map(w=>({source:w.source,input:clean(w.input),reply:clean(w.reply)}))})} };
   yield { path:'/hooks/nextSeasonMemo', tier:'persistent', visibility:'gm_only',
     hook:'open', persist:()=>run.nextSeasonMemo,
     read:{0:()=>run.nextSeasonMemo ? {memo:run.nextSeasonMemo} : undefined, 2:()=>run.nextSeasonMemo} };
