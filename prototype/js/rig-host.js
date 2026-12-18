@@ -322,10 +322,18 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     if (!live || disposed || !canFollow() ||
         !e.isPrimary || e.button !== 0 || e.target.closest?.(controlsSelector)) return null;
     const pt = clientToLogical(e.clientX, e.clientY);
-    if (!pt || pt.x < 0 || pt.x > live.puppet.spec.canvas.width || pt.y < 0 || pt.y > live.puppet.spec.canvas.height) return null;
-    const contact = contactAt(pt);
+    if (!pt) return null;
+    const { width, height } = live.puppet.spec.canvas;
+    const onPortrait = pt.x >= 0 && pt.x <= width && pt.y >= 0 && pt.y <= height;
+    const contact = onPortrait ? contactAt(pt) : null;
+    if (!contact?.kind) {
+      // A knock on the empty observation pane is a temporary reaction, separate from a portrait tap.
+      if (atWindow() && canInteract() && !speaking && !stage.matches('[data-presence],.is-passing'))
+        L.setExpression('curious', { holdMs: 4000 });
+      return null;
+    }
     const { kind } = contact;
-    if (!canInteract()) return kind ? 'tap' : null;
+    if (!canInteract()) return 'tap';
     if (kind === 'pat_bell' || kind === 'poke_cheek') {
       pointerId = e.pointerId;
       follow(e, true);
