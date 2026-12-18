@@ -5,7 +5,7 @@ import { actionPhase, actionProblem, applyVitalDelta, legacyClimateDelta, entryD
 import { addSatellite, connect, findConcept, lightSeed, liveStar, liveStars, newWeb, playerLink, reserveLink, nodeWord, semanticKey, validName, reinforce, type LinkBridge } from './concept-graph.ts';
 import type { Action, ChoicePick, ChoiceResolution, EndingStageSheet, FinaleChoice, ProactiveGreetSlots, SceneBrief, SceneEpisode, SceneResponse, SceneSettlement, SceneTurn, Frozen, GameV3, SeasonSettlement, GrowthProposal, Id, LoopContext, LoopVerdict, NurseryConfig, Place, Profile, RunV3, WebV3 } from './core-types.ts';
 import { matchesEndingReservation, endingLocation, finishEndingScene, previewEnding, validEndingBeats } from './endings.ts';
-import { airCue, eventById, itemEventCue, RETURN_EVENT, recordConsumedEvent, resolveRoomEvent, rollSliceCue } from './event-director.ts';
+import { airCue, eventById, itemEventCue, recognizableSceneItem, RETURN_EVENT, recordConsumedEvent, resolveRoomEvent, rollSliceCue } from './event-director.ts';
 import { simulateDecay } from './decay-v3.ts';
 import { applyGrowth, auditSettlement, eventPoints, localGrowth, placeOf, promoteCatalyst, resolveLive, seedCompanion, settlementGrowth } from './growth.ts';
 import { addBud, crystallizeBud, eligibleLoops, isEmergenceCatalyzed, localLoopVerdicts, matureFruits, reviewLoops } from './loops.ts';
@@ -412,11 +412,10 @@ function firstInsightSettled(run: RunV3) {
 
 function recognizeItem(state: GameV3, itemId: Id | undefined, memoryId: Id, floorId?: Id) {
   const {run} = state;
-  if (!itemId || run.turn?.presentedItemId !== itemId) return state;
-  const item = run.items.find(i=>i.id === itemId);
+  const item = recognizableSceneItem(run, itemId);
   const template = itemTemplate(item?.templateId);
-  if (!template || run.recognitions?.some(r=>r.templateId === template.templateId)) return state;
-  const recognition = {templateId:template.templateId,itemId,memoryId,...(floorId && {floorId})};
+  if (!item || !template || run.recognitions?.some(r=>r.templateId === template.templateId)) return state;
+  const recognition = {templateId:template.templateId,itemId:item.id,memoryId,...(floorId && {floorId})};
   let web = run.web;
   if (run.cycle < 7) {
     const grown = lightSeed(web, template.target, run.slice, selectedPlace(run));
@@ -834,14 +833,14 @@ export function requestSeasonEnd(state: GameV3): GameV3 {
 export function advanceSlice(state: GameV3, input?: readonly LoopVerdict[] | SeasonSettlement): GameV3 {
   const { run } = state;
   if (run.phase !== 'web_step') return state;
-  let next = state;
+  let next = revealWeb(state);
   const settlement = input && !Array.isArray(input) ? input as SeasonSettlement : undefined;
-  if (settlement) next = seasonSettlement(state, settlement);
+  if (settlement) next = seasonSettlement(next, settlement);
   else if (run.slice < 42) {
     if (input === undefined && run.turn?.externalScript && run.turn.sceneBrief && run.turn.settlement && run.cycle < 7) {
-      const ctx = contextForGrowth(state, true);
+      const ctx = contextForGrowth(next, true);
       const quota = { ...(run.turn.growthQuota ?? { added: 0, promoted: false }) };
-      if (ctx) next = withWeb(next, applyGrowth(state, run.web, selectedPlace(run), localGrowth(ctx), quota, 'local'));
+      if (ctx) next = withWeb(next, applyGrowth(next, next.run.web, selectedPlace(next.run), localGrowth(ctx), quota, 'local'));
     }
     const ctx = collectEligibleLoops(next, input === undefined ? 'local' : 'external');
     if (ctx) next = reviewLoops(next,ctx.place,ctx.candidates,(input as readonly LoopVerdict[] | undefined) ?? localLoopVerdicts(ctx));

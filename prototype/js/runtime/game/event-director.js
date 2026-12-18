@@ -13,6 +13,27 @@ const cardsById = new Map(EVENT_CARDS.map((card) => [card.id, card]));
 export function eventById(id) {
     return id ? cardsById.get(id) : undefined;
 }
+export function eventBoundItem(run) {
+    const card = eventById(run.turn?.eventId);
+    if (!card?.requireItemTemplate)
+        return undefined;
+    const room = run.turn?.target;
+    return run.items.find((item) => item.templateId === card.requireItemTemplate && item.room === room)
+        ?? run.items.find((item) => item.templateId === card.requireItemTemplate);
+}
+export function recognizableSceneItem(run, itemId) {
+    if (!itemId || run.cycle >= 7)
+        return undefined;
+    if (run.turn?.presentedItemId === itemId)
+        return run.items.find((item) => item.id === itemId);
+    if (run.turn?.rules !== 'narrative')
+        return undefined;
+    const card = eventById(run.turn.eventId);
+    if (!card?.requireItemTemplate)
+        return undefined;
+    const item = run.items.find((entry) => entry.id === itemId);
+    return item?.templateId === card.requireItemTemplate ? item : undefined;
+}
 function reachableRoom(run, room) {
     const def = ROOMS[room];
     return !!def && run.vitals.hydCap >= def.need && (!def.shore || run.vitals.hyd > 20);

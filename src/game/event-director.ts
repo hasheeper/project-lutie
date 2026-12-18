@@ -20,6 +20,24 @@ export function eventById(id: string | undefined): EventCard | undefined {
   return id ? cardsById.get(id) : undefined;
 }
 
+export function eventBoundItem(run: RunV3): RunV3['items'][number] | undefined {
+  const card = eventById(run.turn?.eventId);
+  if (!card?.requireItemTemplate) return undefined;
+  const room = run.turn?.target;
+  return run.items.find((item) => item.templateId === card.requireItemTemplate && item.room === room)
+    ?? run.items.find((item) => item.templateId === card.requireItemTemplate);
+}
+
+export function recognizableSceneItem(run: RunV3, itemId: Id | undefined): RunV3['items'][number] | undefined {
+  if (!itemId || run.cycle >= 7) return undefined;
+  if (run.turn?.presentedItemId === itemId) return run.items.find((item) => item.id === itemId);
+  if (run.turn?.rules !== 'narrative') return undefined;
+  const card = eventById(run.turn.eventId);
+  if (!card?.requireItemTemplate) return undefined;
+  const item = run.items.find((entry) => entry.id === itemId);
+  return item?.templateId === card.requireItemTemplate ? item : undefined;
+}
+
 function reachableRoom(run: RunV3, room: RoomId): boolean {
   const def = ROOMS[room];
   return !!def && run.vitals.hydCap >= def.need && (!def.shore || run.vitals.hyd > 20);

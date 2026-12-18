@@ -4,7 +4,7 @@ import { nextPersona, sceneVoice } from "./cognitive-tier.js";
 import { actionPhase, actionProblem, applyVitalDelta, legacyClimateDelta, entryDelta } from "./action-cost.js";
 import { addSatellite, connect, findConcept, lightSeed, liveStar, liveStars, newWeb, playerLink, reserveLink, nodeWord, semanticKey, validName, reinforce } from "./concept-graph.js";
 import { matchesEndingReservation, endingLocation, finishEndingScene, previewEnding, validEndingBeats } from "./endings.js";
-import { airCue, eventById, itemEventCue, RETURN_EVENT, recordConsumedEvent, resolveRoomEvent, rollSliceCue } from "./event-director.js";
+import { airCue, eventById, itemEventCue, recognizableSceneItem, RETURN_EVENT, recordConsumedEvent, resolveRoomEvent, rollSliceCue } from "./event-director.js";
 import { simulateDecay } from "./decay-v3.js";
 import { applyGrowth, auditSettlement, eventPoints, localGrowth, placeOf, promoteCatalyst, resolveLive, seedCompanion, settlementGrowth } from "./growth.js";
 import { addBud, crystallizeBud, eligibleLoops, isEmergenceCatalyzed, localLoopVerdicts, matureFruits, reviewLoops } from "./loops.js";
@@ -418,13 +418,11 @@ function firstInsightSettled(run) {
 }
 function recognizeItem(state, itemId, memoryId, floorId) {
     const { run } = state;
-    if (!itemId || run.turn?.presentedItemId !== itemId)
-        return state;
-    const item = run.items.find(i => i.id === itemId);
+    const item = recognizableSceneItem(run, itemId);
     const template = itemTemplate(item?.templateId);
-    if (!template || run.recognitions?.some(r => r.templateId === template.templateId))
+    if (!item || !template || run.recognitions?.some(r => r.templateId === template.templateId))
         return state;
-    const recognition = { templateId: template.templateId, itemId, memoryId, ...(floorId && { floorId }) };
+    const recognition = { templateId: template.templateId, itemId: item.id, memoryId, ...(floorId && { floorId }) };
     let web = run.web;
     if (run.cycle < 7) {
         const grown = lightSeed(web, template.target, run.slice, selectedPlace(run));
@@ -851,16 +849,16 @@ export function advanceSlice(state, input) {
     const { run } = state;
     if (run.phase !== 'web_step')
         return state;
-    let next = state;
+    let next = revealWeb(state);
     const settlement = input && !Array.isArray(input) ? input : undefined;
     if (settlement)
-        next = seasonSettlement(state, settlement);
+        next = seasonSettlement(next, settlement);
     else if (run.slice < 42) {
         if (input === undefined && run.turn?.externalScript && run.turn.sceneBrief && run.turn.settlement && run.cycle < 7) {
-            const ctx = contextForGrowth(state, true);
+            const ctx = contextForGrowth(next, true);
             const quota = { ...(run.turn.growthQuota ?? { added: 0, promoted: false }) };
             if (ctx)
-                next = withWeb(next, applyGrowth(state, run.web, selectedPlace(run), localGrowth(ctx), quota, 'local'));
+                next = withWeb(next, applyGrowth(next, next.run.web, selectedPlace(next.run), localGrowth(ctx), quota, 'local'));
         }
         const ctx = collectEligibleLoops(next, input === undefined ? 'local' : 'external');
         if (ctx)

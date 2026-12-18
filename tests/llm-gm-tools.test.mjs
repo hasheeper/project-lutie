@@ -4,6 +4,7 @@ import * as E from '../src/game/engine-v3.ts';
 import { connect } from '../src/game/concept-graph.ts';
 import { inspect_stars, trace_links, recall_snapshots } from '../src/llm/gm-tools.ts';
 import { compileRoomSceneContext, compileSeasonIncrement } from '../src/llm/context.ts';
+import { whisperPrompt } from '../src/llm/prompts.ts';
 import { spectrumProjection } from '../prototype/js/spectrum-projection.js';
 import { createGame } from '../src/browser/store-v3.ts';
 import { emptyConfig } from '../src/browser/preferences.ts';
@@ -15,6 +16,8 @@ test('read-only tools resolve ID and name, traverse cyclic graphs and return com
   const stars=inspect_stars(run,['水','water','玻璃','gone']);
   assert.deepEqual(stars.map(n=>n.id),['water','glass']);
   assert.ok(stars[0].fullness.label);assert.ok(stars[0].edges.length);
+  assert.doesNotMatch(JSON.stringify(stars),/soilGene|intrinsic|spectrum|semanticKey|contribution|shield/);
+  assert.ok(stars[0].edges.every(e=>typeof e.to==='string' && (e.status==='live' || e.status==='pending')));
   assert.ok(trace_links(run,['water'],99).stars.length>1);
   assert.equal(trace_links(run,['水'],0).stars.length,1);
   assert.deepEqual(recall_snapshots(run,run.snapshots[0].quote,[run.slice])[0].replay,run.snapshots[0].replay);
@@ -48,6 +51,23 @@ test('room sensory context deduplicates items and shows the full qualitative sta
   assert.match(seasoned.升职节奏,/至多 1 颗/);
   const cooled = compileSeasonIncrement({...seasonedRun, web:{...rich, nodes:{...rich.nodes, dyn:{...rich.nodes.light, id:'dyn', name:'余温', role:'dynamic', bornSlice:run.slice-1}}}});
   assert.match(cooled.升职节奏,/上季刚有伴星升职/);
+  assert.ok(cooled.可升职候选.length <= 3);
+
+  // Large satellite pools are capped (Top 10 normally, Top 3 during post-promotion cooldown) and omit noisy fields.
+  const manySats = {...rich.satellites};
+  for (let i = 0; i < 18; i++) {
+    manySats[`sat-many-${i}`] = {id:`sat-many-${i}`,name:`光影${i}`,semanticKey:`光影${i}`,attachment:{kind:'star',starId:'light'},source:'event',status:'attached',contribution:{p:i,k:2,m:0},shield:1};
+  }
+  const crowded = compileSeasonIncrement({...seasonedRun, web:{...rich, satellites:manySats}});
+  assert.equal(crowded.可升职候选.length, 10);
+  assert.equal('类型' in crowded.可升职候选[0], false);
+  const crowdedCooled = compileSeasonIncrement({...seasonedRun, web:{...rich, satellites:manySats, nodes:{...rich.nodes, dyn:{...rich.nodes.light, id:'dyn', name:'余温', role:'dynamic', bornSlice:run.slice-1}}}});
+  assert.equal(crowdedCooled.可升职候选.length, 3);
+
+  // Whisper prompt clarifies closed is eyes-closed and should not pair with peeking greetings.
+  const wp = whisperPrompt(3, '');
+  assert.match(wp, /闭眼弯月浅笑/);
+  assert.match(wp, /探头打招呼（peek）或隔窗望着 Yuma 时保持睁眼/);
 });
 test('switching mode updates membrane and inspector projections, retaining disconnected pending buds',()=>{
   const game=createGame(), original=game.select(s=>s);

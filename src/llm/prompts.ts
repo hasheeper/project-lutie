@@ -31,7 +31,7 @@ const BASE_WRITER_EXPRESSIONS: readonly ExpressionKey[] = [
 
 const WRITER_EXPRESSION_SPECS: Record<Exclude<ExpressionKey, 'gentle' | 'sleepy'>, string> = {
   calm: '[clean] Neutral, serene default gaze with soft mint breathing. Natural everyday looking/listening; use for genuine quiet stillness, NOT as a lazy fallback for every beat.',
-  closed: '[clean] Soft crescent smiling eyes, calm natural brows, gentle warm blush, and a quiet closed-lip smile (no ♪ note). Quiet tenderness, soaking in warmth or a heartbeat, gentle reassurance, or a serene smile.',
+  closed: '[clean] Gently closed crescent smiling eyes, calm natural brows, gentle warm blush, and a quiet closed-lip smile (no ♪ note). Quiet eyes-closed tenderness, soaking in warmth or a heartbeat, or savoring a calm moment—keep eyes open (calm/curious/humble/happy) when looking at Yuma or peeking over.',
   serious: '[clean] Steady focused gaze, earnest knitted brows, and a small straight mouth. Concentrating intently, observing closely, or holding firm on a calm point.',
   curious: "Attentive head-tilt, asymmetric questioning brows, small 'o' mouth, floating mint '?' bubble. Asking, noticing a new sound/light/object, leaning in to check.",
   happy: 'Bright crescent-eye smile, open happy mouth, peach blush, floating rose musical note (♪). Genuine joy, warm everyday smiling, or laughing happily with Yuma (use \'closed\' for quiet eyes-closed serenity).',
@@ -297,7 +297,7 @@ export const lutieExamples = `<char_example>
 
 const WHISPER_EXPRESSION_LABELS: Record<keyof typeof WRITER_EXPRESSION_SPECS, string> = {
   calm: '平静常态',
-  closed: '安静弯月浅笑',
+  closed: '闭眼弯月浅笑·静静感受时用',
   serious: '冷静专注',
   deadpan: '平涂盯视无语',
   blank: '放空发呆',
@@ -343,7 +343,7 @@ export function whisperPrompt(cycle: number, stylePrompt: string, includeAge = t
     writer.whisper,
     includeAge && '此刻的年纪可以这样理解：' + ages[cycle - 1],
     '可用表情（按情绪强弱与漫符选用）：' + whisperExpressionGuide(voice) + '。可用动作：' + BODY_CUES.join('、') + '。',
-    'lutie_cue 只控制露缇。回答 Yuma 时可用 nod 肯定、shake 否定。默认双手放松，只有露缇主动贴上观察窗时才用 glass="true"。',
+    'lutie_cue 只控制露缇。探头打招呼（peek）或隔窗望着 Yuma 时保持睁眼，closed 留给闭眼回味或贴窗静静感受；回答 Yuma 时可用 nod 肯定、shake 否定。默认双手放松，只有露缇主动贴上观察窗时才用 glass="true"。',
     stylePrompt.trim(),
   ].filter(Boolean).join('\n');
 }

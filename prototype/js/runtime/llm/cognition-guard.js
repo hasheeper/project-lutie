@@ -3,6 +3,7 @@ import { clamp } from "../game/state.js";
 import { canProposePersona, isPersonaSignal } from "../game/cognitive-tier.js";
 import { connect, findConcept, lightSeed, liveStar, nodeWord, linkPoints, reinforce, validRatio, semanticKey, validName } from "../game/concept-graph.js";
 import { itemTemplate } from "../game/outings.js";
+import { recognizableSceneItem } from "../game/event-director.js";
 import { applyGrowth, placeOf, resolveLive } from "../game/growth.js";
 import { addBud } from "../game/loops.js";
 import { clampPoints, totalPoints, validPoints } from "../game/spectrum.js";
@@ -201,10 +202,11 @@ export function guardSceneSettlement(run, raw, scene) {
         audit('flagAcuteLoad', '未授权的事件、轮次无效或已有余悸');
     if (raw.gmNote !== undefined && (typeof raw.gmNote !== 'string' || !raw.gmNote.trim()))
         audit('gmNote', '需要非空文字');
-    const presented = run.turn?.rules === 'narrative' ? run.turn.presentedItemId : undefined;
-    const selected = presented && presented === raw.recognizedItemId ? run.items.find(i => i.id === presented) : undefined;
+    const selected = run.turn?.rules === 'narrative' && typeof raw.recognizedItemId === 'string'
+        ? recognizableSceneItem(run, raw.recognizedItemId)
+        : undefined;
     const shown = itemTemplate(selected?.templateId);
-    const recognizedItemId = shown && !scene?.recognized.has(shown.templateId) ? presented : undefined;
+    const recognizedItemId = selected && shown && !scene?.recognized.has(shown.templateId) ? selected.id : undefined;
     if (shown && recognizedItemId) {
         scene?.recognized.add(shown.templateId);
         if (scene && run.cycle < 7) {

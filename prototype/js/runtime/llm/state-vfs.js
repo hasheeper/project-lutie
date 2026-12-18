@@ -3,6 +3,7 @@ import { liveStars, liveEdges, starMetrics } from "../game/concept-graph.js";
 import { sceneFocus, scenePlace } from "../game/scenes-v3.js";
 import { readStar } from "../game/view-v3.js";
 import { DESTINATIONS, itemTemplate } from "../game/outings.js";
+import { eventBoundItem } from "../game/event-director.js";
 import { cycleOfV3 } from "../game/season-v3.js";
 import { isRoom, ROOM_NAMES, ROOMS } from "../game/state.js";
 import { projectState, memoryBudget, estimateTokens } from "../hosted/state-vfs.js";
@@ -15,10 +16,12 @@ function directoryEntry(run, node) {
 }
 function itemEvidence(run, item) {
     const presented = run.turn?.presentedItemId;
+    const eventFocus = run.cycle < 7 && eventBoundItem(run)?.id === item.id;
     const prior = run.history.filter(h => (h.room === item.room || h.presentedItemId === item.id)
         && h.slice >= (item.slice ?? 0) && h.slice < run.slice);
     return { id: item.id, 名称: item.name, 模板: item.templateId, 潜在概念: itemTemplate(item.templateId)?.target,
         已认识: !!recognized(run, item), 本场展示: presented === undefined ? 'unknown' : presented === item.id,
+        ...(eventFocus && { 事件聚焦: true }),
         展示经历: prior.some(h => h.presentedItemId === item.id) ? (presented === item.id ? '再次' : '曾经展示') :
             prior.some(h => h.presentedItemId === undefined) || presented === undefined ? 'unknown' :
                 presented === item.id ? '首次' : '尚未展示' };

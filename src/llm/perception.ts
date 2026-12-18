@@ -1,5 +1,6 @@
 import type { RunV3 } from '../game/core-types.ts';
 import { NODES } from '../game/catalog.ts';
+import { eventBoundItem } from '../game/event-director.ts';
 import { itemTemplate } from '../game/outings.ts';
 import { hydBand, pressBand } from '../game/readings.ts';
 import type { PlacedItem } from '../game/state.ts';
@@ -47,12 +48,20 @@ export function compileItemSensory(item: HeldItem, run: RunV3) {
 export function writerText(run: RunV3, text: string) {
   return maskWriterWords(text, hiddenWords(run));
 }
-// Within a room scene where Yuma explicitly presents an item, Yuma's spoken/note perspective keeps
-// that presented item's display name intact while still masking lost words, internal IDs, and other unseen items.
+function eventFocusedUnrecognizedItem(run: RunV3): HeldItem | undefined {
+  if (run.cycle >= 7 || run.turn?.finale) return undefined;
+  const item = eventBoundItem(run);
+  if (!item || recognized(run, item)) return undefined;
+  const lost = new Set(lostWords(run));
+  return lost.has(item.name) ? undefined : item;
+}
+// Within a room scene where Yuma explicitly presents an item (or an item-bound event focuses a room item),
+// Yuma's spoken/note perspective keeps that item's display name intact while still masking lost words,
+// internal IDs, and other unseen items.
 export function sceneDialogueText(run: RunV3, text: string) {
-  const presented = presentedUnrecognizedItem(run);
-  if (!presented) return writerText(run, text);
-  return maskWriterWords(text, hiddenWords(run, presented.id));
+  const active = presentedUnrecognizedItem(run) ?? eventFocusedUnrecognizedItem(run);
+  if (!active) return writerText(run, text);
+  return maskWriterWords(text, hiddenWords(run, active.id));
 }
 export function loreTextFilter(run: RunV3) {
   const hidden=hiddenWords(run), lost=new Set(lostWords(run));

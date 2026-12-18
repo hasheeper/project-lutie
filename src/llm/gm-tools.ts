@@ -12,13 +12,34 @@ function starIds(run: RunV3, names: unknown) {
   }))];
 }
 export function inspect_stars(run: RunV3, names: unknown) {
-  return starIds(run,names).map(id=>{
-    const view = readStar(run.web,run.web.nodes[id]);
-    const edges = Object.values(run.web.edges).filter(edge=>edge.ends.includes(id));
-    const edgeIds = new Set(edges.map(edge=>edge.id));
-    const satellites = Object.values(run.web.satellites).filter(s=>s.attachment.kind==='star'
-      ? s.attachment.starId===id : edgeIds.has(s.attachment.edgeId));
-    return {...view, satellites, edges};
+  const nodeName = (id: string) => run.web.nodes[id]?.name ?? id;
+  return starIds(run, names).map(id => {
+    const node = run.web.nodes[id];
+    const view = readStar(run.web, node);
+    const edges = Object.values(run.web.edges)
+      .filter(edge => (edge.status === 'live' || edge.status === 'pending') && edge.ends.includes(id))
+      .map(edge => {
+        const other = edge.ends[0] === id ? edge.ends[1] : edge.ends[0];
+        return {
+          id: edge.id,
+          to: nodeName(other),
+          status: edge.status,
+          ...(edge.bridgeZh && { bridgeZh: edge.bridgeZh }),
+        };
+      });
+    const satellites = Object.values(run.web.satellites)
+      .filter(s => s.status === 'attached' && s.attachment.kind === 'star' && s.attachment.starId === id)
+      .map(s => ({ id: s.id, name: s.name, source: s.source }));
+    return {
+      id: view.id,
+      name: view.name,
+      role: node.role,
+      isMind: view.isMind,
+      fullness: { kind: view.fullness.kind, label: view.fullness.label },
+      ...(node.yumaNote && { yumaNote: node.yumaNote }),
+      satellites,
+      edges,
+    };
   });
 }
 export function trace_links(run: RunV3, names: unknown, depth: unknown = 1) {

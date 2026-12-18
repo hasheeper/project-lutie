@@ -175,27 +175,40 @@ export function compileSeasonIncrement(run: RunV3, whispers = run.whispersThisSl
       for (const sat of ep.satellites ?? []) freshSatellites.add(sat.concept.name);
     }
   }
-  const promotionCandidates: { id: string; 名称: string; 类型: string; 宿主: string; 来源: string }[] = [];
+  const promotedLastSlice = Object.values(run.web.nodes).some(n =>
+    n.alive && n.role === 'dynamic' && n.bornSlice === run.slice - 1);
+  const recentFocus = new Set(run.snapshots.slice(-3).map(s => s.nodeId));
+  const scoredCandidates: { score: number; entry: { id: string; 名称: string; 宿主: string } }[] = [];
   if (run.cycle < 7 && !alreadyPromoted) {
     for (const sat of Object.values(run.web.satellites)) {
       if (sat.status !== 'attached' || sat.catalyst || sat.source === 'distillation') continue;
+      const pts = sat.contribution.p + sat.contribution.k + sat.contribution.m;
       if (sat.attachment.kind === 'edge') {
         const edge = run.web.edges[sat.attachment.edgeId];
         if (!edge || edge.status !== 'live' || edge.bornSlice === undefined || edge.bornSlice >= run.slice) continue;
         const [a, b] = edge.ends.map(id => run.web.nodes[id]);
         if (!a?.alive || !b?.alive) continue;
-        promotionCandidates.push({ id: sat.id, 名称: sat.name, 类型: '星线伴星', 宿主: a.name + ' — ' + b.name, 来源: sat.source });
+        const focusBonus = recentFocus.has(a.id) || recentFocus.has(b.id) ? 6 : 0;
+        scoredCandidates.push({
+          score: pts + sat.shield * 3 + 4 + focusBonus,
+          entry: { id: sat.id, 名称: sat.name, 宿主: a.name + ' — ' + b.name },
+        });
       } else {
         const host = run.web.nodes[sat.attachment.starId];
         if (!host?.alive || freshSatellites.has(sat.name)) continue;
         const view = readStar(run.web, host);
         if (view.fullness.kind === 'hollow' || view.satelliteIds.length < 2) continue;
-        promotionCandidates.push({ id: sat.id, 名称: sat.name, 类型: '伴星', 宿主: host.name, 来源: sat.source });
+        const focusBonus = recentFocus.has(host.id) ? 6 : 0;
+        scoredCandidates.push({
+          score: pts + sat.shield * 3 + focusBonus,
+          entry: { id: sat.id, 名称: sat.name, 宿主: host.name },
+        });
       }
     }
   }
-  const promotedLastSlice = Object.values(run.web.nodes).some(n =>
-    n.alive && n.role === 'dynamic' && n.bornSlice === run.slice - 1);
+  scoredCandidates.sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id));
+  const promotionCap = promotedLastSlice ? 3 : 10;
+  const promotionCandidates = scoredCandidates.slice(0, promotionCap).map(item => item.entry);
   const cadence = run.cycle >= 7
     ? '晚年退潮期不升职主星'
     : alreadyPromoted

@@ -297,3 +297,61 @@ test('daily routine, keepsake, air-mode, first-solo cards and migrated shore-sal
   assert.ok(diet && diet.activation === 'gm' && !isJargonConcept(diet.body));
   assert.ok(faye && faye.activation === 'gm' && !isJargonConcept(faye.body));
 });
+
+test('item-bound fixed events triggered by room entry allow item recognition and advanceSlice clears stale pendingReveal', async () => {
+  const { guardSceneSettlement } = await import('../src/llm/cognition-guard.ts');
+  const { gmItemContext, sceneDialogueText } = await import('../src/llm/context.ts');
+
+  // Solo outing to street gives caramel-cup in dining; complete firstSolo in pool first.
+  const back = E.soloOuting(E.startNewRun(), 'street', 'narrative');
+  let s = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(back, 'pool')));
+  const cup = s.run.items.find((i) => i.templateId === 'caramel-cup');
+  assert.ok(cup);
+  // Add an unrelated item in dining to prove only the event-bound item becomes recognizable without carry.
+  const spoon = { ...cup, id: 'extra-spoon', templateId: 'silver-spoon', name: '甜食铺的小银勺', tags: ['spoon'] };
+  const cued = {
+    ...s,
+    run: {
+      ...s.run,
+      items: [...s.run.items, spoon],
+      activeEventCue: { eventId: 'fixed-faye-street-amber', room: 'dining', kind: 'fixed', teaser: '桌角留着一只琥珀色小杯' },
+    },
+  };
+
+  // Enter dining WITHOUT explicitly carrying caramel-cup (presentedItemId stays null).
+  let entered = E.commitAction(cued, { kind: 'room', room: 'dining' }, 'narrative');
+  assert.equal(entered.run.turn.eventId, 'fixed-faye-street-amber');
+  assert.equal(entered.run.turn.presentedItemId, null);
+  const gmItems = gmItemContext(entered.run);
+  assert.equal(gmItems.find((i) => i.id === cup.id)?.本场展示, false);
+  assert.equal(gmItems.find((i) => i.id === cup.id)?.事件聚焦, true);
+  assert.equal(gmItems.find((i) => i.id === spoon.id)?.事件聚焦, undefined);
+  // Yuma/premise text keeps the event-focused item name intact while Writer room context still masks it.
+  assert.match(sceneDialogueText(entered.run, '桌上放着法叶街的焦糖布丁。'), /焦糖布丁/);
+  assert.doesNotMatch(JSON.stringify(compileRoomSceneContext(entered.run)), /焦糖布丁|布丁|caramel-cup/);
+
+  // Guard rejects unrelated room item but accepts the event-focused item.
+  assert.equal(guardSceneSettlement(entered.run, { recognizedItemId: spoon.id }).settlement.recognizedItemId, undefined);
+  const guarded = guardSceneSettlement(entered.run, { recognizedItemId: cup.id });
+  assert.equal(guarded.settlement.recognizedItemId, cup.id);
+
+  // Settling writes the recognition and lights pudding; advancing the season clears stale pendingReveal.
+  entered = E.playScene(entered);
+  const afterBeat = entered.run.turn.script.beats.length - 1;
+  entered = E.setBeat(entered, afterBeat);
+  entered = E.applyChoice(entered, 0, {
+    kind: 'close',
+    afterBeat,
+    beats: [{ speaker: 'lutie', text: '甜甜的。', expression: 'happy' }],
+    snapshotQuote: '杯子里暖暖的。',
+    journal: { entry: '一起尝了布丁。' },
+    settlement: null,
+  });
+  const settled = E.settleSlice(E.supplySceneSettlement(entered, entered.run.turn, guarded.settlement), undefined, 'floor-event-item');
+  assert.equal(settled.run.recognitions?.some((r) => r.templateId === 'caramel-cup' && r.itemId === cup.id), true);
+  assert.equal(settled.run.web.nodes.pudding?.alive, true);
+  assert.ok(settled.run.web.pendingReveal.includes('pudding'));
+
+  const advanced = E.advanceSlice(E.enterWebStep(settled), {});
+  assert.deepEqual(advanced.run.web.pendingReveal, []);
+});

@@ -13,6 +13,7 @@
 | 认知负荷、初次独行重逢与提箱同行 | [外出博弈设计](design/cognitive-load-and-outing-gambit.md) · [联合勘探报告](design/cognitive-load-and-outing-gambit-audit-2026-12-16.md) |
 | 露缇记忆五维度、三类物理站位、State VFS 单一管线挂载、逐幕顺序结算与无包袱演进顺序 | [露缇记忆制度、State VFS 挂载与演进规范](design/memory-and-context-architecture.md) |
 | 三层事件导演系统（涌现 · 跨周目唯一固定事件 · 轻度突发事件）与地图微预告 | [三层事件导演系统设计草案](design/event-director-system.md) |
+| 提箱同行活演改造、15 件外带信物盘点与 8 张待审事件卡收尾计划 | [提箱同行活演、外带信物与事件卡库收尾 · 现状与计划](design/outing-items-and-events-plan.md) |
 | 同行对标、叙事谱系、水基母题与避坑清单 | [同行参考、叙事谱系与设计借鉴](design/llm-narrative-benchmark.md) |
 
 ## Lutie 子系统规格（`docs/systems/`）
