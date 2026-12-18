@@ -16329,20 +16329,23 @@ async function yb(t, n, r) {
 			n < r[0] && (r[0] = n), u < r[1] && (r[1] = u), n > r[2] && (r[2] = n), u > r[3] && (r[3] = u);
 		}
 	}
-	function E(e, t) {
-		e.shader !== t && (e.shader = t, e.unload(), e.parentRenderGroup && (e.parentRenderGroup.structureDidChange = !0));
+	function E(e) {
+		e?.parentRenderGroup && (e.unload(), e.parentRenderGroup.structureDidChange = !0);
 	}
-	function D(t) {
+	function D(e, t) {
+		e.shader !== t && (e.shader = t, E(e));
+	}
+	function O(t) {
 		let r = new Map(t.parts.map((e, t) => [e.layerId, t])), i = new Map(t.parts.map((e) => [e.layerId, e])), a = /* @__PURE__ */ new Set();
 		for (let [e, n] of t.parts.entries()) {
 			let i = b.get(n.layerId);
 			if (!i) throw Error("未知渲染部件 " + n.layerId);
 			i.drawObject.zIndex = e;
 			let o = new I(...n.matrix), s = n.tint ?? 16777215;
-			if (i.mesh.setFromMatrix(o), i.mesh.visible = n.visible, i.mesh.alpha = i.opacity * (n.opacity ?? 1), i.mesh.tint = s, n.shading ? (i.material ??= vb(i.mesh.texture, i.rect), i.material.update(n.shading), E(i.mesh, i.material.shader)) : i.material && E(i.mesh, null), i.erase && (i.erase.setFromMatrix(o), i.erase.visible = n.visible), n.geometry) {
-				let e = i.mesh.geometry;
-				i.topology === n.geometry.indices ? (e.positions.set(n.geometry.vertices), e.getBuffer("aPosition").update()) : (e.positions = new Float32Array(n.geometry.vertices), e.uvs = new Float32Array(n.geometry.uv), e.indices = new Uint32Array(n.geometry.indices), i.topology = n.geometry.indices);
-			} else if (i.topology) {
+			i.mesh.setFromMatrix(o), i.mesh.visible = n.visible, i.mesh.alpha = i.opacity * (n.opacity ?? 1), i.mesh.tint = s, n.shading ? (i.material ??= vb(i.mesh.texture, i.rect), i.material.update(n.shading), D(i.mesh, i.material.shader)) : i.material && D(i.mesh, null), i.erase && (i.erase.setFromMatrix(o), i.erase.visible = n.visible);
+			let c = i.mesh.geometry, l = c.positions.length !== (n.geometry?.vertices.length ?? 8) || c.indices.length !== (n.geometry?.indices.length ?? 6);
+			if (n.geometry) i.topology === n.geometry.indices ? (c.positions.set(n.geometry.vertices), c.getBuffer("aPosition").update()) : (c.positions = new Float32Array(n.geometry.vertices), c.uvs = new Float32Array(n.geometry.uv), c.indices = new Uint32Array(n.geometry.indices), i.topology = n.geometry.indices);
+			else if (i.topology) {
 				let e = i.width, t = i.height;
 				i.mesh.geometry.positions = new Float32Array([
 					0,
@@ -16371,13 +16374,17 @@ async function yb(t, n, r) {
 					2
 				]), i.topology = void 0;
 			}
+			if (l) {
+				E(i.mesh), E(i.erase), E(i.peek), E(_.get(n.layerId)?.proxy);
+				for (let e of v) E(e.casterProxies.get(n.layerId)), E(e.maskProxies.get(n.layerId));
+			}
 			if (n.peekOpacity && n.peekOpacity > 0) {
 				i.peek || (i.peek = new _g({
 					geometry: i.mesh.geometry,
 					texture: i.mesh.texture
 				}), m.addChild(i.peek));
 				let a = n.peekAfter === void 0 ? void 0 : r.get(n.peekAfter);
-				i.peek.zIndex = (a === void 0 ? t.parts.length : a + .5) + e * 1e-4, i.peek.setFromMatrix(o), i.peek.visible = n.visible, i.peek.alpha = i.opacity * (n.opacity ?? 1) * n.peekOpacity, i.peek.tint = s, i.material && E(i.peek, i.mesh.shader);
+				i.peek.zIndex = (a === void 0 ? t.parts.length : a + .5) + e * 1e-4, i.peek.setFromMatrix(o), i.peek.visible = n.visible, i.peek.alpha = i.opacity * (n.opacity ?? 1) * n.peekOpacity, i.peek.tint = s, i.material && D(i.peek, i.mesh.shader);
 			} else i.peek && (i.peek.visible = !1);
 			if (n.mask) i.clipToId &&= (i.mesh.mask = null, i.erase && (i.erase.mask = null), i.peek && (i.peek.mask = null), void 0), i.clip || (i.clip = new dg(), i.mesh.parent.addChild(i.clip), i.mesh.mask = i.clip, i.erase && (i.erase.mask = i.clip)), i.clip.clear().poly(n.mask.flat()).fill(16777215), i.peek && (i.peek.mask = i.clip);
 			else if (i.clip &&= (i.mesh.mask = null, i.erase && (i.erase.mask = null), i.peek && (i.peek.mask = null), i.clip.destroy(), void 0), n.clipTo) {
@@ -16488,7 +16495,7 @@ async function yb(t, n, r) {
 			clear: !0
 		}), s.render();
 	}
-	function O() {
+	function k() {
 		return s.renderer.extract.pixels({
 			target: s.stage,
 			frame: new e(0, 0, n.canvas.width, n.canvas.height)
@@ -16496,8 +16503,8 @@ async function yb(t, n, r) {
 	}
 	return {
 		canvas: s.canvas,
-		update: D,
-		pixels: O,
+		update: O,
+		pixels: k,
 		destroy: S
 	};
 }

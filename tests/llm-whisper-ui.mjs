@@ -107,7 +107,7 @@ test('native observation window, settings recovery, load/title cancellation and 
   queue.push({text:'<think>里面</think><cue>{"expr":"happy","body":"nod","glass":true}</cue><lutie>听见呼唤。</lutie>'});
   await button(card,'保存并原位重试').click();
   await waitForCount(1);
-  assert.deepEqual(await read(),[{input:long,reply:'听见声音。'}]);
+  assert.deepEqual(await read(),[{source:'player',input:long,reply:'听见声音。'}]);
   assert.match(calls[1].path,/\/mock\/new\/v1beta\/models\/echo:generateContent$/);
   assert.equal(JSON.parse(calls[1].body.contents[0].parts[0].text).Yuma,long);
 
@@ -179,7 +179,7 @@ test('native observation window, settings recovery, load/title cancellation and 
   await field.press('Enter');
   await offline.waitForFunction(()=>JSON.parse(localStorage.getItem('lutie.game.core.v3'))?.run.whispersThisSlice?.length===1);
   const local=await offline.evaluate(()=>JSON.parse(localStorage.getItem('lutie.game.core.v3')).run.whispersThisSlice[0]);
-  assert.deepEqual(local,{input:'水'.repeat(28),reply:'……水。'});
+  assert.deepEqual(local,{source:'player',input:'水'.repeat(28),reply:'……水。'});
   assert.deepEqual(attempts,[]);
 });
 

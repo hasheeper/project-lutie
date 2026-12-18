@@ -1,6 +1,6 @@
 # 三层事件导演系统与事件卡库总纲（v2.0 复盘基线）
 
-> **当前状态**　已编译 30 张事件卡，包括 23 张固定事件和 7 张突发事件。其中 21 张固定事件和 1 张突发事件已审定，另有 8 张待终审。
+> **当前状态**　已编译 29 张事件卡，包括 22 张固定事件和 7 张突发事件。其中 20 张固定事件和 1 张突发事件已审定，另有 8 张待终审。
 >
 > **适用范围**　`project-lutie` 作品层（严禁修改 `../koma-stage` 宿主仓与 5 个锁定 `agent-presence` 前端文件）
 >
@@ -69,20 +69,21 @@
 | **C7–8 晚年人工回收旧物伏笔的催泪固定卡（原候选 T5）** | 晚年退潮已有系统的失词、褪色与星图熄灭安静发力，硬塞“重翻旧页念不出词”的固定卡显得刻意按头催泪。 | 砍掉 T5，时光系列收束为 3 张当下轻快共居痕卡（`06 / 15 / 16`）。 |
 | **借角色之口立「以后还会……吗」明牌 Flag** | 连续发问许愿未来会让玩家瞬间出戏，破坏前六年真实松弛的日常呼吸感。 | 全卡零未来许愿句，只写当下好玩实景。 |
 | **外部作品 OC 互串与重口黑深残元素** | 破坏《光与水的孩子》清透温柔的独立世界观调性。 | 严禁引入外部 OC、专属旧地名、血疫/吸血鬼/阴郁猎奇元素。 |
-| **生命系列硬塞魔法使（`Sorcerer`）与单写精灵卡** | 魔法使与露缇生命课题无直接关系；精灵仅保留为诺瓦正史存在，非本作焦点。 | 生命系列聚焦野生水凝体、渔猫地域生态、生命场波线对照、雾光藻与普通海鸟。 |
+| **生命系列硬塞魔法使（`Sorcerer`）与单写精灵卡** | 魔法使与露缇生命课题无直接关系；精灵仅保留为诺瓦正史存在，非本作焦点。 | 生命系列聚焦野生水凝体、渔猫地域生态、雾光藻与普通海鸟。 |
+| **抽象折线记录纸 / 纸面蓝灰波线对比（原 `12-life-waves.md`）** | 脱离具体可感物件，强行用“起伏蓝线 vs 趴底灰线”讲零术语隐喻，实战极易演成电波猜哑谜与鸡汤循环。 | 直接移除，保持每张卡都有直观物理抓手；以太敏锐度由具象现象卡（如 `22-tide-rogue-glow.md` 灭灯自亮）自然承载。 |
 | **深雾海“恐怖异变 / 失序怪物凝体”** | 意象过重、百字说不清画面，且偏惊悚失调。 | 改定为聚焦自然适应高以太水域的水生植物「雾光藻」（`13-mist-glow-algae.md`）。 |
 | **野生水凝体的“有性排卵”或“史莱姆一分为二分裂”** | 违背无性繁殖设定或画面过于廉价模板化。 | 定锚为**纯单亲无性「落囊破壳」**（成年体落绿豆大透明小凝囊沉落石缝，破壳出指甲盖大发光幼体球，Yuma 像养鱼苗一样拿吸管分缸照料）。 |
 | **地球普通重油蛋奶布丁逻辑 / 无脑爱吃人类碳水** | 违背水凝体无人类消化道、靠离子与以太感知的硬核生理。 | 确立双轨喂食：普通重油干硬人类甜食露缇不喜不碰；实验室清澈微矿营养冻为日常最对口正餐；法叶街招牌布丁以**诺伦斯以太软水 + 海藻凝露 + 慢炉薄焦糖露**制就，硬核且充满甜点店向往感。 |
-| **无抓点的白开水日常玩耍 / 日常教学卡** | 与普通房间日常拉不开差距，白占跨周目固定卡名额。 | 直接转化为高含金量**王牌信物事件**（玩耍绑 `lamp-prism` 七色小棱镜，教学绑 `picture-leaf` 折页绘本）。 |
+| **无抓点的白开水日常玩耍 / 日常教学卡** | 与普通房间日常拉不开差距，白占跨周目固定卡名额。 | 直接转化为高含金量**王牌信物事件**（玩耍绑 `lamp-prism` 切面小棱镜，教学绑 `picture-leaf` 折页绘本）。 |
 | **用 `soilGene` 推导性格 / 放权 GM 自由文本篡改人设** | `soilGene` 实为场地足迹权重（`40%` 场地 + `60%` 父母星），测不出互动态度；GM 自由改人设写崩一条即毁全周目。 | 淘汰 `soilGene` 性格推导；GM 仅在作者预设枚举里做复盘判断并维护中性事实小本本。 |
 
 ---
 
-## 四、 当前事件卡库全景盘点（共 30 张：23 固定 + 7 突发）
+## 四、 当前事件卡库全景盘点（共 29 张：22 固定 + 7 突发）
 
-### 1. 固定事件库 `events/fixed/`（23 张）
+### 1. 固定事件库 `events/fixed/`（22 张）
 
-#### 第一大类 · 生命 & 原生种族（8 张 · ✅ 已审定落地）
+#### 第一大类 · 生命 & 原生种族（7 张 · ✅ 已审定落地）
 | 文件 | ID / 标题 | 房间 / 年份 | 条件 / 自动点亮 | 定位 |
 | :--- | :--- | :--- | :--- | :--- |
 | [01-wild-gel-contrast.md](../../events/fixed/01-wild-gel-contrast.md) | `fixed-wild-gel-contrast` · 培育柱里的远亲 | `support` · `C2–3` | `water` / `nova/wild-umbragel` | 野生同源初对照 |
@@ -90,7 +91,6 @@
 | [09-wild-gel-chorus.md](../../events/fixed/09-wild-gel-chorus.md) | `fixed-wild-gel-chorus` · 跟着水柱一起亮 | `support` · `C3–5` | `light` / `nova/wild-umbragel` | 双柱群体微光同步节拍 |
 | [10-wild-gel-reset.md](../../events/fixed/10-wild-gel-reset.md) | `fixed-wild-gel-reset` · 缩回柱底的小光球 | `support` · `C4–6` | `nova/wild-umbragel, nova/wild-umbragel-cycle` | 野生 5–6 年自然回缩周期（物理拆篇） |
 | [11-felinid-mechanic.md](../../events/fixed/11-felinid-mechanic.md) | `fixed-felinid-mechanic` · 带摇铃的渔猫技工 | `wetdeck, support` · `C3–5` | `nova/felinid, nova/arcadia` | NPC `felinid` 外乡涉水技工 + 地域生态 |
-| [12-life-waves.md](../../events/fixed/12-life-waves.md) | `fixed-life-waves` · 两条起伏的波线 | `office` · `C3–5` | `nova/uelfs, nova/ether-basics` | 零术语呈现露缇敏锐 vs 人类沉稳波线 |
 | [13-mist-glow-algae.md](../../events/fixed/13-mist-glow-algae.md) | `fixed-mist-glow-algae` · 瓶里的雾光藻 | `support, office` · `C4–6` | `mist, tide` / `nova/mist-sea-flora, norrens/mist-sea` | 深雾海高以太植物的自然适应 |
 | [14-coastal-seabird.md](../../events/fixed/14-coastal-seabird.md) | `fixed-coastal-seabird` · 窗台抖水的普通海鸟 | `living, bedroom` · `C2–5` | `nova/ether-basics` | 寻常陆海鸟类与以太生命对照 |
 
@@ -108,7 +108,7 @@
 | [17-unnoticed-scuff.md](../../events/fixed/17-unnoticed-scuff.md) | `fixed-unnoticed-scuff` · 没发觉的小白痕 | `wetdeck, office` · `C2–5` | `touch` | 例行检查：无痛觉小白痕 + 掌心捂暖玻棒 |
 | [18-two-dinners.md](../../events/fixed/18-two-dinners.md) | `fixed-two-dinners` · 同桌的两份晚餐 | `dining` · `C2–5` | `habitat/diet-taste` | 人类热食 × 实验室清澈营养冻跨物种对照 |
 | [03-faye-street-amber.md](../../events/fixed/03-faye-street-amber.md) | `fixed-faye-street-amber` · 法叶街的甜食纸袋 | `dining` · `C2–6` | `caramel-cup` / `norrens/faye-sweets, habitat/diet-taste` | 诺伦斯软水凝露焦糖布丁与甜点店向往感 |
-| [19-prism-light-play.md](../../events/fixed/19-prism-light-play.md) | `fixed-prism-light-play` · 七色小棱镜与捉光游戏 | `living, bedroom` · `C2–6` | `lamp-prism` | 日常玩耍转信物：眼斑捕捉流动七色彩块 |
+| [19-prism-light-play.md](../../events/fixed/19-prism-light-play.md) | `fixed-prism-light-play` · 切面小棱镜与捉光游戏 | `living, bedroom` · `C2–6` | `lamp-prism` | 日常玩耍转信物：眼斑捕捉连续游走的冷暖彩晕与掌背捉光 |
 | [20-painter-picture-leaf.md](../../events/fixed/20-painter-picture-leaf.md) | `fixed-painter-picture-leaf` · 折页绘本里的远方白雪 | `living, bedroom` · `C2–6` | `picture-leaf` / `nova/nova-geography-craft` | 日常教学转信物：手绘折页推开诺瓦画卷 |
 | [21-mist-window-canvas.md](../../events/fixed/21-mist-window-canvas.md) | `fixed-mist-window-canvas` · 雾玻璃上的透明画板 | `living, bedroom, dining` · `C2–6` | `air: [mist]` | 润雾工况：雾窗划缝画画 + 岸上久玩不发紧 |
 | [22-tide-rogue-glow.md](../../events/fixed/22-tide-rogue-glow.md) | `fixed-tide-rogue-glow` · 被水流带跑偏的微光 | `pool, wetdeck, living` · `C2–6` | `air: [tide]` / `nova/ether-basics` | 潮涌工况：灭灯自亮 + 伞盖微光被节拍带跑偏 |

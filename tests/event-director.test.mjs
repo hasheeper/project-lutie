@@ -179,7 +179,6 @@ test('life & native species event series cards compile cleanly with Writer premi
     'fixed-wild-gel-chorus',
     'fixed-wild-gel-reset',
     'fixed-felinid-mechanic',
-    'fixed-life-waves',
     'fixed-mist-glow-algae',
     'fixed-coastal-seabird',
   ];

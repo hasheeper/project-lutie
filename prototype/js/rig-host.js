@@ -413,7 +413,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
       live.trigger('tap', pt ? { x: pt.x, y: pt.y, ripple: false } : { ripple: false });
     } catch (error) {
       console.warn('Koma Live', error);
-      dispose();
+      live.pause();
     }
   }
 
@@ -439,8 +439,8 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
       layerResolutionScale: 0.75,
       errorPolicy: 'pause',
       onError: (error) => {
+        // Keep the current stage and subscriptions. A later pose or scene can resume it.
         console.warn('Koma Live', error);
-        dispose();
       },
     });
     if (disposed) {

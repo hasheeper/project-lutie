@@ -107,7 +107,7 @@ const STOCK: Record<Destination, Record<OutingMode, Token[]>> = {
     solo: [
       stock('caramel-cup', '法叶街的焦糖布丁', 'taste', 'dining', 'water', 'pudding'),
       stock('silver-spoon', '甜食铺的小银勺', 'touch', 'dining', 'touch', 'spoon'),
-      stock('lamp-prism', '橱窗的七色小棱镜', 'light', 'living', 'light', 'prism'),
+      stock('lamp-prism', '橱窗的切面小棱镜', 'light', 'living', 'light', 'prism'),
     ],
     carry: [
       stock('picture-leaf', '街边画家的折页绘本', 'touch', 'living', 'name', 'book'),
@@ -140,7 +140,7 @@ const STOCK: Record<Destination, Record<OutingMode, Token[]>> = {
 const sensory: Record<string, string> = {
   'caramel-cup':'浅杯里琥珀色的一层，轻碰就晃，有微甜的焦香',
   'silver-spoon':'细柄末端凹下去，凉凉的表面盛着一小片光',
-  'lamp-prism':'透明硬片转动时，亮斑散成几种颜色',
+  'lamp-prism':'透明硬片转动时，墙角泛出游走的冷暖彩晕',
   'picture-leaf':'薄片一层叠一层，展开时露出一块块颜色',
   'market-bell':'垂着的小金属壳一动便发出清脆的短音',
   'sand-glass':'半透明的淡色碎片，边缘摸起来很圆滑',
@@ -155,7 +155,7 @@ const sensory: Record<string, string> = {
   'field-scope':'圆片边缘冰凉，透过去看，远处的亮点大了些',
 };
 const itemAliases: Record<string, string[]> = {
-  'caramel-cup':['焦糖布丁'], 'silver-spoon':['银勺','小勺'], 'lamp-prism':['七色小棱镜'],
+  'caramel-cup':['焦糖布丁'], 'silver-spoon':['银勺','小勺'], 'lamp-prism':['切面小棱镜','小棱镜','七色小棱镜'],
   'picture-leaf':['折页绘本'], 'market-bell':['铜铃'], 'sand-glass':['碎玻璃'], 'shell-chime':['贝壳风铃'],
   'tide-mirror':['水镜'], 'ether-sand':['以太砂'], 'ocean-shell':['深湾螺'], 'mimic-sample':['拟态样片'],
   'clock-key':['黄铜钥匙'], 'sample-slide':['样本玻片'], 'twin-sample':['双生样本'], 'field-scope':['观天镜片'],
