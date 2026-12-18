@@ -135,6 +135,7 @@ test('standalone .koma-app boots offline via --app only, loads all runtime asset
   let lastIdentity = null;
   let whisperDelayMs = 0;
   let holdNextWhisper = null;
+  const greeting = Promise.withResolvers();
   let expectedStaleRequestId = null;
   let staleRequestRejected = false;
 
@@ -157,6 +158,7 @@ test('standalone .koma-app boots offline via --app only, loads all runtime asset
           mountEpoch: body.mountEpoch,
         };
       }
+      if (body?.action === 'greetWhisper') await greeting.promise;
       if (body?.action === 'whisper') {
         whisperCommands.push({
           input: body.payload?.input,
@@ -264,6 +266,29 @@ test('standalone .koma-app boots offline via --app only, loads all runtime asset
     'Local BGM track should load from references/audio/music/',
   );
 
+  // Interrupt locally while the same host mount still owns an accepted greeting.
+  const greetRequest = page.waitForRequest(r => r.url().endsWith('/api/command') &&
+    r.method()==='POST' && r.postDataJSON()?.action==='greetWhisper');
+  await frame.evaluate(()=>{window.greeting=Lutie.requestProactiveWhisper('season',{force:true});});
+  const original = (await greetRequest).postDataJSON();
+  await frame.locator('#whisperDock').click();
+  await frame.locator('#whisperInput').waitFor({state:'visible'});
+  assert.equal(await frame.evaluate(()=>window.greeting),false);
+  await frame.locator('#whisperInput').press('Escape');
+  await frame.locator('#whisperInput').waitFor({state:'hidden'});
+  const received=page.waitForResponse(r=>r.url().endsWith('/api/command') &&
+    r.request().postDataJSON()?.clientRequestId===original.clientRequestId);
+  greeting.resolve();
+  const {receipt}=await (await received).json();
+  assert.ok(receipt.floorId);
+  assert.equal(receipt.facts.eventOrigin,'season');
+  const greeted=await readHostView();
+  assert.equal(greeted.mountEpoch,original.mountEpoch);
+  assert.equal(greeted.checkpointId,receipt.checkpointId);
+  assert.equal(greeted.view.chamber.whispersThisSlice[0].source,'season');
+  await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  assert.equal(await frame.locator('#dialog').getAttribute('data-whisper'),'idle');
+
   // 3. Continuous 3-whisper queue: FIFO, latest checkpoint per dequeue, zero HEAD_STALE, reload persistence.
   whisperDelayMs = 220;
   const lines = [
@@ -292,11 +317,12 @@ test('standalone .koma-app boots offline via --app only, loads all runtime asset
   let view;
   while (Date.now() < deadline) {
     view = await readHostView();
-    if ((view.view?.chamber?.whispersThisSlice?.length ?? 0) === 3) break;
+    if ((view.view?.chamber?.whispersThisSlice?.length ?? 0) === 4) break;
     await page.waitForTimeout(150);
   }
-  assert.equal(view.view.chamber.whispersThisSlice.length, 3, 'All 3 queued whispers should commit');
-  assert.deepEqual(view.view.chamber.whispersThisSlice.map(w => w.input), lines);
+  assert.equal(view.view.chamber.whispersThisSlice.length, 4, 'Greeting and all 3 queued whispers should commit');
+  assert.equal(whisperCommands[0].expectedCheckpointId, receipt.checkpointId);
+  assert.deepEqual(view.view.chamber.whispersThisSlice.filter(w=>w.source==='player').map(w => w.input), lines);
   assert.equal(whisperCommands.length, 3, 'Exactly 3 whisper commands should be dispatched');
   assert.equal(
     new Set(whisperCommands.map(c => c.expectedCheckpointId)).size,
@@ -347,7 +373,7 @@ test('standalone .koma-app boots offline via --app only, loads all runtime asset
     }, { timeout: 15_000 });
   }
   const afterReload = await readHostView();
-  assert.deepEqual(afterReload.view.chamber.whispersThisSlice.map(w => w.input), lines);
+  assert.deepEqual(afterReload.view.chamber.whispersThisSlice.filter(w=>w.source==='player').map(w => w.input), lines);
 
   // 4. Mount switch / session reset clears pending whisper queue and aborts in-flight whisper.
   const arrived = Promise.withResolvers();

@@ -1,13 +1,13 @@
 # 《光与水的孩子 · Lutie》面向 Koma Stage 的 Hosted 适配方案（v2.1 · 0.5.0 基线）
 
-> **当前基线**（2026-12-11，`6ac4270`）：Lutie Manifest `release` **0.5.0**，共享协议 `@koma/protocol` **0.5.7**。餐厨单房间主代理、单激活子区、原生 `sequence[]` 预设、三本 Markdown 世界书、休止建议权双模型共振与事后分幕结算均已落码；剩余工程（启动器大厅、独立发行包、FIFO 低语前端解锁、Cycle 7–8 晚年与终局、分幕检索与真折叠）统一追踪在 [双仓集成路线图](integration-roadmap.md)。  
+> **2026-12-18** · Lutie Manifest `release` 为 **0.5.0**，共享协议为 **0.5.15**。七房间、外出、退潮、终局、继承、大厅与独立发行包已接入。[双仓集成路线图](integration-roadmap.md)
 > **通用上游规范（隔壁 `koma-stage` 仓库）**：[设计哲学与交互宪章](../../../koma-stage/docs/design-philosophy.md) · [核心架构总纲](../../../koma-stage/docs/architecture.md) · [工作台前端规范](../../../koma-stage/docs/workbench-ui-spec.md)  
 > **本作配套设计**：[游戏全案总纲 v3.0](../design/游戏全案设计总纲（v3.0）.md) · [叙事驱动概念生态](../design/llm-narrative-concept-ecology.md) · [提示词结构与方法论](../design/lutie-prompt-craft.md) · [世界书编辑说明](../../lorebooks/README.md)
 
 > [!IMPORTANT]
 > **在露缇身上，宪章四纲与工程红线：**
 > 1. **引擎守物理，导演交作业，写手只写戏**：`src/game/` 守住星图、灵感、信物与退潮定律；主区 GM 按 [SKILL.md](../../src/koma-app/SKILL.md) 翻星辰记忆、点亮世界书并追加场记；Writer 只在洗净的感官切片与三本世界书里写水、光和她。
-> 2. **弹性串行 + 玩家握死落槌权**：进餐厨开场与自由回应走 `agent`，预选项与低语走 `direct_writer`；废除后台异步抢拍与强行关门，由休止建议权（经 GM 的轮次须 `gmSuggestClose && suggestClose` 双模型共振）浮起微光书签，玩家点击离场才杀青。
+> 2. **玩家确认离场**。开场和自由输入走 GM，固定选项默认直达 Writer，场内全量串行时也经 GM。自由输入中的告别可触发建议。经 GM 的轮次须同时满足 `gmSuggestClose` 和 `suggestClose`，直达轮只看 Writer。玩家点合书或读取旧档中已确认的动作才执行 `close`。
 > 3. **一整场戏 = 唯一连贯子区，散场事后分幕**：推门进餐厨开启唯一 `zone`，离场后由主区 GM 俯瞰整场楼层提交 `episodes[]` 分幕结算，总量经 `cognition-guard` 守门钳位。
 > 4. **零破坏红线**：零重写深海观察舱前端、零回归纯离线 0 网络基线、**严禁触碰 5 个锁定文件**（`agent-presence.js`、`agent-presence-preview.js`、`presence-orb.js`、`agent-presence.css`、`agent-presence-smoke.mjs`）、运行时零 `backdrop-filter: blur()`。
 
@@ -21,7 +21,7 @@
 - **Hosted（Koma Stage 宿主模式）**：
   1. 启动时检测 `?hosted=1`，跳过预览参数分流，在创建本地 `GameStore` 前经 [bridge-client.ts](../../src/hosted/bridge-client.ts) 完成 `hello → init → ready` 握手并绑定唯一 `MessagePort`；
   2. 宿主独占完整 `GameV3`（`run + profile`）与检查点恢复，禁用带 `mergeProfile` 的本地 `restore()`；`iframe` 仅接收版本化只读投影视图；
-  3. `init.capabilities` 关闭游戏内留影簿与 AI 设置页（`manualSaves: false`、`aiSettings: false`），音量、字体与视觉偏好留在界面；序章状态与低语均改走宿主命令端口；
+  3. `manualSaves: true` 开启六个手动槽，大厅和游戏内留影簿共享检查点，读历史点时分叉。宿主管理模型，`aiSettings: false`，音量、字体与视觉偏好在作品端保存。
   4. 标题与周期生命周期动作映射为 `continue`、`newObservation`、`resetRun`（工作台触发，分叉回本轮起点）、`nextRun`（携带 `coreIds` 进入下周目）。
 
 ### 2. 工作台快捷键与焦点恢复
@@ -38,7 +38,7 @@
 | **共享确定性引擎** | `src/game/**` + 纯解析 [codec.ts](../../src/llm/codec.ts)（共 36 个无 DOM ESM） | 静态页、Vite 发行页与包内服务端共享同一编译字节，列入 Manifest `entries.shared` 逐文件验哈希 |
 | **守门与投影器** | [cognition-guard.ts](../../src/llm/cognition-guard.ts)、[gm-tools.ts](../../src/llm/gm-tools.ts)、[context.ts](../../src/llm/context.ts) | Tool 参数守门、查阅工具与 Writer 受限视角投影（禁 `fallback-rendered` 泄漏未脱敏原文） |
 | **预设与世界书** | [text-pipeline.ts](../../src/koma-app/text-pipeline.ts)、[preset.ts](../../src/llm/preset.ts)、[prompts.ts](../../src/llm/prompts.ts)、[lorebooks.ts](../../src/koma-app/lorebooks.ts)、[lorebooks/](../../lorebooks/README.md) | 原生 `sequence[]`、双轨纯数据规则与三本 Markdown 世界书目录 |
-| **前端桥与观察舱** | [bridge-client.ts](../../src/hosted/bridge-client.ts)、[hosted-flow.js](../../prototype/js/hosted-flow.js)、`prototype/**`、Koma Rig、音频与 5 个锁定文件 | Hosted 桥接与全视口实机 Surface（独立发行包全资源打包列入剩余工程） |
+| **前端桥与观察舱** | [bridge-client.ts](../../src/hosted/bridge-client.ts)、[hosted-flow.js](../../prototype/js/hosted-flow.js)、`prototype/**`、Koma Rig、音频与 5 个锁定文件 | Hosted 桥接与全视口实机 Surface（发行包包含静态资源与 Live 运行时） |
 | **旧自研编排胶水** | `season-flow.js`、`star-words.js`、`gm-agent.ts`、`error-gate.ts` | 仅保留供 Standalone 运行，Hosted 彻底绕开，禁止将过程步骤搬入 `director.ts` |
 
 ---
@@ -68,16 +68,23 @@
 | **辅书《诺伦斯风物与信物志》**（`norrens`） | `地域风物／诺伦斯沿岸`、`浅滩与午市`、`迷雾海`（`activation: gm`）、`身边的东西` | 地域通识常驻，具体风物按条件或 GM 调用 `activate_lore_entry` 点亮；在场物件未认识时只写感官外观，已认识后才可写名称与已知来历。 |
 | **辅书《实时记忆与认知边界》**（`memory`） | `共同经历`、`这一季的低语`、`想起的词`、`相连的印象`、`退潮后的失词` | 通过 `sourceField` 绑定 Writer 公开投影字段；正向叙述遮蔽失词，失词边界仅在非空时输出明确回避句，为空时发送 0 字。 |
 
-### 4. 餐厨车道、休止建议权与事后分幕结算
+### 4. 场内车道、休止建议权与事后分幕结算
 
 | 作品入口（[director.ts](../../src/koma-app/director.ts)） | 车道 | 职责与交付 |
 | --- | --- | --- |
-| 进餐厨入场 / 翻页 / 合书杀青 | `reducer` | 入场扣消耗并开启唯一 `zone`；翻页仅改内存游标不增检查点；合书杀青触发事后结算 |
-| `openDining`（餐厨开场） | `agent` · `stopAfter: 'run_writer'` · `maxSteps: 4` | GM 查阅星图/留影、按需点亮世界书与加场记，交回首轮完整多幕 |
-| `respondDining`（自由回应） | 同上 | GM 审阅玩家输入、按需追加场记/世界书并放行 Writer，可独立暗标 `gmSuggestClose`；与 Writer `suggestClose` 共振才亮书签 |
-| `respondDining`（固定选项） / `whisper` | `direct_writer` | 0 推理往返直通 Writer（低语优先 `fast ?? writer`）；选项轮采用 Writer `suggestClose` 判定书签 |
-| `commit_scene_settlement`（散场分幕） | `agent` · `stopAfter: 'commit_scene_settlement'` | 俯瞰整场楼层输出总览与 1～N 个分事件 `episodes[]`（起止轮次由 [inspector.ts](../../src/koma-app/inspector.ts) 确定性缝合）及整场守门结果，支持末页确认与后台结算任意先到 |
-| `finishDiningSeason`（季末演化） | `agent` · `stopAfter: 'advance_season'` | 依据本季增量裁定升职、酝酿、备忘与 `inspirationDelta`，确认收季后执行 `advanceSlice()`（第 42 切面进 `summary`） |
+| 入场 / 翻页 / 末页确认 | `reducer` | 入场扣消耗并开启唯一 `zone`；翻页仅改内存游标不增检查点；末页确认与后台提交汇合 |
+| `openScene`（场内开场） | `agent` · `stopAfter: 'run_writer'` · `maxSteps: 4` | GM 查阅星图/留影、按需点亮世界书与加场记，交回首轮完整多幕 |
+| `respondScene`（自由回应） | 同上 | GM 审阅玩家输入、按需追加场记/世界书并放行 Writer，可独立暗标 `gmSuggestClose`；与 Writer `suggestClose` 共振才亮书签 |
+| `respondScene`（固定选项和显式合书） | 弹性直达，全量经 GM | 场内对话调度控制固定选项与合书，合书使用独立的 `closeScene` Mock。 |
+| `whisper`、`greetWhisper` | `direct_writer` | 低语使用 `whisper_writer`，通常由 Writer 执行。驻留温习显式使用 `fast`，未绑定时沿用 Writer。 |
+| `commit_scene_settlement`（散场分幕） | `agent` · `stopAfter: 'commit_scene_settlement'` | 俯瞰整场楼层输出总览与 1～N 个分事件 `episodes[]`（起止轮次由 [scene-settlement.ts](../../src/koma-app/scene-settlement.ts) 调用 `partitionEpisodes` 整理，Server 校验轮次与实际楼层）及整场守门结果，支持末页确认与后台结算任意先到 |
+| `finishSceneSeason`（季末演化） | `agent` · `stopAfter: 'advance_season'` | 依据本季增量裁定升职、酝酿、备忘与 `inspirationDelta`，确认收季后执行 `advanceSlice()`（第 42 切面进 `summary`） |
+
+**观察窗。** 开季、独行归来、场后余韵通过 `facts.eventOrigin` 保存作品事件。贴窗驻留保留 `gesture`，手输保留 `free_text`。问候占用对应时机，提交低语记忆、楼层和检查点；陪伴按显式 `source` 计分，旧档在读入时迁移。打开输入框中止播放等待后，宿主已提交的状态仍同步。后续输入在出队时绑定最新检查点。[客户端](../../src/hosted/bridge-client.ts) · [问候与计分](../../src/game/engine-v3.ts)
+
+**随身信物。** 玩家选中的具体实例是本场事实。Yuma 可说出名字，露缇未认识前只按感官回应。该实例从可调焦路径中排除，强送 `suppress` 返回 `accepted:false` 和目标路径。普通在场物仍可按候选调焦。[状态投影](../../src/llm/state-vfs.ts) · [真实报文测试](../../../koma-stage/tests/working-memory.test.ts)
+
+**协议交接。** `@koma/protocol/surface` 管理端口、代际、命令、回执、订阅、留影簿与焦点。Lutie 保留视图解码、HUD 差分、超时、FIFO、演出打断和偏好。子区状态函数来自 `@koma/protocol/zone`。场景交付 `facts.zone`、`closes`、`settlement` 和 `recap`，旧 `result` 保留给已有消费者。执行条件由作品 `apply` 校验，词典只控制显示。
 
 ---
 

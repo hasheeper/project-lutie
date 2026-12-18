@@ -115,7 +115,7 @@ export function settingsPages(host: SystemHost) {
       level('文字速度','pace','pace',0), toggle('自动推进','pace','autoAdvance',['关闭','开启']),
       level('停留时长','clock','dwell',1,v => [(1+v*5).toFixed(1),'S']), toggle('界面字号','size','largeFont',['标准','放大']),
       toggle('季度过场','clock','shortSeason',['完整','精简']),
-      toggle('导演调度','crystal','fullSerial',['弹性串行','全量串行'])] }] },
+      toggle('场内对话调度','crystal','fullSerial',['弹性串行','全量串行'])] }] },
     { zh:'AI 接入', en:'AI', sections:[] },
   ];
   return { pages:host.capabilities?.aiSettings === false ? pages.filter(page=>page.en !== 'AI') : pages, syncFullscreen, resumeFullscreen };

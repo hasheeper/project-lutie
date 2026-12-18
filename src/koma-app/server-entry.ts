@@ -1,5 +1,6 @@
 export { modelSamples } from './model-samples.ts'
 export { inspector } from './inspector.ts'
+import { activateLore, addNote, enterZone, advanceZone, leaveZone } from '@koma/protocol/zone'
 import { describePlayer, settlementDeltas } from './inspector.ts'
 import { guardSceneDelivery } from './scene-settlement.ts'
 import { metadata,slotIds } from '../browser/store-v3.ts'
@@ -156,15 +157,12 @@ export const extension = defineKomaApp<State>({
     if (action === 'activateLoreEntry') {
       const ref=loreRef.parse(prepared)
       if (!s.zone) throw Error('本场没有此导演词条')
-      const active=s.zone.activeLore ?? []
-      if(active.some(e=>e.bookId===ref.bookId && e.entryId===ref.entryId)) return {state:s,result:null}
-      return {state:{...s,zone:{...s.zone,activeLore:[...active,{...ref,turn:s.zone.zoneTurn+1}]}},result:null}
+      return {state:{...s,zone:activateLore(s.zone,ref)},result:null}
     }
     if (action === 'appendZoneNote') {
       const text = z.string().trim().min(1).parse(prepared)
       if (!s.zone) throw Error('场记需要激活的场景')
-      const note = {turn: s.zone.zoneTurn + 1, text}
-      return {state: {...s, zone: {...s.zone, injections:[...s.zone.injections, note]}}, result:null}
+      return {state: {...s, zone:addNote(s.zone,text)}, result:null}
     }
     const local=action==='finishSceneNotesLocally'
     const localOpening=local && !!s.game.run.pendingEnding
@@ -226,9 +224,9 @@ export const extension = defineKomaApp<State>({
       const response=action==='whisper' || action==='greetWhisper' ? whisperCombinedText(whisperReplySchema.parse(prepared)) : undefined
       let zone = s.zone
       if (entering && floorId && title) {
-        zone = {zoneId:floorId, title, zoneTurn:0, injections:[]}
+        zone = enterZone(floorId,title)
       } else if (zone && (opening || responseTurn || localOpening)) {
-        zone = {...zone, zoneTurn:zone.zoneTurn + 1}
+        zone = advanceZone(zone)
       } else if (next.run.phase !== 'theatre' && next.run.phase !== 'prelude') {
         zone = null
       }
@@ -259,15 +257,24 @@ export const extension = defineKomaApp<State>({
         ...(action === 'commit_scene_settlement' && !finished && {awaitingConfirmation:true}),
         ...(finished && action === 'completeScene' && floorId && {settlementFloorId:floorId}),
       } : action==='whisper' || action==='greetWhisper' ? {reply:prepared!} : localClose ? {closingDecisionId:turn!.closingDecisionId!} : null
-      return {state:{...s,game:next,...(zone !== undefined && {zone:leaving ? null : zone})},result,
+      const exit = zone && leaving ? leaveZone(zone) : undefined
+      const ref = zone && (entering || opening || responseTurn || localOpening) ?
+        exit?.reference ?? {...zoneRef.parse(zone),phase:entering ? 'enter' as const : 'turn' as const} : undefined
+      const side = local ? 'local' : action===settlement.confirm ? 'confirm' : 'submit'
+      return {state:{...s,game:next,...(zone !== undefined && {zone:exit ? exit.state : zone})},result,
+        facts:{
+          ...(ref && {zone:ref}),
+          ...(leaving && {closes:localOpening ? localEndingId(s) : turn!.closingDecisionId!}),
+          ...(joined && {settlement:{decisionId:decision.parse(payload).decisionId,side,pending:!finished}}),
+          ...(greeting && greeting !== 'hover_glass' && {eventOrigin:greeting}),
+          ...(recap && {recap}),
+        },
         sceneJoined:joined && finished,
         source:season ? 'season' : finished && ending ? 'run' : finished ? 'scene' : 'action',
         ...(episodes.length && {episodes}),
         display:{label:local?'本地手记':localClose?'本地收尾':season?'季末总结':labels[action],
           ...(localClose && {summary:sceneSelection(turn?.script,turn?.choice)?.then?.map(beat=>beat.text)}),
-          ...(zone && (responseTurn || entering || opening || localOpening) && {zone:zoneRef.parse(zone)}),
           ...(season && {featured:true}),
-          ...(greeting && greeting !== 'hover_glass' && {eventOrigin:greeting}),
           ...(displayText && {text:displayText}),...(response && {response})}}
     }
     if(action==='retrySceneNotes' && s.game.run.turn?.journalRequested) return {state:s,result:null,kind:'read'}

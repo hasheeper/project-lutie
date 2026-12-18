@@ -1,10 +1,45 @@
 # Koma Stage × Lutie 职责边界收口评估与验收方案
 
-2026-12-18 · 评估稿 · 依据 [12 月 17 日职责边界调查第七节](koma-stage-lutie-boundary-audit-2026-12-17.md#七建议的收口顺序) 与 [双仓集成路线图](integration-roadmap.md)
+2026-12-18 · 实施与验收记录 · 依据 [12 月 17 日职责边界调查第七节](koma-stage-lutie-boundary-audit-2026-12-17.md#七建议的收口顺序) 与 [双仓集成路线图](integration-roadmap.md)
+
+## 本次交付
+
+双仓绿灯基线已推送并复核远端 `main`。Stage 为 `508e4cf232ee11becb1af65b3037efc484233890`，Lutie 为 `b64daf992a4f818a55d1dfead7ba91f622917d04`。基线通过 Stage 109 项、Lutie 295 项、两仓构建、类型、包检查与浏览器全链。随后 Stage `895caa7` 发布本地协议包 `0.5.15`。Lutie 在本次记录所在提交接入该包，Manifest 保留作品版本 `0.5.0`。
+
+**本次实际边界**。Server 根据动作声明分配楼层、校验子区转移、绑定决定和汇合来源。新记录使用结构化事实，旧记录由读取器适配。工作台消费冻结的玩家描述、事件来源、旁白角色和服务端操作能力。Lutie 使用通用端口与子区辅助，保留六槽存档的交互、演出、回复队列、视角投影和认知守门。[Server](../../../koma-stage/packages/server/src/scene-facts.ts) · [Surface](../../../koma-stage/packages/protocol/src/surface.ts) · [子区操作](../../../koma-stage/packages/protocol/src/zone.ts) · [作品适配](lutie-adapter.md)
+
+**Koma Live**。源仓本地提交 `9835851`。多层同时从密集网格切回四边形并切换着色时，Pixi 对同组部分网格沿用旧批处理状态，导致 `updateElement` 访问空批次。修复在顶点或索引数量改变时刷新主网格和共享几何的代理。独立最小复现覆盖切换帧和恢复帧，`npm run test:live` 通过 8/8。Lutie 在运行时暂停后保留画面，正常巡游把 Live 异常记为失败。最终巡游经凝润 100、77、44、11 回池，继续走完卧室、湿甲板、客厅、支援室和办公室。源码运行时、作品内置目录、重打包目录的 10 个文件逐一匹配。[渲染源码](../../../layer-rig/packages/rig-renderer/src/character.ts) · [回归场景](../../../layer-rig/tests/koma-live.browser.mjs) · [巡游](../../../koma-stage/tests/rooms-ui.ts)
+
+### 最终门禁
+
+环境为 Node 26.8.2、pnpm 11.25.0、Playwright 1.62.1、Chromium 151.0.7922.34。子区专项使用 Edge。浏览器链采用项目默认 Mock。实配供应商 `test:dining-live` 属独立专项，本轮未执行。
+
+| 项目 | 实际结果 |
+| --- | --- |
+| Stage 独立目录 | 仅复制 Stage 源文件，离线冻结安装依赖。构建、类型、`pnpm test:core` 15 文件 74/74、`pnpm test:browser:core` 两次大厅启动、显式包路径发行扫描 3,895 文件通过。 |
+| Stage 真实作品与全量 | `pnpm test:integration` 12 文件 45/45，`pnpm test` 27 文件 119/119。检查点、归因、场内分叉、重演、撤回、Lens、旧记录和确认顺序通过。 |
+| Lutie 本体与发行包 | `npm run build` 重打 `dist-koma/lutie.koma-app`。`npm test` 295/295，`npm run verify:package` 断外网 1/1，Stage `pnpm verify:release` 4,431 文件通过。 |
+| 浏览器全链 | `pnpm test:browser` 通过法庭、观察舱、星图、模型设置、餐厨、七房、六条外出路线、退潮、四种终局及下一周目。注入离线和陈旧请求的场景按预期恢复。 |
+| 工作台与 Lutie 专项 | `zone-ui`、`scene-recap-ui` 通过，覆盖检查点键盘焦点、原文与采用稿复制、归档差分和窄屏。`npm run smoke` 19/19，公开活动与切挂 2/2，原生低语 1/1，携物 1/1。 |
+
+原 13 份联调测试按第四节逐项审查。世界书挂载改用法庭。SSE 重连、配置与探测、阅读投影、复盘规则等转入独立套件。场次、汇合、Lens、因果与隐藏展示由同一法庭补充契约验证，保留真实作品专属断言。退潮、终局、下一周目继续跑完整作品。独立入口及复现命令见 [Stage README](../../../koma-stage/README.md)。
+
+重打协议包与 Lutie 本地依赖逐字节一致。五个外观锁定文件相对 `e63395b` 的内容逐字节一致。PSD 留在工作区，发行包无 PSD。以下为 SHA-256。
+
+| 文件 | 摘要 |
+| --- | --- |
+| 协议包 `0.5.15` | `b989be6b3e2275043537785e39381a5757822def0b59f9105bf655a20ac6b765` |
+| Lutie Manifest | `5f28b9448f9eb3857a484b1f2e681dcc93f92b9f2a905b9d72089595497f6960` |
+| 作品服务入口 | `e6525e1c7d0b641f81d2a7f530800779bfababfde5808875aed408efaa9f4707` |
+| Live `player.js` | `0b737f9a89caeedc17943e3e8e6cd647458081913bbe88e4a3c23edfec9b928a` |
+
+## 实施前的评估与分工
+
+以下六节记录动工之前的工作区、故障和计划。最终状态见上方门禁。
 
 **建议在 Stage 增加 1 个独立小作品，逐项审查 13 个依赖 Lutie 的测试文件。** 其中 1 个文件整体换夹具，9 个文件按断言拆分，3 个文件保留真实作品长流程。Stage 可以独立证明通用契约，Lutie 继续用真实作品包证明旧档、演出与结算能衔接。文件归属按断言依赖决定，现有跨仓联调可继续由 Stage 发起。
 
-**当前全量基线仍缺浏览器通过记录。** 上次七房巡游从餐厨回池时，Koma Live 抛出渲染异常，露缇持续隐藏。优先用当前准备推送的源码重验这一段。若故障重现，先单独修复并复验，再锁定双仓基线，随后依次完成事实边界、第二作品和通用抽取。
+**评估时的基线缺浏览器通过记录。** 上次七房巡游从餐厨回池时，Koma Live 抛出渲染异常，露缇持续隐藏。优先用当前准备推送的源码重验这一段。若故障重现，先单独修复并复验，再锁定双仓基线，随后依次完成事实边界、第二作品和通用抽取。
 
 ## 一、基线能否推送
 

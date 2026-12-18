@@ -1,3 +1,4 @@
+import {suggestClose as maySuggestClose} from '@koma/protocol/zone'
 /// <reference types="node" />
 import {
   z,
@@ -331,6 +332,7 @@ export const director: AgentExtension<WorkState> = {
     }
   },
   sceneLens,
+  prepareLens:lens=>({action:'curateSceneContext',payload:null,prepared:wire(lens)}),
   stateVfs(state,event,call) {
     if (!event) return lutieState(state.game.run,{profile:state.game.profile})
     const {run,scope} = projection(state,event)
@@ -429,7 +431,7 @@ export const director: AgentExtension<WorkState> = {
     }
     let text: string
     let lookback = false
-    let viaGM = mode === 'opening'
+    const lane = director.dispatch(s,event).lane
     const stage = endingSheet(s.game)
     const pending = run.pendingEnding
     if (event.action === 'openEnding' && mode === 'opening' && pending && stage && sceneBrief) {
@@ -444,7 +446,6 @@ export const director: AgentExtension<WorkState> = {
         : '玩家仍在互动，导演只能委派 continue 并给出休止建议')
       text = choice.freeText ? choice.text : sceneDialogueText(run,choice.text)
       lookback = choice.lookback === true
-      viaGM = choice.freeText === true || choice.fullSerial === true
     } else return invalid()
     const turn = pending && stage ? endingTurn(run,stage,pending.choice,pending.createdAt) : run.turn
     const projected = lookback ? {...run,caseRecalled:true} : sceneBrief && turn ? { ...run, turn: { ...turn, sceneBrief } } : run
@@ -464,7 +465,7 @@ export const director: AgentExtension<WorkState> = {
 
       decode(raw) {
         const reply = parsePresentation(raw, mode, hasObservationGlass(projected))
-        const suggestClose = reply.kind === 'continue' && reply.suggestClose === true && (!viaGM || gmSuggestClose === true)
+        const suggestClose = reply.kind === 'continue' && maySuggestClose(lane,reply.suggestClose,gmSuggestClose)
         const data =
           mode === 'opening'
             ? { brief: sceneBrief, beats: reply.beats, suggestClose }

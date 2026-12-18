@@ -1,3 +1,4 @@
+import {partitionEpisodes} from '@koma/protocol/zone'
 import { recap, recapEpisode, z } from '@koma/protocol'
 import type { RunV3, SceneEpisode, SceneSettlement } from '../game/core-types.ts'
 import { sceneBeats, sceneSelection } from '../game/scenes-v3.ts'
@@ -70,17 +71,12 @@ export function guardSceneDelivery(run: RunV3, raw: unknown) {
   const beats = sceneBeats(turn.script,sceneSelection(turn.script,turn.choice))
   const decisions = turn.decisions ?? []
   const turns = decisions.length+1
-  const ordered = proposal.episodes.sort((a,b)=>a.startTurn-b.startTurn || a.endTurn-b.endTurn)
-  if (ordered.length>turns || new Set(ordered.map(e=>e.id)).size!==ordered.length)
-    throw Error('分幕编号重复或幕数超过实际轮次')
+  proposal.episodes = partitionEpisodes(proposal.episodes,turns)
   const {settlement, auditLog} = guardSceneSettlement(run,proposal)
   const context = sceneGuardContext(run)
   const episodes: SceneEpisode[] = []
-  let startTurn = 1
-  for (const [i,part] of ordered.entries()) {
-    // Repair the partition before looking up evidence or applying this episode's growth.
-    const remaining = ordered.length-i-1
-    const endTurn = remaining ? Math.max(startTurn,Math.min(turns-remaining,part.endTurn)) : turns
+  for (const part of proposal.episodes) {
+    const {startTurn,endTurn} = part
     const start = startTurn===1 ? 0 : decisions[startTurn-2].afterBeat+1
     const end = endTurn===turns ? beats.length : decisions[endTurn-1].afterBeat+1
     const lines = beats.slice(start,end)
@@ -107,10 +103,7 @@ export function guardSceneDelivery(run: RunV3, raw: unknown) {
       ...checked.settlement, sourceEpisodeId:part.id, title:part.title, startTurn, endTurn,
       summary:part.summary, digest, quote, touch,
     })
-    part.startTurn = startTurn
-    part.endTurn = endTurn
     if (part.highlight) part.highlight = quote
-    startTurn = endTurn+1
   }
   const accepted: SceneSettlement = {...settlement,episodes}
   return {settlement:accepted,auditLog,recap:recap.parse(proposal)}

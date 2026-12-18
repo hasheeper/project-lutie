@@ -194,7 +194,7 @@ export function displayReading(presetId:string, value:Json): ReadingBlock[] {
     for (const key of ['name','silhouette','expression','body','glow','water','pulse','glassTouch']) {
       if (Object.hasOwn(record,key)) cues[key] = typeof record[key] === 'object' ? JSON.stringify(record[key]) : String(record[key])
     }
-    return [{speaker:typeof record.speaker === 'string' ? record.speaker : 'lutie', text:frame.text,cues}]
+    return [{role:record.speaker==='inner' ? 'narrator' as const : 'character' as const,speaker:typeof record.speaker === 'string' ? record.speaker : 'lutie', text:frame.text,cues}]
   })
 }
 export function serializeWhisperHistory(run: RunV3): WriterAssembly['history'] {
