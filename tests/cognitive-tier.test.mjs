@@ -211,7 +211,7 @@ test('Hosted and standalone Writer messages carry one voiceprint, visible anatom
       assert.ok(text.includes(writer.room))
       assert.match(text,/旁白叙述中的第一人称「我」固定指.*Yuma（对白内各角色正常自称）/)
       checkExamples(text,writer.exampleGuide,pack.examples)
-      assert.equal(count(text,writer.shared),Number(tier>=2))
+      assert.ok(!pack.sections.some(section=>section.id==='common'))
       for (const {description} of character.personality.base_traits) {
         assert.equal(count(text,description),Number(cycle<7 && character.personality.performance.baseTiers.includes(tier)))
       }

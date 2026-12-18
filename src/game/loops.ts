@@ -163,6 +163,15 @@ export function matureFruits(state: GameV3, place: Place): WebV3 {
   return web;
 }
 
+export const BUD_COOLDOWN_SLICES = 4;
+
+export function budCadenceStatus(run: Pick<RunV3, 'slice' | 'lastLoopReviewSlice' | 'history' | 'web'>): 'full' | 'cooling' | 'ready' {
+  if (run.web.buds.filter(entry => entry.status !== 'crystallized').length >= 2) return 'full';
+  const lastBudInsight = run.history.reduce((max, entry) => entry.room === 'bud_insight' ? Math.max(max, entry.slice) : max, -99);
+  const lastBudAt = Math.max(run.lastLoopReviewSlice ?? -99, lastBudInsight);
+  return run.slice - lastBudAt < BUD_COOLDOWN_SLICES ? 'cooling' : 'ready';
+}
+
 export function addBud(state: GameV3, bud: BudProposal): GameV3 {
   const { run } = state, { web } = run;
   if (run.phase !== 'web_step' || run.lastLoopReviewSlice === run.slice ||

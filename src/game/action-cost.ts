@@ -1,7 +1,7 @@
 import type { Action, Impact, RunV3 } from './core-types.ts';
 import { afterDepletion, basePressure, loadPlan, remainingFloating, roomLoad } from './cognitive-load.ts';
 import { outingBase } from './outing-load.ts';
-import { DESTINATIONS, canCarryItem, checkOuting, type Destination, type OutingMode } from './outings.ts';
+import { DESTINATIONS, canCarryItem, checkOuting, hasUncollectedOutingItem, type Destination, type OutingMode } from './outings.ts';
 import { changeReading, hydBand, pressBand } from './readings.ts';
 import { AIR, ROOMS, clamp, type Vitals } from './state.ts';
 
@@ -12,7 +12,12 @@ export function actionProblem(run: RunV3, action: Action): string | undefined {
   if (!actionPhase(run.phase)) return '本季行动已选';
   if (action.kind === 'outing') {
     if (!Object.hasOwn(DESTINATIONS, action.dest)) return '未知外出地点';
-    return checkOuting(run, action.mode).reason || undefined;
+    const base = checkOuting(run, action.mode).reason;
+    if (base) return base;
+    if (action.mode === 'solo' && !hasUncollectedOutingItem(action.dest, 'solo', run.items)) {
+      return '此处小物已悉数带回，可换一处看看';
+    }
+    return undefined;
   }
   if (action.kind !== 'room' || !Object.hasOwn(ROOMS, action.room)) return '未知观测区域';
   const room = ROOMS[action.room];

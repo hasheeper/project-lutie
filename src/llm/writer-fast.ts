@@ -86,12 +86,12 @@ const briefDirectionText = (context: unknown) => {
 };
 export function requestSceneOpening(config:Config,run:RunV3,signal?:AbortSignal) {
   const context = compileRoomSceneContext(run);
-  const anchor = buildOpeningAnchor(briefDirectionText(context), run.cycle);
+  const anchor = buildOpeningAnchor(briefDirectionText(context), run.cycle, run.turn?.voice);
   return opening(config,direction(config,run),context,'room-'+run.turn!.target+'-'+run.slice,context.地点,anchor,signal,hasObservationGlass(run));
 }
 export function requestEndingOpening(config:Config,state:GameV3,stage:EndingStageSheet,signal?:AbortSignal) {
   const context = compileEndingContext(state,stage);
-  const anchor = buildOpeningAnchor(briefDirectionText(context), state.run.cycle);
+  const anchor = buildOpeningAnchor(briefDirectionText(context), state.run.cycle, state.run.turn?.voice);
   return opening(config,direction(config,state.run,stage),context,'ending-'+stage.stageId,stage.title,anchor,signal,context.隔窗);
 }
 export function requestEndingTurn(config:Config,state:GameV3,stage:EndingStageSheet,pick:ChoicePick,signal?:AbortSignal) {
@@ -120,7 +120,7 @@ async function continuation(config:Config,run:RunV3,input:ReturnType<typeof turn
   }
   const turnIndex = (turn.decisions?.length ?? 0) + 1;
   const briefDirection = briefDirectionText(context);
-  const anchor = buildTurnAnchor({ turnIndex, direction: briefDirection, cycle: run.cycle, isCustomInput: input.kind === 'custom', isEnding });
+  const anchor = buildTurnAnchor({ turnIndex, direction: briefDirection, cycle: run.cycle, voice: run.turn?.voice, isCustomInput: input.kind === 'custom', isEnding });
   messages.push({role:'assistant',content:serializeBeatsXml(script.beats.slice(start),visible)},
     {role:'user',content:'Yuma 此刻的言行意图：<interactive_input>' + input.text + '</interactive_input>\n\n' + anchor});
   const initial=await requestModel(config,'writer',{system:system+'\n\n'+format,messages},signal);

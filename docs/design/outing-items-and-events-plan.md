@@ -1,10 +1,10 @@
-# 提箱同行活演、外带信物与事件卡库收尾 · 现状与计划
+# 外带信物、事件卡库收尾与提箱同行定案 · 现状与计划
 
-> **文档状态**：2026-12-18 现状勘探与分阶段计划定稿（**待逐项讨论拍板，暂未修改代码与事件卡**）
+> **文档状态**：2026-12-18 议题一已拍板定案（**现阶段不做提箱同行**），待续议题二～四拍板后统一落代码与事件卡
 >
 > **适用范围**：`project-lutie` 作品层（严禁触碰 5 个锁定 `agent-presence` 前端文件与 `characters/lutie/lutie-rig.psd`；涉及 `../koma-stage` 跨仓联调测试时须先单列评估并获明确授权）
 >
-> **关联文档**：[三层事件导演系统与事件卡库总纲](event-director-system.md) · [凝润与认知负荷压力 · 外出博弈方案](cognitive-load-and-outing-gambit.md) · [露缇认知阶位与安全人设涌现方案](persona-emergence-and-cognitive-tier.md) · [Koma Stage × Lutie 职责边界收口评估（2026-12-18）](../hosted/koma-stage-lutie-boundary-closure-plan-2026-12-18.md)
+> **关联文档**：[叙事质感、导演抓手、去重与记忆回调 · 问题诊断与改造计划](narrative-depth-and-pacing-plan.md)（**前置最高优**） · [三层事件导演系统与事件卡库总纲](event-director-system.md) · [凝润与认知负荷压力 · 外出博弈方案](cognitive-load-and-outing-gambit.md) · [露缇认知阶位与安全人设涌现方案](persona-emergence-and-cognitive-tier.md) · [Koma Stage × Lutie 职责边界收口评估（2026-12-18）](../hosted/koma-stage-lutie-boundary-closure-plan-2026-12-18.md)
 
 ---
 
@@ -16,7 +16,7 @@
 
 | 场景类型 | 当前 Hosted 路由 | 是否写死 | 现状判定 |
 | :--- | :--- | :--- | :--- |
-| **提箱同行（`carry`）** | `departOuting → chooseOuting → completeOuting`（`lane: 'reducer'`） | **是（全写死）** | **线上主流程里唯一真正写死的互动场景**，需纳入本轮重点改造 |
+| **提箱同行（`carry`）** | `departOuting → chooseOuting → completeOuting`（`lane: 'reducer'`） | **是（全写死）** | **已拍板：现阶段不做提箱同行**（详见 1.3 明确论断）；后续结合议题二决定入口隐藏/信物合流或仅修文案冻存 |
 | **初次启程序章** | [opening.js](../../prototype/js/opening.js#L6-L80)（`FIRST_RUN_BEATS`） | 是（固定片头） | 9 段插画幻灯片 + 轻敲玻璃教学 + 露缇首句，属一次性引导片头，保持固定 |
 | **独行采买（`solo`）** | `departOuting({mode:'solo'})` 即时结算 + 首次进房触发 `24-first-solo-return.md` + 窗前主动轻语 | 否（进房 & 轻语均活演） | 机制清爽，不占切面；后续在房间携物互动全走活演 |
 | **7 房日常 / 固定与突发事件卡 / 携物互动** | `enterScene → openScene → respondScene` | 否（GM + Writer） | 已全线活演，含双视角递物、自动点亮世界书、场后分幕复盘 |
@@ -40,6 +40,19 @@
 3. **现成世界书与玩法基础尚未接通**：
    - 机制侧已具备完整规则：[outing-load.ts](../../src/game/outing-load.ts#L22-L31) 在 `carry` 结算时自动点亮对应宏大概念主星（`street → crowd` / `shoal → sea` / `institute → sky`）、首次到访挂 `first_carry-<dest>` 余响心事、按去重顺序授予目的地 `carry` 信物；
    - 世界书侧早已预埋按场地条件触发的词条——`norrens/market`（`match: { place: "street" }`）与 `norrens/shoal`（`match: { place: "shoal" }`），以及 `norrens/institute-hq`、`norrens/faye-sweets`、`norrens/mist-sea`——但因提箱同行从未走过 Writer，前两条 `place` 词条至今形同虚设。
+
+### 3. 【2026-12-18 明确论断】现阶段不做提箱同行
+
+经专题评估，正式确立以下设计论断并冻结「提箱同行活演改造」：
+
+1. **平替活演的定位失衡**：单纯将 4 句死剧本改接入 `openScene / respondScene / commit_scene_settlement`，在玩法结构上本质仍是「换了一张外景背景图的单场事件卡」，缺乏区别于房间事件卡的独立机制纵深；而改动牵涉双端状态机、水箱物理约束以及 `../koma-stage/tests/` 下 4 个跨仓测试，投入产出比明显失衡。
+2. **开放叙事承诺与有限资产的结构性矛盾（以“雪山与火车”实机案例为准）**：
+   - 在 AI 活演驱动下，玩家与露缇会自发种下大量私人远方 Flag（例如约定「以后坐火车去看雪山」）。只要把「出行」做成 3 个固定目的地的硬编码清单，就永远无法覆盖玩家自己演出来的世界，反而会在打开外出面板时暴露空气墙、放大“约定烂尾”的失落感；
+   - 且从《Lutie》的底层设定出发，水凝体寿命有限、离不开恒温水体、离开观测舱即承受极高感官负荷，“去不了雪山”在物理和主题上本就是受限容器的真实边界。玩家真正在意的并非“非要画 100 张外景 CG”，而是**系统不能装作忘了这个约定、必须有承接与回收的出口**。
+3. **本阶段与后续专题的分工收敛**：
+   - **现阶段不做提箱同行功能开发/活演改造**，聚焦把「独行带回 + 房间日常 + 15 件信物 + 事件卡收尾」做深做扎实；原 6 件 `carry` 专属信物的去留与是否并入独行池，并入**议题二**统一拍板（旧 `outing-scenes.ts` 若暂留过渡兼容，则仅清理残留的第一人称「我」，不触碰跨仓流程）；
+   - **私人远方 Flag 回收正式纳入「结局系统专题」考量**：重点设计如何通过室内微缩代偿（把风雪、列车声、明信片等远方片段带回舱内）以及退潮期/终局尾声（含 `UNCLASSIFIED` 动态心智专属尾声与晶核封存）接住并兑现玩家亲手演出来的私人承诺；同时在结局专题中重定 `FOG_SEA`（放归迷雾海）原硬绑定 `shoal + carry` 的前置条件；
+   - **远期视觉扩展备选（不列入本阶段）**：若未来重开“动态远方/旅途留影”能力，仅考虑接入生图模型生成**纯空镜水彩氛围背景或旅途明信片（绝不生含露缇人物 CG）**，贴合无晶状体高散光水彩视觉并缓存至存档，避免人物变脸与破坏水凝体物理边界。
 
 ---
 
@@ -104,16 +117,17 @@
 
 坚持**「先逐块讨论拍板 → 再分阶段落代码与写卡 → 最后统一回归验收」**的节奏：
 
-### 阶段 0 · 四步专题讨论与拍板（下一步直接进入）
+### 阶段 0 · 专题讨论与拍板
 
 按依赖关系分成 4 个议题，逐个定案，不提前擅自改稿：
 
-1. **议题一：提箱同行（`carry`）活演改造方案**
-   - 拍板交互流与结算规则（复用 `openScene / respondScene / commit_scene_settlement` 体系，明确水箱在三地的物理在场姿态）；
-   - 拍板法叶街 / 迷雾浅滩 / 生物研究所本部的首访 vs 重访层次、对应世界书自动点亮与 NPC 剪影分工；
-   - 评估接口策略：**保留旧 `chooseOuting / completeOuting` 仅作兼容还是连同 Stage 侧联调脚本一起切换**（见第五节跨仓边界提醒）。
-2. **议题二：15 件外带信物逐件审定**
+1. **议题一：提箱同行（`carry`）去留与边界（✅ 已拍板定案）**
+   - **定案**：**现阶段不做提箱同行**（不改活演、不建新外出玩法、不触碰 `../koma-stage` 跨仓测试）；
+   - 原挂在 `carry` 下的 6 件信物归属及前端入口收起/冻存方式，随议题二一并落定；
+   - 玩家自发远方 Flag（如“雪山与火车”）的代偿与回收、以及 `FOG_SEA` 结局前置解耦，正式移交**结局系统专题**统筹考量。
+2. **议题二：15 件外带信物逐件审定（👉 下一步进入）**
    - 拍板 `sample-slide`、`field-scope`、`tide-mirror`、`mimic-sample`、`twin-sample` 是微调感官描述还是替换新物件；
+   - 拍板原 6 件 `carry` 信物（尤其已有王牌卡的 `picture-leaf` 折页绘本、以及 `ocean-shell` 深湾螺等）在现阶段不做提箱同行后的获取归属（如合流进独行采买池），以及**独行池集齐后再次独行的防重复掉落规则**（解决 S18 重复掉第二杯焦糖布丁）；
    - 从迷雾浅滩与研究所各挑出 **1～2 件**升格为王牌信物事件卡（与法叶街 3 张形成三地均衡）。
 3. **议题三：第四大类「窗外世界与诺瓦大国风物」补全**
    - 拍板 `04-ether-lamp-craft.md` 重构抓手与 `05-fog-sea-ferry.md` 精修方案；
@@ -122,13 +136,10 @@
    - 拍板 `05-quiet-mimicry.md` 的替换方案；
    - 统审 `01 / 02 / 03 / 04 / 06` 的双轨正文、硬抓手、去粉红大象，以及是否让 `01 / 03` 接入高压心事联动。
 
-### 阶段 1 · 提箱同行活演工程改造（待议题一定案后实施）
+### 阶段 1 · 提箱同行收口与兜底文案清理（已降级为轻量收口）
 
-预计涉及作品层核心文件：
-- **导演与状态机**：[game-actions.ts](../../src/koma-app/game-actions.ts)、[director.ts](../../src/koma-app/director.ts)、[server-entry.ts](../../src/koma-app/server-entry.ts)、[engine-v3.ts](../../src/game/engine-v3.ts)、[scenes-v3.ts](../../src/game/scenes-v3.ts)；
-- **上下文与演出提示**：[context.ts](../../src/llm/context.ts)、[prompts.ts](../../src/llm/prompts.ts)、[text-pipeline.ts](../../src/koma-app/text-pipeline.ts)（确保 `place: street / shoal / institute` 正确激活对应世界书，水箱姿态与宏大概念锚点写入导演上下文）；
-- **前端过渡与剧院**：[v3-play.js](../../prototype/js/v3-play.js)、[hosted-flow.js](../../prototype/js/hosted-flow.js)（提箱出发改走开场等待幕 + 实景切换 + 正常剧院多轮交互）；
-- **兜底文案清理**：同步清理 [outing-scenes.ts](../../src/game/outing-scenes.ts) 与其他离线/异常兜底里的第一人称「我」。
+- 不改提箱活演管线、不触碰 `../koma-stage`；
+- 按议题二拍板结果决定是否隐藏前端提箱入口或冻结旧过场，仅清理 [outing-scenes.ts](../../src/game/outing-scenes.ts) 与其他离线/异常兜底里的第一人称「我」。
 
 ### 阶段 2 · 道具表定稿与事件卡库收尾（待议题二～四定案后实施）
 
@@ -140,7 +151,7 @@
 
 - 运行 `npm run build`（自动编译人设、事件库、运行时镜像与 `dist-koma/lutie.koma-app`）；
 - 运行全量单测 `npm test`、独立包检验 `npm run verify:package`、`tests/koma-step2.test.mjs` 三端字节一致性与 `tests/koma-step3.test.mjs`；
-- 重启本地 Koma Stage `4312`，实机验演提箱同行三地活演、新信物感官与收尾事件卡。
+- 重启本地 Koma Stage `4312`，实机验演新信物感官、防重复掉落与收尾事件卡。
 
 ---
 
@@ -152,13 +163,16 @@
      - `../koma-stage/tests/next-run-fixture.ts`
      - `../koma-stage/tests/next-run-ui.ts`
      - `../koma-stage/tests/tides.test.ts`（检验退潮期拒绝 `carry`）
-   - 在阶段 0 议题一拍板接口形态时，须明确是否保留旧 `chooseOuting / completeOuting` 的纯兼容回退，还是在获授权后同步更新 `../koma-stage` 的联调测试脚本。
+   - **已定案规避风险**：因现阶段不做提箱同行改造，后端保留 `departOuting / chooseOuting / completeOuting` 既有契约不变，本轮零破坏 `../koma-stage` 跨仓联调测试（若前端需暂隐藏入口，仅影响 UI 层或待议题二同步核对 `outings-ui.ts`）。
 2. **旧存档与别名兼容**：
    - 任何被改名或调整的道具，必须在 `itemAliases` 保留旧展示名且保持旧存档 `templateId` 可安全加载（见 [save-v3.ts](../../src/game/save-v3.ts)）。
 3. **既有硬边界不变**：
    - 严禁修改 5 个锁定 `agent-presence` 文件与提交 `characters/lutie/lutie-rig.psd`；
    - 所有新卡与兜底文案严守：露缇不自称「我」、零英文科研缩写、零粉红大象否定句、零未来许愿明牌 Flag、不写死露缇独处剧本。
 4. **已登记但明确延后的跨专题项（本专题不顺手改动）**：
-   - **四大终极概念果实（`matureFruits`）重设计**：留待结局系统专题讨论（已确立底线：不可达标即静默直给、不可同场齐爆，至少须走类似星蕾的酝酿与确认机制）；
+   - **结局系统专题（四大终极概念果实 + 私人远方 Flag 回收 + `FOG_SEA` 解耦）**：
+     - 四大果实（`matureFruits`）重设计：不可达标即静默直给、不可同场齐爆，至少须走类似星蕾的酝酿与确认机制；
+     - **纳入“开放叙事私人 Flag（如雪山、火车）回收”机制考量**：通过室内微缩代偿与退潮/终局尾声（含 `UNCLASSIFIED` 专属尾声与晶核封存）接住玩家自发演出的远方约定，避免因外景资产有限导致约定蒸发烂尾；
+     - 同步解耦「放归迷雾海（`FOG_SEA`）」结局对 `shoal + carry` 提箱记录的硬前置；远期视觉扩展仅保留“纯空镜水彩氛围背景 / 旅途明信片按需生图（不画人物）”备选方向；
    - **前端心智星图「拧成麻花 / 蜘蛛网」拥堵、长虚线串星穿心与星域标题遮挡缓解**：留待前端星图视觉与布局专题统一治理；
    - **`koma-stage` 宿主侧 GM 上下文膨胀治理（`records[].stateDelta` 回声 / `memory.paths` 全量倾倒 / 历史旧快照折叠）**：留待后续跨仓联调优化专题。详见 [event-director-system.md](event-director-system.md) 第五节 C。

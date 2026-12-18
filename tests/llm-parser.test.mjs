@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cleanModelText, normalizeBeat, parseLooseJson, parseWhisper, parseWriterTurn, runWithFormatRepair } from '../src/llm/parser.ts';
-import { buildOpeningAnchor, buildTurnAnchor, compileWriterPreset, extractCleanStPresetPrompts } from '../src/llm/preset.ts';
+import { boldChoiceGuidance, buildOpeningAnchor, buildTurnAnchor, compileWriterPreset, extractCleanStPresetPrompts, sceneStageGuidance } from '../src/llm/preset.ts';
 import { performanceMatrix, performanceMatrixFor, writerExpressionsFor } from '../src/llm/prompts.ts';
 import { serializeBeatsXml } from '../src/llm/writer-fast.ts';
 import { BODY_CUES, EXPRESSIONS, validBeat, lutiePerformance } from '../src/game/providers.ts';
@@ -190,6 +190,17 @@ test('layered writer preset, Depth-0 cadence anchors, scene_plan parsing, and cl
   const openAnchor = buildOpeningAnchor('隔着玻璃试探温度', 2);
   assert.match(openAnchor, /<depth_anchor>/);
   assert.match(openAnchor, /隔着玻璃试探温度/);
+  assert.match(openAnchor, /感官小游戏/);
+  const staticPreset = compileWriterPreset();
+  assert.doesNotMatch(staticPreset + openAnchor, /轻打趣|小拆台|早年低阶|中高阶/);
+  assert.match(boldChoiceGuidance({ tier: 0, cycle: 1, waning: false }), /感官小游戏/);
+  assert.match(boldChoiceGuidance({ tier: 2, cycle: 3, waning: false }), /灵活小点子/);
+  assert.match(boldChoiceGuidance({ tier: 3, cycle: 5, waning: false }), /气氛合适时可适当轻打趣/);
+  assert.match(boldChoiceGuidance({ tier: 1, cycle: 8, waning: true }), /轻缓的感官亲近/);
+  assert.match(sceneStageGuidance({ tier: 0, cycle: 1, waning: false }), /初识懵懂/);
+  assert.doesNotMatch(sceneStageGuidance({ tier: 0, cycle: 1, waning: false }), /轻打趣|轻快调剂/);
+  assert.match(sceneStageGuidance({ tier: 3, cycle: 5, waning: false }), /灵活小点子/);
+  assert.match(sceneStageGuidance({ tier: 1, cycle: 8, waning: true }), /退潮浅言/);
   const turn1 = buildTurnAnchor({ turnIndex: 1, direction: '试探温度', cycle: 2, isCustomInput: false, isEnding: false });
   const turn3Custom = buildTurnAnchor({ turnIndex: 3, direction: '试探温度', cycle: 2, isCustomInput: true, isEnding: false });
   assert.match(turn1, /第 1 轮互动/);

@@ -6,8 +6,8 @@ import { ROOMS, type RoomId } from './state.ts';
 export type { EventCard } from './event-catalog.ts';
 export { EVENT_CARDS } from './event-catalog.ts';
 
-export const FIXED_EVENT_COOLDOWN = 2;
-export const INCIDENT_COOLDOWN = 3;
+export const FIXED_EVENT_COOLDOWN = 1;
+export const INCIDENT_COOLDOWN = 2;
 
 const firstAirCards = {
   mist: 'fixed-mist-window-canvas',
@@ -63,6 +63,7 @@ export function matchesEventCard(
   if (card.air?.length && !card.air.includes(run.air)) return false;
   if (card.requireStars?.length && !card.requireStars.every((id) => !!liveStar(run.web, id))) return false;
   if (card.requireItemTemplate) {
+    if (run.recognitions?.some((entry) => entry.templateId === card.requireItemTemplate)) return false;
     if (options?.itemTemplateId !== undefined) {
       if (options.itemTemplateId !== card.requireItemTemplate) return false;
     } else if (!run.items.some((item) => item.templateId === card.requireItemTemplate)) {
@@ -80,7 +81,17 @@ function pickCardRoom(run: RunV3, card: EventCard, seed: number): RoomId | undef
     const held = run.items.find((item) => item.templateId === card.requireItemTemplate && open.includes(item.room));
     if (held) return held.room;
   }
-  return open[seed % open.length];
+  const lastRoom = run.history.at(-1)?.room;
+  const fresh = lastRoom ? open.filter((room) => room !== lastRoom) : open;
+  const pool = fresh.length ? fresh : open;
+  return pool[seed % pool.length];
+}
+
+function preferFreshCards(run: RunV3, cards: readonly EventCard[]): readonly EventCard[] {
+  const lastRoom = run.history.at(-1)?.room;
+  if (!lastRoom) return cards;
+  const fresh = cards.filter((card) => card.rooms.some((room) => room !== lastRoom && reachableRoom(run, room)));
+  return fresh.length ? fresh : cards;
 }
 
 export const RETURN_EVENT = 'fixed-first-solo-return';
@@ -120,18 +131,24 @@ export function rollSliceCue(state: GameV3): EventCue | undefined {
   const canIncident = lastIncident === undefined || run.slice - lastIncident > INCIDENT_COOLDOWN;
 
   const fixedEligible = canFixed
-    ? EVENT_CARDS.filter((card) => card.kind === 'fixed' && matchesEventCard(state, card))
+    ? preferFreshCards(run, EVENT_CARDS.filter((card) => card.kind === 'fixed' && matchesEventCard(state, card)))
     : [];
-  const itemFixed = fixedEligible.filter((card) => !!card.requireItemTemplate);
+  const incidentEligible = canIncident
+    ? preferFreshCards(run, EVENT_CARDS.filter((card) => card.kind === 'incident' && matchesEventCard(state, card)))
+    : [];
 
+  // Keep fixed/incident events and free daily scenes near a 5:5 cadence:
+  // every event is followed by at least one free slice (lastAny <= 1), and
+  // fixed cards share the pool fairly (unrecognized item cards no longer starve the rest).
   let chosen: EventCard | undefined;
-  if (itemFixed.length) {
-    chosen = itemFixed[seed % itemFixed.length];
+  if (fixedEligible.length && incidentEligible.length) {
+    chosen = seed % 4 === 0
+      ? incidentEligible[seed % incidentEligible.length]
+      : fixedEligible[seed % fixedEligible.length];
   } else if (fixedEligible.length) {
     chosen = fixedEligible[seed % fixedEligible.length];
-  } else if (canIncident) {
-    const incidents = EVENT_CARDS.filter((card) => card.kind === 'incident' && matchesEventCard(state, card));
-    if (incidents.length) chosen = incidents[seed % incidents.length];
+  } else if (incidentEligible.length) {
+    chosen = incidentEligible[seed % incidentEligible.length];
   }
   if (!chosen) return undefined;
   const room = pickCardRoom(run, chosen, seed >>> 4);

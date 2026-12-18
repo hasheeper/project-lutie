@@ -216,7 +216,6 @@ export function personaText(run: RunV3, atWindow = false) {
     ...stageSlots(voice, atWindow),
     voiceprint: writer.voiceprint,
     tier: ['零', '一', '二', '三'][tier],
-    shared: tier >= 2 ? writer.shared : '',
     waning: voice.waning ? (atWindow ? waningDirection : waning) : '',
     whisperResponse: writer.whisperResponse,
   };

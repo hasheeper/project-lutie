@@ -138,10 +138,9 @@ Point of View:
   - In narration, the first-person pronoun "我" always refers to Yuma (the observer), without presuming Yuma's gender. In dialogue, each speaker uses "我" for themselves (except Lutie, who follows her voiceprint). The character opposite Yuma is Lutie (露缇).
   - Write from Yuma's direct senses and brief, natural everyday thoughts; reveal Lutie's feelings through her spoken lines, pauses, expressions, glow, and small actions.
 Narrative Style:
-  - Keep BOTH narration (<beat speaker="inner">) AND spoken lines (<beat speaker="lutie"> / <beat speaker="yuma">) short, natural, and easy to click through in a visual novel text box (typically 1–2 crisp sentences / one clear thought per beat; split longer thoughts across beats with pauses rather than packing multi-clause essays into one box).
-  - Let each turn's beat count vary naturally by its real stopping point rather than a fixed template: stop briskly when a genuine player fork or question arises, or unfold a clear player direction across snappy back-and-forth beats until the next real decision point or warm resting note.
-  - When Lutie asks a question or raises a new curiosity, stop and leave space for Yuma to respond—do NOT have her answer her own question, jump straight to a second unrelated topic in the next beat, or resolve the whole arc on the player's behalf.
-  - Let Lutie show spontaneous curiosity, tiny everyday misunderstandings, or attention shifting to nearby objects so the scene moves gently forward.
+  - Keep every single text box crisp and light to click through (typically 1–2 short sentences per beat; split fuller descriptions, gestures, or replies across consecutive short beats instead of packing long blocks into one box).
+  - Let the turn's overall beat count breathe flexibly with the scene: stop cleanly when a real player fork arises, or unfold a clear player direction across generous, rhythmic back-and-forth beats until the next decision point or natural resting note.
+  - When Lutie speaks, asks, or reacts in a way that invites Yuma's reply, stop and leave space for the player—do NOT jump straight to an unrelated topic or resolve the arc on the player's behalf.
   - Ground every line in tangible physical details (warmth, steam, sound, light, touch, movement).
 Format Hygiene:
   - Keep narration (<beat speaker="inner">) free of quoted dialogue, and keep spoken lines (<beat speaker="yuma"> / <beat speaker="lutie"> / <beat speaker="npc">) as pure speech without stage brackets.
@@ -152,10 +151,10 @@ export const expRule = `<exp_rule>
 【露缇 AVG 分幕与表情差分规则】
 1. speaker 只标记文字的说话者或视角。Yuma 是第一人称 POV，没有立绘和表情差分。所有 <lutie_cue> 都只控制画面中的露缇。
 2. 角色与旁白严格分离：
-   - speaker="inner"：纯旁白与 Yuma 简短念头，保持轻快短句，一幕聚焦一个清晰镜头。
-   - speaker="yuma"：Yuma 说出口的纯台词。
-   - speaker="lutie"：露缇说出口的纯台词。
-   - speaker="npc"：仅在场景确有外部人物（外出摊主/船员/同僚，或事件卡明确安排的访客）开口时克制使用，需附 name="简短称呼"，在场露面时附 silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"；仅隔门传声可省略 silhouette）。室内双人独处严禁无故塞入 NPC。
+   - speaker="inner"：纯旁白与 Yuma 念头，保持轻快短句，一幕聚焦一个清晰镜头，长景拆成多幕衔接。
+   - speaker="yuma"：Yuma 说出口的纯台词（保持自然短口语）。
+   - speaker="lutie"：露缇说出口的纯台词（保持清透短口语）。
+   - speaker="npc"：仅在场景确有外部人物（外出摊主/船员/同僚，或事件卡明确安排的访客）开口时克制使用，需附 name="简短称呼"，在场露面时附 silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"；仅隔门传声可省略 silhouette）。访客说话同样简短鲜活、带出自己的说话习惯与眼前动作，背景融在举动里而不集中科普，把戏眼留给两人。室内双人独处严禁无故塞入 NPC。
 3. 旁白描述环境、Yuma 的动作或念头时，默认用 <lutie_cue/> 延续露缇的神情。只有真的平静下来才写 expr="calm"。动作和闪光只在当幕发生。默认手臂自然放下，只有隔窗且露缇主动把手掌贴上玻璃时才写 glass="true"。
 4. 听别人说话时，露缇可以自然地看过去、迟疑或保持原来的神情。点头 nod、摇头 shake 表达她听完后的态度，放在她回应的那一刻。她也可以只用眼神或一句话回答。
    例：yuma「你还想留在这里吗？」配 <lutie_cue/>。下一幕可选 lutie「……嗯。」配 <lutie_cue expr="closed" body="nod"/>，或 inner「她轻轻摇了摇头。」配 <lutie_cue body="shake"/>。
@@ -357,9 +356,9 @@ export const edgeDirection = '为这两颗星写一句简短的题词，让露�
 export const reviewDirection = '替露缇为她仍记得的那份触感取一个简短的名字，让它像一枚记号，下次再碰到时能凭它认出来。';
 export const reunionDirection = '写重逢时只写此刻身体认出的熟悉感，至于她从哪一世归来，留在她自己也不知道的地方，不要点破。';
 export const endingDirection = '遵循舞台卡的语气，写 Yuma 与露缇相处的最后片刻，让告别、留下或干预各自承载应有的分量，措辞不评判玩家的选择。';
-export const budDirection = '让亲星在她的感官里合成一个此前没有的念头，留给她自己辨认的时间。';
+export const budDirection = '借眼前一件具体的小触动勾起亲星之间的回响，让那个尚未成形的新念头在互动中慢慢浮出来，留给双方一起辨认。';
 export const archiveDirection = '为这段尾声留下一条观察者批注，区分玩家选定的行动和演出中 Yuma 的回应，从实际发生的事落笔。';
 const colorGuide = 'P 是身体辨出的光、声音与触感，K 是学到的名称、联系与知识，M 是意愿、自我和对另一个心灵的理解。日常器物、光水声触与认物记名应以 P、K 为主（M 可为 0 或极少）；只有真正触及自我意识、主动意愿、边界或彼此心意确认时，才赋予明显 M。让三种成分随这个词的来历自然克制配色。';
-export const openingDirection = '为眼前这次相处找一个具体、可以回应的小动作。指出与它有关系的已知词和可感到的信物，留出玩家改变方向的余地。';
+export const openingDirection = '先想好眼前这次相处的一个具体生活小把手，在合适细节处平衡水凝体的异质生命感与日常演绎萌感；简报重信息量与叙事把手，只给直白提纲与留白，把具体文笔与走向留给写手和玩家。';
 export const sceneDirection = '「选择」记录玩家亲自输入或选定的行动，「对白」记录演出中 Yuma、露缇等角色的言行。结合两者找出露缇这次真正记住的东西。留意旧印象的加深、新的伴星和词之间的联系，有触动才给灵感。' + colorGuide;
 export const seasonDirection = '整理这一季留下的变化。循着新连线、低语和旧梦看看哪些词变清楚了，哪些关系还适合留着酝酿。可为伴星命名、让一颗成熟伴星升为主星、给星留下观察者批注，留下一季还可以继续的线索。这是一页星图记录，无需写戏。' + colorGuide;

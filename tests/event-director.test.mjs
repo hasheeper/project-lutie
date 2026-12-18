@@ -355,3 +355,104 @@ test('item-bound fixed events triggered by room entry allow item recognition and
   const advanced = E.advanceSlice(E.enterWebStep(settled), {});
   assert.deepEqual(advanced.run.web.pendingReveal, []);
 });
+
+test('recognized items never replay item-bound fixed events, 28-slice cadence holds 5:5 ratio, buds observe cooldown, and completed solo pools stop duplicates', async () => {
+  const { matchesEventCard, itemEventCue } = await import('../src/game/event-director.ts');
+  const { BUD_COOLDOWN_SLICES } = await import('../src/game/loops.ts');
+
+  // 1. Recognizing caramel-cup during first-solo reunion suppresses fixed-faye-street-amber for the rest of the run.
+  let s = E.soloOuting(E.startNewRun(), 'street', 'narrative');
+  const cup = s.run.items.find((i) => i.templateId === 'caramel-cup');
+  assert.ok(cup);
+  let entered = E.commitAction(s, { kind: 'room', room: 'dining', itemId: cup.id }, 'narrative');
+  assert.equal(entered.run.turn.eventId, 'fixed-first-solo-return');
+  entered = E.playScene(entered);
+  const afterBeat = entered.run.turn.script.beats.length - 1;
+  entered = E.setBeat(entered, afterBeat);
+  entered = E.applyChoice(entered, 0, {
+    kind: 'close', afterBeat,
+    beats: [{ speaker: 'lutie', text: '焦糖布丁，记住了。', expression: 'happy' }],
+    snapshotQuote: '甜甜的。',
+    journal: { entry: '重逢并认出焦糖布丁。' },
+    settlement: null,
+  });
+  const afterFirstSolo = E.settleSlice(E.supplySceneSettlement(entered, entered.run.turn, {
+    recognizedItemId: cup.id, resolveLoadIds: ['first_solo'],
+  }), undefined, 'floor-solo-recog');
+  const nextSlice = E.advanceSlice(E.enterWebStep(afterFirstSolo), {});
+  const amber = eventById('fixed-faye-street-amber');
+  assert.ok(amber);
+  assert.equal(matchesEventCard(nextSlice, amber), false);
+  assert.equal(itemEventCue(nextSlice, 'caramel-cup', 'dining'), undefined);
+  assert.equal(E.commitAction(nextSlice, { kind: 'room', room: 'dining', itemId: cup.id }, 'narrative').run.turn.eventId, undefined);
+
+  // 2. 28-slice C2-C6 progression maintains ~5:5 event-to-free cadence without back-to-back cues or duplicates.
+  let runState = E.startNewRun();
+  let eventCount = 0;
+  let freeCount = 0;
+  let prevWasEvent = false;
+  const seenFixed = new Set();
+  for (let i = 0; i < 28; i++) {
+    const cue = runState.run.activeEventCue;
+    if (cue) {
+      assert.equal(prevWasEvent, false, `back-to-back cue at slice ${runState.run.slice}`);
+      if (cue.kind === 'fixed') {
+        assert.equal(seenFixed.has(cue.eventId), false, `duplicate fixed card ${cue.eventId}`);
+        seenFixed.add(cue.eventId);
+      }
+      eventCount++;
+      prevWasEvent = true;
+    } else {
+      freeCount++;
+      prevWasEvent = false;
+    }
+    let room = cue?.room ?? (runState.run.vitals.hyd < 55 ? 'pool' : ['living', 'wetdeck', 'office', 'dining'][i % 4]);
+    if (!E.forecastAction(runState, { kind: 'room', room }, 'narrative').allowed) room = 'pool';
+    runState = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(runState, room)), {});
+  }
+  assert.ok(eventCount >= 12 && eventCount <= 15, `expected ~5:5 events in 28 slices, got ${eventCount}:${freeCount}`);
+  assert.ok(freeCount >= 13 && freeCount <= 16, `expected ~5:5 free slices in 28 slices, got ${eventCount}:${freeCount}`);
+  assert.ok(seenFixed.size >= 9, `expected diverse non-item fixed cards, got ${seenFixed.size}`);
+
+  // 3. GM bud guard enforces cooldown across slices and caps pending buds at two while informing GM cadence.
+  const { guardSeasonSettlement } = await import('../src/llm/cognition-guard.ts');
+  let budBase = E.enterWebStep(settleNarrativeRoom(E.startNewRun(), 'pool'));
+  const bud1 = { parents: ['水', '光'], name: '浅光', p: 10, k: 10, m: 15, theme: '光影交叠' };
+  const bud2 = { parents: ['水', '触碰'], name: '微澜', p: 10, k: 10, m: 15, theme: '水流回响' };
+  const g1 = guardSeasonSettlement(budBase, { bud: bud1 });
+  assert.ok(g1.settlement.bud);
+  budBase = E.addBud(budBase, g1.settlement.bud);
+  let tooSoon = E.enterWebStep(settleNarrativeRoom(E.advanceSlice(budBase, {}), 'pool'));
+  assert.match(compileDirectorContext(tooSoon, { season: true }).本季.增量?.星蕾节奏 ?? '', /冷却/);
+  const gTooSoon = guardSeasonSettlement(tooSoon, { bud: bud2 });
+  assert.equal(gTooSoon.settlement.bud, undefined);
+  assert.ok(gTooSoon.auditLog.some((line) => line.includes('冷却')));
+  let cooled = { ...tooSoon, run: { ...tooSoon.run, slice: budBase.run.slice + BUD_COOLDOWN_SLICES } };
+  const g2 = guardSeasonSettlement(cooled, { bud: bud2 });
+  assert.ok(g2.settlement.bud);
+  const added2 = E.addBud(cooled, g2.settlement.bud);
+  assert.equal(added2.run.web.buds.length, 2);
+  // Pending cap of 2 blocks a third un-crystallized bud even after cooldown.
+  const third = { ...added2, run: { ...added2.run, slice: cooled.run.slice + BUD_COOLDOWN_SLICES } };
+  assert.match(compileDirectorContext(third, { season: true }).本季.增量?.星蕾节奏 ?? '', /已满/);
+  const g3 = guardSeasonSettlement(third, { bud: { parents: ['光', '触碰'], name: '温影', p: 10, k: 10, m: 15, theme: '触光' } });
+  assert.equal(g3.settlement.bud, undefined);
+  assert.ok(g3.auditLog.some((line) => line.includes('已满')));
+
+  // 4. Exhausted solo destination pool rejects duplicate drops and directs player elsewhere.
+  let shop = E.startNewRun();
+  shop = E.soloOuting(shop, 'street', 'narrative');
+  shop = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(shop, 'pool')), {});
+  shop = E.soloOuting(shop, 'street', 'narrative');
+  shop = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(shop, 'pool')), {});
+  // Jump to next cycle (C3) to bypass annual solo limit of 2 and draw the 3rd street keepsake.
+  shop = { ...shop, run: { ...shop.run, slice: 10, cycle: 3, seasonBrief: briefOf(10) } };
+  shop = E.soloOuting(shop, 'street', 'narrative');
+  shop = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(shop, 'pool')), {});
+  assert.equal(shop.run.items.filter((i) => i.dest === 'street').length, 3);
+  const fourthStreet = E.forecastAction(shop, { kind: 'outing', dest: 'street', mode: 'solo' }, 'narrative');
+  assert.equal(fourthStreet.allowed, false);
+  assert.match(fourthStreet.reason ?? '', /悉数带回/);
+  assert.equal(E.soloOuting(shop, 'street', 'narrative'), shop);
+  assert.equal(E.forecastAction(shop, { kind: 'outing', dest: 'shoal', mode: 'solo' }, 'narrative').allowed, true);
+});

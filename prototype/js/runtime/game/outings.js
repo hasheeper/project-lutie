@@ -184,6 +184,10 @@ export function placement(room, index) {
     // The same desk fills outwards from its first anchor before taking a new row.
     return [x + [0, 0.36, -0.36][slot % 3], y, z + Math.floor(slot / 3) * 0.27];
 }
+export function hasUncollectedOutingItem(dest, mode, heldItems) {
+    const held = new Set(heldItems.map((item) => item.templateId));
+    return STOCK[dest][mode].some((entry) => !held.has(entry.templateId));
+}
 export function drawOutingItem(dest, mode, ctx) {
     const pool = STOCK[dest][mode];
     const count = (key) => ctx.heldItems.filter((i) => i.templateId === key).length;

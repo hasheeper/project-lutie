@@ -6,7 +6,7 @@ import { connect, findConcept, lightSeed, liveStar, nodeWord, linkPoints, reinfo
 import { itemTemplate } from '../game/outings.ts';
 import { recognizableSceneItem } from '../game/event-director.ts';
 import { applyGrowth, placeOf, resolveLive } from '../game/growth.ts';
-import { addBud } from '../game/loops.ts';
+import { addBud, budCadenceStatus } from '../game/loops.ts';
 import { clampPoints, totalPoints, validPoints } from '../game/spectrum.ts';
 import { validBrewingEntry } from '../game/save-v3.ts';
 import { validInspirationDelta } from '../game/season-v3.ts';
@@ -213,16 +213,21 @@ export function guardSeasonSettlement(game: GameV3, raw: Raw) {
   });
   let bud: SeasonSettlement['bud'];
   if (raw.bud != null) {
-    const v = raw.bud;
-    if (isObject(v)) {
-      const parentIds=parents(v.parents ?? v.parentIds), c=concept(isObject(v.concept)?v.concept:v,25,40);
-      if (parentIds && c && validName(v.theme)) {
-        const candidate = {parentIds,concept:c,theme:v.theme};
-        const preview = {...game,run:{...run,web}};
-        if (addBud(preview,candidate)!==preview) bud=candidate;
+    const budGate = budCadenceStatus(run);
+    if (budGate === 'full') audit('bud', '待倾听星蕾已满两颗，本季暂不新增');
+    else if (budGate === 'cooling') audit('bud', '星蕾尚在沉淀冷却中，本季暂不新增');
+    else {
+      const v = raw.bud;
+      if (isObject(v)) {
+        const parentIds=parents(v.parents ?? v.parentIds), c=concept(isObject(v.concept)?v.concept:v,25,40);
+        if (parentIds && c && validName(v.theme)) {
+          const candidate = {parentIds,concept:c,theme:v.theme};
+          const preview = {...game,run:{...run,web}};
+          if (addBud(preview,candidate)!==preview) bud=candidate;
+        }
       }
+      if (!bud) audit('bud','星蕾或亲星无效');
     }
-    if (!bud) audit('bud','星蕾或亲星无效');
   }
   let reunion: SeasonSettlement['reunion'];
   if (raw.reunion!=null) {

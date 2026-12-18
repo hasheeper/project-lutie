@@ -4,6 +4,7 @@ import { readStar } from "../game/view-v3.js";
 import { eventById, eventPremise } from "../game/event-director.js";
 import { DESTINATIONS, OUTING_MODES } from "../game/outings.js";
 import { gmReliefLimit } from "../game/cognitive-load.js";
+import { budCadenceStatus } from "../game/loops.js";
 import { pressBand, pressLabels } from "../game/readings.js";
 import { isRoom, ROOM_NAMES as rooms } from "../game/state.js";
 import { sceneVoice } from "../game/cognitive-tier.js";
@@ -211,10 +212,16 @@ export function compileSeasonIncrement(run, whispers = run.whispersThisSlice ?? 
                 : promotedLastSlice
                     ? '上季刚有伴星升职，本季以沉淀巩固为主，非极鲜明跨季回响可暂缓升职'
                     : '可从「可升职候选」中择优提议至多 1 颗沉淀概念无损升职为主星（无合适时可留空）';
+    const budStatus = budCadenceStatus(run);
+    const budCadence = budStatus === 'full'
+        ? '待倾听星蕾已满两颗，本季留空'
+        : budStatus === 'cooling'
+            ? '距上次星蕾不足 4 季仍在沉淀冷却中，本季留空'
+            : '仅当跨场不同经历碰撞出新层次念头时偶发凝出 1 颗，平时留空';
     return { 切面: run.slice, 新连线: Object.values(run.web.edges).filter(e => e.bornSlice === run.slice),
         ...(outing && { 外出: outing }),
         ...(trip && soloItem?.dest && { 本季独行: { 目的地: DESTINATIONS[soloItem.dest], 带回: soloItem.name, 存放: rooms[soloItem.room] } }),
         低语: whispers, 待点化: placeholders.map(s => ({ id: s.id, name: s.name, attachment: s.attachment, source: s.source })),
-        可升职候选: promotionCandidates, 升职节奏: cadence,
+        可升职候选: promotionCandidates, 升职节奏: cadence, 星蕾节奏: budCadence,
         退化: run.lastDecay?.slice === run.slice ? run.lastDecay : null };
 }

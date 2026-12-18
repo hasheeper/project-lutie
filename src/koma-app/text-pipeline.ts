@@ -1,6 +1,6 @@
 import type { AssemblyItem, LoreCatalog, Json, ReadingBlock, SequenceNode, WriterAssembly, ZoneState } from '@koma/protocol'
 import { cleanModelText, extractXmlBlocks, parseWhisper, parseWriterTurn } from '../llm/codec.ts'
-import { DEFAULT_WRITER_PRESET, WHISPER_ANTI_CLICHE } from '../llm/preset.ts'
+import { DEFAULT_WRITER_PRESET, WHISPER_ANTI_CLICHE, boldChoiceGuidance } from '../llm/preset.ts'
 import { personaText } from '../llm/persona-tiers.ts'
 import { galgameStyle, expRule, beatFormat, statusGuidance, roomPerspective, whisperPrompt,
   reviewDirection, budDirection, reunionDirection, waningDirection, endingDirection } from '../llm/prompts.ts'
@@ -56,7 +56,7 @@ function sceneText(fields:Fields) {
 
 export type Mode = 'whisper' | 'opening' | 'continue' | 'close'
 const personaTitles: Record<string, string> = {
-  base: '露缇 · 原档基础性格', common: '露缇 · 成长共性',
+  base: '露缇 · 原档基础性格',
   voiceprint: '露缇 · 说话风格指纹', cognition: '理解与表达',
   temperament: '露缇 · 气质', waning: '露缇 · 退潮余韵', guidance: '对白示例说明',
   response: '低语应答', tone: '露缇 · 低语气质', examples: '低语示例',
@@ -76,10 +76,13 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
     input:[star.名称, ...star.印象, ...context.共同经历].join('\n'),
   }
 }
-const interactionFormat = '阶段：ongoing。'+beatFormat+'末尾附 <choices>[{"label":"4～10字简要意图","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"}]</choices>（2～3 项，紧扣当前话题，给出供玩家选择的行动方向，体现不同的行动方式、回应态度或切入角度；think 为选定该项后露缇思考回应时的情绪底色；若画面已进入安静余韵，则转为轻声回味或柔和收整）。当眼前这件小事已经抵达值得记住的温暖落点时，放慢收气并在末尾附 <suggest_close>true</suggest_close>。'
+const interactionFormatFor = (boldHint: string) =>
+  '阶段：ongoing。' + beatFormat +
+  `末尾附 <choices>[{"label":"4～10字简要意图","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"}]</choices>（2～3 项，紧扣当前话题给出真正不同方向的行动或回应态度——在顺应陪伴与切入推进之外，留出 1 项${boldHint}，遇高压或凝重气氛时随现场收轻；think 为选定该项后露缇思考回应时的情绪底色）。当眼前这件小事告一段落时，在末尾附 <suggest_close>true</suggest_close>。`
+const interactionFormat = interactionFormatFor('按本轮尾锚指定的带活气互动项')
 const whisperCue = '另附一个 <lutie_cue expr="calm" body="peek" glow="steady" water="none" glass="false"/>。'
 export const formats = {
-  whisper:'用 1 个 <lutie>放露缇说的一两句自然轻语</lutie>（有需要补问时最多拆成 2 个 <lutie>…</lutie>；绝不写旁白、舞台动作或替 Yuma 说话）。' + whisperCue,
+  whisper:'用 1 个 <lutie>放露缇随口说的一小句短轻语</lutie>（简短自然，仅话头确有自然续句时最多拆 2 个 <lutie>；绝不写旁白、舞台动作或替 Yuma 说话）。' + whisperCue,
   opening:interactionFormat,
   continue:interactionFormat,
   close:'阶段：closing。'+beatFormat+'末尾附 <snapshot>留影原句</snapshot><journal>观察手记</journal>。',
@@ -119,16 +122,18 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     if (run.turn?.finale) voice.push(layer('finale','尾声',endingDirection+'\n'+sentence(context.语气)))
   }
   const completedTurns = history.filter(h => h.role === 'assistant').length
-  const whisperAnchor = '<depth_anchor>本轮指定 whisper。按露缇此刻的自然口吻随口接话，平时用 1 个 <lutie>…</lutie> 即可，有需要补问时最多拆成 2 个 <lutie>…</lutie>（只挑眼前一点说，不写成工整总结或书面长句），另附一个 <lutie_cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
+  const activeVoice = run.turn?.voice ?? sceneVoice(run)
+  const boldHint = boldChoiceGuidance({ tier: activeVoice.tier, cycle: run.cycle, waning: activeVoice.waning })
+  const whisperAnchor = '<depth_anchor>本轮指定 whisper。像平时隔窗随口搭一句短话，1 个 <lutie>…</lutie>、十来字到一小句即可，贴合此刻具体细节直白开口，另附一个 <lutie_cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
   const tailText = mode === 'opening'
-    ? '<depth_anchor>本轮指定 opening。先用短旁白铺出当下房间画面与起手小动静，顺着氛围演到需要决定下一步时停笔；末尾选项紧扣眼前话题，提供不同的行动或回应角度。</depth_anchor>'
+    ? `<depth_anchor>本轮指定 opening。按当下气氛铺开房间画面、起手小动静与露缇的反应，单幕保持 1～2 句轻快短句，整轮幕数随戏的呼吸感灵活展开，演到需要玩家表态的切口时停笔；末尾选项紧扣眼前话题，保留不同态度并留出 1 项${boldHint}。</depth_anchor>`
     : mode === 'continue'
       ? completedTurns >= 3
-        ? '<depth_anchor>本轮指定 continue。两人已经聊了一阵，顺着本轮互动方向按实际停笔点弹性决定幕数（可三五幕短切，方向清晰时也可十来幕舒展演透，单幕保持短句轻快，不必对齐上轮幕数）；如果眼前这件事刚好落在一个舒服、值得记住的瞬间，就顺势放慢收气并在末尾附 <suggest_close>true</suggest_close>，还没聊透就继续自然往下走。末尾选项紧扣当前话题，给出不同的行动或回应角度。</depth_anchor>'
-        : '<depth_anchor>本轮指定 continue。顺着本轮互动方向按实际停笔点弹性决定幕数（可三五幕利落短切，方向清晰时也可十来幕舒展演透，单幕保持短句轻快，不必对齐上轮幕数）；末尾选项紧扣当前话题，给出不同的行动或回应角度。</depth_anchor>'
+        ? `<depth_anchor>本轮指定 continue。顺着本轮互动方向把眼前这段小戏演透，单幕保持 1～2 句轻快短句（细节拆成多幕交错），整轮幕数与节奏随画面呼吸感灵活伸缩，不必对齐上轮长度；如果眼前这件事已经告一段落，就在末尾附 <suggest_close>true</suggest_close>，还没聊透就继续自然往下走。末尾选项紧扣当前话题，保留不同回应态度并留出 1 项${boldHint}。</depth_anchor>`
+        : `<depth_anchor>本轮指定 continue。顺着本轮互动方向把眼前这段小戏演透，单幕保持 1～2 句轻快短句（细节拆成多幕交错），整轮幕数与节奏随画面呼吸感灵活伸缩，不必对齐上轮长度；末尾选项紧扣当前话题，保留不同回应态度并留出 1 项${boldHint}。</depth_anchor>`
       : mode === 'whisper'
         ? whisperAnchor
-        : '<depth_anchor>本轮指定 close。温和收束当前互动，每幕用 <lutie_cue/> 延续露缇的神情，有变化时填写相应属性，末尾只附 <snapshot> 与 <journal>，不出 <choices>。</depth_anchor>'
+        : '<depth_anchor>本轮指定 close。紧接上一幕往前收尾离场，只写新的收尾动作与道别余音（跳过已描写过的环境空镜），单幕保持 1～2 句轻快短句；每幕用 <lutie_cue/> 延续露缇的神情，有变化时填写相应属性，末尾只附 <snapshot> 与 <journal>，不出 <choices>。</depth_anchor>'
   const characterAndScene = sceneText(context)
   const previous = run.turn?.script?.beats
   if ((mode === 'continue' || mode === 'close') && previous?.length) {
@@ -177,7 +182,8 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   ]
   const inputLabel = mode === 'continue' || mode === 'close' ? 'Yuma 此刻的言行意图' : '本轮互动方向'
   const currentInput = input ? inputLabel + '：' + input : ''
-  return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(mode==='whisper'&&{generationProfileRef:'whisper_writer'}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,loreBooks:projectBooks(catalog,run,context,mode==='whisper',zone),history,input:currentInput,format:formats[mode]}
+  const format = mode === 'opening' || mode === 'continue' ? interactionFormatFor(boldHint) : formats[mode]
+  return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(mode==='whisper'&&{generationProfileRef:'whisper_writer'}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,loreBooks:projectBooks(catalog,run,context,mode==='whisper',zone),history,input:currentInput,format}
 }
 
 /** Works on the committed codec value and also reads releases that predate published pages. */

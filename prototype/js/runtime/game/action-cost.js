@@ -1,6 +1,6 @@
 import { afterDepletion, basePressure, loadPlan, remainingFloating, roomLoad } from "./cognitive-load.js";
 import { outingBase } from "./outing-load.js";
-import { DESTINATIONS, canCarryItem, checkOuting } from "./outings.js";
+import { DESTINATIONS, canCarryItem, checkOuting, hasUncollectedOutingItem } from "./outings.js";
 import { changeReading, hydBand, pressBand } from "./readings.js";
 import { AIR, ROOMS, clamp } from "./state.js";
 export const actionPhase = (phase) => phase === 'brief' || phase === 'choose';
@@ -10,7 +10,13 @@ export function actionProblem(run, action) {
     if (action.kind === 'outing') {
         if (!Object.hasOwn(DESTINATIONS, action.dest))
             return '未知外出地点';
-        return checkOuting(run, action.mode).reason || undefined;
+        const base = checkOuting(run, action.mode).reason;
+        if (base)
+            return base;
+        if (action.mode === 'solo' && !hasUncollectedOutingItem(action.dest, 'solo', run.items)) {
+            return '此处小物已悉数带回，可换一处看看';
+        }
+        return undefined;
     }
     if (action.kind !== 'room' || !Object.hasOwn(ROOMS, action.room))
         return '未知观测区域';

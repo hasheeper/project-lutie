@@ -25,7 +25,8 @@ import {
 import { lutieState } from '../llm/state-vfs.ts'
 import { projectBooks } from './lorebooks.ts'
 import { runTool } from '../llm/gm-tools.ts'
-import { personaSignals } from '../game/cognitive-tier.ts'
+import { personaSignals, sceneVoice } from '../game/cognitive-tier.ts'
+import { sceneStageGuidance } from '../llm/preset.ts'
 import { personaSignalGuide } from '../llm/gm-formats.ts'
 import { guardSeasonSettlement, reviewWord } from '../llm/cognition-guard.ts'
 import { parseReviewWord } from '../llm/codec.ts'
@@ -53,11 +54,11 @@ import {loreRef, gmLoreCandidates, type LoreCatalog} from '@koma/protocol'
 const wire = (value: unknown): Json => JSON.parse(JSON.stringify(value))
 const nonempty = z.string().trim().min(1)
 const brief = z.strictObject({
-  focus: nonempty,
-  relatedStars: z.array(nonempty).min(1),
-  direction: nonempty,
-  tone: nonempty,
-  gmSuggestClose: z.boolean().optional().describe('仅在本轮互动已抵达温暖自然的停顿点、适合向玩家亮起收束提示时为 true'),
+  focus: nonempty.describe('本场眼前正在发生的具体叙事把手或小巧思（1 句大白话点清）'),
+  relatedStars: z.array(nonempty).min(1).describe('与本场直接相关的 1～3 颗活星名'),
+  direction: nonempty.describe('2～3 句直白导演提纲（重信息量与叙事把手，省去辞藻修饰）：点清现场站位、具体把手与露缇此刻的起手状态，把文笔描写与互动走向留给写手和玩家'),
+  tone: nonempty.describe('用简短直白的词标出本场真实气氛（如轻快、清爽、微凉、专注、犯困、较真或带点俏皮），随场景自然变化'),
+  gmSuggestClose: z.boolean().optional().describe('仅在本轮互动已抵达自然的停顿点、适合向玩家亮起收束提示时为 true'),
 })
 const mode = z.enum(['opening', 'continue', 'close', 'whisper'])
 const writerSchema = z.strictObject({ presetId: mode, mode, decision: mode,
@@ -138,7 +139,7 @@ const proposalFields = {
       .extend({ parents: z.array(nonempty), theme: nonempty })
       .nullable()
       .optional()
-      .describe('可选；2～3 颗活星形成鲜明跨场共鸣且未达星蕾上限时凝出 1 颗，平时可为 null'),
+      .describe('可选；仅当跨越不同场次与经历的 2～3 颗活星碰撞出新层次念头且冷却已过时凝出 1 颗，theme 只写一句共鸣方向留待日后借新契机浮现，平时留 null'),
     reunion: z.object({ core: nonempty, ready: z.boolean() }).nullable().optional(),
     personaSignal: z.enum(personaSignals).optional().describe(personaSignalGuide),
     nextSeasonMemo: nonempty.optional(),
@@ -177,8 +178,7 @@ const canWhisperPhase = (run: WorkState['game']['run']) =>
   ['brief', 'choose', 'web_step'].includes(run.phase) && !run.turn?.seasonEndRequested
 function proactivePrompt(run: WorkState['game']['run'], reason: ProactiveGreetReason) {
   if (reason === 'hover_glass') {
-    const scene = '[现场情境] 此刻在观察窗前。Yuma 把手静静停在玻璃外侧一阵没有移开，露缇轻轻游近，把掌心隔着玻璃贴了上去。掌心还贴在玻璃上，'
-    return scene + '主动对 Yuma 自然说一两句（1 个或最多 2 个 <lutie>…</lutie>，不要旁白、不替 Yuma 说话；<lutie_cue> 保留 glass="true"）。'
+    return '[现场情境] 观察窗前，Yuma 把手静静停在了玻璃外侧。随此刻状态与心情简短搭一小句即可（<lutie_cue> 保留 glass="true"）。'
   }
   if (reason === 'outing_return') {
     let soloItem: WorkState['game']['run']['items'][number] | undefined
@@ -190,8 +190,7 @@ function proactivePrompt(run: WorkState['game']['run'], reason: ProactiveGreetRe
     }
     const sensory = soloItem ? writerText(run, compileItemSensory(soloItem, run)) : '一件带着外界气息的新东西'
     const where = soloItem && isRoom(soloItem.room) ? ROOM_NAMES[soloItem.room] : '隔壁房间'
-    const scene = `[现场情境] Yuma 刚才独自出了趟门，顺路带回了一样新东西放在${where}，现在刚走回观察窗前。露缇刚才隔着水隐约听见门响、瞥见或闻到一点外界气息（关于这样东西，露缇目前只觉察到：${sensory}；露缇不能凭空猜出还没人教过她的正式名称）。露缇主动游近窗边，`
-    return scene + '自然对 Yuma 搭一两句话（1 个或最多 2 个 <lutie>…</lutie>，不要旁白、不替 Yuma 说话；未贴掌时 glass="false"）。'
+    return `[现场情境] Yuma 独自出门带回了新东西放在${where}，刚走回观察窗前。露缇只察觉到一点外界气息（关于这样东西，露缇目前只觉察到：${sensory}；露缇不能凭空猜出还没人教过她的正式名称）。朝窗边随口简短搭一小句即可（未贴掌时 glass="false"）。`
   }
   if (reason === 'after_scene') {
     let lastEntry: WorkState['game']['run']['history'][number] | undefined
@@ -206,10 +205,11 @@ function proactivePrompt(run: WorkState['game']['run'], reason: ProactiveGreetRe
       : lastEntry && isRoom(lastEntry.room)
         ? ROOM_NAMES[lastEntry.room]
         : '刚才待过的地方'
-    const scene = `[现场情境] 刚结束在${lastWhere}的相处回到观察窗前，水里安静下来。顺着刚才的余韵朝窗外的 Yuma `
-    return scene + '随口补一两句就行（1 个或最多 2 个 <lutie>…</lutie>，不要旁白、不替 Yuma 说话；未贴掌时 glass="false"）。'
+    const quote = lastEntry?.quote ? `，刚才留下的话是「${writerText(run, lastEntry.quote)}」` : ''
+    return `[现场情境] 刚结束在${lastWhere}的相处回到水里${quote}。顺着刚才那件具体的事，朝窗外随口补一小句短话即可（未贴掌时 glass="false"）。`
   }
-  return '[现场情境] 新一季开始，Yuma 刚走回观察窗前。朝窗边自然打个招呼就行（1 个或最多 2 个 <lutie>…</lutie>，不要旁白、不替 Yuma 说话；未贴掌时 glass="false"）。'
+  const seasonTitle = writerText(run, run.seasonBrief.title)
+  return `[现场情境] 到了「${seasonTitle}」，Yuma 刚走到观察窗前。顺着此刻水里的感觉或这点季节变化，简短搭一小句即可（未贴掌时 glass="false"）。`
 }
 function sceneLens(state:WorkState, event:TaskEvent): readonly LensEntry[] | undefined {
   if (state.zone && ['openScene','openEnding','respondScene'].includes(sceneAction(event.action))) {
@@ -289,15 +289,18 @@ export const director: AgentExtension<WorkState> = {
         z.strictObject({}).parse(event.payload)
         if (!s.game.run.pendingEnding || !endingSheet(s.game)) return invalid()
         return sceneTask(s,endingDirection+'\n'+openingDirection+'\nrun_writer({presetId:"opening", mode:"opening", decision:"opening", brief:{focus,relatedStars,direction,tone}})')
-      case 'openScene':
+      case 'openScene': {
         z.strictObject({}).parse(event.payload)
         room(s.game, 'prelude')
-        return sceneTask(s,'玩家选定本场互动，Yuma 和露缇此刻在'+sceneSetting(s.game.run).地点+'。先核对本场事件、在场或递出信物、待印证连线与可点亮的世界书词条，按需调用查阅、点亮或调焦工具后，给出平实具体的开场简报并调用 run_writer。')
+        const voice = s.game.run.turn?.voice ?? sceneVoice(s.game.run)
+        const stageCue = sceneStageGuidance({ tier: voice.tier, cycle: s.game.run.cycle, waning: voice.waning })
+        return sceneTask(s,'玩家选定本场互动，Yuma 和露缇此刻在'+sceneSetting(s.game.run).地点+'。'+stageCue+'。先核对本场事件、在场或递出信物与可点亮的世界书词条，按需调用工具；在思考中构思好本场的具体叙事把手，平衡水凝体的异质生命感与 ACGN 日常萌感，再给出高信息量、精炼直白的提纲式简报并调用 run_writer。')
+      }
       case 'respondScene': {
         const { mode, freeText, fullSerial } = response(s, event)
         if (!freeText && !fullSerial) return fast(mode)
         if (mode === 'close') return {
-          ...task('玩家已明确要求结束本场，直接调用 run_writer({presetId: "close", mode: "close", decision: "close", brief: null}) 交付温和收束。','run_writer'),
+          ...task('玩家已明确要求结束本场，直接调用 run_writer({presetId: "close", mode: "close", decision: "close", brief: null}) 交付自然收束。','run_writer'),
           sampleId: 'closeScene',
           tools: ['run_writer'],
         }
