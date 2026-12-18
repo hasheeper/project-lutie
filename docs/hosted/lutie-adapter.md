@@ -1,6 +1,6 @@
 # 《光与水的孩子 · Lutie》面向 Koma Stage 的 Hosted 适配方案（v2.1 · 0.5.0 基线）
 
-> **2026-12-18** · Lutie Manifest `release` 为 **0.5.0**，共享协议为 **0.5.15**。七房间、外出、退潮、终局、继承、大厅与独立发行包已接入。[双仓集成路线图](integration-roadmap.md)
+> **2026-12-18** · Lutie Manifest `release` 为 **0.5.0**，共享协议为 **0.5.16**。七房间、外出、退潮、终局、继承、大厅与独立发行包已接入。[双仓集成路线图](integration-roadmap.md)
 > **通用上游规范（隔壁 `koma-stage` 仓库）**：[设计哲学与交互宪章](../../../koma-stage/docs/design-philosophy.md) · [核心架构总纲](../../../koma-stage/docs/architecture.md) · [工作台前端规范](../../../koma-stage/docs/workbench-ui-spec.md)  
 > **本作配套设计**：[游戏全案总纲 v3.0](../design/游戏全案设计总纲（v3.0）.md) · [叙事驱动概念生态](../design/llm-narrative-concept-ecology.md) · [提示词结构与方法论](../design/lutie-prompt-craft.md) · [世界书编辑说明](../../lorebooks/README.md)
 

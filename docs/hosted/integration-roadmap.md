@@ -1,5 +1,7 @@
 # Koma Stage × Lutie 双仓集成现状与剩余路线图
 
+**2026-12-18 · 汇合校验**　Stage `133cb13` 与 Lutie `2893339` 已推送为复验基线。协议 `0.5.16` 增加 `sceneFactsVersion: 1`。Lutie 和独立法庭都声明了此版本。子区转移缺少凭据时回滚，发布复盘前按当前周目的分支谱系核对双方回执。[双仓验收](koma-stage-lutie-boundary-closure-plan-2026-12-18.md)
+
 **2026-12-18 · 职责边界收口**　基线为 Stage `508e4cf`、Lutie `b64daf9`。协议 `0.5.15` 接通结构化子区与汇合事实、共享 Surface 客户端和纯子区函数。大厅与留影簿共享六槽。自动问候和贴窗手势分开归因，携入信物固定在场。独立法庭验收与真实作品联调均由 Stage 启动。[验收记录](koma-stage-lutie-boundary-closure-plan-2026-12-18.md) · [作品适配](lutie-adapter.md)
 
 **2026-12-16 已收官** · [公开活动接口与 Hosted 转场交接计划](surface-activity-plan.md)（`@koma/protocol` **0.5.13**）已完成 A–D 实施与双仓实机逐帧验收（进房立绘提前显现 0 帧、季末星图回闪 0 帧、切季主线程长任务 0 条、工作台与 `--play` 均接通真实公开活动流）。

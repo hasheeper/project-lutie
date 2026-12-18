@@ -136,6 +136,7 @@ export const extension = defineKomaApp<State>({
   state,
   initial: () => ({ game: startNewRun(), prologueSeen: false }),
   projectView: (s) => JSON.parse(JSON.stringify(project(s))),
+  sceneFactsVersion: 1,
   activeZone: s => s.zone ? zoneRef.parse(s.zone) : null,
   agent: director,
   describePlayer,
