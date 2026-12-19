@@ -1,4 +1,6 @@
 import { forecastAction } from '../src/game/action-cost.ts';
+import * as E from '../src/game/engine-v3.ts';
+import { reinforce } from '../src/game/concept-graph.ts';
 import { withCarrier } from './carrier-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,8 +20,8 @@ const texts = {
   close:'<beat speaker="lutie">下次见。</beat><snapshot>下次见。</snapshot><journal>她放下杯子。</journal>',
   'scene-settlement':'<scene_settle>{"focusStar":"光"}</scene_settle>',
 };
-function fixture() {
-  let state=app.initial();
+function fixture(initial=app.initial()) {
+  let state=initial;
   const calls=[];
   // This fixture exercises deterministic game convergence. The host's actual tool loop is covered in Vitest.
   async function issue(action,payload={},id=action,{raw,gmSuggestClose,mode:requestedMode,proposal}={}) {
@@ -78,6 +80,35 @@ test('Hosted reunion joins either receipt order once, including the recognition,
     await assert.rejects(f.issue(order[1],{decisionId:'bye'},order[1],{proposal}));
   }
   assert.deepEqual(results[0],results[1]);
+});
+
+test('hosted fruit keeps its scene identity and ripens on the second closing receipt in either order',async()=>{
+  let game=E.startNewRun();
+  while(game.run.slice<=15) {
+    if(game.run.slice===15) {
+      for(const id of ['glass','pain','name']) game.run.web=reinforce(game.run.web,id,70);
+    }
+    const opened=E.playScene(E.commitAction(game,{kind:'room',room:'pool'}));
+    game=E.advanceSlice(E.enterWebStep(E.settleSlice(E.applyChoice(opened,0),[])),{});
+  }
+  const bud=game.run.web.buds.find(b=>b.fruitId);
+  for(const order of [['completeScene','commit_scene_settlement'],['commit_scene_settlement','completeScene']]){
+    const f=fixture(app.state.parse({game,prologueSeen:true}));
+    await f.issue('enterScene',{budId:bud.id});
+    assert.equal(f.state.zone.title,'心智果实 · '+bud.concept.name);
+    await f.issue('openScene');
+    assert.equal(f.run.turn.script.id,bud.eventId);
+    assert.ok(f.calls.at(-1).messages.some(m=>m.content.includes(bud.theme)));
+    await f.issue('respondScene',{pick:{kind:'close'}},'bye',{raw:texts.close});
+    await f.issue(order[0],{decisionId:'bye'});
+    assert.equal(f.run.web.nodes[bud.fruitId],undefined);
+    assert.equal(f.run.web.fruitMaturedAt[bud.fruitId],undefined);
+    await f.issue(order[1],{decisionId:'bye'});
+    assert.equal(f.run.web.fruitMaturedAt[bud.fruitId],16);
+    assert.equal(f.run.snapshots.at(-1).nodeId,bud.fruitId);
+    assert.equal(f.run.snapshots.at(-1).replay.sceneId,bud.eventId);
+    await assert.rejects(f.issue(order[1],{decisionId:'bye'}));
+  }
 });
 
 test('a local closing enacts reassurance without auto-recognizing the carried cup',async()=>{

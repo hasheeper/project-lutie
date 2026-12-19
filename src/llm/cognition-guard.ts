@@ -4,11 +4,12 @@ import { gmReliefLimit, incidentLoad } from '../game/cognitive-load.ts';
 import { clamp } from '../game/state.ts';
 import type { Concept, GameV3, GrowthProposal, RunV3, Satellite, SceneSettlement, SeasonSettlement, WebV3 } from '../game/core-types.ts';
 import { canProposePersona, isPersonaSignal } from '../game/cognitive-tier.ts';
-import { connect, findConcept, lightSeed, liveStar, nodeWord, linkPoints, reinforce, validRatio, semanticKey, validName } from '../game/concept-graph.ts';
+import { connect, findConcept, lightSeed, liveStar, nodeWord, linkPoints, occupied, reinforce, validRatio, semanticKey, validName } from '../game/concept-graph.ts';
 import { itemTemplate } from '../game/outings.ts';
 import { recognizableSceneItem } from '../game/event-director.ts';
 import { applyGrowth, placeOf, resolveLive } from '../game/growth.ts';
 import { addBud, budCadenceStatus } from '../game/loops.ts';
+import { isFruitName } from '../game/fruits.ts';
 import { clampPoints, totalPoints, validPoints } from '../game/spectrum.ts';
 import { validBrewingEntry } from '../game/save-v3.ts';
 import { validInspirationDelta } from '../game/season-v3.ts';
@@ -49,9 +50,14 @@ function satellite(web: WebV3, ref: unknown, host?: unknown): Satellite | undefi
   });
   if (matches.length===1) return matches[0];
 }
-export function sceneGuardContext(run: RunV3) {
+// Most complete conversations span four to six turns. A long exchange
+// can hold one more impression, independent of how the GM partitions it.
+const ordinaryTurns = 6;
+export function sceneGuardContext(run: RunV3, episodeCount = 1) {
+  const turns = (run.turn?.decisions?.length ?? 0) + 1;
   return {
     web:run.web, quota:{...(run.turn?.growthQuota ?? {added:0,promoted:false})},
+    directEnds:new Set<string>(), multiPart:episodeCount > 1, episodeTurns:turns,
     reinforced:new Set<string>(), recognized:new Set(run.recognitions?.map(r=>r.templateId)),
   };
 }
@@ -76,6 +82,7 @@ function guard(run: RunV3, raw: Raw, game?: GameV3, scene?: SceneGuardContext) {
   let web = scene?.web ?? run.web;
   const quota = scene?.quota ?? { ...(run.turn?.growthQuota ?? { added:0, promoted:Object.values(web.satellites)
     .some(s=>s.status==='promoted' && s.promotedTo && web.nodes[s.promotedTo]?.bornSlice===run.slice) }) };
+  const satelliteLimit = (run.turn?.decisions?.length ?? 0) + 1 > ordinaryTurns ? 3 : 2;
   const resolve = (value: unknown) => resolveLive(web, name(value));
   const reinforce: string[] = [], satellites: NonNullable<SceneSettlement['satellites']>[number][] = [];
   const links: NonNullable<SceneSettlement['links']>[number][] = [], growth: GrowthProposal[] = [];
@@ -106,7 +113,9 @@ function guard(run: RunV3, raw: Raw, game?: GameV3, scene?: SceneGuardContext) {
     if (!c) return '光谱数值无效';
     const existing = findConcept(web,c.name);
     if (existing?.alive) return strengthen(existing.id);
-    if (!apply({kind:'add_satellite',nodeId,concept:c})) return '同类伴星已存在或超出本场配额';
+    if (quota.added >= satelliteLimit) return '本场新伴星已满，其余细节留在分幕';
+    if (scene?.multiPart && scene.episodeTurns <= ordinaryTurns && satellites.length) return '本幕已选过一颗伴星';
+    if (!apply({kind:'add_satellite',nodeId,concept:c})) return '宿主已有同名伴星';
     satellites.push({nodeId,concept:c}); return true;
   });
   if (game) list('promote', v=>{
@@ -115,8 +124,10 @@ function guard(run: RunV3, raw: Raw, game?: GameV3, scene?: SceneGuardContext) {
     if (!sat) return false;
     const c = concept(v,25,40,sat.name);
     if (!c) return false;
+    if (isFruitName(c.name) && !findConcept(web,c.name)) return '心智果实须经专属倾听事件成熟';
     const companions: Concept[] = [];
     if (Array.isArray(v.companions)) for (const item of v.companions) {
+      if (companions.length >= 2) { audit('promote.companions','新主星最多伴生两颗伴星'); break; }
       const child = isObject(item) && concept(item,10,15);
       if (child) companions.push(child); else audit('promote.companions','无效伴星');
     }
@@ -126,6 +137,10 @@ function guard(run: RunV3, raw: Raw, game?: GameV3, scene?: SceneGuardContext) {
     if (!apply(proposal)) return false;
     growth.push(proposal); return true;
   });
+  // Keep a single decision across both wire spellings. A season review
+  // can fill a quiet scene, but cannot present it as another episode.
+  let direct = !!game && Object.values(web.edges).some(edge =>
+    edge.bornSlice === run.slice && edge.createdSlice === run.slice && !edge.confirmedFromPending);
   for (const field of ['links','newLinks']) list(field, v=>{
     if (!isObject(v)) return false;
     const from = resolve(v.from), to = resolve(v.to), bridgeZh = nodeWord(v.bridgeZh);
@@ -134,8 +149,22 @@ function guard(run: RunV3, raw: Raw, game?: GameV3, scene?: SceneGuardContext) {
     if (!bridgeZh) return 'bridgeZh 须为凝练短词（2～5 字优先，≤16 字且无长句标点）';
     if (isJargonConcept(bridgeZh)) return '星线连接词仅收露缇可感知的日常短词，不录入科研术语、缩写或代号';
     if (ratio !== undefined && !validRatio(ratio)) return '光谱数值无效';
+    if (from === to) return '星线需要两颗不同的活星';
+    const prior = occupied(web,from,to);
+    if (prior?.status === 'live') return '已有实线，旧事可记入高光或巩固';
+    if (!prior) {
+      if (direct) return '这段经历已有新关系';
+      const ends = scene?.directEnds;
+      if (ends && ends.size >= 4) return '本场已有两条独立新关系';
+      if (ends?.has(from) || ends?.has(to)) return '与前幕新线共享端点，细节留在分幕';
+    }
     const link = {from,to,bridgeZh,...(ratio !== undefined && {points:linkPoints(web,from,to,ratio)})};
-    if (!apply({kind:'add_link',...link})) return '同端点已有生效实线或超出本场配额';
+    if (!apply({kind:'add_link',...link})) return '星线未能生效';
+    if (!prior) {
+      direct = true;
+      scene?.directEnds.add(from);
+      scene?.directEnds.add(to);
+    }
     links.push(link); return true;
   });
   const common = { ...(reinforce.length && {reinforce}), ...(satellites.length && {satellites}), ...(links.length && {links}),

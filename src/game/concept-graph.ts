@@ -24,7 +24,9 @@ export const validName = (name: unknown): name is string =>
 
 export function findConcept(web: WebV3, name: string) {
   const key = semanticKey(name);
-  return Object.values(web.nodes).find(node => node.semanticKey === key);
+  const exact = Object.values(web.nodes).find(node => node.semanticKey === key);
+  if (!exact && (key === '自我' || key === '我是谁')) return web.nodes.identity;
+  return exact;
 }
 
 export function starMetrics(web: WebV3, id: Id) {
@@ -130,7 +132,7 @@ export function nodeWord(value: unknown): string | undefined {
   return word;
 }
 
-function occupied(web: WebV3, a: Id, b: Id) {
+export function occupied(web: WebV3, a: Id, b: Id) {
   return Object.values(web.edges).find(edge => (edge.status === 'live' || edge.status === 'pending') &&
     edgeKey(...edge.ends) === edgeKey(a, b));
 }
@@ -177,7 +179,12 @@ export function connect(web: WebV3, a: Id, b: Id, bridge?: LinkBridge,
   if (a === b || !liveStar(web,a) || !liveStar(web,b) || (existing && !(narrative && existing.status === 'pending'))) return web;
   const id = existing?.id ?? 'edge-' + web.nextId;
   const nextId = web.nextId + (existing ? 0 : 1);
-  const edge: Edge = { id, ends, status: 'live', ...(narrative && {createdSlice:existing?.createdSlice ?? bornSlice}), ...(bornSlice !== undefined && { bornSlice }) };
+  const edge: Edge = {
+    id, ends, status: 'live',
+    ...(narrative && {createdSlice:existing?.createdSlice ?? bornSlice}),
+    ...(existing?.status === 'pending' && {confirmedFromPending:true}),
+    ...(bornSlice !== undefined && { bornSlice }),
+  };
   const text = bridge ? { bridgeZh: bridge.zh, ...(bridge.en ? { bridgeEn: bridge.en } : {}) } : {};
   if (!companion) return { ...web, nextId: web.nextId + 1, edges: { ...web.edges, [id]: { ...edge, ...text } } };
   const satelliteId = 'sat-' + nextId;

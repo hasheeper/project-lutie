@@ -15,7 +15,7 @@ export function computeCognitiveTier({ cycle, web }) {
         return 1;
     const minds = stars.filter(star => starMetrics(web, star.id).isMind).length;
     // A crystallized bud stays in the ledger after the concept has faded.
-    const crystal = web.buds.some(bud => bud.status === 'crystallized' && findConcept(web, bud.concept.name)?.alive);
+    const crystal = web.buds.some(bud => !bud.fruitId && bud.status === 'crystallized' && findConcept(web, bud.concept.name)?.alive);
     if (cycle >= 4 && learned >= 6 && lines >= 7 && (minds >= 2 || crystal))
         return 3;
     return minds >= 1 ? 2 : 1;

@@ -1,6 +1,7 @@
 import { birthStar, compareId, connect, findConcept, liveEdges, liveStar, liveStars, reinforce, semanticKey, starMetrics, validName } from './concept-graph.ts';
-import type { BudProposal, GameV3, Id, Loop, LoopContext, LoopVerdict, Place, RunV3, WebV3 } from './core-types.ts';
-import { FRUIT_AXES, inheritSoil } from './soil.ts';
+import type { Bud, BudProposal, GameV3, Id, Loop, LoopContext, LoopVerdict, Place, RunV3, WebV3 } from './core-types.ts';
+import { inheritSoil } from './soil.ts';
+import { isFruitName, ripenFruit } from './fruits.ts';
 import { clampPoints, dimensionCount, dominantAxis, effectiveMask, EPS, validPoints } from './spectrum.ts';
 
 export function scanLoops(web: WebV3): Loop[] {
@@ -60,7 +61,7 @@ export const readyLoop = (loop: Loop, catalyzed = false) =>
   loop.mean + EPS >= (catalyzed ? 3.4 : 4) && loop.minimum + EPS >= (catalyzed ? 1.8 : 2);
 
 export function eligibleLoops(web: WebV3, catalyzed = false, source: 'local' | 'external' = 'local') {
-  if (source === 'local' && web.buds.filter(bud => bud.status !== 'crystallized').length >= 2) return [];
+  if (source === 'local' && web.buds.filter(bud => !bud.fruitId && bud.status !== 'crystallized').length >= 2) return [];
   const occupied = new Set([...web.completedLoops, ...web.buds.map(bud => bud.loopKey)]);
   const eligible = scanLoops(web)
     .filter(loop => readyLoop(loop, catalyzed) && !occupied.has(loop.key) && !loopSleeping(web, loop, catalyzed));
@@ -96,7 +97,7 @@ export function reviewLoops(state: GameV3, place: Place, candidates: readonly Lo
     const verdict = verdicts.find(entry => entry?.key === loop.key);
     if (!verdict) continue;
     const duplicate = verdict.kind === 'EMERGE' && validName(verdict.concept?.name) &&
-      (findConcept(web, verdict.concept.name) || web.buds.some(bud => semanticKey(bud.concept.name) === semanticKey(verdict.concept.name)));
+      (isFruitName(verdict.concept.name) || findConcept(web, verdict.concept.name) || web.buds.some(bud => semanticKey(bud.concept.name) === semanticKey(verdict.concept.name)));
     if (verdict.kind === 'PASS' || duplicate) {
       web = {
         ...web, loopCooldowns: { ...web.loopCooldowns, [loop.key]: loop.mean },
@@ -121,10 +122,17 @@ export function reviewLoops(state: GameV3, place: Place, candidates: readonly Lo
   return { ...state, run: { ...run, web, lastLoopReviewSlice: run.slice } };
 }
 
+export function canListen(run: RunV3, bud: Bud) {
+  if (bud.status !== 'pending' || (run.phase !== 'brief' && run.phase !== 'choose')) return false;
+  const existing = findConcept(run.web, bud.concept.name);
+  return bud.fruitId ? run.cycle >= 4 && run.cycle < 7 && !existing : existing?.alive !== false;
+}
+
 export function crystallizeBud(state: GameV3, id: Id): WebV3 {
   const { run } = state;
   const bud = run.web.buds.find(entry => entry.id === id && entry.status === 'reserved');
   if (!bud) return run.web;
+  if (bud.fruitId) return ripenFruit(run, bud);
   const existing = findConcept(run.web, bud.concept.name);
   if (existing && !existing.alive) return run.web;
   let web = existing ? reinforce(run.web, existing.id) : birthStar(run.web, bud.concept, bud.place, bud.parentIds, run.slice, run.runIndex, { soilGene: bud.soilGene });
@@ -139,35 +147,13 @@ export function crystallizeBud(state: GameV3, id: Id): WebV3 {
   };
 }
 
-export function matureFruits(state: GameV3, place: Place): WebV3 {
-  const { run } = state;
-  if (run.cycle < 4 || run.cycle >= 7) return run.web;
-  const inputs = liveStars(run.web).filter(node => !node.isInstinctBase && node.role !== 'fruit').map(node => ({
-    node, metrics: starMetrics(run.web, node.id),
-  }));
-  const names = { boundary: '边界', home: '依恋', identity: '自我', freedom: '远方' };
-  let web = run.web;
-  for (const id of Object.keys(FRUIT_AXES) as (keyof typeof FRUIT_AXES)[]) {
-    if (web.fruitMaturedAt[id] !== undefined) continue;
-    const axis = FRUIT_AXES[id];
-    const scored = inputs.map(({ node, metrics }) => ({
-      node, score: node.soilGene[axis] * metrics.reinforcement * (metrics.isMind && node.role === 'dynamic' ? 2 : 1),
-    }));
-    if (scored.reduce((sum, entry) => sum + entry.score, 0) + EPS < 12) continue;
-    const parents = scored.filter(entry => entry.score > 0).sort((a, b) => b.score - a.score || compareId(a.node.id, b.node.id))
-      .slice(0, 3).map(entry => entry.node.id);
-    const grown = birthStar(web, { name: names[id], points: { p: 0, k: 10, m: 30 } }, place, parents,
-      run.slice, run.runIndex, { id, role: 'fruit' });
-    if (grown !== web) web = { ...grown, fruitMaturedAt: { ...grown.fruitMaturedAt, [id]: run.slice } };
-  }
-  return web;
-}
-
 export const BUD_COOLDOWN_SLICES = 4;
 
 export function budCadenceStatus(run: Pick<RunV3, 'slice' | 'lastLoopReviewSlice' | 'history' | 'web'>): 'full' | 'cooling' | 'ready' {
-  if (run.web.buds.filter(entry => entry.status !== 'crystallized').length >= 2) return 'full';
-  const lastBudInsight = run.history.reduce((max, entry) => entry.room === 'bud_insight' ? Math.max(max, entry.slice) : max, -99);
+  if (run.web.buds.filter(entry => !entry.fruitId && entry.status !== 'crystallized').length >= 2) return 'full';
+  // In old saves an automatic fruit and a real loop could share a slice.
+  const fruitSlices = new Set(run.web.buds.flatMap(bud => bud.fruitId ? [run.web.fruitMaturedAt[bud.fruitId]] : []));
+  const lastBudInsight = run.history.reduce((max, entry) => entry.room === 'bud_insight' && !fruitSlices.has(entry.slice) ? Math.max(max, entry.slice) : max, -99);
   const lastBudAt = Math.max(run.lastLoopReviewSlice ?? -99, lastBudInsight);
   return run.slice - lastBudAt < BUD_COOLDOWN_SLICES ? 'cooling' : 'ready';
 }
@@ -175,7 +161,7 @@ export function budCadenceStatus(run: Pick<RunV3, 'slice' | 'lastLoopReviewSlice
 export function addBud(state: GameV3, bud: BudProposal): GameV3 {
   const { run } = state, { web } = run;
   if (run.phase !== 'web_step' || run.lastLoopReviewSlice === run.slice ||
-      !validName(bud?.concept?.name) || !validPoints(bud.concept.points) || !validName(bud.theme) ||
+      !validName(bud?.concept?.name) || isFruitName(bud.concept.name) || !validPoints(bud.concept.points) || !validName(bud.theme) ||
       !Array.isArray(bud.parentIds) || bud.parentIds.length < 2 || new Set(bud.parentIds).size !== bud.parentIds.length ||
       !bud.parentIds.every(id => liveStar(web,id)) || findConcept(web,bud.concept.name) ||
       web.buds.some(b => semanticKey(b.concept.name) === semanticKey(bud.concept.name))) return state;

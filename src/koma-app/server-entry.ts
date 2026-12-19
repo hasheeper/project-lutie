@@ -11,7 +11,7 @@ import { sceneSelection } from '../game/scenes-v3.ts'
 import { endingLocation, endingSheet } from '../game/endings.ts'
 import { ROOM_NAMES, isRoom } from '../game/state.ts'
 import { DESTINATIONS, OUTING_MODES } from '../game/outings.ts'
-import { actionPolicies, settlement, decision, greetReasonSchema, invalid, materialize, sceneAction, specialTitles, whisperCombinedText, whisperReplySchema } from './game-actions.ts'
+import { actionPolicies, settlement, decision, greetReasonSchema, invalid, materialize, sceneAction, specialTitle, whisperCombinedText, whisperReplySchema } from './game-actions.ts'
 import { director } from './director.ts'
 import { defineKomaApp, z, loreRef, lensEntry, zoneRef, zoneState, type EpisodeStep, type Json } from '@koma/protocol'
 import { startNewRun, startNextRun, restartObservation, selectAir, addLink, advanceSlice, settleSlice, supplySceneSettlement, readGame, canRecallAtWindow, companionshipOf, type GameV3, type ProactiveGreetReason } from '../game/engine-v3.ts'
@@ -202,7 +202,7 @@ export const extension = defineKomaApp<State>({
         return {state:{...s,game:next,zone:null},result:null,display}
       }
       const stage=endingSheet(next) ?? next.run.ending?.stage
-      const title=stage?.title ?? (turn?.special ? specialTitles[turn.special.kind] : turn && isRoom(turn.target) ? ROOM_NAMES[turn.target] : s.zone?.title)
+      const title=stage?.title ?? (turn?.special ? specialTitle(next,turn.special) : turn && isRoom(turn.target) ? ROOM_NAMES[turn.target] : s.zone?.title)
       const entering=action==='enterScene' || action==='reserveEnding'
       const opening=action==='openScene' || action==='openEnding'
       const labels:Record<string,string>={enterScene:'前往'+title,openScene:title+'开场',respondScene:'场内回应',

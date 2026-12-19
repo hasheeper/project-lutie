@@ -4,6 +4,7 @@ import { rollSliceCue } from "./event-director.js";
 import { isPersonaSignal, sceneVoice } from "./cognitive-tier.js";
 import { isInstinct, semanticKey, validName } from "./concept-graph.js";
 import { previewEnding, validEndingBeats } from "./endings.js";
+import { fruitName, isFruitId } from "./fruits.js";
 import { auditSettlement, validLinkProposal, validSatelliteProposal } from "./growth.js";
 import { DESTINATIONS, OUTING_MODES, canCarryItem } from "./outings.js";
 import { validBeat } from "./providers.js";
@@ -40,7 +41,7 @@ function validWeb(input, slice) {
         !Array.isArray(input.buds) || !strings(input.completedLoops) || !strings(input.pendingReveal) ||
         !integer(input.nextId, 1))
         return false;
-    const { nodes, edges, satellites } = input;
+    const { nodes, edges, satellites, fruitMaturedAt } = input;
     for (const [id, node] of Object.entries(nodes)) {
         if (!safeId(id) || !record(node) || node.id !== id || typeof node.alive !== 'boolean' ||
             node.isInstinctBase !== isInstinct(id) || !validName(node.name) || node.semanticKey !== semanticKey(node.name) ||
@@ -61,6 +62,7 @@ function validWeb(input, slice) {
     const livePairs = new Set();
     for (const [id, edge] of Object.entries(edges)) {
         if (!safeId(id) || !record(edge) || edge.id !== id || !strings(edge.ends) || edge.ends.length !== 2 ||
+            (edge.confirmedFromPending !== undefined && (edge.confirmedFromPending !== true || edge.bornSlice === undefined)) ||
             (edge.bornSlice !== undefined && (!integer(edge.bornSlice) || edge.bornSlice > slice)) ||
             (edge.createdSlice !== undefined && (!integer(edge.createdSlice, 1) || edge.createdSlice > slice ||
                 (typeof edge.bornSlice === 'number' && edge.createdSlice > edge.bornSlice))) ||
@@ -112,11 +114,36 @@ function validWeb(input, slice) {
             !strings(sat.catalyst.rooms) || !strings(sat.catalyst.itemTags)))
             return false;
     }
-    return input.buds.every(bud => record(bud) && safeId(bud.id) && safeId(bud.loopKey) && safeId(bud.eventId) &&
-        strings(bud.parentIds) && bud.parentIds.every(known) && gene(bud.soilGene) &&
-        ['pool', 'office', 'support', 'living', 'outing'].includes(String(bud.place)) &&
-        ['pending', 'reserved', 'crystallized'].includes(String(bud.status)) &&
-        record(bud.concept) && validName(bud.concept.name) && validPoints(bud.concept.points) && validName(bud.theme));
+    let waiting = false;
+    const seen = new Set();
+    for (const bud of input.buds) {
+        if (!record(bud) || !safeId(bud.id) || !safeId(bud.loopKey) || !safeId(bud.eventId) ||
+            !strings(bud.parentIds) || !bud.parentIds.every(known) || !gene(bud.soilGene) ||
+            !['pool', 'office', 'support', 'living', 'outing'].includes(String(bud.place)) ||
+            !['pending', 'reserved', 'crystallized'].includes(String(bud.status)) ||
+            !record(bud.concept) || !validName(bud.concept.name) || !validPoints(bud.concept.points) || !validName(bud.theme))
+            return false;
+        if (bud.fruitId === undefined && !bud.id.startsWith('fruit-'))
+            continue;
+        const id = bud.fruitId;
+        if (!isFruitId(id) || seen.has(id) || bud.id !== 'fruit-' + id || bud.eventId !== 'insight-' + bud.id ||
+            bud.loopKey !== bud.id || bud.concept.name !== fruitName(id) || !unique(bud.parentIds) ||
+            bud.parentIds.length < 2 || bud.parentIds.length > 3)
+            return false;
+        seen.add(id);
+        const node = nodes[id];
+        if (bud.status === 'crystallized') {
+            if (!record(node) || node.role !== 'fruit' || node.name !== bud.concept.name || node.bornSlice !== fruitMaturedAt[id] ||
+                !strings(node.parentIds) || node.parentIds.length !== bud.parentIds.length || !includesOnly(bud.parentIds, node.parentIds))
+                return false;
+        }
+        else {
+            if (waiting || node || fruitMaturedAt[id] !== undefined || cycleOfV3(slice) < 4 || cycleOfV3(slice) >= 7)
+                return false;
+            waiting = true;
+        }
+    }
+    return true;
 }
 const knownKey = (value, keys) => safeId(value) && Object.hasOwn(keys, value);
 function validOuting(outing) {
@@ -592,6 +619,15 @@ export function parseGame(json) {
             })))
                 return null;
             const turn = state.run.turn;
+            for (const bud of state.run.web.buds) {
+                if (!bud.fruitId || bud.status === 'crystallized')
+                    continue;
+                const selected = turn?.special?.kind === 'bud' && turn.special.budId === bud.id;
+                if ((bud.status === 'reserved') !== selected)
+                    return null;
+                if (selected && (turn.target !== 'bud_insight' || (turn.script && turn.script.id !== bud.eventId)))
+                    return null;
+            }
             if (turn?.finale && (state.run.ending || !previewEnding({ ...state, run: { ...state.run, phase: 'summary', turn: null } }, turn.finale.choice)))
                 return null;
             // An old save paused inside a retired visit resumes its already-paid room or outing.

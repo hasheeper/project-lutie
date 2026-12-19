@@ -94,7 +94,11 @@ export function reviewTarget(game: GameV3, input: Json) {
   if (!plan?.hit) return invalid('当前星点无法驻留温习')
   return plan
 }
-export const specialTitles = {bud:'星蕾顿悟', reunion:'晶核重逢'}
+export function specialTitle(game: GameV3, entry: {budId:string} | {coreId:string}) {
+  if ('coreId' in entry) return '晶核重逢'
+  const bud = game.run.web.buds.find(b => b.id === entry.budId)
+  return bud?.fruitId ? '心智果实 · ' + bud.concept.name : '星蕾顿悟'
+}
 // A replay of an already published dining response still carries the original action.
 export const sceneAction = (action: string) => action === 'respondDining' ? 'respondScene' : action
 export function room(game: GameV3, phase: string) {

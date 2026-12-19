@@ -9,7 +9,8 @@ import { matchesEndingReservation, endingLocation, finishEndingScene, previewEnd
 import { airCue, eventById, itemEventCue, recognizableSceneItem, RETURN_EVENT, recordConsumedEvent, resolveRoomEvent, rollSliceCue } from './event-director.ts';
 import { simulateDecay } from './decay-v3.ts';
 import { applyGrowth, auditSettlement, eventPoints, localGrowth, placeOf, promoteCatalyst, resolveLive, seedCompanion, settlementGrowth } from './growth.ts';
-import { addBud, crystallizeBud, eligibleLoops, isEmergenceCatalyzed, localLoopVerdicts, matureFruits, reviewLoops } from './loops.ts';
+import { addBud, canListen, crystallizeBud, eligibleLoops, isEmergenceCatalyzed, localLoopVerdicts, reviewLoops } from './loops.ts';
+import { offerFruit } from './fruits.ts';
 import { drawOutingItem, itemTemplate, placement, type Destination } from './outings.ts';
 import { branchAnchors, newProfile, prepareResonance, recordResearch, researchFor, settleCradle } from './profile-v3.ts';
 import { hydBand, pressBand } from './readings.ts';
@@ -170,8 +171,8 @@ function lastReturn(run: RunV3) {
 
 export function reserveBud(state: GameV3, id: Id): GameV3 {
   const { run } = state;
-  const bud = run.web.buds.find(entry => entry.id === id && entry.status === 'pending');
-  if (!actionPhase(run.phase) || !bud || findConcept(run.web, bud.concept.name)?.alive === false) return state;
+  const bud = run.web.buds.find(entry => entry.id === id);
+  if (!bud || !canListen(run, bud)) return state;
   return updateRun(state, {
     phase: 'prelude', web: { ...run.web, buds: run.web.buds.map(entry => entry === bud ? { ...entry, status: 'reserved' } : entry) },
     turn: { ...lastReturn(run), voice: sceneVoice(run), loadPlan: loadPlan(run, 'bud_insight'), target: 'bud_insight', special: { kind: 'bud', budId: id }, script: null, beat: 0, choice: null,
@@ -408,7 +409,7 @@ function promotedBetween(before: WebV3, after: WebV3) {
 function firstInsightSettled(run: RunV3) {
   const special = run.turn?.special;
   return special?.kind === 'bud' && run.web.completedLoops.length === 1 &&
-    run.web.buds.some(bud => bud.id === special.budId && bud.status === 'crystallized');
+    run.web.buds.some(bud => !bud.fruitId && bud.id === special.budId && bud.status === 'crystallized');
 }
 
 function recognizeItem(state: GameV3, itemId: Id | undefined, memoryId: Id, floorId?: Id) {
@@ -552,7 +553,7 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
   next = updateRun(next, { cradle: cradle.cradle });
   web = cradle.web;
   if (run.cycle < 7) {
-    web = matureFruits(withWeb(next, web), place);
+    web = offerFruit({ ...next.run, web }, place);
   } else if (run.lastDecay?.slice !== run.slice) {
     const result = simulateDecay(web, run.slice, run.review);
     web = result.web;

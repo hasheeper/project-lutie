@@ -2,6 +2,7 @@ import { liveEdges, liveStar, liveStars, starMetrics } from './concept-graph.ts'
 import type { EndingBeat, Frozen, GameV3, RunV3, SceneLocation, SceneTurn } from './core-types.ts';
 import { RETURN_EVENT } from './event-director.ts';
 import { activeCatalysts } from './growth.ts';
+import { fruitScene } from './fruits.ts';
 import { drawOutingItem } from './outings.ts';
 import { itemScene, outingScene, withOutingFrame } from './outing-scenes.ts';
 import type { Choice, OpeningChoice, SliceContext, AuthoredScript, SliceScript } from './providers.ts';
@@ -104,6 +105,7 @@ function specialScene(state: GameV3): AuthoredScript | null {
   const live = liveStars(run.web);
   const related = bud?.parentIds.find(id => liveStar(run.web, id)) ??
     live.find(node => core?.parentAnchors.includes(node.semanticKey))?.id ?? 'water';
+  if (bud?.fruitId) return fruitScene(bud, bud.fruitId);
   if (bud) {
     const parents = bud.parentIds.map(id => liveStar(run.web, id)?.name).filter((v): v is string => !!v).slice(0, 3);
     const parentText = parents.length >= 2 ? `「${parents.join('」与「')}」` : parents[0] ? `「${parents[0]}」` : '几道微弱的光丝';

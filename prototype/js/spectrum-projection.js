@@ -30,7 +30,7 @@ export function spectrumProjection(game) {
         if (seen.has(key)) return false;
         seen.add(key); return true;
       });
-      const pending = new Set(view.buds.filter(b=>b.status==='pending').map(b=>b.id));
+      const pending = new Set(view.buds.filter(b=>!b.fruitId && b.status==='pending').map(b=>b.id));
       view = {...view,brewingPool:pool,loops:view.loops.filter(loop=>pending.has(loop.budId))};
     }
     register(view);
@@ -48,7 +48,8 @@ export function spectrumProjection(game) {
       }
       return {id:e.id,from,to,bornSlice:e.bornSlice,memoryId:memoryBySlice.get(e.bornSlice),bridgeZh:e.bridgeZh,bridgeEn:e.bridgeEn,bridgeBeads:bead ? [bead] : []};
     });
-    const starBuds = view.buds.filter(b => b.status === 'crystallized').flatMap(b => {
+    const loopBuds = view.buds.filter(b => !b.fruitId);
+    const starBuds = loopBuds.filter(b => b.status === 'crystallized').flatMap(b => {
       const child = view.nodes.find(n => n.name === b.title && n.parentIds.length === b.parentIds.length &&
         b.parentIds.every(id => n.parentIds.includes(id)));
       const circuit = view.loops.find(loop => loop.budId === b.id);
@@ -59,7 +60,7 @@ export function spectrumProjection(game) {
     const themes = [...starBuds, ...view.loops.filter(loop => !starBuds.some(b =>
       b.loopNodeIds.length === loop.nodeIds.length && b.loopNodeIds.every(id => loop.nodeIds.includes(id))))
       .map(loop => ({loopNodeIds: loop.nodeIds, membrane: loop.membrane,
-        bud: view.buds.find(b => b.id === loop.budId)}))];
+        bud: loopBuds.find(b => b.id === loop.budId)}))];
     if (online) {
       const members = ids => JSON.stringify([...ids].sort());
       const keys = new Set(themes.map(t=>members(t.loopNodeIds)));
@@ -67,10 +68,10 @@ export function spectrumProjection(game) {
         const key=members(entry.nodeIds);
         if (!keys.has(key)) {
           keys.add(key);
-          themes.push({loopNodeIds:entry.nodeIds,membrane:'brewing',bud:view.buds.find(b=>b.status==='pending' && members(b.parentIds)===key)});
+          themes.push({loopNodeIds:entry.nodeIds,membrane:'brewing',bud:loopBuds.find(b=>b.status==='pending' && members(b.parentIds)===key)});
         }
       }
-      for (const bud of view.buds.filter(b=>b.status==='pending' && !themes.some(t=>t.bud?.id===b.id))) {
+      for (const bud of loopBuds.filter(b=>b.status==='pending' && !themes.some(t=>t.bud?.id===b.id))) {
         themes.push({loopNodeIds:bud.parentIds,membrane:'ready',bud});
       }
     }

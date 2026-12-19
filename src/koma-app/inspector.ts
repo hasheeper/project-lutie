@@ -1,5 +1,5 @@
 import { type PlayerMessage, type TaskEvent } from '@koma/protocol'
-import { closeSceneLabel, entrySchema, greetReasonSchema, sceneAction, pickSchema, inputSchema, specialTitles, type WorkState } from './game-actions.ts'
+import { closeSceneLabel, entrySchema, greetReasonSchema, sceneAction, pickSchema, inputSchema, specialTitle, type WorkState } from './game-actions.ts'
 import { LOOKBACK_INTENT } from '../game/engine-v3.ts'
 import type { RunV3 } from '../game/core-types.ts'
 
@@ -39,7 +39,7 @@ export function describePlayer({game}: WorkState, {action, payload}: TaskEvent):
   if (action === 'enterScene') {
     const parsed = entrySchema.safeParse(payload)
     if (!parsed.success) return
-    if (!('room' in parsed.data)) return {text:'前往'+('budId' in parsed.data ? specialTitles.bud : specialTitles.reunion), playerOrigin:{method:'action'}}
+    if (!('room' in parsed.data)) return {text:'前往'+specialTitle(game,parsed.data), playerOrigin:{method:'action'}}
     const { room, itemId } = parsed.data
     const item = game.run.items.find(i => i.id === itemId)
     return {text: '前往' + ROOM_NAMES[room] + (item ? ' · 携带' + item.name : ''), playerOrigin: {method:'action'}}

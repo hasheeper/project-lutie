@@ -19,10 +19,11 @@ const links = z
     }),
   )
   .optional()
-  .describe('新建星线或兑现待印证虚线；仅连接尚未成线的两颗活星，bridgeZh 为凝练短语')
+  .describe('有实证先兑现玩家虚线。另选本场最重要的新关系；仅另一幕出现两端都不同的独立转折时可再选一条。旧关系用 touch 或巩固。')
 export const growthFields = {
   reinforce: z.array(nonempty).optional().describe('本场被扎实巩固的已点亮活星 ID 或星名'),
-  satellites: z.array(concept.extend({ host: nonempty.describe('已点亮的宿主活星 ID 或星名') })).optional(),
+  satellites: z.array(concept.extend({ host: nonempty.describe('已点亮的宿主活星 ID 或星名') })).optional()
+    .describe('只收新的感官细节。全场至多两颗，超过六轮的长场至多三颗。分多幕时，六轮以内的各幕最多一颗。'),
   links,
   newLinks: links,
 }
@@ -78,7 +79,7 @@ export function guardSceneDelivery(run: RunV3, raw: unknown) {
   const turns = decisions.length+1
   proposal.episodes = partitionEpisodes(proposal.episodes,turns)
   const {settlement, auditLog} = guardSceneSettlement(run,proposal)
-  const context = sceneGuardContext(run)
+  const context = sceneGuardContext(run,proposal.episodes.length)
   const episodes: SceneEpisode[] = []
   for (const part of proposal.episodes) {
     const {startTurn,endTurn} = part
@@ -90,6 +91,7 @@ export function guardSceneDelivery(run: RunV3, raw: unknown) {
     if (!quote) throw Error('分幕缺少对应的对白原句')
     if (part.highlight && !original) auditLog.push(part.id+' · 留影与本幕原句不符，已取本幕原句')
     const {reinforce,satellites,links,newLinks,recognizedItemId} = part
+    context.episodeTurns = endTurn - startTurn + 1
     const checked = guardSceneSettlement(run,{reinforce,satellites,links,newLinks,recognizedItemId},context)
     auditLog.push(...checked.auditLog.map(line=>part.id+' · '+line))
     const touch = [...new Set(part.touch)].filter(path=>{

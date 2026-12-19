@@ -237,8 +237,10 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     const epoch=game.sessionEpoch;
     const bud=game.get().buds.find(b=>b.id===id && b.available);
     if (!bud) return;
-    const ok=await L.Confirm.ask({title:bud.title,en:'EMERGENCE',caption:'正在成形的念头',icon:'cognition',
-      note:'似乎有新的念头正在成形。倾听它，将用去本季的切面。',accept:'倾听此刻',cancel:'留在星图'});
+    const note = bud.fruitId ? '退潮前，花一季陪露缇说完这个念头，果实才会成熟。'
+      : '似乎有新的念头正在成形。倾听它，将用去本季的切面。';
+    const ok=await L.Confirm.ask({title:bud.title,en:'EMERGENCE',caption:bud.fruitId ? '心智果实 · 酝酿中' : '正在成形的念头',
+      icon:'cognition',note,accept:'倾听此刻',cancel:'留在星图'});
     if (!ok || game.sessionEpoch!==epoch || L.store.get('mode')!=='web' || !game.get().buds.some(b=>b.id===id&&b.available)) return;
     return enterFromWeb(s=>E.reserveBud(s,id), '正在感应成形的念头',{budId:id});
   }
@@ -402,7 +404,10 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
   const resumeHosted = installFinale(game,{seasonFlow:flow,hostedFlow,cradle:sample.cradle, endingOpening:sample.endingOpening});
   game.subscribe((v,old,events)=>{
     if (v.phase==='prelude') L.Hud.stopSpeech?.();
-    for(const e of events) if(e.type==='bud_ready') L.Feedback.banner('web','cognition','闭环里凝出了一枚晶蕾');
+    for(const e of events) if(e.type==='bud_ready') {
+      const fruit=v.buds.find(b=>b.fruitId && e.ids.includes(b.id));
+      L.Feedback.banner('web','cognition',fruit ? '「'+fruit.title+'」正在酝酿 · 退潮前可倾听' : '闭环里凝出了一枚晶蕾');
+    }
     for(const e of events) if(e.type==='core_resonance') {
       const core=v.cabinet.find(c=>c.id===e.coreId);
       L.Feedback.banner('web','cognition',(e.kind==='awakened'?'晶核浮现 · ':'似曾相识 · ')+(core?.name ?? ''));

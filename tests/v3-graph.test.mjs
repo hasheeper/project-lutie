@@ -6,7 +6,9 @@ import {
 import { addLink, startNewRun, selectAir, readGame, diffAnimations, collectEligibleLoops, advanceSlice, reserveBud,
   commitAction, playScene, applyChoice, settleSlice, enterWebStep } from '../src/game/engine-v3.ts';
 import { applyGrowth } from '../src/game/growth.ts';
-import { eligibleLoops, loopSleeping, matureFruits, reviewLoops, scanLoops } from '../src/game/loops.ts';
+import { budCadenceStatus, crystallizeBud, eligibleLoops, loopSleeping, reviewLoops, scanLoops } from '../src/game/loops.ts';
+import { offerFruit } from '../src/game/fruits.ts';
+import { parseGame } from '../src/game/save-v3.ts';
 import { readFullness, readMembrane, readStability, readTexture } from '../src/game/readings.ts';
 import { inheritSoil } from '../src/game/soil.ts';
 import { EPS, effectiveMask, spectrumOf, reinforcementOf, isMind } from '../src/game/spectrum.ts';
@@ -168,7 +170,7 @@ test('sleeping loops free the Top-3 slots, reopen on a 35% gain or cross and yie
   assert.equal(settleSlice(finished), finished);
 });
 
-test('soil averages its parents with the place and a fruit matures on the first matching settlement', () => {
+test('soil averages its parents with the place and a dominant experience can only offer a fruit', () => {
   const web = newWeb();
   const onlyPlace = inheritSoil('living', []);
   const inherited = inheritSoil('living', [web.nodes.water, web.nodes.glass]);
@@ -179,10 +181,101 @@ test('soil averages its parents with the place and a fruit matures on the first 
     { name: '回来的灯', points: { p: 0, k: 0, m: 40 } }, 'living', ['name'], 8, 1);
   const rich = reinforce(parent, findConcept(parent, '回来的灯').id, 20);
   const state = graph(rich, { cycle: 4, slice: 17 });
-  const mature = matureFruits(state, 'living');
-  assert.equal(mature.fruitMaturedAt.home, 17);
-  assert.ok(mature.nodes.home.alive);
-  assert.equal(matureFruits(graph(mature, { cycle: 4, slice: 18 }), 'living'), mature);
+  const offered = offerFruit(state.run, 'living');
+  assert.equal(offered.buds[0].fruitId, 'home');
+  assert.equal(offered.nodes.home, undefined);
+  assert.deepEqual(offered.fruitMaturedAt, {});
+  assert.equal(offerFruit({ ...state.run, web:offered }, 'living'), offered);
+  assert.equal(offerFruit(graph(web, { cycle:6, slice:30 }).run, 'pool'), web);
+});
+
+const pool = state => settleSlice(applyChoice(playScene(commitAction(state, {kind:'room',room:'pool'})),0),[]);
+const nextSeason = state => advanceSlice(enterWebStep(state),{});
+const restored = state => {
+  const saved = parseGame(JSON.stringify(state));
+  assert.ok(saved);
+  return saved;
+};
+
+function allAxesReady() {
+  let state = startNewRun();
+  while (state.run.slice < 15) state = nextSeason(pool(state));
+  let web = newWeb();
+  for (const id of ['name','glass','pain']) {
+    web = reinforce(web,id,1000);
+    web.nodes[id].soilGene = {boundary:.25,attachment:.25,self:.25,horizon:.25};
+  }
+  return nextSeason(pool({...state,run:{...state.run,web}}));
+}
+
+test('four eligible fruits require four separate events and leave no scoring edges or loop rewards',()=>{
+  let state = restored(allAxesReady());
+  const names = new Set(), questions = new Set();
+  for (let slice = 16; slice <= 31; slice++) {
+    const waiting = state.run.web.buds.filter(b=>b.fruitId && b.status==='pending');
+    if ((slice-16)%5) {
+      assert.equal(waiting.length,0);
+      state = nextSeason(pool(state));
+      continue;
+    }
+    assert.equal(waiting.length,1);
+    const [bud] = waiting;
+    const id = bud.fruitId;
+    names.add(bud.concept.name);
+    assert.equal(readGame(state).buds.find(b=>b.id===bud.id).available,true);
+    const reserved = restored(reserveBud(state,bud.id));
+    assert.equal(crystallizeBud(reserved,bud.id),reserved.run.web);
+    const scene = restored(playScene(reserved));
+    assert.equal(scene.run.turn.script.id,'insight-fruit-'+id);
+    const turn = scene.run.turn.script.beats.at(-1);
+    questions.add(turn.text);
+    assert.equal(turn.choices.length,2);
+    assert.notEqual(turn.choices[0].snapshotQuote,turn.choices[1].snapshotQuote);
+    assert.equal(settleSlice(scene),scene);
+    const picked = restored(applyChoice(scene,slice%2));
+    assert.equal(picked.run.web.nodes[id],undefined);
+    const done = restored(settleSlice(picked));
+    const {web,snapshots} = done.run;
+    assert.equal(web.fruitMaturedAt[id],slice);
+    assert.equal(web.nodes[id].role,'fruit');
+    assert.deepEqual(web.nodes[id].parentIds,bud.parentIds);
+    assert.deepEqual(web.edges,state.run.web.edges);
+    assert.deepEqual(web.completedLoops,[]);
+    assert.equal(done.run.inspirationBonus,0);
+    assert.equal(budCadenceStatus(done.run),'ready');
+    assert.equal(snapshots.at(-1).nodeId,id);
+    assert.equal(snapshots.at(-1).replay.sceneId,bud.eventId);
+    assert.equal(settleSlice(done),done);
+    state = nextSeason(done);
+    assert.equal(reserveBud(state,bud.id),state);
+  }
+  assert.deepEqual(names,new Set(['边界','依恋','我是谁','远方']));
+  assert.equal(questions.size,4);
+  const web = state.run.web;
+  web.buds = [];
+  web.nodes.identity.name = web.nodes.identity.semanticKey = '自我';
+  const legacy = restored(state);
+  assert.equal(findConcept(legacy.run.web,'我是谁').id,'identity');
+  assert.equal(readGame(legacy).nodes.find(n=>n.id==='identity').name,'我是谁');
+  assert.deepEqual(legacy.run.web.fruitMaturedAt,web.fruitMaturedAt);
+});
+
+test('a deferred fruit waits through the last playable season, then lapses without a reward',()=>{
+  let state = allAxesReady();
+  const bud = state.run.web.buds[0];
+  const invalid = structuredClone(state);
+  invalid.run.web.buds[0].eventId = 'insight-fruit-mismatch';
+  assert.equal(parseGame(JSON.stringify(invalid)),null);
+  while (state.run.slice <= 32) {
+    assert.deepEqual(state.run.web.buds,[bud]);
+    assert.equal(readGame(state).buds[0].available,true);
+    state = nextSeason(pool(state));
+  }
+  state = restored(state);
+  assert.equal(state.run.cycle,7);
+  assert.deepEqual(state.run.web.buds,[]);
+  assert.deepEqual(state.run.web.fruitMaturedAt,{});
+  assert.equal(reserveBud(state,bud.id),state);
 });
 
 test('ether tide and ether-surge catalyze loop readiness, wake thresholds and review capacity', () => {

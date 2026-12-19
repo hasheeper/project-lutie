@@ -1,6 +1,7 @@
 import { liveEdges, liveStar, liveStars, starMetrics } from "./concept-graph.js";
 import { RETURN_EVENT } from "./event-director.js";
 import { activeCatalysts } from "./growth.js";
+import { fruitScene } from "./fruits.js";
 import { drawOutingItem } from "./outings.js";
 import { itemScene, outingScene, withOutingFrame } from "./outing-scenes.js";
 import { roomScript } from "./scripts.js";
@@ -103,6 +104,8 @@ function specialScene(state) {
     const live = liveStars(run.web);
     const related = bud?.parentIds.find(id => liveStar(run.web, id)) ??
         live.find(node => core?.parentAnchors.includes(node.semanticKey))?.id ?? 'water';
+    if (bud?.fruitId)
+        return fruitScene(bud, bud.fruitId);
     if (bud) {
         const parents = bud.parentIds.map(id => liveStar(run.web, id)?.name).filter((v) => !!v).slice(0, 3);
         const parentText = parents.length >= 2 ? `「${parents.join('」与「')}」` : parents[0] ? `「${parents[0]}」` : '几道微弱的光丝';

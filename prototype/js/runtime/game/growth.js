@@ -1,5 +1,6 @@
 import { NODES } from "./catalog.js";
 import { addSatellite, findConcept, validName, liveStar, narrativeLink, validRatio, nodeWord, promoteSatellite, reinforce, starMetrics } from "./concept-graph.js";
+import { isFruitName } from "./fruits.js";
 import { clampPoints, dominantAxis, validPoints, ZERO } from "./spectrum.js";
 const catalog = new Map(NODES.map(entry => [entry.id, entry]));
 export const placeOf = (target) => target === 'bedroom' || target === 'dining' || target === 'living' ? 'living' :
@@ -116,8 +117,8 @@ export function applyGrowth(state, web, place, proposals, quota, source = 'exter
         }
         else if (proposal.kind === 'promote' && !quota.promoted && proposal.concept) {
             const name = source === 'external' ? nodeWord(proposal.concept.name) : proposal.concept.name;
-            if (!name) {
-                audit('promote', 'invalid name');
+            if (!name || (isFruitName(name) && !findConcept(web, name))) {
+                audit('promote', 'invalid or reserved name');
                 continue;
             }
             const companions = Array.isArray(proposal.companions) ? proposal.companions.flatMap(child => {

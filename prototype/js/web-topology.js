@@ -122,7 +122,7 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
       const middle = centre(members);
       members.sort((a,b)=>Math.atan2(a.y-middle.y,a.x-middle.x)-Math.atan2(b.y-middle.y,b.x-middle.x));
       const key = [...entry.nodeIds].sort().join('|');
-      const bud = view.buds.find(b=>b.status==='pending' && [...b.parentIds].sort().join('|')===key);
+      const bud = view.buds.find(b=>!b.fruitId && b.status==='pending' && [...b.parentIds].sort().join('|')===key);
       return [{members,sides:[],bud,pool:true,key}];
     });
     loops = [...pool,...view.loops.flatMap(loop => {
@@ -144,8 +144,8 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
     for (const bud of available) if (!buttons.has(bud.id)) {
       const el = document.createElement('button');
       el.type = 'button'; el.className = 'web__bud'; el.dataset.bud = bud.id;
-      el.setAttribute('aria-label','倾听晶蕾 · '+bud.title);
-      el.title = '倾听 · '+bud.title;
+      el.title = (bud.fruitId ? '倾听心智果实 · ' : '倾听晶蕾 · ')+bud.title;
+      el.setAttribute('aria-label',el.title);
       el.addEventListener('click', () => actions.listen(bud.id,el));
       printEl.append(el); buttons.set(bud.id,el);
     }

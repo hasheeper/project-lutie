@@ -35,6 +35,7 @@ export type Edge = Readonly<{
   id: Id; ends: readonly [Id, Id]; status: 'pending' | 'live' | 'split' | 'broken' | 'expired';
   createdSlice?: number;
   bornSlice?: number;
+  confirmedFromPending?: true;
   satelliteId?: Id; bridgeZh?: string; bridgeEn?: string;
 }>;
 export type Concept = Readonly<{ name: string; points: Points }>;
@@ -44,6 +45,7 @@ export type Loop = Readonly<{
 }>;
 export type Bud = Readonly<{
   id: Id; loopKey: string; parentIds: readonly Id[]; eventId: Id;
+  fruitId?: FruitId;
   status: 'pending' | 'reserved' | 'crystallized';
   place: Place; soilGene: SoilGene; concept: Concept; theme: string;
 }>;
@@ -299,7 +301,7 @@ export type RunView = Readonly<{
   satellites: readonly Pick<Satellite, 'id' | 'name' | 'status' | 'source' | 'attachment' | 'promotedTo'>[];
   edges: readonly Edge[];
   brewingPool?: readonly BrewingEntry[]; loops: readonly LoopView[];
-  buds: readonly Readonly<Pick<Bud, 'id' | 'parentIds' | 'status'> & { title: string; available: boolean }>[];
+  buds: readonly Readonly<Pick<Bud, 'id' | 'parentIds' | 'status' | 'fruitId'> & { title: string; available: boolean }>[];
   decay: Omit<DecayReport, 'slice'> | null;
   lastDecay: DecayReport | null;
   reviewAvailable: boolean;

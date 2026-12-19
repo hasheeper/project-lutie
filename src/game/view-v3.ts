@@ -5,7 +5,7 @@ import type { AnimationEvent, GameV3, GrowthContext, RunView, Star, StarView, We
 import { previewNextDecay, reviewAvailable } from './decay-v3.ts';
 import { finaleOptions } from './endings.ts';
 import { placeOf } from './growth.ts';
-import { isEmergenceCatalyzed, loopSleeping, scanLoops } from './loops.ts';
+import { canListen, isEmergenceCatalyzed, loopSleeping, scanLoops } from './loops.ts';
 import { canClaimInstrument, instrumentNames, prepareResonance } from './profile-v3.ts';
 import { hydBand, hydLabels, pressBand, pressLabels, readFullness, readMembrane, readStability, readTexture, readSeasonNote } from './readings.ts';
 import { sceneBeats, sceneContext, sceneLocation, sceneSelection } from './scenes-v3.ts';
@@ -17,7 +17,8 @@ export function readStar(web: WebV3, node: Star): StarView {
   const { spectrum, reinforcement, isMind, satellites } = starMetrics(web, id);
   const stability = readStability(reinforcement);
   return {
-    id, name, role, alive, isInstinctBase, ...(node.yumaNote ? {yumaNote:node.yumaNote} : {}), parentIds: [...parentIds], isMind, spectrum,
+    id, name: id === 'identity' && role === 'fruit' ? '我是谁' : name,
+    role, alive, isInstinctBase, ...(node.yumaNote ? {yumaNote:node.yumaNote} : {}), parentIds: [...parentIds], isMind, spectrum,
     halo: stability.kind === 'rooted' ? 3 : stability.kind === 'steady' ? 2 : 1,
     satelliteIds: satellites.map(sat => sat.id), fullness: readFullness(spectrum),
     texture: readTexture(spectrum), stability,
@@ -89,7 +90,8 @@ export function readGame(state: GameV3): RunView {
       sleeping: loopSleeping(web, loop, catalyzed), budId: web.buds.find(bud => bud.loopKey === loop.key)?.id })),
     buds: web.buds.map(bud => ({
       id: bud.id, parentIds: bud.parentIds, status: bud.status, title: bud.concept.name,
-      available: actionOpen && bud.status === 'pending' && findConcept(web, bud.concept.name)?.alive !== false,
+      ...(bud.fruitId && {fruitId:bud.fruitId}),
+      available: canListen(run, bud),
     })),
     decay: decay && {
       hitNodeIds: decay.hitNodeIds, extinguishedNodeIds: decay.extinguishedNodeIds, hitSatelliteIds: decay.hitSatelliteIds,

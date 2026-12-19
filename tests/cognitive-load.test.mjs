@@ -36,7 +36,7 @@ function close(state, action, settlement) {
   return result
 }
 
-test('C4 automatic fruit and birth companions increase the floor only, even with zero GM relief',()=>{
+test('C4 eligibility costs nothing and the fruit raises the floor only after its event',()=>{
   const state = at(15)
   let web = state.run.web
   for (const id of ['pudding','pulse']) web = lightSeed(web,id,10,'pool')
@@ -56,9 +56,14 @@ test('C4 automatic fruit and birth companions increase the floor only, even with
   state.run.vitals = rebase(state.run,0)
   assert.deepEqual([liveStars(web).length,Object.keys(web.satellites).length,liveEdges(web).length,state.run.vitals.basePress],[8,17,10,14])
   for (const pressureDelta of [0,-6]) {
-    const {run} = reopen(close(state,pool,{pressureDelta}))
-    assert.deepEqual([liveStars(run.web).length,Object.keys(run.web.satellites).length,liveEdges(run.web).length],[11,25,10])
-    assert.deepEqual([run.vitals.basePress,run.vitals.press],[26,26])
+    const offered = reopen(close(state,pool,{pressureDelta}))
+    assert.deepEqual([offered.run.vitals.basePress,offered.run.vitals.press],[14,14])
+    assert.equal(offered.run.web.nodes.home,undefined)
+    const bud = offered.run.web.buds.find(b=>b.fruitId==='home')
+    const event = E.playScene(E.reserveBud(advance(offered),bud.id))
+    const {run} = reopen(E.settleSlice(E.applyChoice(event,0)))
+    assert.deepEqual([liveStars(run.web).length,Object.keys(run.web.satellites).length,liveEdges(run.web).length],[9,20,10])
+    assert.deepEqual([run.vitals.basePress,run.vitals.press],[18,18])
     assert.equal(run.turn.voice.tier,2)
     assert.equal(E.commitAction(advance({...state,run}),pool).run.turn.voice.tier,3)
   }

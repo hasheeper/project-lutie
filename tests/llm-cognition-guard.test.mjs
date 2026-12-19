@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as E from '../src/game/engine-v3.ts';
-import { guardSceneSettlement, guardSeasonSettlement } from '../src/llm/cognition-guard.ts';
+import { guardSceneSettlement, guardSeasonSettlement, sceneGuardContext } from '../src/llm/cognition-guard.ts';
 import { parseGame } from '../src/game/save-v3.ts';
-import { addSatellite } from '../src/game/concept-graph.ts';
+import { addSatellite, reserveLink } from '../src/game/concept-graph.ts';
 
 const line={text:'听见了。',speaker:'lutie',expression:'calm'};
 const opening={id:'room',where:'房间',beats:[{...line,choices:[{label:'再说说',hint:''}]}]};
@@ -44,6 +44,50 @@ test('wire concepts preserve proportions, reject zero and nonfinite weights, and
   assert.equal(web.run.inspiration,7);
   assert.equal(guardSceneSettlement(run,{inspirationDelta:-1}).auditLog.length,1);
 });
+test('episode and season proposals share new growth limits while player confirmations stay independent',()=>{
+  const state=roomPhase('pool');
+  const {run}=state;
+  run.web=reserveLink(run.web,'glass','light',run.slice);
+  const scene=sceneGuardContext(run,3);
+  const line=(from,to)=>({from,to,bridgeZh:'贴在一起'});
+  const word=name=>({host:'water',name,p:2,k:1,m:7});
+  const check=raw=>guardSceneSettlement(run,raw,scene).settlement;
+  const first=check({links:[line('water','water'),line('water','light'),line('glass','water')],
+    newLinks:[line('pain','light')],satellites:[word('潮声'),word('浪尖')]});
+  assert.deepEqual(first.links,[line('glass','water')]);
+  assert.equal(first.satellites.length,1);
+  const second=check({links:[line('glass','touch')],newLinks:[line('pain','light')],satellites:[word('浪尖')]});
+  assert.deepEqual(second.links,[line('pain','light')]);
+  assert.equal(second.satellites.length,1);
+  const third=check({links:[line('touch','name'),line('light','glass')],satellites:[word('水滴'),word('名字')]});
+  assert.deepEqual(third.links,[line('light','glass')]);
+  assert.equal(third.satellites,undefined);
+  assert.deepEqual(third.reinforce,['name']);
+  const end={...state,run:{...run,web:scene.web,turn:{...run.turn,growthQuota:scene.quota}}};
+  const season=guardSeasonSettlement(end,{links:[line('touch','name')],satellites:[word('水滴')]});
+  assert.equal(season.settlement.links,undefined);
+  assert.equal(season.settlement.satellites,undefined);
+  const onlyPaid=sceneGuardContext(run);
+  guardSceneSettlement(run,{links:[line('light','glass')]},onlyPaid);
+  const quiet={...state,run:{...run,web:onlyPaid.web}};
+  assert.equal(guardSeasonSettlement(quiet,{links:[line('touch','name')]}).settlement.links.length,1);
+  const single=guardSceneSettlement(run,{satellites:['小浪','潮声','水滴'].map(word)});
+  assert.equal(single.settlement.satellites.length,2);
+});
+
+test('fruit names cannot bypass their events via promotion or a loop proposal',()=>{
+  const state=roomPhase('office');
+  state.run.web=addSatellite(state.run.web,'water',{name:'潮声',points:{p:2,k:3,m:7}},'event');
+  for(const name of ['依恋','边界','远方','我是谁','自我']){
+    const concept={name,p:0,k:10,m:30};
+    const {settlement,auditLog}=guardSeasonSettlement(state,{
+      promote:[{satellite:'潮声',...concept}],bud:{parents:['水','光'],theme:'光里',...concept}});
+    assert.equal(settlement.growth,undefined);
+    assert.equal(settlement.bud,undefined);
+    assert.equal(auditLog.length,2);
+  }
+});
+
 test('only a real promotion consumes quota; host names disambiguate and promoted links carry slice',()=>{
   let state=roomPhase('office');
   let web=state.run.web;

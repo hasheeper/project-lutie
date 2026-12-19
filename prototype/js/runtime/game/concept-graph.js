@@ -18,7 +18,10 @@ export function semanticKey(name) {
 export const validName = (name) => typeof name === 'string' && !!semanticKey(name);
 export function findConcept(web, name) {
     const key = semanticKey(name);
-    return Object.values(web.nodes).find(node => node.semanticKey === key);
+    const exact = Object.values(web.nodes).find(node => node.semanticKey === key);
+    if (!exact && (key === '自我' || key === '我是谁'))
+        return web.nodes.identity;
+    return exact;
 }
 export function starMetrics(web, id) {
     const node = web.nodes[id];
@@ -127,7 +130,7 @@ export function nodeWord(value) {
         return;
     return word;
 }
-function occupied(web, a, b) {
+export function occupied(web, a, b) {
     return Object.values(web.edges).find(edge => (edge.status === 'live' || edge.status === 'pending') &&
         edgeKey(...edge.ends) === edgeKey(a, b));
 }
@@ -173,7 +176,12 @@ export function connect(web, a, b, bridge, companion, bornSlice, narrative = fal
         return web;
     const id = existing?.id ?? 'edge-' + web.nextId;
     const nextId = web.nextId + (existing ? 0 : 1);
-    const edge = { id, ends, status: 'live', ...(narrative && { createdSlice: existing?.createdSlice ?? bornSlice }), ...(bornSlice !== undefined && { bornSlice }) };
+    const edge = {
+        id, ends, status: 'live',
+        ...(narrative && { createdSlice: existing?.createdSlice ?? bornSlice }),
+        ...(existing?.status === 'pending' && { confirmedFromPending: true }),
+        ...(bornSlice !== undefined && { bornSlice }),
+    };
     const text = bridge ? { bridgeZh: bridge.zh, ...(bridge.en ? { bridgeEn: bridge.en } : {}) } : {};
     if (!companion)
         return { ...web, nextId: web.nextId + 1, edges: { ...web.edges, [id]: { ...edge, ...text } } };

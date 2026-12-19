@@ -411,10 +411,16 @@ function overview(node, state, shield, total, previousWeb) {
       log.append(element('p', load.label + ' · ' + load.reliefHint, 'insight__hint'));
     }
   }
+  const star = state.readings?.get(node.id);
+  if (star?.role === 'fruit' && star.parentIds.length) {
+    const section = element('section','','insight__links');
+    section.append(sectionTitle('心智果实的亲星'),element('p',star.parentIds.map(nameOf).join(' · '),'insight__clue'));
+    evidence.prepend(section);
+  }
   if (listenBud) for (const bud of state.topology.buds) {
     if (bud.status!=='pending' || !bud.parentIds.includes(node.id)) continue;
     const section=element('section','','insight__links');
-    section.append(sectionTitle('闭环晶蕾'));
+    section.append(sectionTitle(bud.fruitId ? '心智果实 · 酝酿中' : '闭环晶蕾'));
     const word=element(bud.available ? 'button':'p',bud.title+(bud.available ? ' · 倾听' : ' · 静候'),'insight__control');
     if (bud.available) {word.type='button';word.addEventListener('click',()=>listenBud(bud.id));}
     section.append(word,element('p',bud.parentIds.map(nameOf).join(' · '),'insight__clue'));
