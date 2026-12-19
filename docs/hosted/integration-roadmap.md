@@ -1,5 +1,7 @@
 # Koma Stage × Lutie 双仓集成现状与剩余路线图
 
+**2026-12-19 · 记忆与星图基线**　协议 0.5.18。GM 增量目录、同源旧事召回、Writer 按需求证、约定账本和中断恢复已接通。星图已验收稳定星位、分层总览、曲线追踪与星蕾点选。观测 7 分支 2 的 S8、15、19、26、27 和 44 星压力场景均已走查。双仓类型检查通过，Stage 146 项、Lutie 304 项测试通过。[记忆验收](../design/memory-recall-and-writer-ask-gm-plan.md#十落地与实档验收) · [星图调查与改造前对照](../design/late-game-star-map-audit.md)
+
 **2026-12-18 · 汇合校验**　Stage `133cb13` 与 Lutie `2893339` 已推送为复验基线。协议 `0.5.16` 增加 `sceneFactsVersion: 1`。Lutie 和独立法庭都声明了此版本。子区转移缺少凭据时回滚，发布复盘前按当前周目的分支谱系核对双方回执。[双仓验收](koma-stage-lutie-boundary-closure-plan-2026-12-18.md)
 
 **2026-12-18 · 职责边界收口**　基线为 Stage `508e4cf`、Lutie `b64daf9`。协议 `0.5.15` 接通结构化子区与汇合事实、共享 Surface 客户端和纯子区函数。大厅与留影簿共享六槽。自动问候和贴窗手势分开归因，携入信物固定在场。独立法庭验收与真实作品联调均由 Stage 启动。[验收记录](koma-stage-lutie-boundary-closure-plan-2026-12-18.md) · [作品适配](lutie-adapter.md)

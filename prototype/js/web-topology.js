@@ -26,7 +26,7 @@ function simple(points) {
 }
 const motion = () => window.Lutie.reducedMotion;
 
-export function createTopology({ctx, printEl, byId, links, satellites, toScreen, radiusOf, budGlass, drop, halo, rim, actions, dock}) {
+export function createTopology({ctx, printEl, byId, links, satellites, toScreen, radiusOf, budGlass, drop, halo, rim, actions, dock, fitZoom}) {
   let loops = [], forecast = null, positions = new Map(), threads = new Map(), edgesById = new Map();
   let hitStars = new Set(), atRisk = new Set(), hitBeads = new Set(), lostBeads = new Set();
   let film, outlineDue=0, flow = [], fieldBounds;
@@ -179,6 +179,33 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
     points.forEach((p,i) => i ? ctx.lineTo(p.x,p.y) : ctx.moveTo(p.x,p.y));
     if (close) ctx.closePath();
   }
+  // Reserve a place in the overview, independent of camera pan and hover.
+  // A surviving bud without a circuit still belongs to its whole parent group.
+  function locateBud(members,placed,outline) {
+    const fit=fitZoom();
+    const stars=Object.values(byId).filter(n=>n.lit);
+    const middle=centre(members.map(n=>({x:n.ax,y:n.ay})));
+    let best, bestScore=Infinity;
+    function consider(p) {
+      if (Math.abs(p.x*fit)>716 || Math.abs(p.y*fit)>274) return;
+      let score=Math.hypot(p.x-middle.x,p.y-middle.y)*fit;
+      if (outline && !inside(p,outline)) score+=160;
+      for (const n of stars) {
+        const dx=(p.x-n.ax)*fit, dy=(p.y-n.ay)*fit;
+        const ring=(n.tier==='mind' ? 62 : 38)*fit;
+        const gap=Math.min(Math.hypot(dx,dy)-ring,Math.hypot(dx,dy-ring-18)-24);
+        score+=8*Math.max(0,56-gap)**2;
+      }
+      for (const q of placed) score+=10*Math.max(0,92-Math.hypot(p.x-q.x,p.y-q.y)*fit)**2;
+      if (score<bestScore) {best=p;bestScore=score;}
+    }
+    consider(middle);
+    for (let y=-270; y<=270; y+=30) {
+      for (let x=-710; x<=710; x+=30) consider({x:x/fit,y:y/fit});
+    }
+    return best;
+  }
+
   function traceFilms() {
     film = new Path2D();
     const placed = [], exposed = new Map(), membersOnFilm = [];
@@ -196,7 +223,8 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
         const [a,b]=members, dx=(b.x-a.x)*.12, dy=(b.y-a.y)*.12;
         points.splice(1,0,{x:middle.x-dy,y:middle.y+dx}); points.push({x:middle.x+dy,y:middle.y-dx});
       }
-      const valid=!loop.broken && sides.every(side=>side?.membranePath) && simple(points);
+      const local = members.every(n=>Math.hypot(n.x-middle.x,n.y-middle.y)*fitZoom()<300);
+      const valid=!loop.broken && local && sides.every(side=>side?.membranePath) && simple(points);
       if (valid) {
         const winding=points.reduce((a,p,i)=>a+cross({x:0,y:0},p,points[(i+1)%points.length]),0);
         if (winding<0) points.reverse();
@@ -205,22 +233,12 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
         membersOnFilm.push(...members);
       }
       if (!bud) continue;
-      // Prefer the centre of tension. For an inward bow or a neighbouring bud, sample the interior.
-      const gaps=p=>Math.min(...placed.map(q=>Math.hypot(p.x-q.x,p.y-q.y)),...members.map(n=>Math.hypot(p.x-n.x,p.y-n.y)));
-      let point=middle;
-      if (valid && (!inside(point,points) || gaps(point)<64)) {
-        let best=-Infinity;
-        const xs=members.map(n=>n.x),ys=members.map(n=>n.y);
-        for(let iy=1;iy<8;iy++) for(let ix=1;ix<8;ix++) {
-          const x=Math.min(...xs)+(Math.max(...xs)-Math.min(...xs))*ix/8;
-          const y=Math.min(...ys)+(Math.max(...ys)-Math.min(...ys))*iy/8;
-          if(!inside({x,y},points)) continue;
-          const score=gaps({x,y})-.12*Math.hypot(x-middle.x,y-middle.y);
-          if(score>best){best=score;point={x,y};}
-        }
+      if (!loop.centre || loop.fit !== fitZoom()) {
+        loop.fit=fitZoom();
+        loop.centre=locateBud(members,placed,valid ? points : null);
       }
-      if(loop.broken) point={x:members[0].x+42,y:members[0].y-36};
-      loop.centre=point;loop.weave=valid;placed.push(point);
+      loop.weave=valid;
+      placed.push(loop.centre);
     }
     flow=[...exposed];
     if (!membersOnFilm.length) {fieldBounds=null;return;}
@@ -299,7 +317,7 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
     }
     for (const {members,bud,centre:c,weave} of loops) {
       if (!bud || !c) continue;
-      const rad=15;
+      const rad=Math.max(15,14/fitZoom());
       ctx.save();
       if (weave) for (const n of members) {
         const grad=ctx.createLinearGradient(c.x,c.y,n.x,n.y);
@@ -307,7 +325,12 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
         ctx.strokeStyle=grad; ctx.lineWidth=1;
         ctx.beginPath(); ctx.moveTo(c.x,c.y); ctx.quadraticCurveTo((c.x+n.x)/2,(c.y+n.y)/2+10,n.x,n.y);ctx.stroke();
       }
-      halo(c.x,c.y,ice,rad*2,.19); budGlass(c.x,c.y,rad,.34+.15*Math.sin(now*.62));
+      halo(c.x,c.y,pearl,rad*2.3,.32);
+      budGlass(c.x,c.y,rad,.78+.1*Math.sin(now*.62));
+      ctx.fillStyle=bud.available ? '#fae4b1' : '#c4b9d8';
+      ctx.textAlign='center';
+      ctx.font=`400 ${15/fitZoom()}px "PingFang SC", sans-serif`;
+      ctx.fillText(bud.title,c.x,c.y+rad+16/fitZoom());
       ctx.restore();
       const el=buttons.get(bud.id);
       if (el) {
@@ -369,6 +392,7 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
   }
   const promotes = id => performanceCue?.births.some(p => p.nodeId === id);
   return {capture,sync,beginFrame,membranes,foreground,surface,
+    budCentres:() => loops.filter(l=>l.bud && l.centre).map(l=>l.centre),
     satelliteSurface(id,x,y,r,on) { if (hitBeads.has(id)) frostPrint(on,id,x,y,r,lostBeads.has(id)); },
     nodeAlpha:id => promotes(id) ? ease((age-.76)/.35) : 1,
     companionsAlpha:id => promotes(id) ? ease((age-1.5)/.7) : 1,

@@ -50,6 +50,7 @@ import {
   type Mode,
 } from './text-pipeline.ts'
 
+import {openingQuery, searchHistory} from '../llm/recall.ts'
 import {loreRef, gmLoreCandidates, type LoreCatalog} from '@koma/protocol'
 const wire = (value: unknown): Json => JSON.parse(JSON.stringify(value))
 const nonempty = z.string().trim().min(1)
@@ -339,9 +340,25 @@ export const director: AgentExtension<WorkState> = {
   stateVfs(state,event,call) {
     if (!event) return lutieState(state.game.run,{profile:state.game.profile})
     const {run,scope} = projection(state,event)
-    const plan = call && brief.safeParse(call.brief)
+    const plan = call?.mode==='opening' ? brief.safeParse(call.brief) : undefined
     const projected = plan?.success && run.turn ? {...run,turn:{...run.turn,sceneBrief:plan.data}} : run
-    return lutieState(projected,{...scope, lens:call && sceneLens(state,event)})
+    return lutieState(projected,{...scope, input:call && !scope.whisper ? '' : scope.input, lens:call && sceneLens(state,event)})
+  },
+  searchMemory(state,event,archive,catalog,question) {
+    const action=sceneAction(event.action)
+    if (!['openScene','openEnding','respondScene','whisper'].includes(action)) return []
+    const {run,scope}=projection(state,event)
+    const input=scope.input || openingQuery(run)
+    const topic=action==='whisper' ? run.whispersThisSlice?.at(-1)?.reply : run.turn?.script?.beats.at(-1)?.text
+    const query=question ? [question,input,topic].filter(Boolean).join('\n') : input
+    return searchHistory(run,query,archive,sceneLens(state,event),catalog,!!question)
+  },
+  projectReceipt(name,value) {
+    if ((name==='advance_season' || name==='commit_scene_settlement') && value && typeof value==='object' &&
+        !Array.isArray(value) && Array.isArray(value.auditLog)) {
+      return {已受理:true,守门记录:value.auditLog}
+    }
+    return value
   },
   projectPerformance(value) {
     const reply = value as {beats?: {speaker:string; name?:string; text:string}[]; text?:string; followUp?:string}
@@ -398,6 +415,7 @@ export const director: AgentExtension<WorkState> = {
       return {
         memoryUsage:context[memoryUsage],
         publication: {scope:'scene', format:'json'},
+        askGM:'direct',
         demoRaw:
           '<lutie>我听到了。窗上的水纹还在动。</lutie><lutie_cue>{"expr":"curious","glow":"steady"}</lutie_cue>',
         ...writerAssembly(mode, run, context, serializeWhisperHistory(run), input, undefined, catalog),
@@ -451,19 +469,20 @@ export const director: AgentExtension<WorkState> = {
       lookback = choice.lookback === true
     } else return invalid()
     const turn = pending && stage ? endingTurn(run,stage,pending.choice,pending.createdAt) : run.turn
-    const projected = lookback ? {...run,caseRecalled:true} : sceneBrief && turn ? { ...run, turn: { ...turn, sceneBrief } } : run
+    const projected = lookback ? {...run,caseRecalled:true} : mode==='opening' && sceneBrief && turn ? { ...run, turn: { ...turn, sceneBrief } } : run
     const lens = sceneLens(s,event)
-    const context = stage ? compileEndingContext({...s.game,run:projected},stage,text,recent,lens,coveredScenePaths)
-      : compileRoomSceneContext(projected,text,recent,lens,coveredScenePaths)
+    const context = stage ? compileEndingContext({...s.game,run:projected},stage,'',recent,lens,coveredScenePaths)
+      : compileRoomSceneContext(projected,'',recent,lens,coveredScenePaths)
     return {
       memoryUsage:context[memoryUsage],
       publication: {scope:'scene', format:'json'},
+      askGM:'planning',
       ...writerAssembly(
         mode,
         projected,
         context,
         serializeHistoryTurn(run),
-        text, s.zone, catalog,
+        text, s.zone, catalog, mode==='opening' ? undefined : sceneBrief,
       ),
 
       decode(raw) {

@@ -16,6 +16,171 @@ function clearance(a, b, x, y) {
   return Math.hypot(x - a.x - u * dx, y - a.y - u * dy);
 }
 
+// The first crystallisation closes the opening constellation. Rebuild just
+// that small graph with the original untangler, leaving space for later arrivals.
+function openingHomes(anchors, threads, until, width, height) {
+  if (until == null) return new Map();
+  const initial = threads.filter(e => (e.bornSlice ?? 0) <= until);
+  const ids = new Set(initial.flatMap(e => [e.from,e.to]));
+  if (ids.size < 3 || initial.length > 2 * ids.size || ids.size > 16) return new Map();
+  const homes = new Map([...ids].map(id => [id,anchors.get(id)]));
+  arrangeThreads(homes,ids,initial,[],width,height);
+  for (const axis of [0,1]) {
+    const values = [...homes.values()].map(p => p[axis]);
+    const min = Math.min(...values), max = Math.max(...values);
+    const span = axis === 0 ? .5 : .59;
+    for (const [id,p] of homes) {
+      const at = [...p];
+      at[axis] = .5 + (p[axis]-(max+min)/2)*span/Math.max(.25,max-min);
+      homes.set(id,at);
+    }
+  }
+  return homes;
+}
+
+// Replay the arrival of stars in a fixed, fit-to-screen coordinate system.
+// Only family and links already present on arrival can influence a home.
+// In particular, adding a thread between old stars never re-permutes the chart.
+export function placeStars(anchors, stars, threads, width, height) {
+  const order = [...stars].sort((a,b) => a.born - b.born || a.parents.length - b.parents.length || byId(a,b));
+  const first = order.find(star => star.crystal && star.born > 0);
+  const initial = openingHomes(anchors,threads,first?.born,width,height);
+  const placed = new Map();
+  const segments = [];
+  const maxX = width * .415, maxY = height * .36;
+  for (const star of order) {
+    const [u,v] = initial.get(star.id) ?? anchors.get(star.id);
+    const home = { x:(u-.5)*width, y:(v-.5)*height };
+    const peers = new Set(star.parents);
+    for (const edge of threads) {
+      if (edge.bornSlice > star.born) continue;
+      if (edge.from === star.id) peers.add(edge.to);
+      if (edge.to === star.id) peers.add(edge.from);
+    }
+    const family = initial.has(star.id) ? [] : [...peers].sort().map(id => placed.get(id)).filter(Boolean);
+    let best, bestScore = Infinity, bestGap = -Infinity;
+    function consider(x,y) {
+      if (Math.abs(x)>maxX || Math.abs(y)>maxY) return;
+      if (x>width*.3 && y<-height*.26) return;
+      if (Math.abs(x)>width*.32 && y>height*.23) return;
+      const p = { x, y, radius:star.radius };
+      let gap = Infinity;
+      let score = (family.length ? .1 : 1) * ((x-home.x)**2 + (y-home.y)**2);
+      for (const other of placed.values()) {
+        const space = Math.hypot(x-other.x,y-other.y) - star.radius - other.radius;
+        gap = Math.min(gap,space);
+        if (gap < Math.min(bestGap,0)) return;
+        score += 3 * shortfall(space, 52);
+      }
+      for (const q of family) {
+        score += (q.x-x)**2 + (q.y-y)**2;
+        for (const [a,b] of segments) if (crosses(p,q,a,b)) score += 120000;
+        for (const r of placed.values()) {
+          if (q !== r) score += 8 * shortfall(clearance(p,q,r.x,r.y),r.radius);
+        }
+      }
+      for (const [a,b] of segments) score += 8 * shortfall(clearance(a,b,x,y),star.radius);
+      // Maximise clearance first if the chart has exhausted every free slot.
+      if (Math.min(gap,0) > Math.min(bestGap,0) || score < bestScore) {
+        best = p; bestGap = gap; bestScore = score;
+      }
+    }
+    consider(home.x,home.y);
+    for (let y=-maxY; y<=maxY; y+=24) {
+      for (let x=-maxX; x<=maxX; x+=24) consider(x,y);
+    }
+    placed.set(star.id,best);
+    for (const q of family) segments.push([best,q]);
+    anchors.set(star.id,[.5+best.x/width,.5+best.y/height]);
+  }
+}
+
+// Keep a minimum spanning forest plus relationships with a current visual cue.
+// This set is for ink only. All threads still participate in physics and inspection.
+export function overviewThreads(links, crowded) {
+  if (!crowded) return new Set(links);
+  const result = new Set();
+  const parent = new Map();
+  function root(n) {
+    while (parent.has(n)) n = parent.get(n);
+    return n;
+  }
+  const length = l => Math.hypot(l.a.ax-l.b.ax,l.a.ay-l.b.ay);
+  for (const l of [...links].sort((a,b) => length(a)-length(b) || byId(a,b))) {
+    const a = root(l.a), b = root(l.b);
+    if (a !== b) parent.set(a,b);
+    if (a !== b || l.current || l.family || l.atRisk) result.add(l);
+  }
+  return result;
+}
+
+// Keep the 41-sample contract used by the frost, film and bridge painters.
+// Equal steps of arc length make sample 20 the actual middle of a bowed line.
+export function byArcLength(path) {
+  const lengths = [0];
+  for (let i=1; i<path.length; i++) {
+    const a=path[i-1], b=path[i];
+    lengths.push(lengths[i-1]+Math.hypot(b.x-a.x,b.y-a.y));
+  }
+  const last = path.length-1;
+  let j = 1;
+  return path.map((p,i) => {
+    if (!i || i === last) return p;
+    const target = lengths[last]*i/last;
+    while (j<last && lengths[j]<target) j++;
+    const t=(target-lengths[j-1])/(lengths[j]-lengths[j-1] || 1);
+    const a=path[j-1], b=path[j];
+    return {x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t};
+  });
+}
+
+// A single cubic leaves and enters the two rings at independent angles.
+// In chord coordinates its longitudinal position is t, so each obstacle
+// only needs its two Bernstein weights, even when we try several tangents.
+export function threadTangents(a, b, obstacles, zoom, angleA, angleB) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const length = Math.hypot(dx, dy) || 1;
+  const near = [];
+  for (const o of obstacles) {
+    if (!o.clear || (o.of && !o.name && (o.of === a.of || o.of === b.of))) continue;
+    const x = o.x - a.x, y = o.y - a.y;
+    const t = (x * dx + y * dy) / (length * length);
+    const side = (y * dx - x * dy) / length;
+    if (t <= 0 || t >= 1 || Math.abs(side) > length * .46 + o.clear) continue;
+    const span = length * t * (1 - t);
+    near.push({ t, side, first:span*(1-t), last:span*t, radius:o.clear, weight:o.name ? 1 : 32 });
+  }
+
+  // Short strands lose more of their sweep where the rings trim the ends.
+  const gain = 1.3 + Math.min(.55, 115 / (length * zoom));
+  const tangent = angle => gain * Math.tan(Math.max(-.8, Math.min(.8, angle)));
+  const naturalA = tangent(angleA), naturalB = tangent(angleB);
+  let best = Infinity, start = naturalA, end = naturalB;
+  function consider(u, v) {
+    let score = .0023 * length * length * ((u-naturalA)**2 + (v-naturalB)**2);
+    if (score >= best) return;
+    for (const t of [.25,.5,.75]) {
+      const y = a.y + t*dy + dx*t*(1-t)*((1-t)*u-t*v);
+      score += 6 * Math.max(0, Math.abs(y) - 312 / zoom) ** 2;
+    }
+    for (const o of near) {
+      const t = o.t;
+      const slope = (1-t)*(1-3*t)*u - t*(2-3*t)*v;
+      const distance = Math.abs(o.side - o.first*u + o.last*v) / Math.sqrt(1 + slope*slope);
+      score += o.weight * shortfall(distance, o.radius);
+      if (score >= best) return;
+    }
+    if (score < best) { best = score; start = u; end = v; }
+  }
+  consider(naturalA, naturalB);
+  if (best > 0) {
+    for (let i = -18; i <= 18; i++) {
+      for (let j = -18; j <= 18; j++) consider(i/10,j/10);
+    }
+  }
+  return { start, end };
+}
+
 function obstruction(a, b, p) {
   const radius = p.live ? 100 : 44;
   if (p.x < Math.min(a.x, b.x) - radius || p.x > Math.max(a.x, b.x) + radius ||

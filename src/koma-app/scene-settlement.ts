@@ -49,6 +49,11 @@ export const sceneProposal = z.strictObject({
     .optional().describe('仅限获准的突发惊吓仍未安抚，现有卡均未授权，省略'),
   inspirationDelta: z.int().nonnegative().optional().describe('可选；仅当本场出现鲜明新认知或强烈触动时给 1，平稳日常留空'),
   gmNote: nonempty.optional(),
+  promises:z.array(z.strictObject({
+    id:nonempty.optional(),status:z.enum(['open','echoed','fulfilled','cancelled']),
+    turn:z.int().positive(),speaker:z.enum(['player','lutie','yuma']),quote:nonempty.max(300),
+    keywords:z.array(nonempty.min(2).max(16)).min(1).max(4),
+  })).max(2).optional().describe('仅有后续的明确承诺或心愿。quote 必须完整抄录该轮玩家实选或实演一句，关键词取原句具体对象。玩家决定计入下一轮。更新填原 id，角色心愿获玩家明确承诺可再 open。Yuma 演出台词仅能回响。'),
   episodes: episodeProposal.array().min(1),
 })
 

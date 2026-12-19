@@ -216,7 +216,7 @@ function loopRecord(theme, web, node, previousWeb) {
   return section;
 }
 
-function memoryRecord(memories) {
+function memoryRecord(memories, title = '快照记忆') {
   const section = element('section', '', 'insight__memory');
   const latest = memories.at(-1);
   const mark = element('div', '', 'insight__film');
@@ -226,7 +226,7 @@ function memoryRecord(memories) {
   if (photo) mark.append(photo);
   else mark.innerHTML = L.Icons.ui(latest ? 'door' : 'locate');
   const copy = element('div', '', 'insight__memory-copy');
-  copy.append(sectionTitle('快照记忆'));
+  copy.append(sectionTitle(title));
   const placeOf = s => s.outing
     ? [DESTINATIONS[s.outing.dest], OUTING_MODES[s.outing.mode]].filter(Boolean).join(' · ')
     : roomNames[s.room];
@@ -360,6 +360,32 @@ function themesFor(node, state) {
   return (state.themes ?? THEMES).filter(theme => theme.targetMindId === node.id || theme.loopNodeIds.includes(node.id));
 }
 
+function threadList(node,state) {
+  const list = element('section','','insight__threads');
+  const touches = e => e.from === node.id || e.to === node.id;
+  const pending = (state.web.pendingLinks ?? []).filter(touches);
+  const live = state.web.links.filter(e => !e.broken && touches(e)).sort((a,b) => (b.bornSlice ?? 0)-(a.bornSlice ?? 0));
+  const count = pending.length ? live.length+' 已连接 · '+pending.length+' 待印证' : String(live.length);
+  list.append(sectionTitle('相连概念', count));
+  if (!live.length && !pending.length) list.append(element('p','尚未连线','insight__clue'));
+  for (const edge of [...pending,...live]) {
+    const waiting = pending.includes(edge);
+    const other = nameOf(edge.from === node.id ? edge.to : edge.from);
+    const selected = edge.id === selectedEdge;
+    const marker = element('button','','insight__thread');
+    marker.type = 'button';
+    marker.dataset.edgeDetail = edge.id;
+    if (waiting) marker.dataset.pendingEdge = edge.id;
+    marker.setAttribute('aria-pressed',String(selected));
+    marker.append(element('span',other),element('span',waiting ? '待印证' : edge.bridgeZh));
+    list.append(marker);
+    if (!selected || waiting) continue;
+    const memory = edge.memoryId && state.snapshots.find(m => m.id === edge.memoryId);
+    if (memory) list.append(memoryRecord([memory],'连线当季留影'));
+  }
+  return list;
+}
+
 function overview(node, state, shield, total, previousWeb) {
   const web = state.web;
   const themes = themesFor(node, state);
@@ -371,7 +397,8 @@ function overview(node, state, shield, total, previousWeb) {
   const evidence = element('div', '', 'insight__evidence');
   // One plate on the overview. Other observed circuits stay in the same instrument's guide.
   for (const theme of state.themes ? themes.slice(0, 1) : themes) evidence.append(loopRecord(theme, web, node, previousWeb));
-  if (!themes.length) {
+  if (state.readings) evidence.prepend(threadList(node,state));
+  else if (!themes.length) {
     const links = web.links.filter(l => !l.broken && (l.from === node.id || l.to === node.id));
     const related = links.map(l => nameOf(l.from === node.id ? l.to : l.from));
     const linksSection = element('section', '', 'insight__links');
@@ -384,26 +411,14 @@ function overview(node, state, shield, total, previousWeb) {
       log.append(element('p', load.label + ' · ' + load.reliefHint, 'insight__hint'));
     }
   }
-  const awaiting = (web.pendingLinks ?? []).filter(e=>e.from===node.id || e.to===node.id);
-  const confirmed = selectedEdge && web.links.find(e=>e.id===selectedEdge && (e.from===node.id || e.to===node.id));
-  for (const edge of [...awaiting,...(confirmed ? [confirmed] : [])]) {
-    const live = edge===confirmed;
-    const section=element('section','','insight__links');
-    section.append(sectionTitle(live ? '已印证' : '待印证'));
-    const other=nameOf(edge.from===node.id ? edge.to : edge.from);
-    const marker=element('button',live ? other+' · '+edge.bridgeZh : other,'insight__edge');
-    marker.type='button'; marker.dataset.edgeDetail=edge.id;
-    if (!live) marker.dataset.pendingEdge=edge.id;
-    marker.setAttribute('aria-pressed',String(edge.id===selectedEdge));
-    section.append(marker); evidence.append(section);
-  }
   if (listenBud) for (const bud of state.topology.buds) {
     if (bud.status!=='pending' || !bud.parentIds.includes(node.id)) continue;
     const section=element('section','','insight__links');
     section.append(sectionTitle('闭环晶蕾'));
     const word=element(bud.available ? 'button':'p',bud.title+(bud.available ? ' · 倾听' : ' · 静候'),'insight__control');
     if (bud.available) {word.type='button';word.addEventListener('click',()=>listenBud(bud.id));}
-    section.append(word); evidence.append(section);
+    section.append(word,element('p',bud.parentIds.map(nameOf).join(' · '),'insight__clue'));
+    evidence.prepend(section);
   }
   if (lutie) evidence.prepend(memoryRecord(memories)); else evidence.append(memoryRecord(memories));
   log.append(evidence);
@@ -446,6 +461,10 @@ function drawCard(state, switching = false) {
   card.inert = !open;
   document.querySelector('#stage').dataset.webFocus = open ? 'open' : '';
   if (!open) { L.Web.inspectCompanions(null); return; }
+  if (selectedEdge && ![...web.links,...(web.pendingLinks ?? [])].some(e=>e.id===selectedEdge && !e.broken)) {
+    selectedEdge=null;
+    L.Web.traceEdge(null);
+  }
   const previousId = card.dataset.node;
   const sameNode = previousId === node.id;
   if (sameNode && !switching && lastWeb === web && lastMemories === state.snapshots) return;
@@ -521,6 +540,10 @@ function turnPage(next) {
   scrollPositions.set(from, record.querySelector('.insight__scroll').scrollTop);
   if (next === 'guide') guideFrom = from;
   page = next;
+  if (selectedEdge) {
+    selectedEdge=null;
+    L.Web.traceEdge(null);
+  }
   drawCard(game.get(), true);
   const target = from === 'guide' || next === 'guide' ? '[data-toggle="guide"]'
     : next === 'overview' ? '[data-page="companions"]' : '[data-page="overview"]';
@@ -562,9 +585,16 @@ function focus(id) {
 }
 
 function selectEdge(id) {
+  page='overview';
   selectedEdge=id;
+  L.Web.traceEdge(id);
   lastWeb=null;
   drawCard(game.get());
+  const selected=record.querySelector('.insight__thread[aria-pressed="true"]');
+  if (selected?.nextElementSibling?.classList.contains('insight__memory')) {
+    selected.nextElementSibling.scrollIntoView({block:'nearest'});
+  }
+  selected?.scrollIntoView({block:'nearest'});
 }
 function notify(message) {
   if (message) L.Feedback?.banner('web', 'cognition', message);
@@ -612,7 +642,7 @@ function init(webEl) {
   });
   record.addEventListener('click', e => {
     const button = e.target.closest('button');
-    if (button?.dataset.edgeDetail) selectEdge(button.dataset.edgeDetail);
+    if (button?.dataset.edgeDetail) selectEdge(button.dataset.edgeDetail === selectedEdge ? null : button.dataset.edgeDetail);
     else if (button?.dataset.page) turnPage(button.dataset.page);
     else if (button?.dataset.toggle) togglePanel(button);
   });

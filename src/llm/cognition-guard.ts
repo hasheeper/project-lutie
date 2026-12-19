@@ -1,3 +1,5 @@
+import { settlePromises } from '../game/promises.ts';
+import { sceneBeats, sceneSelection } from '../game/scenes-v3.ts';
 import { gmReliefLimit, incidentLoad } from '../game/cognitive-load.ts';
 import { clamp } from '../game/state.ts';
 import type { Concept, GameV3, GrowthProposal, RunV3, Satellite, SceneSettlement, SeasonSettlement, WebV3 } from '../game/core-types.ts';
@@ -173,7 +175,11 @@ export function guardSceneSettlement(run: RunV3, raw: Raw, scene?: SceneGuardCon
   }
   if (raw.recognizedItemId !== undefined && !recognizedItemId) audit('recognizedItemId',shown ? '此信物已经认识' : '本场未展示此信物');
   const maxRelief = run.turn?.loadPlan?.reliefCap ?? gmReliefLimit(run.vitals);
-  const settlement: SceneSettlement = {...common, ...(recognizedItemId && {recognizedItemId}), ...(nodeId && {nodeId}),
+  const turn=run.turn;
+  const promises=raw.promises && turn?.script && !scene && !turn.finale ? settlePromises(run,{
+    beats:sceneBeats(turn.script,sceneSelection(turn.script,turn.choice)),decisions:turn.decisions,
+  },raw.promises,auditLog).accepted : [];
+  const settlement: SceneSettlement = {...common,...(promises.length && {promises}), ...(recognizedItemId && {recognizedItemId}), ...(nodeId && {nodeId}),
     ...(Number.isFinite(raw.pressureDelta) && {pressureDelta:clamp(Number(raw.pressureDelta), -maxRelief, 12)}),
     ...(Number.isFinite(raw.hydDelta) && {hydDelta:clamp(Number(raw.hydDelta), -10, 10)}),
     ...(resolveLoadIds.length && {resolveLoadIds}), ...(incident && {flagAcuteLoad:flag}),

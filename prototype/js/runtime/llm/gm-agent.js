@@ -2,6 +2,7 @@ import { canProposePersona } from "../game/cognitive-tier.js";
 import { sceneBeats } from "../game/scenes-v3.js";
 import { compileDirectorContext, sceneRecap } from "./context.js";
 import { guardSceneSettlement, guardSeasonSettlement } from "./cognition-guard.js";
+import { openingQuery, searchHistory } from "./recall.js";
 import { runTool } from "./gm-tools.js";
 import { isObject, parseEndingArchiveNote, parseSceneBrief, parseSceneSettle, parseSeasonSettlement, parseToolCalls, runWithFormatRepair } from "./parser.js";
 import { archiveDirection, endingDirection, openingDirection, sceneDirection, seasonDirection, waningDirection, reunionDirection, budDirection } from "./prompts.js";
@@ -57,7 +58,7 @@ export function runSceneOpeningBrief(config, state, signal, progress) {
     const run = state.run;
     const direction = [openingDirection, run.cycle >= 7 && waningDirection,
         run.turn?.special?.kind === 'bud' && budDirection, run.turn?.special?.kind === 'reunion' && reunionDirection].filter(Boolean).join('\n');
-    return runGmLoop(config, state, direction, briefFormat, compileDirectorContext(state), parseSceneBrief, signal, progress);
+    return runGmLoop(config, state, direction, briefFormat, { ...compileDirectorContext(state), 旧事: searchHistory(run, openingQuery(run)).slice(0, 2) }, parseSceneBrief, signal, progress);
 }
 export async function runSceneSettlement(config, state, signal, progress) {
     const turn = state.run.turn, script = turn.script, picked = script.beats.at(-1)?.choices?.[turn.choice];
@@ -67,7 +68,7 @@ export async function runSceneSettlement(config, state, signal, progress) {
     return { value: settlement, diagnostic: { ...result.diagnostic, auditLog } };
 }
 export function runEndingOpeningBrief(config, state, stage, signal, progress) {
-    return runGmLoop(config, state, openingDirection + '\n' + endingDirection, briefFormat, compileDirectorContext(state, { stage }), parseSceneBrief, signal, progress);
+    return runGmLoop(config, state, openingDirection + '\n' + endingDirection, briefFormat, { ...compileDirectorContext(state, { stage }), 旧事: searchHistory(state.run, openingQuery(state.run)).slice(0, 2) }, parseSceneBrief, signal, progress);
 }
 export async function runEndingArchiveNote(config, state, stage, signal, progress) {
     const turn = state.run.turn, script = turn.script;

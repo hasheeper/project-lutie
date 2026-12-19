@@ -307,6 +307,13 @@
 .confirm-layer .confirm-key[hidden] { display: none; }
 .confirm-layer[data-multiple] .confirm-foot { flex-wrap: wrap; justify-content: center; }
 .confirm-layer[data-multiple] .confirm-key { min-width: 0; padding-inline: 14px; }
+.confirm-layer[data-four-actions] .confirm-foot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  border-radius: 24px;
+}
+.confirm-layer[data-four-actions] .confirm-foot .confirm-key { min-width: 0; padding-inline: 6px; }
 .confirm-layer .confirm-key--accept {
   min-width: 156px; height: 42px; padding: 0 24px;
   border: 1px solid rgba(178, 238, 248, .38);

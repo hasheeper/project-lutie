@@ -1,3 +1,4 @@
+import { validChanges, validPromises } from './promises.ts';
 import { rebase } from './cognitive-load.ts';
 import { rollSliceCue } from './event-director.ts';
 import { isPersonaSignal, sceneVoice } from './cognitive-tier.ts';
@@ -211,9 +212,10 @@ function validEpisodes(value: unknown) {
 
 function validSettlementEnvelope(value: unknown): value is Record<string, unknown> {
   return record(value) &&
-    Object.keys(value).every(key => ['nodeId', 'pressureDelta', 'hydDelta', 'resolveLoadIds', 'flagAcuteLoad', 'inspirationDelta', 'gmNote', 'recognizedItemId', 'satellite','episodes'].includes(key) ||
+    Object.keys(value).every(key => ['nodeId', 'pressureDelta', 'hydDelta', 'resolveLoadIds', 'flagAcuteLoad', 'inspirationDelta', 'gmNote', 'recognizedItemId', 'satellite','episodes','promises'].includes(key) ||
       Object.hasOwn(growthLists, key)) &&
     (value.episodes === undefined || validEpisodes(value.episodes)) &&
+    (value.promises === undefined || validChanges(value.promises)) &&
     (value.nodeId === undefined || validName(value.nodeId)) &&
     (value.pressureDelta === undefined || Number.isFinite(value.pressureDelta)) &&
     (value.hydDelta === undefined || Number.isFinite(value.hydDelta)) &&
@@ -416,6 +418,7 @@ function validSave(input: unknown): input is GameV3 {
       run.lastDecay.slice > run.slice || !['hitNodeIds', 'extinguishedNodeIds', 'hitSatelliteIds', 'extinguishedSatelliteIds',
         'brokenEdgeIds', 'resetInstinctIds'].every(key => strings((run.lastDecay as Record<string, unknown>)[key])))) return false;
   const items = run.items, memories = run.snapshots, history = run.history;
+  if (run.promises!==undefined && !validPromises(run.promises,memories)) return false;
   const itemById = (id: unknown) => items.find(i => i.id === id);
   if (!history.every(h => h.presentedItemId == null || (safeId(h.presentedItemId) && canCarryItem(itemById(h.presentedItemId), h.room)))) return false;
   if (record(run.turn) && run.turn.presentedItemId != null && !canCarryItem(itemById(run.turn.presentedItemId), run.turn.target)) return false;

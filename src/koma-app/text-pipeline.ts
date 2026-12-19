@@ -87,7 +87,7 @@ export const formats = {
   continue:interactionFormat,
   close:'阶段：closing。'+beatFormat+'末尾附 <snapshot>留影原句</snapshot><journal>观察手记</journal>。',
 }
-export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown>,history:WriterAssembly['history'],input:string,zone?:ZoneState|null,catalog:LoreCatalog=[]):WriterAssembly {
+export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown>,history:WriterAssembly['history'],input:string,zone?:ZoneState|null,catalog:LoreCatalog=[],brief?:Fields):WriterAssembly {
   const relative = {kind:'sequence'} as const
   const layer = (id:string, title:string, text:string):SequenceNode => ({id,title,text,role:'system',kind:'text',placement:relative})
   const marker = (id:Extract<SequenceNode,{kind:'marker'}>['marker'], title:string, role:AssemblyItem['role']='user',
@@ -135,13 +135,14 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
         ? whisperAnchor
         : '<depth_anchor>本轮指定 close。紧接上一幕往前收尾离场，只写新的收尾动作与道别余音（跳过已描写过的环境空镜），单幕保持 1～2 句轻快短句；每幕用 <lutie_cue/> 延续露缇的神情，有变化时填写相应属性，末尾只附 <snapshot> 与 <journal>，不出 <choices>。</depth_anchor>'
   const characterAndScene = sceneText(context)
+  const transient:string[]=[]
+  if (brief && special!=='reunion') for (const row of sceneText({起手:brief})) {
+    transient.push(sceneDialogueText(run,row.text))
+  }
   const previous = run.turn?.script?.beats
   if ((mode === 'continue' || mode === 'close') && previous?.length) {
     const { expression } = lutiePerformance(previous, previous.length - 1)
-    if (expression) characterAndScene.push({
-      id: 'lutie-expression', title: '露缇当前神情', role: 'user',
-      text: '上一幕结束时露缇的神情为 ' + expression + '。神情延续时省略 expr。',
-    })
+    if (expression) transient.push('上一幕结束时露缇的神情为 ' + expression + '。神情延续时省略 expr。')
   }
   if (mode !== 'whisper' && !run.turn?.finale) {
     const presented = presentedUnrecognizedItem(run)
@@ -174,16 +175,18 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   const sequence:SequenceNode[] = [...voice,marker('output_protocol','演出格式','system'),
     marker('world_lore_before','世界书 · 角色设定前'),marker('character_and_scene','角色与现场'),
     marker('world_lore_after','世界书 · 角色设定后'),
-    marker('gm_notes','本场场记','system',{kind:'in_chat',depth:history.length,order:0}),
+    marker('gm_notes','本场场记','user',{kind:'user_suffix'}),
     marker('chat_history','对话历史'),
-    {kind:'text',id:'direction',title:'本轮尾锚',text:tailText,
+    {kind:'text',id:'direction',title:'本轮尾锚',text:[...transient,tailText].join('\n'),
       role:'user',placement:{kind:'user_suffix'}},
     ...(mode !== 'whisper' && cotLayer ? [layer(cotLayer.id, cotLayer.name, cotLayer.content)] : []),
   ]
   const inputLabel = mode === 'continue' || mode === 'close' ? 'Yuma 此刻的言行意图' : '本轮互动方向'
   const currentInput = input ? inputLabel + '：' + input : ''
   const format = mode === 'opening' || mode === 'continue' ? interactionFormatFor(boldHint) : formats[mode]
-  return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(mode==='whisper'&&{generationProfileRef:'whisper_writer'}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,loreBooks:projectBooks(catalog,run,context,mode==='whisper',zone),history,input:currentInput,format}
+  return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(mode==='whisper'&&{generationProfileRef:'whisper_writer'}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,
+    tailLore:zone?.activeLore?.filter(entry=>entry.turn>1),
+    loreBooks:projectBooks(catalog,run,context,mode==='whisper',zone),history,input:currentInput,format}
 }
 
 /** Works on the committed codec value and also reads releases that predate published pages. */

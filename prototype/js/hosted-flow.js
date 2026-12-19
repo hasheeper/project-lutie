@@ -201,16 +201,20 @@ export function createHostedFlow(L, game) {
         dialog=new AbortController();
         const interaction=AbortSignal.any([waiting,dialog.signal]);
         const stale = error?.code === 'HEAD_STALE';
+        const point=!stale && error?.recovery;
         const actions = [{id:'cancel',label:stale?'取消':exit.label ?? '取消'}];
         if (game.capabilities.inspector && !stale && !exit.local) actions.push({id:'settings',label:'打开工作台调模型'});
         actions.push({id:'retry',label:stale?'返回当前画面':'重新尝试'});
+        if (point) actions.push({id:'resume',label:'继续'});
         const choice=await L.Confirm.choose({title,caption:'观测',signal:interaction,actions,dismissible:false,
           note:stale ? '观测进度已经更新。返回当前画面，再选择一次。'
             : exit.local ? '操作暂未确认。可以重试这一步，或返回当前画面。'
+            : point ? '继续会接着上次的进度。重新尝试会从本轮开头再来。'
             : '这次结果尚未采用。重试会保留这次输入，并使用当前的模型绑定。'});
         if (other) continue;
         if (waiting.aborted || choice===null) return false;
         if (choice==='settings') {await game.openModelSettings(interaction);continue;}
+        if (point && (choice==='resume' || choice==='retry')) return {...point,mode:choice};
         if (choice==='retry') return !stale;
         if (stale || !exit.run) return false;
         try {await exit.run(signal);return false;}
@@ -223,14 +227,14 @@ export function createHostedFlow(L, game) {
     } finally {offRetry();off();}
   }
 
-  function run(action, payload, perform) {
+  function run(action, payload, perform, recovery) {
     if (active || drawerRetry || screen) return;
     if (action === 'finishSceneSeason' && L.Passage.busy()) return;
-    const work = () => execute(action, payload, perform);
+    const work = () => execute(action, payload, perform, recovery);
     return screens[action] ? transition(action, work) : work();
   }
 
-  async function execute(action, payload = {}, perform = send => send()) {
+  async function execute(action, payload = {}, perform = send => send(), recovery) {
     if (active || drawerRetry) return;
     const controller = new AbortController(), {signal} = controller;
     active = controller;
@@ -246,7 +250,7 @@ export function createHostedFlow(L, game) {
       : action==='finishSceneSeason' ? {label:'使用本地默认继续',run:async signal=>{await game.command('finishSceneSeasonLocally',{},signal);L.Web.close();}}
       : ['departOuting','chooseOuting','completeOuting','claimInstrument'].includes(action) ? {local:true}
       : undefined;
-    let fresh=false;
+    let fresh=recovery ?? false;
     try {
       while (!signal.aborted) {
         const onActivity = activityFor(action);
@@ -263,6 +267,7 @@ export function createHostedFlow(L, game) {
         if (error?.code==='HEAD_STALE' && head!==game.checkpointId) return;
         if (active === controller) screen?.session.freeze();
         const recovered=await recover(error,signal,undefined,exit);
+        if (recovered?.mode) {fresh=recovered;continue;}
         if (recovered!==true) return recovered || undefined;
         // A confirmed failed execution gets a new request. An ambiguous transport loss must recover the original receipt.
         fresh=!!error?.executionId;

@@ -177,6 +177,7 @@
   opacity: 0;
 }
 .web__field { position: absolute; inset: 0; }
+.web.is-over-bead .web__field { cursor: pointer; }
 .web__node.is-label-above .web__label {
   top: auto;
   bottom: calc(100% + 6px);

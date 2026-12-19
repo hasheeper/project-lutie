@@ -20,6 +20,49 @@ export function lostWords(run: RunV3) {
     .map(n => n.name).filter(name => name && !remembered.has(name)))].sort((a, b) => b.length - a.length);
 }
 
+// A detached phrase can reappear with different word order. Only withdraw
+// fragments that have no independent live support; leave the rest of the scene usable.
+function fading(run:RunV3) {
+  const nodes=Object.values(run.web.nodes), satellites=Object.values(run.web.satellites);
+  const edges=Object.values(run.web.edges);
+  const live=[...nodes.filter(n=>n.alive).map(n=>n.name),
+    ...satellites.filter(s=>s.status==='attached').map(s=>s.name),
+    ...edges.filter(e=>e.status==='live' && (!e.satelliteId || run.web.satellites[e.satelliteId]?.status!=='lost'))
+      .map(e=>e.bridgeZh),
+    ...run.items.filter(item=>recognized(run,item)).map(item=>item.name)].filter(Boolean).join('\n');
+  const fragments=new Map<string,string[]>();
+  const lost=[...lostWords(run),...edges.filter(e=>e.status==='broken' && e.bridgeZh).map(e=>e.bridgeZh!)];
+  const shared=new Map<string,number>();
+  for (const word of lost) for (const ch of new Set(word)) shared.set(ch,(shared.get(ch) ?? 0)+1);
+  const scenes=run.snapshots.map(m=>[m.quote,...m.replay?.beats.map(b=>b.text) ?? []].join('\n'));
+  const rare=new Set([...shared].filter(([ch,count])=>count>1 && !live.includes(ch) &&
+    scenes.filter(text=>text.includes(ch)).length<=Math.max(1,scenes.length*.16)).map(([ch])=>ch));
+  for (const word of lost) {
+    const tokens=[word];
+    for (let i=0;i<word.length;i++) {
+      const pair=word.slice(i,i+2);
+      if (pair.length===2 && !/[的了一也又和着过个]/.test(pair) && !live.includes(pair)) tokens.push(pair);
+      if (rare.has(word[i])) tokens.push(word[i]);
+    }
+    if (!live.includes(word)) fragments.set(word,tokens);
+  }
+  return fragments;
+}
+
+export function memoryBoundary(run:RunV3) {
+  if (run.cycle<7) return ()=>false;
+  const fragments=fading(run);
+  return (text:string,paths:readonly string[]=[])=>{
+    for (const path of paths) {
+      const id=path.split('/').at(-1)!;
+      const name=run.web.nodes[id]?.name ?? run.web.satellites[id]?.name ?? run.web.edges[id]?.bridgeZh;
+      if (name && fragments.get(name)?.some(t=>text.includes(t))) return true;
+    }
+    // Pre-ledger saves and independently retained copies of the same quotation.
+    return [...fragments.values()].some(words=>words.some(t=>text.includes(t)));
+  };
+}
+
 export function compilePhysiologyCue(run: RunV3) {
   return [hydCues[hydBand(run.vitals)], pressureCues[pressBand(run.vitals)]];
 }
@@ -64,12 +107,13 @@ export function sceneDialogueText(run: RunV3, text: string) {
   return maskWriterWords(text, hiddenWords(run, active.id));
 }
 export function loreTextFilter(run: RunV3) {
-  const hidden=hiddenWords(run), lost=new Set(lostWords(run));
-  const negative=hidden.filter(word=>!lost.has(word));
+  const hidden=hiddenWords(run);
+  const negative=hiddenWords(run,undefined,true);
   return (text:string,field?:string)=>maskWriterWords(text,field==='已经想不起的词'?negative:hidden);
 }
-function hiddenWords(run: RunV3, allowPresentedItemId?: string) {
-  const concealed = new Set(lostWords(run));
+function hiddenWords(run: RunV3, allowPresentedItemId?: string,negative=false) {
+  const concealed = new Set(negative ? [] : lostWords(run));
+  if (!negative && run.cycle>=7) for (const words of fading(run).values()) for (const word of words) concealed.add(word);
   const lost = new Set(concealed);
   for (const item of run.items) {
     if (recognized(run,item)) continue;

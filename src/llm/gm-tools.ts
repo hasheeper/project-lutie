@@ -1,3 +1,4 @@
+import { searchHistory } from './recall.ts';
 import type { RunV3 } from '../game/core-types.ts';
 import { liveEdges } from '../game/concept-graph.ts';
 import { resolveLive } from '../game/growth.ts';
@@ -53,8 +54,15 @@ export function trace_links(run: RunV3, names: unknown, depth: unknown = 1) {
   return {stars:[...seen].map(id=>({id,name:run.web.nodes[id].name})), edges:edges.filter(e=>e.ends.every(id=>seen.has(id)))};
 }
 export function recall_snapshots(run: RunV3, query?: unknown, slices?: unknown) {
-  return run.snapshots.filter(m=>(!Array.isArray(slices) || slices.includes(m.slice)) &&
-    (typeof query!=='string' || JSON.stringify(m).includes(query))).map(m=>({slice:m.slice,quote:m.quote,place:m.location,replay:m.replay ?? null}));
+  const snapshots=run.snapshots.filter(m=>!Array.isArray(slices) || slices.includes(m.slice));
+  if (Array.isArray(slices) && slices.length===1 && (typeof query!=='string' || snapshots.some(m=>m.quote===query))) {
+    return snapshots.map(m=>({slice:m.slice,quote:m.quote,place:m.location,replay:m.replay ?? null}));
+  }
+  if (typeof query!=='string' || !query.trim()) return snapshots.slice(-6).map(m=>({id:m.id,slice:m.slice,quote:m.quote}));
+  return searchHistory({...run,snapshots},query).map(({path,startTurn,endTurn,reasons,text})=>{
+    const memory=snapshots.find(m=>'/memories/'+m.id===path)!;
+    return {id:memory.id,slice:memory.slice,startTurn,endTurn,reasons,text};
+  });
 }
 export function runTool(run: RunV3, tool: string, args: Args) {
   switch (tool) {

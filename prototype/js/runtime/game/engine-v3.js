@@ -1,4 +1,5 @@
 import { addConcern, afterDepletion, basePressure, concern, floating, interactionSurge, loadPlan, rebase, remainingFloating, incidentLoad, recognizedNowForLoad } from "./cognitive-load.js";
+import { settlePromises } from "./promises.js";
 import { outingArrival } from "./outing-load.js";
 import { nextPersona, sceneVoice } from "./cognitive-tier.js";
 import { actionPhase, actionProblem, applyVitalDelta, legacyClimateDelta, entryDelta } from "./action-cost.js";
@@ -625,6 +626,7 @@ export function settleSlice(state, growth, floorId, onEpisode) {
     const companionshipGain = (decisions.length >= 2 ? 10 : 0) + (decisions.some(d => d.custom) ? 8 : 0) +
         (gained.length > 0 || recognizedNow || milestone ? 8 : 0);
     const settled = updateRun(withWeb(next, web), {
+        ...(settlement?.promises?.length && { promises: settlePromises(run, replay, settlement.promises).rows }),
         inspirationBonus: bonus, inspiration: Math.max(0, inspirationSupply({ ...run, inspirationBonus: bonus }) - run.inspirationSpent),
         companionship: clampCompanionship(companionshipOf(next.run) + companionshipGain),
         phase: 'settle', activeEventCue: undefined, turn: { ...turn, ...(episodes && { settlement }), ...(resonance && { resonance }), growthQuota: quota }, snapshots: [...run.snapshots, { ...memory, location: sceneLocation(turn), replay }],

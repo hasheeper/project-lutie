@@ -2,7 +2,7 @@ import { seasonStamp } from './season-brief.js';
 import { chargeReading } from './runtime/game/readings.js';
 import { seasonDiscoveries } from './settlement-record.js';
 import { createWebDock } from './web-dock.js';
-import { arrangeThreads } from './web-layout.js';
+import { arrangeThreads, placeStars, overviewThreads, byArcLength, threadTangents } from './web-layout.js';
 import { associationFor } from './runtime/game/connections.js';
 import { addLink, contextFor, inspirationBudget, lightNode, revealWeb } from './runtime/game/state.js';
 
@@ -116,7 +116,10 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
   const cam = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1, vx: 0, vy: 0, fit: 1 };
   const lean = { x: 0, y: 0, ax: 0, ay: 0 };
   let pan = null;                // { sx, sy, x, y, moved, last }
-  let focused = null;            // the concept the camera has glided to
+  let focused = null;
+  let selectedEdge = null, returnView = null;
+  let hoveredBead = null;
+  let overview = new Set(), crowded = false;
 
   /** Stage px for a world point at depth `p` (1 is the net; the field lies further off and moves less). */
   function toScreen(x, y, p = 1) {
@@ -160,13 +163,16 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
   const nodes = chartOrder.map(makeBody);
   nodes.forEach((n) => { n.x = n.ax; n.y = n.ay; });
   const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
-  const restOf = (a, b) => Math.hypot(a.ax - b.ax, a.ay - b.ay) * 0.8;
+  const restOf = (a, b) => Math.hypot(a.ax - b.ax, a.ay - b.ay) * (spectrum ? .99 : .8);
   const links = []; // Only live edges enter the spring solver.
   let pendingThreads = [], fulfilledCount = 0;
   let weave = [];
 
   const linked = (a, b) => links.find((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a));
-  const neighbours = (n) => links.filter((l) => l.a === n || l.b === n).map((l) => (l.a === n ? l.b : l.a));
+  function selectedThread() {
+    if (!selectedEdge || !focused) return null;
+    return links.find(l => l.id === selectedEdge) ?? pendingThreads.find(l => l.id === selectedEdge);
+  }
   // Lit, and done waiting to be seen: a concept lit while the web was closed stays a slot until it condenses.
   const shown = (n) => n.lit && n.litAt !== null && t >= n.litAt;
 
@@ -626,6 +632,12 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
       n.vy = (n.vy + (n.fy / n.m) * dt) * damp;
       n._dx = n.vx * dt;
       n._dy = n.vy * dt;
+      // Leave a little drift inside the clearance reserved at fit zoom.
+      if (spectrum && n.lit && !n.reflow) {
+        const r = 12 * extent;
+        n._dx = L.clamp(n.x + n._dx, n.ax - r, n.ax + r) - n.x;
+        n._dy = L.clamp(n.y + n._dy, n.ay - r, n.ay + r) - n.y;
+      }
       n.x += n._dx;
       n.y += n._dy;
     }
@@ -683,7 +695,7 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
   };
 
   /**
-   * Where each link meets its nodes, and the curve between.
+   * The original chart spreads cubic links around each ring.
    *
    * Ports. Every concept spreads the links it holds round its ring: each
    * wants to leave toward the node at its other end (turned a little, all
@@ -693,12 +705,9 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
    * node, not off its edge — and ports ease to new places as the net moves,
    * so nothing jumps.
    *
-   * The curve. From each port the line runs out along the radius and turns
-   * smoothly toward the other end: a cubic whose two handles lie along the
-   * two radii, so how it bends follows from where its ends are rather than
-   * from a rule. Then whatever still lies in its way — another concept, or a
-   * name — pushes it aside, a little more each pass, until it is clear; that
-   * push eases in too.
+   * The spectrum fits one cubic at the resting anchors, then lets the
+   * endpoints drift with their stars. The original web instead pushes
+   * individual samples of the curve away from obstacles each frame.
    */
   const PORT_GAP = 0.54;
   const TWIST = 0.23;            // lush ~13° water-current S-curve matching the reference aesthetic
@@ -726,37 +735,82 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
     return loopCentres.get(edgeKey(l.a.id, l.b.id));
   }
 
-  function blocking() {
+  function blocking(atHome = false) {
     const out = [];
-    nodes.forEach((n) => {
-      if (!n.onChart) return;
-      out.push({ x: n.x, y: n.y, r: keep(n) + 14, of: n, name: false });
-      if (n.lit) {
-        const y = n.y + (n.labelAbove ? -1 : 1) * (radiusOf(n) * RING + 30);
-        out.push({ x: n.x - 26, y, r: 30, of: n, name: true }, { x: n.x + 26, y, r: 30, of: n, name: true });
+    const z = atHome ? cam.fit : cam.z;
+    for (const n of nodes) {
+      if (!n.onChart) continue;
+      const x = atHome ? n.ax : n.x, y = atHome ? n.ay : n.y;
+      const radius = atHome ? baseRadiusOf(n) : radiusOf(n);
+      const ring = radius * RING;
+      out.push({x, y, r: keep(n) + 14, clear: n.lit ? ring + 12 / z : 0, of: n});
+      if (!n.lit) continue;
+      const labelY = y + (!atHome && n.labelAbove ? -1 : 1) * (ring + 17 / z);
+      const half = Math.max(8, n.zh.length * 8 - 8) / z;
+      for (const labelX of [x-half, x, x+half]) {
+        out.push({x:labelX, y:labelY, r:20/z, clear:15/z, of:n, name:true});
       }
-    });
+    }
+    for (const c of topology?.budCentres() ?? []) {
+      out.push({...c,r:32/cam.fit,clear:22/cam.fit});
+      out.push({x:c.x,y:c.y+25/cam.fit,r:25/cam.fit,clear:21/cam.fit});
+    }
     return out;
   }
 
-  function ports(dt) {
+  // Spread only the main threads around each ring. A tucked-away edge
+  // keeps its own sweep without taking a socket from a visible neighbour.
+  let portsDirty = true;
+  const FLOW_TWIST = .43;
+  function arrangeThreadsAtRest() {
+    if (!portsDirty) return;
+    const obstacles = blocking(true);
+    const home = n => ({x:n.ax, y:n.ay, of:n});
+    const threads = [...links,...pendingThreads];
+    for (const l of threads) l.departA = l.departB = FLOW_TWIST;
+    ports([...overview,...pendingThreads.filter(l => !crowded || l.current)]);
+    for (const l of threads) {
+      l.tangents = threadTangents(home(l.a), home(l.b), obstacles, cam.fit, l.departA, l.departB);
+    }
+    portsDirty = false;
+  }
+
+  function spectrumThread(l) {
+    const {a, b, tangents} = l;
+    const blend = L.reducedMotion ? 1 : Math.min(1, frameDt * 6);
+    l.slopeA = L.lerp(l.slopeA ?? tangents.start, tangents.start, blend);
+    l.slopeB = L.lerp(l.slopeB ?? tangents.end, tangents.end, blend);
+    const dx = (b.x-a.x)/3, dy = (b.y-a.y)/3;
+    const c1 = {x:a.x+dx-l.slopeA*dy, y:a.y+dy+l.slopeA*dx};
+    const c2 = {x:b.x-dx+l.slopeB*dy, y:b.y-dy-l.slopeB*dx};
+    const ring = l.pending ? ORBIT : RING;
+    const ra = radiusOf(a) * ring, rb = radiusOf(b) * ring;
+    const pts = byArcLength(sample(t => cpoint(a, c1, c2, b, t), ra, rb, 40));
+    const ua = {x:(pts[0].x-a.x)/ra, y:(pts[0].y-a.y)/ra};
+    const ub = {x:(pts[40].x-b.x)/rb, y:(pts[40].y-b.y)/rb};
+    l.membranePath = pts;
+    return {pts, ua, ub};
+  }
+
+  function ports(threads) {
     const held = new Map();
-    links.forEach((l) => {
+    threads.forEach((l) => {
       const lc = loopCentreOf(l);
       [['A', l.a, l.b], ['B', l.b, l.a]].forEach(([end, n, o]) => {
         if (!held.has(n)) held.set(n, []);
-        const dx = o.x - n.x;
-        const dy = o.y - n.y;
+        const dx = spectrum ? o.ax - n.ax : o.x - n.x;
+        const dy = spectrum ? o.ay - n.ay : o.y - n.y;
         const dir = Math.atan2(dy, dx);
-        let bias = TWIST;
+        let bias = spectrum ? FLOW_TWIST : TWIST;
         if (lc) {
           // Bow theme triangle edges gracefully outward like liquid petals cradling their StarBud / Mind crystal.
-          const mx = (n.x + o.x) * 0.5 - lc.x;
-          const my = (n.y + o.y) * 0.5 - lc.y;
+          const mx = spectrum ? (n.ax + o.ax) * .5 - lc.ax : (n.x + o.x) * .5 - lc.x;
+          const my = spectrum ? (n.ay + o.ay) * .5 - lc.ay : (n.y + o.y) * .5 - lc.y;
           const outDot = mx * -dy + my * dx;
-          bias = (outDot >= 0 ? 1 : -1) * 0.28;
+          bias = (outDot >= 0 ? 1 : -1) * (spectrum ? .38 : .28);
         }
-        held.get(n).push({ l, end, bearing: around(dir - (n.labelAbove ? -Math.PI / 2 : Math.PI / 2)), bias, peer: o.i });
+        const gapAxis = !spectrum && n.labelAbove ? -Math.PI/2 : Math.PI/2;
+        held.get(n).push({ l, end, bearing: around(dir-gapAxis), bias, peer: o.i });
       });
     });
     held.forEach((list, n) => {
@@ -776,15 +830,26 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
       for (const e of list) {
         const right = Math.max(lower, e.want);
         lower = right + gap;
-        const angle = (n.labelAbove ? -Math.PI / 2 : Math.PI / 2) + (e.left + right) / 2;
+        const bearing = (e.left + right) / 2;
+        if (spectrum) {
+          e.l[`depart${e.end}`] = turnOf(bearing-e.bearing);
+          continue;
+        }
+        const angle = (n.labelAbove ? -Math.PI / 2 : Math.PI / 2) + bearing;
         const key = `port${e.end}`;
         const cur = e.l[key];
-        e.l[key] = cur === undefined ? angle : cur + turnOf(angle - cur) * Math.min(1, dt * 5);
+        e.l[key] = cur === undefined ? angle : cur + turnOf(angle - cur) * Math.min(1, frameDt * 5);
       }
     });
   }
 
   function curve(l) {
+    const line = spectrum ? spectrumThread(l) : cubicThread(l);
+    l.path = line.pts.filter((_, i) => i % 3 === 1 && i > 3 && i < 37);
+    return line;
+  }
+
+  function cubicThread(l) {
     const a = l.a;
     const b = l.b;
     if (l.portA === undefined) l.portA = Math.atan2(b.y - a.y, b.x - a.x);
@@ -814,7 +879,6 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
     let e2 = l.te2 || 0;
     const at = (s) => cpoint(p0, { x: c1.x + nx * e1, y: c1.y + ny * e1 }, { x: c2.x + nx * e2, y: c2.y + ny * e2 }, p3, s);
     const lean = Math.sin(l.seed * 3.1) > 0 ? 1 : -1;
-    // The way round things is worked out afresh only every fourth frame (links take turns); in between it is kept.
     const fresh = l.te1 === undefined || (frameNo + Math.round(l.seed * 7)) % 4 === 0;
     if (fresh) {
       e1 = 0;
@@ -826,7 +890,8 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
     const x1 = Math.max(p0.x, p3.x, c1.x, c2.x) + pad;
     const y0 = Math.min(p0.y, p3.y, c1.y, c2.y) - pad;
     const y1 = Math.max(p0.y, p3.y, c1.y, c2.y) + pad;
-    const nearBy = fresh ? blockers.filter((o) => o.of !== a && o.of !== b && o.x > x0 && o.x < x1 && o.y > y0 && o.y < y1) : [];
+    const nearBy = fresh ? blockers.filter(o => o.of !== a && o.of !== b &&
+      o.x>x0 && o.x<x1 && o.y>y0 && o.y<y1) : [];
     for (let pass = 0; pass < 10 && fresh; pass++) {
       let pen = 0;
       let ws = 0.5;
@@ -868,8 +933,6 @@ export function installWeb(L, { catalog, game, provider, ink: spectrum, spacing 
     const C2 = { x: c2.x + nx * l.e2, y: c2.y + ny * l.e2 };
     const pts = [];
     for (let k = 0; k <= 40; k++) pts.push(cpoint(p0, C1, C2, p3, k / 40));
-    if (makeTopology) l.membranePath = pts;
-    l.path = pts.filter((_, i) => i % 3 === 1 && i > 3 && i < 37);   // for the physics: where the line runs
     return { pts, ua, ub };
   }
 
@@ -1367,6 +1430,57 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     return [f(0), f(8), f(4)];
   }
 
+  function drawEnds(l,alpha) {
+    const pts = l.membranePath;
+    if (!pts) return;
+    const count = L.clamp(Math.round(40 * 55 / (cam.z * Math.max(1,l.rest))),2,8);
+    ctx.save();
+    ctx.strokeStyle = rgba([174,217,229],alpha);
+    ctx.lineWidth = 1 / cam.z;
+    trace(ctx,pts.slice(0,count+1)); ctx.stroke();
+    trace(ctx,pts.slice(-count-1)); ctx.stroke();
+    ctx.restore();
+  }
+
+  function placeBead(l,pts,placed) {
+    let best = 20, penalty = Infinity;
+    for (let i=5; i<=35; i++) {
+      const p = pts[i];
+      let score = Math.abs(i-20) + (l.beadIndex === i ? 0 : 1.5);
+      for (const o of blockers) {
+        if (!o.clear) continue;
+        score += Math.max(0,12 + (o.clear-Math.hypot(p.x-o.x,p.y-o.y))*cam.z)**2;
+      }
+      for (const q of placed) score += Math.max(0,36-Math.hypot(p.x-q.x,p.y-q.y)*cam.z)**2;
+      if (score<penalty) { best=i; penalty=score; }
+    }
+    l.beadIndex=best;
+    l.bead=pts[best];
+    placed.push(l.bead);
+  }
+
+  function drawPending(l,full,alpha,placed) {
+    const {pts} = curve(l);
+    const z = cam.z;
+    l.rest = Math.hypot(l.a.x-l.b.x,l.a.y-l.b.y);
+    placeBead(l,pts,placed);
+    ctx.save();
+    ctx.strokeStyle = rgba(l.current ? [255,219,156] : [177,219,232],alpha);
+    ctx.lineWidth = (alpha>.8 ? 1.7 : 1.3) / z;
+    ctx.setLineDash([4/z,6/z]);
+    if (full) { trace(ctx,pts); ctx.stroke(); }
+    else {
+      drawEnds(l,alpha);
+      trace(ctx,pts.slice(l.beadIndex-2,l.beadIndex+3)); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(l.bead.x,l.bead.y,5/z,0,TAU);
+    ctx.fillStyle = '#0b2230';
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
   /**
    * A long link between concepts, as a chart draws it, in one of three weights:
    *
@@ -1406,6 +1520,10 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
         ? L.lerp(1, 0.34, dense)
         : 1;
     const { pts, ua, ub } = curve(l);
+    if (!alpha) {
+      for (const br of l.bridges ?? []) br.shown = 0;
+      return;
+    }
     const ca = RGB[pa.tier];
     const cb = RGB[pb.tier];
     const n = pts.length - 1;
@@ -1438,7 +1556,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
 
     // The line: one stroke along it, coloured end to end, with mid-span fade on long cross-atlas jumps.
     const W = { mind: [1.12, 0.72, 0.86], plain: [0.95, 0.7, 0.8], faint: [0.6, 0, 0.24] }[kind];
-    const effAlpha = alpha * lineScale * distScale;
+    const effAlpha = alpha * lineScale * distScale * (crowded && !highlight ? 1.28 : 1);
     ctx.lineCap = 'round';
     const along = ctx.createLinearGradient(pts[0].x, pts[0].y, pts[last].x, pts[last].y);
     if (longK > 0.02) {
@@ -1741,6 +1859,10 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
         const mp = toScreen(hit.x, hit.y);
         hy += hy <= mp.y ? -26 : 26;
       }
+      if (hy < 155 || hy + 26 > dock.limitAt(hx) || focused || liveNodes.some(m => {
+        const p = toScreen(m.x,m.y);
+        return Math.abs(p.x-hx)<96 && Math.abs(p.y-hy)<radiusOf(m)*RING*z+38;
+      })) continue;
       ctx.font = `400 10px ${WORD_FONT}`;
       if ('letterSpacing' in ctx) ctx.letterSpacing = '3.2px';
       ctx.textAlign = 'center';
@@ -1854,8 +1976,8 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
   function drawCluster(n, alpha, dense = 0) {
     const c = RGB[n.tier];
     const lit = shown(n);
-    const open = Math.max(n.reveal || 0, smooth(Math.max(cam.fit * 1.15, 0.82), Math.max(cam.fit * 1.45, 1.05), cam.z));
-    const baseQuiet = L.lerp(0.47, 0.35, dense);
+    const open = selectedEdge ? 0 : Math.max(n.reveal || 0, smooth(Math.max(cam.fit * 1.15, 0.82), Math.max(cam.fit * 1.45, 1.05), cam.z));
+    const baseQuiet = L.lerp(0.47, crowded ? .22 : .35, dense);
     const quiet = baseQuiet + (1 - baseQuiet) * open;      // a cluster not looked at is a little quieter
     alpha *= quiet;
     const rIn = lit ? radiusOf(n) * RING : n.tier === 'mind' ? 32 : 11;
@@ -1863,9 +1985,13 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     // The threads, gathered by kind into four strokes; a thread still growing is drawn on its own.
     const paths = { spoke: new Path2D(), twig: new Path2D(), greySpoke: new Path2D(), greyTwig: new Path2D() };
     const selectedId = companionView?.host === n ? companionView.selection() : null;
+    // At overview scale a resting crown is just one stroke. Leave out the
+    // decorative twigs, keeping every actual companion and its frost surface.
+    const small = crowded && open < .1 && !selectedId;
+    const beads = small ? new Path2D() : null;
     n.sats.forEach((s) => {
       const k = satShown(s);
-      if (k === 0) return;
+      if (k === 0 || (small && !s.word)) return;
       const host = hangOf(s);
       const fromR = s.to >= 0 ? host.r + 0.5 : rIn + 0.5;
       const spoke = s.to < 0;
@@ -1898,7 +2024,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
 
     n.sats.forEach((s) => {
       const k = satShown(s);
-      if (k === 0) return;
+      if (k === 0 || (small && !s.word)) return;
       const twig = !s.word;
       if (k < 0) {
         if (twig) {
@@ -1917,7 +2043,12 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
         core(s.x, s.y, c, r * 0.5, alpha * k * (0.45 + 0.4 * open));
         return;
       }
-      paintSatellite(s, r, c, alpha * k, L.lerp(.8, .45, dense * (1 - open)));
+      if (small && k === 1 && s.kind !== 'seed') {
+        beads.moveTo(s.x+r,s.y);
+        beads.arc(s.x,s.y,r,0,TAU);
+      } else {
+        paintSatellite(s, r, c, alpha * k, L.lerp(.8, .45, dense * (1 - open)));
+      }
       if (selectedId === s.id) {
         const ink = s.kind === 'seed' ? RGB.knowledge : c;
         halo(s.x, s.y, ink, r * 4.8, 1.12 * k, ctx);
@@ -1925,6 +2056,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       }
       if (s.kind !== 'seed' && (dense < .5 || open > .2)) ring(s.x, s.y, r, rgba(c, .45 * alpha * k), 1.6, 0, TAU, gtx);
     });
+    if (small) strokeOf(beads,c,alpha,1.15);
     mark('cluster beads');
   }
 
@@ -1948,7 +2080,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
   const widths = new Map();      // measured word widths, by word and size
 
   function drawWords(dim, anchor) {
-    const show = smooth(cam.fit * 0.86, cam.fit * 1.0, cam.z);
+    const show = selectedEdge ? 1 : smooth(cam.fit * 0.86, cam.fit * 1.0, cam.z);
     if (show <= 0.01) return;
     const close = smooth(Math.max(cam.fit * 1.15, 0.82), Math.max(cam.fit * 1.45, 1.05), cam.z);
     const z = cam.z;
@@ -2012,8 +2144,14 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     ctx.lineJoin = 'round';
     ctx.lineWidth = 3;
 
+    for (const l of pendingThreads) if (l.bead) disc(toScreen(l.bead.x,l.bead.y),10);
+    for (const c of topology?.budCentres() ?? []) disc(toScreen(c.x,c.y),28);
     links.forEach((l) => {
-      const hi = !!anchor && (l.a === anchor || l.b === anchor);
+      const hi = l.highlight;
+      if (selectedEdge && hi && !l.bridges?.length && l.bridgeZh) {
+        const p = l.membranePath[20];
+        put(l.bridgeZh,toScreen(p.x,p.y),0,-1,5,[225,239,245],.95);
+      }
       (l.bridges || []).forEach((br) => {
         if (br.shown <= 0) return;
         const fresh = br.bornAt >= 0 && t - br.bornAt < 4.5 ? 1 - smooth(3.0, 4.5, t - br.bornAt) : 0;
@@ -2025,6 +2163,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       });
     });
 
+    if (selectedEdge) return;
     // Clusters most looked at first, so theirs get the room; while inspecting one concept, keep distant background trace words tucked away.
     nodes
       .filter((n) => shown(n) && Math.max(n.reveal || 0, anchor && n !== anchor ? 0 : close) > 0.02)
@@ -2494,19 +2633,37 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
   }
 
   function arrange(web, visible) {
-    const focalMinds = focalMindsOf(web);
+    const focalMinds = spectrum ? ['boundary'] : focalMindsOf(web);
     const lit = new Set(web.litNodes);
     const live = web.links.filter(l => !l.broken && lit.has(l.from) && lit.has(l.to));
     const pairs = live.map(l => [l.from, l.to].sort().join(':')).sort();
     const loops = web.starBuds.filter(b => b.loopNodeIds.every(id => lit.has(id)));
     const ids = [...new Set([...lit, ...web.extinguishedNodes, ...loops.map(b => b.targetMindId)])].sort();
-    const key = JSON.stringify([focalMinds, ids, [...lit].sort(), pairs,
+    const births = new Map();
+    for (const entry of actions?.season().history ?? []) {
+      for (const id of entry.gained ?? []) if (!births.has(id)) births.set(id,entry.slice);
+    }
+    const born = id => births.get(id) ?? 0;
+    const key = JSON.stringify([focalMinds, ids, ids.map(born), [...lit].sort(), pairs,
       loops.map(b => [b.targetMindId, b.hatched, b.loopNodeIds])]);
     if (key === chartKey) return;
-    const positions = catalog.chartAnchors(ids, live, { focalMinds });
+    const ordered = ids.toSorted((a,b) => born(a)-born(b));
+    const positions = catalog.chartAnchors(ordered,spectrum ? [] : live,{focalMinds});
     const baseCount = NODES.filter(n => n.originalAnchor).length;
     const scale = positions.size <= baseCount ? 1 : Math.max(1, Math.sqrt(positions.size / 12));
-    arrangeThreads(positions, lit, live, loops, SPAN.w * scale, SPAN.h * scale);
+    if (spectrum) {
+      const {readings} = game.get();
+      const crystals = new Set(web.starBuds.map(b => b.targetMindId));
+      const stars = ids.map(id => {
+        const n = byId[id];
+        const ring = RING * (n.tier === 'mind' ? RANK_SIZE.mind * 1.24 : RANK_SIZE.major);
+        const radius = Math.max((ring+22)*Math.min(1,1.85/scale), n.zh.length*9+16);
+        return {id, born:born(id), crystal:crystals.has(id), parents:readings.get(id)?.parentIds ?? [], radius};
+      });
+      placeStars(positions,stars,live,SPAN.w,SPAN.h);
+    } else {
+      arrangeThreads(positions,lit,live,loops,SPAN.w*scale,SPAN.h*scale);
+    }
     const ratio = extent / scale;
     extent = scale;
     cam.fit *= ratio; cam.tz *= ratio; cam.z *= ratio;
@@ -2531,6 +2688,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       if (snap) {
         l.portA = l.portB = l.e1 = l.e2 = l.te1 = l.te2 = undefined;
         l.path = [];
+        l.start = l.end = undefined;
       }
     }
     chartKey = key;
@@ -2663,7 +2821,13 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       nodes.push(n); byId[n.id] = n; mountNode(n);
     }
     const visible = L.store.get('mode') === 'web';
-    pendingThreads = web.pendingLinks ?? [];
+    hoveredBead = null;
+    webEl.classList.remove('is-over-bead');
+    const previousPending = new Map(pendingThreads.map(l => [l.id,l]));
+    pendingThreads = (web.pendingLinks ?? []).map((edge,i) => ({
+      ...previousPending.get(edge.id), ...edge, a:byId[edge.from], b:byId[edge.to],
+      seed: 13 + i * 1.3, pending:true,
+    })).filter(l => l.a && l.b);
     arrange(web, visible && !!previous);
     syncDecay(web);
     syncBuds(web);
@@ -2691,23 +2855,40 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     const liveLinks = web.links.filter(edge => !edge.broken);
     const key = (a, b) => [a,b].sort().join('/');
     const retained = new Set(liveLinks.map(edge => key(edge.from, edge.to)));
+    if (focused && !focused.lit) releaseFocus();
+    const slice = actions?.season().slice;
+    const tide = game.get().topology;
+    const danger = new Set(tide?.decay?.brokenEdgeIds);
+    const freezing = new Set(tide?.decay?.hitSatelliteIds);
+    const family = new Set(web.starBuds.flatMap(b => b.loopNodeIds.map(id => key(id,b.targetMindId))));
+    for (const bud of tide?.buds ?? []) {
+      if (!bud.available) continue;
+      for (const a of bud.parentIds) for (const b of bud.parentIds) family.add(key(a,b));
+    }
+    for (const l of pendingThreads) l.current = l.createdSlice === slice;
     for (let i = links.length - 1; i >= 0; --i) {
       if (!retained.has(key(links[i].a.id, links[i].b.id))) links.splice(i, 1);
     }
     for (const edge of liveLinks) {
       const a = byId[edge.from], b = byId[edge.to];
       if (!a?.lit || !b?.lit) continue;
-      const existing = linked(a,b);
-      if (existing) {
-        if (edge.bridgeBeads) existing.bridges = projectBridges(edge.bridgeBeads, existing.bridges);
-        continue;
+      let thread = linked(a,b);
+      if (!thread) {
+        const association = edge.bridgeBeads ? {} : associationFor(a.id, b.id);
+        const info = edge.bridgeZh ? { ...association, bridge: [[edge.bridgeEn || '', edge.bridgeZh]] } : association;
+        if (previous?.pendingLinks?.some(p=>p.id===edge.id)) fulfilledCount++;
+        thread = attachConnection(a, b, info, !previous || !visible, visible && paid);
       }
-      const association = edge.bridgeBeads ? {} : associationFor(a.id, b.id);
-      const info = edge.bridgeZh ? { ...association, bridge: [[edge.bridgeEn || '', edge.bridgeZh]] } : association;
-      if (previous?.pendingLinks?.some(p=>p.id===edge.id)) fulfilledCount++;
-      const thread = attachConnection(a, b, info, !previous || !visible, visible && paid);
+      thread.id = edge.id;
+      thread.bridgeZh = edge.bridgeZh;
+      thread.current = slice != null && edge.bornSlice === slice;
+      thread.atRisk = danger.has(edge.id) || edge.bridgeBeads?.some(b=>freezing.has(b.id));
+      thread.family = family.has(key(a.id,b.id));
       if (edge.bridgeBeads) thread.bridges = projectBridges(edge.bridgeBeads, thread.bridges);
     }
+    crowded = !!spectrum && links.length > Math.max(16, web.litNodes.length * 1.55);
+    overview = overviewThreads(links,crowded);
+    portsDirty = true;
     refreshRanks();
     spreadSatellites(!previous || !visible);
     entry?.classList.toggle('has-news', !visible && (web.pendingReveal.length > 0 || !!(web.lastDecay && !web.lastDecay.revealed)));
@@ -2855,11 +3036,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       cam.vy *= fall;
       clampCam();
     }
-    if (focused) {
-      cam.tx = focused.x;
-      cam.ty = focused.y;
-      clampCam();
-    }
+    if (focused && !pan) frameInspection();
     const k = Math.min(1, dt * (pan ? 30 : 6));
     cam.x += (cam.tx - cam.x) * k;
     cam.y += (cam.ty - cam.y) * k;
@@ -2917,16 +3094,28 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
 
     // How far each cluster has opened: the one looked at, or glided to, shows its words.
     nodes.forEach((n) => {
-      const want = n === hovered || n === focused ? 1 : 0;
+      const want = !selectedEdge && (n === hovered || n === focused) ? 1 : 0;
       n.reveal = (n.reveal || 0) + (want - (n.reveal || 0)) * Math.min(1, dt * 5);
     });
 
     // What is in focus: the concept under the pointer (or focused in the card) and those it is linked to; the rest steps back.
-    const anchor = !drag ? ((hovered && shown(hovered) && hovered) || (focused && shown(focused) && focused) || null) : null;
-    const focus = anchor ? new Set([anchor, ...neighbours(anchor)]) : null;
+    const selected = !drag && (selectedThread() || hoveredBead);
+    const anchor = drag?.moved || drag?.keys ? drag.from : selected ? focused || selected.a :
+      (hovered && shown(hovered) && hovered) || (focused && shown(focused) && focused) || null;
+    const incident = l => l.a === anchor || l.b === anchor;
+    const adjacent = anchor ? [...links,...pendingThreads].filter(incident) : [];
+    const focus = selected ? new Set([selected.a,selected.b]) :
+      anchor ? new Set([anchor,...adjacent.flatMap(l => [l.a,l.b])]) : null;
+    const highlights = new Set();
+    if (selected) highlights.add(selected);
+    else if (anchor) {
+      const priority = l => l.current || l.atRisk ? 0 : l.pending ? 1 : overview.has(l) ? 2 : 3;
+      adjacent.sort((a,b) => priority(a)-priority(b) || a.rest-b.rest);
+      for (const l of crowded ? adjacent.slice(0,3) : adjacent) highlights.add(l);
+    }
     const dense = smooth(12, 26, links.length);
     const dimLevel = L.lerp(0.45, 0.36, dense);
-    const dim = (n) => (focus && !focus.has(n) ? dimLevel : 1);
+    const dim = (n) => (focus && !focus.has(n) ? (drag ? .78 : dimLevel) : 1);
     nodes.forEach((n) => {
       const off = dim(n) < 1;
       if (off !== n.el.classList.contains('is-dim')) n.el.classList.toggle('is-dim', off);
@@ -2953,27 +3142,25 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     blockers = blocking();
     frameDt = dt;
     frameNo++;
-    ports(dt);
-    ctx.save();
-    ctx.strokeStyle='rgba(166,205,212,.64)';
-    ctx.lineWidth=1.35 / z;
-    for (const edge of pendingThreads) {
-      const a=byId[edge.from], b=byId[edge.to];
-      if (!a || !b) continue;
-      const x=(a.x+b.x)/2, y=(a.y+b.y)/2;
-      const angle=Math.atan2(b.y-a.y,b.x-a.x), dx=Math.cos(angle)*5/z, dy=Math.sin(angle)*5/z;
-      ctx.setLineDash([4/z,6/z]); ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(x-dx,y-dy);
-      ctx.moveTo(x+dx,y+dy); ctx.lineTo(b.x,b.y); ctx.stroke();
-      ctx.setLineDash([]); ctx.beginPath(); ctx.arc(x,y,4/z,0,Math.PI*2); ctx.stroke();
-    }
-    ctx.restore();
-    links.forEach((l) => {
+    if (spectrum) arrangeThreadsAtRest();
+    else ports(links);
+    for (const l of links) {
       const upto = ease((t - l.born) / (l.paidAt >= 0 ? .36 : .8));
-      const hi = !!anchor && (l.a === anchor || l.b === anchor);
+      const hi = highlights.has(l);
       const centre = loopCentreOf(l);
-      const on = focus ? (hi ? 1.3 : L.lerp(0.35, 0.22, dense)) : 1;
-      link(l, on, Math.min(upto, topology?.edgeProgress(l) ?? 1), { dense, highlight: hi, budEdge: centre && activeBuds.has(centre.id) });
-    });
+      const visible = overview.has(l) || hi || upto<1 || t-l.pulse<1.2 || (!selected && incident(l) && (drag || companionView));
+      l.highlight = hi;
+      const alpha = hi ? 1.3 : focus ? (incident(l) && !selected ? .85 : .18) : 1;
+      link(l, visible ? alpha : 0, Math.min(upto, topology?.edgeProgress(l) ?? 1), {
+        dense, highlight:hi || (!focus && l.current), budEdge:centre && activeBuds.has(centre.id),
+      });
+      if (!visible && incident(l) && !selected) drawEnds(l,.48);
+    }
+    const placedBeads = [];
+    for (const l of pendingThreads) {
+      const full = !crowded || l.current || highlights.has(l) || (!selected && incident(l));
+      drawPending(l,full,highlights.has(l) ? 1 : focus ? .24 : l.current ? .88 : .54,placedBeads);
+    }
 
     nodes.forEach((n) => {
       if (n.onChart && !shown(n)) slot(n, n === hovered ? 1.8 : 1);
@@ -3113,20 +3300,44 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     return best;
   }
 
-  /** Glide the camera to a concept and a little closer; or, given nothing, back to the whole. */
+  function frameInspection() {
+    const l = selectedThread();
+    const a = l?.a ?? focused, b = l?.b ?? focused;
+    const wing = parseFloat(stage.style.getPropertyValue('--web-wing-width')) || 452;
+    const left = 144, right = width - wing - 112;
+    const top = 238, bottom = 760;
+    const fitX = (right-left) / (Math.abs(a.x-b.x)+156);
+    const fitY = (bottom-top) / (Math.abs(a.y-b.y)+156);
+    cam.tz = Math.min(fitX,fitY,Math.max(.92,cam.fit*1.4));
+    cam.tx = (a.x+b.x)/2 + (width-left-right)/(2*cam.tz);
+    cam.ty = (a.y+b.y)/2 + (HOME_Y-(top+bottom)/2)/cam.tz;
+  }
+
+  function releaseFocus() {
+    focused = selectedEdge = returnView = hoveredBead = null;
+    webEl.classList.remove('is-over-bead');
+    L.WebInspector?.focus(null);
+  }
+
   function focusOn(n) {
     endSeasonTour();
-    focused = n;
-    L.WebInspector?.focus(n?.id ?? null);
     cam.vx = cam.vy = 0;
-    if (n) {
-      cam.tz = Math.max(cam.tz, Math.max(0.86, cam.fit * 1.4));
-    } else {
-      cam.tx = 0;
-      cam.ty = 0;
-      cam.tz = cam.fit;
+    if (!n) {
+      const back = returnView;
+      releaseFocus();
+      cam.tx = back?.x ?? 0;
+      cam.ty = back?.y ?? 0;
+      cam.tz = cam.fit * (back?.zoom ?? 1);
+      clampCam();
+      return;
     }
-    clampCam();
+    hoveredBead=null;
+    webEl.classList.remove('is-over-bead');
+    returnView ??= {x:cam.tx,y:cam.ty,zoom:cam.tz/cam.fit};
+    if (focused !== n) selectedEdge = null;
+    focused = n;
+    L.WebInspector?.focus(n.id);
+    frameInspection();
   }
 
   function onDown(e) {
@@ -3145,10 +3356,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
       return;
     }
     const point=pointerWorld(e);
-    const bead=pendingThreads.find(edge=>{
-      const a=byId[edge.from], b=byId[edge.to];
-      return a && b && Math.hypot(point.x-(a.x+b.x)/2,point.y-(a.y+b.y)/2)*cam.z <= 12;
-    });
+    const bead=beadAt(point);
     if (bead) {
       e.preventDefault();
       focusOn(bead.from===focused?.id ? focused : byId[bead.to]);
@@ -3163,12 +3371,23 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     stage.classList.add('is-panning');
   }
 
+  function beadAt(point) {
+    return pendingThreads.find(l => l.bead && Math.hypot(point.x-l.bead.x,point.y-l.bead.y)*cam.z <= 16);
+  }
+
   function onMove(e) {
+    if (!pan && !drag && !focused && pendingThreads.length && L.store.get('mode') === 'web') {
+      const bead = e.target.closest?.('.web__field') ? beadAt(pointerWorld(e)) : null;
+      if (bead !== hoveredBead) {
+        hoveredBead = bead;
+        webEl.classList.toggle('is-over-bead',!!bead);
+      }
+    }
     if (pan) {
       const s = toStage(e);
       if (Math.hypot(s.x - pan.sx, s.y - pan.sy) > 4) {
         pan.moved = true;
-        if (focused) { focused = null; L.WebInspector.focus(null); }
+        if (focused) releaseFocus();
       }
       cam.tx = pan.x - (s.x - pan.sx) / cam.z;
       cam.ty = pan.y - (s.y - pan.sy) / cam.z;
@@ -3239,7 +3458,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     cam.tz = nz;
     cam.tx = before.x - lean.x - (s.x - width / 2) / nz;
     cam.ty = before.y - lean.y - (s.y - HOME_Y) / nz;
-    if (focused) { focused = null; L.WebInspector.focus(null); }
+    if (focused) releaseFocus();
     clampCam();
   }
 
@@ -3349,13 +3568,13 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     });
     if (spectrum) {
       finishButton.hidden = true;
-      topology = makeTopology?.({ctx, printEl, byId, links, satellites:() => sats, toScreen, radiusOf, drop, budGlass, halo, rim, actions, dock});
+      topology = makeTopology?.({ctx, printEl, byId, links, satellites:() => sats, toScreen, radiusOf, drop, budGlass, halo, rim, actions, dock, fitZoom:()=>cam.fit});
       let previousSeason;
       function syncProjection(next, prev, events = []) {
         if (events.some(e=>e.type==='replace')) {
           prev = null; chartKey=''; links.length=0; pendingThreads=[]; fulfilledCount=0;
-          drag=null; focused=null; hovered=null;
-          L.WebInspector?.focus(null);
+          drag=null; pan=null; hovered=null;
+          releaseFocus();
           const entries=new Map(NODES.map(n=>[n.id,n]));
           for (let i=nodes.length-1;i>=0;i--) {
             const n=nodes[i], def=entries.get(n.id);
@@ -3464,8 +3683,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
         if (game.update) { beginSeasonTour(game.get()); game.update(revealWeb); }
         entry?.classList.remove('has-news');
         // Each opening starts from the whole web.
-        focused = null;
-        L.WebInspector.focus(null);
+        releaseFocus();
         cam.tx = cam.x = 0;
         cam.ty = cam.y = 0;
         cam.tz = cam.fit;
@@ -3533,6 +3751,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     // The whole composition fits between the corner vesicles.
     const fit = L.clamp((w - 260) / 1600, 0.7, 1) / extent;
     const k = fit / cam.fit;
+    if (fit !== cam.fit) portsDirty = true;
     cam.fit = fit;
     cam.tz *= k;
     cam.z *= k;
@@ -3568,6 +3787,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
   L.Web = {
     init, resize, fit, open, close, light, bench, paintCore, paintSpecimen, paintJournalSpecimen, inspectCompanions,
     focus: id => focusOn(byId[id] || null),
+    traceEdge(id) { selectedEdge = id; },
     showReview: id => topology?.repair(id),
     stats: () => ({ nodes: nodes.filter(n => n.lit).length, satellites: sats.filter(s => s.kind === 'seed' || s.kind === 'ambient').length,
       links: links.length, pending:pendingThreads.length, fulfilled:fulfilledCount, layout:chartKey, buds: activeBuds.size, zoom: cam.z / cam.fit,

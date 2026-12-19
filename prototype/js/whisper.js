@@ -519,7 +519,7 @@ function sendInput(rawInput) {
         }
         change('listening');
         L.setThinking?.(L.resolveThinkingMode?.() || 'calm');
-        response = await attempt(!!error.executionId);
+        response = await attempt(retry?.mode ? retry : !!error.executionId);
       }
       if (!live('listening')) return;
       const {reply: result, diagnostic} = response.value;

@@ -173,7 +173,7 @@ function choose({
   rows = [], warning = false, artKey = '', badge = '', chips = [], alert = '',
 }) {
   if (current || signal?.aborted || stage.hasAttribute('data-ceremony')) return Promise.resolve(null);
-  if (!Array.isArray(actions) || ![2,3].includes(actions.length)) throw Error('确认窗需要两个或三个选项');
+  if (!Array.isArray(actions) || ![2,3,4].includes(actions.length)) throw Error('确认窗需要两到四个选项');
   const previous = document.activeElement;
   const siblings = [...stage.children].filter(el => el !== layer && !el.inert);
   const onWing = stage.dataset.mode === 'map' && (rows.length > 0 || !!artKey);
@@ -211,9 +211,11 @@ function choose({
   renderChips(chips);
   renderAlert(alert);
 
-  layer.toggleAttribute('data-multiple',actions.length === 3);
-  const extra = buttons.find(b => b.hasAttribute('data-extra-action'));
-  extra.hidden = actions.length !== 3;
+  layer.toggleAttribute('data-multiple',actions.length >= 3);
+  layer.toggleAttribute('data-four-actions',actions.length === 4);
+  buttons.filter(b => b.hasAttribute('data-extra-action')).forEach((button,index)=>{
+    button.hidden = index >= actions.length - 2;
+  });
   const visible = buttons.filter(b => !b.hidden);
   for (const [i, action] of actions.entries()) {
     const button = visible[i], copy = button.querySelector('span');

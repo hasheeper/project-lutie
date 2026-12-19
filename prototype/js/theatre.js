@@ -28,10 +28,10 @@ export function installTheatre(L, game, {
   hosted, hostedFlow, choiceImpact, previewChoice = (run, k) => applyChoice(run, k),
 }) {
 
-  async function hostedAction(action,payload={}) {
+  async function hostedAction(action,payload={},recovery) {
     if (hostedFlow.busy) return false;
     const epoch=hosted.sessionEpoch, head=hosted.checkpointId;
-    const receipt=await hostedFlow.run(action,payload);
+    const receipt=await hostedFlow.run(action,payload,undefined,recovery);
     if (epoch!==hosted.sessionEpoch) return false;
     if (!receipt && action==='chooseOuting' && head===hosted.checkpointId && phase==='choice') {
       openChoices(beats[fork].choices);
@@ -211,16 +211,17 @@ export function installTheatre(L, game, {
       label:'使用本地手记继续',run:signal=>hosted.command('finishSceneNotesLocally',{decisionId:turn.closingDecisionId},signal),
     }).then(retry=>{
       if (journalDialog===controller) journalDialog=undefined;
-      if (retry===true && journalFailure===failure && game.get().turn?.journalRequested) void retryJournal(turn);
+      if ((retry===true || retry?.mode) && journalFailure===failure && game.get().turn?.journalRequested)
+        void retryJournal(turn,retry?.mode ? retry : undefined);
     });
   }
 
-  async function retryJournal(turn) {
+  async function retryJournal(turn,recovery) {
     if (hostedFlow.busy) return;
     const failed=journalFailure;
     journalFailure=undefined;
     syncJournal(turn);
-    if (!await hostedAction('retrySceneNotes',{decisionId:turn.closingDecisionId}) &&
+    if (!await hostedAction('retrySceneNotes',{decisionId:turn.closingDecisionId},recovery) &&
         game.get().turn?.closingDecisionId===turn.closingDecisionId && game.get().turn?.journalRequested && !journalFailure) {
       journalFailure=failed ?? {id:turn.closingDecisionId,offered:true};
       syncJournal(game.get().turn);

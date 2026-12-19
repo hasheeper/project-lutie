@@ -129,6 +129,9 @@ export function compileDirectorContext({run,profile}: GameV3, scope: {
   const reliefCap = run.turn?.loadPlan?.reliefCap ?? gmReliefLimit(run.vitals);
   const pressureStatus = `${pressLabels[pBand]}（${run.vitals.press}/${run.vitals.pressCap}，底压 ${run.vitals.basePress} + 浮压 ${run.vitals.press - run.vitals.basePress}${pBand === 'strained' || pBand === 'overload' ? `；高压显著安抚上限 -${reliefCap}` : ''}）`;
   return {
+    ...(run.promises?.length && {未了事项:run.promises
+      .filter(row=>row.status==='open' || row.status==='echoed')
+      .map(({id,kind,summary,status})=>({id,kind,summary,status}))}),
     年:run.cycle, 切面:run.slice, 活星:memory.stars, 信物:memory.items, 经历:memory.experiences,
     ...(memory.settled.length && {已沉淀的默契:memory.settled}),
     已有星线:memory.pairs, 待印证:memory.pending, 近期焦点:run.snapshots.slice(-3).map(s=>s.nodeId),

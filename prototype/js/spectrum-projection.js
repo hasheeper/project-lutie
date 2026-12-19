@@ -35,6 +35,8 @@ export function spectrumProjection(game) {
     }
     register(view);
     const readings = new Map(view.nodes.map(n => [n.id,n]));
+    const history = game.hosted ? game.chamber.history : game.select(s=>s.run.history);
+    const memoryBySlice = new Map(history?.map(entry=>[entry.slice,entry.id]));
     const attached = new Map(view.satellites.filter(s => s.status === 'attached').map(s => [s.id,s]));
     const bridges = new Map(view.nodes.map(n => [n.id,[]]));
     const links = view.edges.filter(e => e.status === 'live').map(e => {
@@ -44,7 +46,7 @@ export function spectrumProjection(game) {
           bridges.get(id).push({id:bead.id,zh:bead.name,peer:'与「'+readings.get(other).name+'」之间'});
         }
       }
-      return {id:e.id,from,to,bridgeZh:e.bridgeZh,bridgeEn:e.bridgeEn,bridgeBeads:bead ? [bead] : []};
+      return {id:e.id,from,to,bornSlice:e.bornSlice,memoryId:memoryBySlice.get(e.bornSlice),bridgeZh:e.bridgeZh,bridgeEn:e.bridgeEn,bridgeBeads:bead ? [bead] : []};
     });
     const starBuds = view.buds.filter(b => b.status === 'crystallized').flatMap(b => {
       const child = view.nodes.find(n => n.name === b.title && n.parentIds.length === b.parentIds.length &&
@@ -83,7 +85,7 @@ export function spectrumProjection(game) {
         ambientSats:[...attached.values()].filter(s => s.attachment.kind === 'star')
           .map(s => ({id:s.id,hostId:s.attachment.starId,en:'',zh:s.name})),
         seedSats:[],pendingReveal:[],starBuds,links,
-        pendingLinks:view.edges.filter(e=>e.status==='pending').map(e=>({id:e.id,from:e.ends[0],to:e.ends[1]}))},
+        pendingLinks:view.edges.filter(e=>e.status==='pending').map(e=>({id:e.id,from:e.ends[0],to:e.ends[1],createdSlice:e.createdSlice}))},
     };
   }
   let screen = project(first);

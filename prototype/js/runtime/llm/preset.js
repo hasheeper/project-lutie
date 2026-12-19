@@ -103,7 +103,7 @@ Positionnement des personnages :
 </think>
 </think_format>
 
-<!-- 完成必要的 <think> 闭合后，必须紧接着开启并完整逐项推演下文的 <planning> 模块 -->
+<!-- 正文交付按下文执行。本轮允许求证且缺关键旧事时，提前闭合 planning，跳过废案与协议锁，只交顶层纸条。 -->
 
 <planning>
 在输出正文前，先完成以下推演，必须逐项检查和输出，不能遗漏，并将其包裹在 <planning></planning> 中输出：

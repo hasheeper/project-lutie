@@ -366,7 +366,10 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     enabled: () => game.hosted || game.config.mode === 'online',
     epoch: () => game.sessionEpoch, onReset: game.onSessionReset, gate: errorGate,
     ...(game.hosted && {
-      recover: async (error, signal) => (await hostedFlow.recover(error,signal,'声音没有传回来',{label:'退回输入'}))===true,
+      async recover(error,signal) {
+        const result=await hostedFlow.recover(error,signal,'声音没有传回来',{label:'退回输入'});
+        return result?.mode ? result : result===true;
+      },
       prepareRequest(input) {
         const send=game.prepareCommand('whisper',{input});
         return async (signal,fresh) => (await send(signal,fresh)).result;

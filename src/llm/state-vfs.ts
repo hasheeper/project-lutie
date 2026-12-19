@@ -10,7 +10,7 @@ import { isRoom, ROOM_NAMES, ROOMS, type RoomId } from '../game/state.ts';
 import { projectState, memoryBudget, estimateTokens, type StateNode, type StateQuery } from '../hosted/state-vfs.ts';
 import type { LensEntry } from '@koma/protocol';
 import type { EpisodeMemory } from '@koma/protocol/state-vfs';
-import { airLabels, compileItemSensory, compilePhysiologyCue, loreTextFilter, lostWords, recognized } from './perception.ts';
+import { airLabels, compileItemSensory, compilePhysiologyCue, loreTextFilter, lostWords, memoryBoundary, recognized } from './perception.ts';
 
 type Item = RunV3['items'][number];
 type Scope = {
@@ -207,6 +207,7 @@ function* graphNodes(run: RunV3, scope: Scope, clean: (text:string) => string): 
 // Join by slice once. Replay button labels are navigation, not a narrative memory.
 function* experiences(run: RunV3, scope: Scope, clean: (text:string)=>string): Generator<StateNode<Row>> {
   const featured = new Set(scope.stage?.keySnapshots.flatMap(s=>s.memoryId ? [s.memoryId] : []));
+  const faded=memoryBoundary(run);
   const recent = scope.season ? [] : scope.recent ?? [];
   const quotes = new Set(recent.map(e=>e.quote));
   const history = new Map(run.history.map(entry => [entry.slice, entry]));
@@ -233,7 +234,7 @@ function* experiences(run: RunV3, scope: Scope, clean: (text:string)=>string): G
         facts.push(outing ? '随 Yuma 提箱去了' + DESTINATIONS[outing.dest] :
           memory?.replay?.where ?? (isRoom(room) ? ROOM_NAMES[room] : '观察窗'));
         const quote = memory?.quote ?? entry?.quote;
-        if (quote && !quotes.has(quote)) facts.push(quote);
+        if (quote && !quotes.has(quote) && !(writer && faded(quote))) facts.push(quote);
       }
       for (const id of new Set([...(entry?.gained ?? []), ...(promoted.get(slice) ?? [])])) {
         const star = run.web.nodes[id];
@@ -266,6 +267,11 @@ function* experiences(run: RunV3, scope: Scope, clean: (text:string)=>string): G
 
 export function* lutieState(run: RunV3, scope: Scope = {}): Generator<StateNode<Row>> {
   const clean = loreTextFilter(run);
+  for (const promise of run.promises ?? []) {
+    const hook=promise.status==='cancelled' ? 'superseded' : promise.status==='fulfilled' ? 'settled' : 'open';
+    yield {path:`/promises/${promise.id}`,tier:'persistent',visibility:'gm_only',hook,
+      persist:()=>promise,read:{2:()=>promise}};
+  }
   for (const load of run.unresolvedLoads) {
     yield { path:`/loads/${load.id}`, tier:'persistent', visibility:'gm_only',
       persist:()=>load, read:{0:()=>({load}), 2:()=>load} };

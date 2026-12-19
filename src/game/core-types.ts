@@ -200,10 +200,23 @@ export type SceneEpisode = Omit<SettlementGrowth, 'inspirationDelta'> & Readonly
   summary: string; digest: string; quote: string; touch: readonly string[];
   recognizedItemId?: Id;
 }>;
+export type PromiseChange = Readonly<{
+  id?:Id; turn:number; speaker:'player'|'lutie'|'yuma'; quote:string;
+  status:'open'|'echoed'|'fulfilled'|'cancelled'; keywords:readonly string[];
+}>;
+export type PromiseProof = Readonly<{
+  memoryId:Id; slice:number; turn:number; beat?:number;
+  origin:'player_input'|'player_option'|'character_wish'|'writer_dialogue';
+  status:PromiseChange['status'];
+}>;
+export type Commitment = Readonly<{
+  id:Id; kind:'promise'|'wish'; summary:string; keywords:readonly string[];
+  status:PromiseChange['status']; evidence:readonly PromiseProof[]; previousId?:Id;
+}>;
 export type SceneSettlement = SettlementGrowth & Pick<ChoiceResolution, 'nodeId' | 'pressureDelta' | 'satellite'> &
   Readonly<{ gmNote?: string; hydDelta?: number; resolveLoadIds?: readonly Id[];
     flagAcuteLoad?: { eventId: Id; evidenceTurn: number; unsettled: true };
-    recognizedItemId?: Id; episodes?: readonly SceneEpisode[] }>;
+    recognizedItemId?: Id; episodes?: readonly SceneEpisode[]; promises?:readonly PromiseChange[] }>;
 export type SceneResponse = Frozen<
   | { kind: 'continue'; afterBeat: number; beats: SliceScript['beats']; suggestClose?: boolean }
   | { kind: 'close'; afterBeat: number; beats: EndingBeat[]; snapshotQuote: string;
@@ -231,6 +244,7 @@ export type RunV3 = Frozen<Omit<RunState,
   inspirationCarried: number; inspirationBonus: number;
   runIndex: number; web: WebV3;
   snapshots: readonly Memory[];
+  promises?:readonly Commitment[];
   history: readonly (Omit<SliceLogEntry, 'room'> & { room: SceneTarget; presentedItemId?: Id | null })[];
   recognitions?: readonly { templateId: Id; itemId: Id; memoryId: Id; floorId?: Id }[];
   cradle: readonly CradleSlot[];

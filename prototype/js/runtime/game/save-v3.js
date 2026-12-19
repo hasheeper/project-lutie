@@ -1,3 +1,4 @@
+import { validChanges, validPromises } from "./promises.js";
 import { rebase } from "./cognitive-load.js";
 import { rollSliceCue } from "./event-director.js";
 import { isPersonaSignal, sceneVoice } from "./cognitive-tier.js";
@@ -217,9 +218,10 @@ function validEpisodes(value) {
 }
 function validSettlementEnvelope(value) {
     return record(value) &&
-        Object.keys(value).every(key => ['nodeId', 'pressureDelta', 'hydDelta', 'resolveLoadIds', 'flagAcuteLoad', 'inspirationDelta', 'gmNote', 'recognizedItemId', 'satellite', 'episodes'].includes(key) ||
+        Object.keys(value).every(key => ['nodeId', 'pressureDelta', 'hydDelta', 'resolveLoadIds', 'flagAcuteLoad', 'inspirationDelta', 'gmNote', 'recognizedItemId', 'satellite', 'episodes', 'promises'].includes(key) ||
             Object.hasOwn(growthLists, key)) &&
         (value.episodes === undefined || validEpisodes(value.episodes)) &&
+        (value.promises === undefined || validChanges(value.promises)) &&
         (value.nodeId === undefined || validName(value.nodeId)) &&
         (value.pressureDelta === undefined || Number.isFinite(value.pressureDelta)) &&
         (value.hydDelta === undefined || Number.isFinite(value.hydDelta)) &&
@@ -454,6 +456,8 @@ function validSave(input) {
         'brokenEdgeIds', 'resetInstinctIds'].every(key => strings(run.lastDecay[key]))))
         return false;
     const items = run.items, memories = run.snapshots, history = run.history;
+    if (run.promises !== undefined && !validPromises(run.promises, memories))
+        return false;
     const itemById = (id) => items.find(i => i.id === id);
     if (!history.every(h => h.presentedItemId == null || (safeId(h.presentedItemId) && canCarryItem(itemById(h.presentedItemId), h.room))))
         return false;

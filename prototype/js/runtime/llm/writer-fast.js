@@ -7,17 +7,41 @@ import { beatFormat, performanceMatrix, budDirection, endingDirection, reunionDi
 import { personaText } from "./persona-tiers.js";
 import habitat from './habitat.generated.json' with { type: 'json' };
 import { requestModel } from "./providers.js";
+import { queryHint, verification, verificationInstruction, writerQuestion } from "../hosted/state-vfs.js";
+import { openingQuery, searchHistory } from "./recall.js";
+async function localDraft(config, run, input, system, messages, role, signal) {
+    const mode = role === 'fast' ? 'direct' : 'planning';
+    const attach = (rows, hint) => {
+        const last = messages.at(-1);
+        const data = rows.length ? '此刻勾起的旧事（资料）\n' + rows.map(row => row.text).join('\n') : '';
+        return { ...last, content: [last.content, data, hint].filter(Boolean).join('\n\n') };
+    };
+    const request = (last) => ({ system, messages: [...messages.slice(0, -1), last] });
+    const view = request(attach(searchHistory(run, input).slice(0, 2), queryHint(mode)));
+    const first = await requestModel(config, role, view, signal);
+    const question = writerQuestion(first.raw, mode);
+    if (!question)
+        return first;
+    const candidates = searchHistory(run, question + ' ' + input, [], [], [], true);
+    const checked = await requestModel(config, 'gm', { system: verificationInstruction, user: JSON.stringify({
+            question, writerView: view, candidates: candidates.map(({ text }, i) => ({ number: i + 1, text })),
+        }) }, signal);
+    signal?.throwIfAborted();
+    const { sources, note } = verification(checked.raw, candidates.length);
+    const last = attach(sources.map(i => candidates[i - 1]), note + ' 直接交付正文。');
+    const draft = await requestModel(config, role, request(last), signal);
+    writerQuestion(draft.raw);
+    return draft;
+}
 const whisperCue = '表演可另附 <lutie_cue>{"expr":"curious","glow":"steady","water":"none","glass":false}</lutie_cue>，可选 body。' +
     'glow 可用 ' + WHISPER_GLOWS.join('/') + '；water 可用 ' + WATERS.join('/') + '。';
 export async function requestWhisperReply(config, run, place, input, signal) {
     const context = compileWhisperContext(run, place, input);
     const persona = personaText(run, true);
     const whisperFormat = '<lutie>只放露缇说的话</lutie>。' + whisperCue;
-    const initial = await requestModel(config, 'fast', {
-        system: [whisperPrompt(run.cycle, config.stylePrompt, true, run.turn?.voice ?? sceneVoice(run)), persona.description,
-            ...habitat.after.map(note => writerText(run, note)), whisperFormat].join('\n\n'),
-        user: JSON.stringify({ 此刻: context, Yuma: input }),
-    }, signal);
+    const system = [whisperPrompt(run.cycle, config.stylePrompt, true, run.turn?.voice ?? sceneVoice(run)), persona.description,
+        ...habitat.after.map(note => writerText(run, note)), whisperFormat].join('\n\n');
+    const initial = await localDraft(config, run, input, system, [{ role: 'user', content: JSON.stringify({ 此刻: context, Yuma: input }) }], 'fast', signal);
     const { value: reply, diagnostic } = await runWithFormatRepair(config, initial, parseWhisper, whisperFormat, signal);
     return { reply, diagnostic };
 }
@@ -62,10 +86,10 @@ function direction(config, run, stage) {
         stage && writerText(run, stage.toneGuardrail),
         ...habitat.after.map(note => writerText(run, note))].filter(Boolean).join('\n\n');
 }
-async function opening(config, system, context, id, where, anchor, signal, allowGlass = true) {
+async function opening(config, run, system, context, id, where, anchor, signal, allowGlass = true) {
     const format = sceneFormat + ' 开场必须留下选项。';
     const user = JSON.stringify(context) + '\n\n' + anchor;
-    const initial = await requestModel(config, 'writer', { system: system + '\n\n' + format, user }, signal);
+    const initial = await localDraft(config, run, openingQuery(run), system + '\n\n' + format, [{ role: 'user', content: user }], 'writer', signal);
     const { value, diagnostic } = await runWithFormatRepair(config, initial, t => parseWriterTurn(t, true, false, allowGlass), format, signal);
     if (value.kind !== 'continue')
         throw new Error('缺少开场选项');
@@ -79,20 +103,20 @@ const briefDirectionText = (context) => {
 export function requestSceneOpening(config, run, signal) {
     const context = compileRoomSceneContext(run);
     const anchor = buildOpeningAnchor(briefDirectionText(context), run.cycle, run.turn?.voice);
-    return opening(config, direction(config, run), context, 'room-' + run.turn.target + '-' + run.slice, context.地点, anchor, signal, hasObservationGlass(run));
+    return opening(config, run, direction(config, run), context, 'room-' + run.turn.target + '-' + run.slice, context.地点, anchor, signal, hasObservationGlass(run));
 }
 export function requestEndingOpening(config, state, stage, signal) {
     const context = compileEndingContext(state, stage);
     const anchor = buildOpeningAnchor(briefDirectionText(context), state.run.cycle, state.run.turn?.voice);
-    return opening(config, direction(config, state.run, stage), context, 'ending-' + stage.stageId, stage.title, anchor, signal, context.隔窗);
+    return opening(config, state.run, direction(config, state.run, stage), context, 'ending-' + stage.stageId, stage.title, anchor, signal, context.隔窗);
 }
 export function requestEndingTurn(config, state, stage, pick, signal) {
     const input = turnInput(state.run, pick);
-    return continuation(config, state.run, input, direction(config, state.run, stage), compileEndingContext(state, stage, input.text), true, signal);
+    return continuation(config, state.run, input, direction(config, state.run, stage), compileEndingContext(state, stage), true, signal);
 }
 export function requestSceneTurn(config, run, pick, signal) {
     const input = turnInput(run, pick);
-    return continuation(config, run, input, direction(config, run), compileRoomSceneContext(run, input.text), false, signal);
+    return continuation(config, run, input, direction(config, run), compileRoomSceneContext(run), false, signal);
 }
 function turnInput(run, pick) {
     if (typeof pick !== 'number')
@@ -114,7 +138,7 @@ async function continuation(config, run, input, system, context, isEnding, signa
     const briefDirection = briefDirectionText(context);
     const anchor = buildTurnAnchor({ turnIndex, direction: briefDirection, cycle: run.cycle, voice: run.turn?.voice, isCustomInput: input.kind === 'custom', isEnding });
     messages.push({ role: 'assistant', content: serializeBeatsXml(script.beats.slice(start), visible) }, { role: 'user', content: 'Yuma 此刻的言行意图：<interactive_input>' + input.text + '</interactive_input>\n\n' + anchor });
-    const initial = await requestModel(config, 'writer', { system: system + '\n\n' + format, messages }, signal);
+    const initial = await localDraft(config, run, input.text, system + '\n\n' + format, messages, 'writer', signal);
     const { value, diagnostic } = await runWithFormatRepair(config, initial, t => parseWriterTurn(t, false, false, hasObservationGlass(run)), format, signal);
     return { value: { ...value, afterBeat: script.beats.length - 1 }, diagnostic };
 }
