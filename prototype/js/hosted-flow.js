@@ -204,13 +204,18 @@ export function createHostedFlow(L, game) {
         const point=!stale && error?.recovery;
         const actions = [{id:'cancel',label:stale?'取消':exit.label ?? '取消'}];
         if (game.capabilities.inspector && !stale && !exit.local) actions.push({id:'settings',label:'打开工作台调模型'});
-        actions.push({id:'retry',label:stale?'返回当前画面':'重新尝试'});
-        if (point) actions.push({id:'resume',label:'继续'});
+        const gm=point?.phase==='gm';
+        const opening=point && exit.opening;
+        if (opening) actions.push({id:'retry',label:'重新生成第一幕'});
+        actions.push({id:point?'resume':'retry',label:stale?'返回当前画面':gm?'继续':'重新尝试'});
+        const reason=game.failureMessages?.[error?.kind];
+        const hint=gm ? '继续会保留已经完成的推演步骤。'
+          : point?.phase==='delivery' ? '将重新确认本次交付。'
+          : '将保留本轮输入，重新发送完整请求。';
         const choice=await L.Confirm.choose({title,caption:'观测',signal:interaction,actions,dismissible:false,
           note:stale ? '观测进度已经更新。返回当前画面，再选择一次。'
             : exit.local ? '操作暂未确认。可以重试这一步，或返回当前画面。'
-            : point ? '继续会接着上次的进度。重新尝试会从本轮开头再来。'
-            : '这次结果尚未采用。重试会保留这次输入，并使用当前的模型绑定。'});
+            : [reason,hint].filter(Boolean).join('')});
         if (other) continue;
         if (waiting.aborted || choice===null) return false;
         if (choice==='settings') {await game.openModelSettings(interaction);continue;}
@@ -244,7 +249,7 @@ export function createHostedFlow(L, game) {
     const choice=typeof payload.pick==='number' ? game.chamber.turn?.script?.beats.at(-1)?.choices?.[payload.pick] : undefined;
     const pending=game.chamber.pendingEnding;
     const exit = action==='openEnding' && pending ? {label:'播放尾声底本',run:signal=>game.command('finishSceneNotesLocally',{decisionId:pending.decisionId},signal)}
-      : action==='openScene' ? {label:'取消入场',run:signal=>game.command('returnBeforeEntry',{openingAction:action},signal)}
+      : action==='openScene' ? {opening:true,label:'取消入场',run:signal=>game.command('returnBeforeEntry',{openingAction:action},signal)}
       : dialogue && (payload.pick?.kind==='close' || choice?.intent==='close')
         ? {label:game.chamber.turn?.finale ? '使用舞台底本收尾' : '使用本地默认继续',run:signal=>game.command('respondSceneLocally',payload,signal)}
       : action==='finishSceneSeason' ? {label:'使用本地默认继续',run:async signal=>{await game.command('finishSceneSeasonLocally',{},signal);L.Web.close();}}

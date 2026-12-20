@@ -41,6 +41,7 @@ import { sceneAction, closeSceneLabel, room, decision, endingNote, invalid, pick
 import { spectrum, conceptName, bridgeWord, concept, growthFields, sceneProposal, guardSceneDelivery } from './scene-settlement.ts'
 import {
   decodeWhisper,
+  repairSource,
   parsePresentation,
   serializeHistoryTurn,
   serializeWhisperHistory,
@@ -416,6 +417,7 @@ export const director: AgentExtension<WorkState> = {
         memoryUsage:context[memoryUsage],
         publication: {scope:'scene', format:'json'},
         askGM:'direct',
+        repairSource:raw=>repairSource(raw,mode),
         demoRaw:
           '<lutie>我听到了。窗上的水纹还在动。</lutie><lutie_cue>{"expr":"curious","glow":"steady"}</lutie_cue>',
         ...writerAssembly(mode, run, context, serializeWhisperHistory(run), input, undefined, catalog),
@@ -441,6 +443,7 @@ export const director: AgentExtension<WorkState> = {
       return {
         memoryUsage:context[memoryUsage],
         publication: { scope: 'scene', format: 'json' },
+        repairSource:raw=>repairSource(raw,mode),
         demoRaw,
         ...writerAssembly(mode, run, context, serializeWhisperHistory(run), input, undefined, catalog),
 
@@ -477,6 +480,7 @@ export const director: AgentExtension<WorkState> = {
       memoryUsage:context[memoryUsage],
       publication: {scope:'scene', format:'json'},
       askGM:'planning',
+      repairSource:raw=>repairSource(raw,mode),
       ...writerAssembly(
         mode,
         projected,

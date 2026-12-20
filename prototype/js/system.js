@@ -75,6 +75,7 @@ export function installSystem(L, game, stage, applySettings, enterLoaded, llmDeb
   const host = {
     stage, store: L.store, run: game, records, capabilities: records?.capabilities, legacy: !game.records, llmDebug,
     confirm: options => L.Confirm.ask(options),
+    choose: options => L.Confirm.choose(options),
     notify: message => L.Feedback?.banner('archive','archive',message),
     restore: fn => L.Feedback ? L.Feedback.restore(fn) : fn(), download: downloadSave, applySettings,
     enterLoaded,

@@ -53,11 +53,8 @@ export const settlement = {
   submit:'commit_scene_settlement', confirm:'completeScene', localSubmit:'finishSceneNotesLocally', legacyQuotePrefix:'留影 · ',
 }
 export const actionPolicies = {
-  openDining: {entryAction:'enterDining'},
-  openScene: {entryAction:'enterScene'},
-  respondDining: {reroll:true},
-  respondScene: {reroll:true},
-  whisper: {reroll:true},
+  openDining: {entryAction:'enterDining',reroll:true},
+  openScene: {entryAction:'enterScene',reroll:true},
   commit_scene_settlement: {recapTool:'commit_scene_settlement'},
   finishSceneSeason: {recapTool:'advance_season'},
 }

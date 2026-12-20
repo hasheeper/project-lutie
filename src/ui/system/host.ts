@@ -24,6 +24,7 @@ export interface SystemHost {
   llmDebug?: LlmDebugBridge;
   legacy: boolean;
   confirm(options: { title: string; note: string; accept: string; cancel?: string; warning?: boolean }): Promise<boolean>;
+  choose(options: { title:string; note:string; actions:{id:string;label:string}[] }): Promise<string|null>;
   restore(fn: () => boolean): boolean;
   notify(text: string): void;
   enterLoaded(): void;

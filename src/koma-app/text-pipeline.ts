@@ -245,6 +245,22 @@ export function clean(raw:string) {
   extractXmlBlocks(source,'planning')
   return source.replace(/<planning\b[^>]*>[\s\S]*?<\/planning\s*>/gi,'')
 }
+// An incomplete closing tag is repairable. Planning, cues, choices and notes
+// alone never supply a line of dialogue for the repair model to write.
+export function repairSource(raw:string, mode:Mode):string[] {
+  const scene=cleanModelText(raw,[]).text
+    .replace(/<(planning|scene_plan|exp-think)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,'')
+  if (/<\/?(?:planning|scene_plan|exp-think)\b/i.test(scene)) return []
+  const lines:string[]=[]
+  const blocks=mode==='whisper' ? scene.split(/<lutie\s*>/i) : scene.split(/<beat\b[^>]*>/i)
+  for (const block of blocks.slice(1)) {
+    const body=block.split(/<\/(?:beat|lutie)\s*>|<(?:choices|snapshot|journal|suggest_close)\b/i,1)[0]
+      .replace(/<(lutie_cue|cue)\b[^>]*?(?:\/>|>[\s\S]*?<\/\1\s*>)/gi,'')
+    const line=(body.match(/<text\b[^>]*>([^<]*)/i)?.[1] ?? body).trim()
+    if (line && !/[<>]/.test(line)) lines.push(line)
+  }
+  return lines
+}
 export function parsePresentation(raw:string,mode:Exclude<Mode,'whisper'>, allowGlass = true) {
   const source=clean(raw)
   const turn=parseWriterTurn(source,mode==='opening',true,allowGlass)

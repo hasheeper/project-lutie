@@ -1,4 +1,4 @@
-import { z } from '@koma/protocol'
+import { failureMessages, z, type Receipt } from '@koma/protocol'
 import { connectSurface } from '@koma/protocol/surface'
 import type { SurfaceView } from '../koma-app/server-entry.ts'
 import { diffViewAnimations } from '../game/view-v3.ts'
@@ -45,10 +45,63 @@ export async function connectHosted() {
       folioTimeout:'读取超时，请重新打开留影簿。', folioChanged:'留影已更新，请重新打开留影簿。',
     },
   })
+  // Stopping playback is local. The host may still publish this greeting, so
+  // wait for its real receipt before freezing a player's command envelope.
+  let greeting: {done:Promise<Receipt|undefined>; playback:AbortController} | undefined
+  let foreground=0
+  client.onSessionReset(()=>{
+    greeting?.playback.abort()
+    greeting=undefined
+    foreground=0
+  })
+  const prepareCommand:typeof client.prepareCommand=(action,payload)=>{
+    const epoch=client.sessionEpoch
+    const head=client.checkpointId
+    const pendingGreeting=greeting
+    let request=client.prepareCommand(action,payload)
+    let started=false
+    return async (signal,fresh,onActivity)=>{
+      signal?.throwIfAborted()
+      if (epoch!==client.sessionEpoch) throw new DOMException('已切换观测','AbortError')
+      if (action==='greetWhisper') {
+        if (foreground || greeting) throw new DOMException('正在处理观测操作','AbortError')
+        const playback=new AbortController()
+        const local=signal ? AbortSignal.any([signal,playback.signal]) : playback.signal
+        const sent=request()
+        greeting={playback,done:sent.catch(()=>undefined).finally(()=>{
+          if (greeting?.playback===playback) greeting=undefined
+        })}
+        return new Promise<Receipt>((resolve,reject)=>{
+          const stop=()=>reject(local.reason)
+          local.addEventListener('abort',stop,{once:true})
+          sent.then(resolve,reject).finally(()=>local.removeEventListener('abort',stop))
+        })
+      }
+      foreground++
+      try {
+        const pending=pendingGreeting ?? greeting
+        if (!started && pending) {
+          pending.playback.abort()
+          const receipt=await pending.done
+          signal?.throwIfAborted()
+          if (epoch!==client.sessionEpoch) throw new DOMException('已切换观测','AbortError')
+          if (client.checkpointId!==head && client.checkpointId!==receipt?.checkpointId)
+            throw Object.assign(Error('HEAD_STALE'),{code:'HEAD_STALE'})
+          if (client.checkpointId!==head) request=client.prepareCommand(action,payload)
+        }
+        started=true
+        return await request(signal,fresh,onActivity)
+      } finally {
+        if (epoch===client.sessionEpoch) foreground--
+      }
+    }
+  }
+  const command:typeof client.command=(action,payload,signal)=>prepareCommand(action,payload)(signal)
   const settings = prefs()
   const settingsListeners = new Set<() => void>()
   return {
     ...client,
+    prepareCommand, command, failureMessages,
     get sessionEpoch() { return client.sessionEpoch },
     get checkpointId() { return client.checkpointId },
     get view() { return client.view },
@@ -57,10 +110,10 @@ export async function connectHosted() {
     get chamber() { return client.view.chamber },
     get: () => client.view.hud,
     subscribe(fn: Listener) {
-      return client.subscribe((next,previous,continuous)=>{
+      return client.subscribe((next,previous,continuous,completed)=>{
         const events = continuous && previous.hud.runIndex===next.hud.runIndex
           ? [{type:'commit'}, ...diffViewAnimations(previous.hud,next.hud)]
-          : [{type:'replace'}]
+          : [{type:'replace',rerolled:!!completed?.replacesCheckpointId}]
         fn(next.hud,previous.hud,events)
       })
     },

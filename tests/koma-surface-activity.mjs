@@ -638,7 +638,9 @@ test('workbench mode covers cancel/retry, drawer retry activity handoff, medium/
   await frame.locator('#agentPresence').waitFor({ state: 'hidden', timeout: 10_000 });
   await frame.locator('#stage[data-mode="observe"]').waitFor({ timeout: 10_000 });
   const afterCancel = await fetch(`${hostOrigin}/api/view`).then(r => r.json());
-  assert.notEqual(afterCancel.branchId, beforeCancel.branchId, 'returnBeforeEntry forks cleanly back before entry');
+  assert.equal(afterCancel.branchId, beforeCancel.branchId);
+  assert.deepEqual(afterCancel.branches, beforeCancel.branches);
+  assert.equal(afterCancel.checkpointId, beforeCancel.checkpointId);
   assert.equal(afterCancel.view.chamber.phase, 'brief');
 
   // --- 2b. openScene failure -> Drawer retry (ui.surface.retry) revives frozen presence and streams live activity ---

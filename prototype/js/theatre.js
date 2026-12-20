@@ -964,7 +964,7 @@ export function installTheatre(L, game, {
 
   // Reconstruct the screen from the saved cursor, including reloads after the
   // choice or after settlement. Presentation never reapplies an action cost.
-  function render(instant = false) {
+  function render(instant = false, rerolled = false) {
     const run = game.get();
     // Wait for the actual shot and the rig before starting the first line's clock.
     if (hostedFlow?.opening && run.phase === 'theatre') return;
@@ -1021,7 +1021,7 @@ export function installTheatre(L, game, {
     if (run.phase === 'settle') settle(instant);
     else {
       setPhase('act');
-      const start = hosted && (previousPhase==='prelude' || (previousPhase==='summary' && turn.finale)) ? 0 : hosted && previousPhase==='theatre'
+      const start = hosted && (rerolled || previousPhase==='prelude' || (previousPhase==='summary' && turn.finale)) ? 0 : hosted && previousPhase==='theatre'
         ? (turn.decisions?.at(-1)?.afterBeat ?? -1)+1 : turn.beat;
       show(start, instant);
     }
@@ -1360,7 +1360,7 @@ export function installTheatre(L, game, {
         resetReplay();
         frame = null;
       }
-      render(skipMotion);
+      render(skipMotion, events?.some(e=>e.type==='replace' && e.rerolled));
     });
     L.store.on('mode', mode => {
       if (mode === 'folio') setAuto(false);

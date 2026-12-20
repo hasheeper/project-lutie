@@ -23,14 +23,14 @@ const { db, revision, message, file, report, ask, backup, importFile } = useSave
 const mode = ref<Mode>('load'), titleOnly = ref(false), visible = ref(false);
 const editing = ref(''), draft = ref('');
 const current = computed(() => tabs.findIndex(tab => tab.key === mode.value));
-type Card = Pick<Slot,'id'|'note'|'meta'|'savedAt'> & {version?:string;atHead?:boolean};
+type Card = Pick<Slot,'id'|'note'|'meta'|'savedAt'> & {version?:string;atHead?:boolean;branchName?:string};
 const remote = shallowRef<Folio>();
 const busy = ref(false);
-async function sync(operation:FolioRequest['operation'], id?:string, version?:string|null, note?:string) {
+async function sync(operation:FolioRequest['operation'], id?:string, version?:string|null, note?:string, fork?:boolean) {
   if (!host.hostedFolio || busy.value) return false;
   busy.value = true;
   try {
-    remote.value = await host.hostedFolio(operation,id,version,note);
+    remote.value = await host.hostedFolio(operation,id,version,note,fork);
     return true;
   } catch (error) {
     message.value = error instanceof Error ? error.message : '留影同步失败，请重新打开留影簿。';
@@ -102,10 +102,19 @@ async function act(id: string, slot?: Card) {
   const saved = auto ? records.value.auto : slot?.meta;
   const name = auto ? '自动留影' : '留影 ' + pad(slotIds.indexOf(id)+1);
   if (mode.value === 'load') {
-    const effect = host.hostedFolio
-      ? (auto || slot?.atHead ? '。继续这条分支的最新进度。' : '。将从这张留影新建分支，原进度保留。')
-      : '。静置柜与历代档案合并保留。';
-    if (!saved || !await ask('回到这张留影？', summary(saved,host) + effect,'读取' + name)) return;
+    if (!saved) return;
+    if (host.hostedFolio && slot && !slot.atHead) {
+      const choice=await host.choose({
+        title:'回到这张留影？',
+        note:summary(saved,host)+'。读取将替换「'+slot.branchName+'」的当前进度。',
+        actions:[{id:'cancel',label:'取消'},{id:'fork',label:'保留原进度并分叉'},{id:'accept',label:'读取'+name}],
+      });
+      if (choice!=='fork' && choice!=='accept') return;
+      if (await sync('load',id,slot.version,undefined,choice==='fork')) host.enterLoaded();
+      return;
+    }
+    const effect = host.hostedFolio ? '。继续这条分支的最新进度。' : '。静置柜与历代档案合并保留。';
+    if (!await ask('回到这张留影？', summary(saved,host) + effect,'读取' + name)) return;
     if (host.hostedFolio) {
       if (auto || await sync('load',id,slot?.version)) host.enterLoaded();
       return;
