@@ -45,7 +45,7 @@ export function installFinale(game, { cradle = false, endingOpening, seasonFlow,
       const mind = candidates.some(c => c.isMind && chosen.includes(c.id));
       const holder = mind ? [chosen[0]] : Array.from({length:3},(_,i)=>chosen[i]);
       pages.innerHTML = '<h2>留在以太里的概念</h2>'+cavities(holder,candidates,false)+
-        '<p class="folio-note" aria-live="polite">'+(chosen.length===1&&!mind ? '还可再放入一至两颗普通星。' : candidates.length ? '可留一颗心智，或两至三颗普通星。也可空封。' : '潮水已经平息。这一轮可以空封。')+'</p>'+
+        '<p class="folio-note" aria-live="polite">'+(candidates.length ? '可留一颗心智，或一至三颗普通星。也可空封。' : '潮水已经平息。这一轮可以空封。')+'</p>'+
         (candidates.length ? '<div class="folio-picks">'+candidates.map(c => {
           const on = chosen.includes(c.id);
           const locked = !on && (mind || chosen.length===3 || c.isMind && chosen.length>0);

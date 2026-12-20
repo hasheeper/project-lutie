@@ -34,9 +34,9 @@ export function sceneSetting(run) {
         地点: shot?.kind === 'outing' ? DESTINATIONS[shot.dest] : isRoom(place) ? rooms[place] : '观察窗',
         ...(shot?.kind === 'outing' && { 舱外: true }),
         隔窗: acrossGlass, 同室: !acrossGlass && shot?.kind === 'room',
-        ...(target && !turn.finale && Object.hasOwn(rooms, target) && { 原本想去: rooms[target] }),
+        ...(target && target !== place && target !== 'pool' && !turn.finale && Object.hasOwn(rooms, target) && { 原本想去: rooms[target] }),
         ...(bud && { 顿悟: { 念头: bud.concept.name, 主题: bud.theme, 亲星: bud.parentIds.flatMap(id => run.web.nodes[id]?.alive ? [run.web.nodes[id].name] : []) } }),
-        ...(run.slice === 42 && { 池边水箱: run.caseRecalled ? 'Yuma 已在池边提起水箱回望。' : '水箱还搁在亲水台边。' }),
+        ...(run.slice === 42 && shot?.kind === 'window' && { 池边水箱: run.caseRecalled ? 'Yuma 已在池边提起水箱回望。' : '水箱还搁在亲水台边。' }),
     };
 }
 function endingSetting(run, stage) {
@@ -51,7 +51,8 @@ function endingSetting(run, stage) {
 }
 export const memoryUsage = Symbol('memoryUsage');
 function writerMemory(memory) {
-    return { [memoryUsage]: memory.used, ...memory.common, 想起的词: memory.groups, 共同经历: memory.experiences,
+    const { 已认识的信物: _knownItems, ...common } = memory.common;
+    return { [memoryUsage]: memory.used, ...common, 想起的词: memory.groups, 共同经历: memory.experiences,
         ...(memory.foreground.length && { 前景: memory.foreground }),
         身边的东西: memory.senses, 这一季说过的话: memory.whispers, 重逢: memory.familiarity };
 }

@@ -1,6 +1,7 @@
 import type { ArchiveEpisode, LensEntry, LoreCatalog, MemoryEvidence } from '@koma/protocol';
 import type { Memory, RunV3 } from '../game/core-types.ts';
-import { EVENT_CARDS, eventPremise } from '../game/event-director.ts';
+import { EVENT_CARDS, eventBoundItem, eventById, eventPremise } from '../game/event-director.ts';
+import { elapsedLabel } from '../game/season-v3.ts';
 import { sceneSetting } from './context.ts';
 import { loreTextFilter, memoryBoundary } from './perception.ts';
 
@@ -12,6 +13,12 @@ const families = [
   ['开心','高兴','快乐'], ['紧张','害怕','恐惧'], ['温暖','暖和'], ['音乐','乐曲'],
 ];
 const vocabulary = EVENT_CARDS.map(card=>card.title);
+// Option labels reuse the same stage verbs and roles every scene. They name how
+// a line is played, never which shared event it points back to.
+const stagecraft = /合上手记|手记|研究员|老师|认输|打趣|忘掉|手心|掌心|手背|轻轻|慢慢|一下|一起|看看|试试|继续|顺便|今天|现在|这里|这个|这样|然后|还是|已经|可以/g;
+// A fixed option opens history only when its own words reach back to it.
+const reachBack = /上次|上回|那次|那回|那天|以前|之前|当时|还记得|记得|记不记得|约好|说好|答应过|欠条|拉钩/;
+export type RecallCue = 'opening' | 'choice' | 'free';
 const normalize = (text:string)=>text.normalize('NFKC').toLowerCase();
 function terms(text:string) {
   const counts = new Map<string,number>();
@@ -86,7 +93,7 @@ function rank(docs:Document[],input:string,titles:string[]) {
   const average=index.reduce((sum,row)=>sum+row.length,0)/n || 1;
   const entities=terms(titles.join('\n'));
   const weights=new Map<string,number>();
-  const original=terms(input.replace(/\bYuma\b|露缇/gi,' ').replace(/上次|以前|当时|记得|记不记得|还记|什么|谁说|我们|那个|那些|那件|是不是|怎么|哪儿|后来|之前/g,' '));
+  const original=terms(input.replace(/\bYuma\b|露缇/gi,' ').replace(/上次|以前|当时|记得|记不记得|还记|什么|谁说|我们|那个|那些|那件|是不是|怎么|哪儿|后来|之前/g,' ').replace(stagecraft,' '));
   function include(t:string,weight:number) {
     const frequency=df.get(t);
     if (!frequency) return;
@@ -125,20 +132,60 @@ function rank(docs:Document[],input:string,titles:string[]) {
     });
 }
 
-export function openingQuery(run:RunV3) {
-  const turn=run.turn;
-  const item=run.items.find(i=>i.id===turn?.presentedItemId);
-  const scene=sceneSetting(run);
-  return [scene.地点,item?.name,eventPremise(run),scene.顿悟?.念头,scene.顿悟?.主题].filter(Boolean).join(' ');
+function openingItems(run:RunV3) {
+  const presented = run.items.find(item=>item.id===run.turn?.presentedItemId);
+  return [...new Set([presented, eventBoundItem(run)].flatMap(item=>item ? [item.name] : []))];
 }
 
-export function searchHistory(run:RunV3,input:string,archive:readonly ArchiveEpisode[]=[],lens:readonly LensEntry[]=[],catalog:LoreCatalog=[],checking=false):MemoryEvidence[] {
+export function openingQuery(run:RunV3) {
+  const scene=sceneSetting(run);
+  const event=eventById(run.turn?.eventId);
+  return [...openingItems(run),event?.title,event?.teaser,eventPremise(run),scene.顿悟?.念头,scene.顿悟?.主题].filter(Boolean).join(' ');
+}
+
+// A prop must be the one actually presented or bound to the scene. For a card,
+// require a distinctive phrase rather than a single shared room or action word.
+function openingEvidence(run:RunV3, input:string) {
+  const items = openingItems(run);
+  const card = eventById(run.turn?.eventId);
+  const phrases = new Set<string>();
+  if (card) {
+    const headline = (card.title+' '+card.teaser).replace(/露缇/g,' ').replace(stagecraft,' ');
+    for (const text of [headline, card.writerContext ?? '']) {
+      for (const span of text.replace(/露缇/g,' ').replace(stagecraft,' ').match(/\p{Script=Han}{4,}/gu) ?? []) {
+        for (let i=0; i<=span.length-4; i++) {
+          const phrase = span.slice(i,i+4);
+          // The scene can supply a more specific phrase, but it must still
+          // share a bigram with the card's subject, not just a stage direction.
+          if ([0,1,2].some(j=>headline.includes(phrase.slice(j,j+2)))) phrases.add(phrase);
+        }
+      }
+    }
+  }
+  return (doc:Document) => {
+    if (doc.promises?.some(p=>(p.status==='open' || p.status==='echoed') && p.keywords.some(word=>input.includes(word)))) return true;
+    const evidence = [doc.title,doc.summary,...doc.lines.filter(line=>!line.decision).map(line=>line.text)].join('\n');
+    if (items.some(name=>input.includes(name) && evidence.includes(name))) return true;
+    for (const phrase of phrases) if (input.includes(phrase) && evidence.includes(phrase)) return true;
+    return false;
+  };
+}
+
+// Default view already carries the shared background. Only the player's own words, an
+// option that names the past, or a concrete opening cue reaches the foreground.
+export function recallFor(run:RunV3,input:string,cue:RecallCue,archive:readonly ArchiveEpisode[]=[],lens:readonly LensEntry[]=[],catalog:LoreCatalog=[]) {
+  if (cue==='choice' && !reachBack.test(input)) return [];
+  return searchHistory(run,input,archive,lens,catalog,false,cue==='opening');
+}
+
+export function searchHistory(run:RunV3,input:string,archive:readonly ArchiveEpisode[]=[],lens:readonly LensEntry[]=[],catalog:LoreCatalog=[],checking=false,opening=false):MemoryEvidence[] {
   if (!input.trim() || run.turn?.special?.kind==='reunion' || lens.some(x=>x.target==='book' && x.id==='memory' && x.mode==='suppress')) return [];
   const titles=[...vocabulary,...catalog.filter(b=>b.enabled!==false).flatMap(b=>b.entries.map(e=>e.title))];
   const clean=loreTextFilter(run);
   const faded=memoryBoundary(run);
   const docs=documents(run,archive,lens);
-  const ranked=rank(docs,input,titles);
+  const eligible=opening ? docs.filter(openingEvidence(run,input)) : docs;
+  const ranked=rank(eligible,input,titles);
   if (checking) {
     // A deictic question may have no lexical overlap. Give the read-only verifier a bounded
     // second choice of reachable excerpts, never the archive or any future card text.
@@ -170,7 +217,8 @@ export function searchHistory(run:RunV3,input:string,archive:readonly ArchiveEpi
     const premise=!checking && !!run.turn && !run.turn.script;
     const window=doc.lines.filter((row,i)=>selected.has(i) && !(premise && row.decision));
     const content=[episode?.digest,episode?.quote ?? memory?.quote].filter(Boolean).join(' · ').slice(0,220);
-    const heading=episode?.title ?? memory?.replay?.where;
+    const where=episode?.title ?? memory?.replay?.where;
+    const heading=[memory && '['+elapsedLabel(run.slice,memory.slice)+']',where].filter(Boolean).join(' ') || undefined;
     const statuses={open:'尚未实现',echoed:'后来又提过',fulfilled:'已实现',cancelled:'已取消'};
     const related=doc.promises?.filter(p=>p.keywords.some(word=>input.includes(word) || window.some(l=>l.text.includes(word)))) ?? [];
     const notes=related.map(p=>(p.kind==='wish' ? '露缇单方心愿' : '玩家明确承诺')+'（'+statuses[p.status]+'）：'+p.summary);

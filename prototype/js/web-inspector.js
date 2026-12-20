@@ -510,11 +510,14 @@ function drawCard(state, switching = false) {
   action.setAttribute('aria-expanded', String(page === 'guide'));
   const hint = page === 'companions' ? '点选名称可定位' : state.readings ? '拖动空白处可移动视野' : '拖动亮星可连线';
   const tide = state.topology;
-  if (reviewNode && (state.reviewed === node.id || tide?.decay?.hitNodeIds.includes(node.id)) && page === 'overview') {
+  const protectedHere = tide?.decay?.protectedId === node.id;
+  const hit = tide?.decay?.hitNodeIds.includes(node.id);
+  if (reviewNode && (state.reviewed === node.id || protectedHere || hit) && page === 'overview') {
     const threatened = state.reviewed === node.id ? '已温习 · 暖意留存' : tide.decay.extinguishedNodeIds.includes(node.id) ? '潮至将熄' :
       tide.decay.resetInstinctIds.includes(node.id) ? '潮至回幼' : '结霜预告';
-    footer.append(element('small', threatened));
-    if (tide.reviewAvailable && state.reviewed !== node.id) {
+    const protection = tide.decay?.automatic ? '空过将用保护' : '已蓄一次保护';
+    footer.append(element('small', protectedHere && !tide.decay.extinguishedNodeIds.includes(node.id) ? protection : threatened));
+    if (hit && tide.reviewAvailable && state.reviewed !== node.id) {
       const stay = element('button','驻留温习','insight__disclose');
       stay.type = 'button'; stay.dataset.review = node.id;
       stay.addEventListener('click', async () => {

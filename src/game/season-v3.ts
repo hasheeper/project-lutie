@@ -7,6 +7,15 @@ export function cycleOfV3(slice: number): number {
   return yearStarts.reduce((year, start, i) => slice >= start ? i + 1 : year, 1);
 }
 
+// About five slices make a year. Writers read spans, not calendar numbers, so
+// months of unrecorded daily life stay between two remembered scenes.
+export function elapsedLabel(now: number, then: number): string {
+  const gap = now - then;
+  return gap <= 0 ? '这一季' : gap <= 2 ? '前阵子' : gap <= 5 ? '大半年前' : gap <= 10 ? '一两年前' : '好几年前';
+}
+// Verbatim lines stay in the default view only while they are recent.
+export const isRecentSlice = (now: number, then: number) => now - then <= 2;
+
 type Supply = Pick<RunV3, 'cycle' | 'air' | 'inspirationCarried' | 'inspirationBonus'>;
 
 export function inspirationSupply(run: Supply): number {

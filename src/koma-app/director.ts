@@ -51,15 +51,15 @@ import {
   type Mode,
 } from './text-pipeline.ts'
 
-import {openingQuery, searchHistory} from '../llm/recall.ts'
+import {openingQuery, recallFor, searchHistory} from '../llm/recall.ts'
 import {loreRef, gmLoreCandidates, type LoreCatalog} from '@koma/protocol'
 const wire = (value: unknown): Json => JSON.parse(JSON.stringify(value))
 const nonempty = z.string().trim().min(1)
 const brief = z.strictObject({
-  focus: nonempty.describe('本场眼前正在发生的具体叙事把手或小巧思（1 句大白话点清）'),
+  focus: nonempty.describe('此刻正在发生的具体生活小事或现场把手（1 句直白事实）'),
   relatedStars: z.array(nonempty).min(1).describe('与本场直接相关的 1～3 颗活星名'),
-  direction: nonempty.describe('2～3 句直白导演提纲（重信息量与叙事把手，省去辞藻修饰）：点清现场站位、具体把手与露缇此刻的起手状态，把文笔描写与互动走向留给写手和玩家'),
-  tone: nonempty.describe('用简短直白的词标出本场真实气氛（如轻快、清爽、微凉、专注、犯困、较真或带点俏皮），随场景自然变化'),
+  direction: nonempty.describe('2～3 句客观现场事实（约百字内）：只写两人站位、眼下符合直观物理的小状况与露缇起手状态；不编排后续动作脚本，不下写作指令'),
+  tone: nonempty.describe('用一两个直白短词标出此刻气氛（如轻快、清爽、微凉、专注、犯困、较真），随场景自然变化'),
   gmSuggestClose: z.boolean().optional().describe('仅在本轮互动已抵达自然的停顿点、适合向玩家亮起收束提示时为 true'),
 })
 const mode = z.enum(['opening', 'continue', 'close', 'whisper'])
@@ -261,7 +261,7 @@ export const director: AgentExtension<WorkState> = {
       },
     },
     add_zone_note: {
-      description:'向本场后续演出注入一条可感知的临场变化或导演提示（如环境微动静、访客自然退场、化解停滞，或提示 Yuma 顺势说出手中物件名称）。仅影响演出，不直接改数值。',
+      description:'向本场注入一条此刻现场新发生的可感知事实（如环境微动静、物件细节、访客办完事准备告辞）；只写客观事实，不写导演指令，不直接改数值。',
       schema:z.strictObject({text:nonempty}),
       execute(s,input,event) {
         if (!s.zone || !['openScene','openEnding','respondScene'].includes(sceneAction(event.action))) return invalid()
@@ -296,7 +296,7 @@ export const director: AgentExtension<WorkState> = {
         room(s.game, 'prelude')
         const voice = s.game.run.turn?.voice ?? sceneVoice(s.game.run)
         const stageCue = sceneStageGuidance({ tier: voice.tier, cycle: s.game.run.cycle, waning: voice.waning })
-        return sceneTask(s,'玩家选定本场互动，Yuma 和露缇此刻在'+sceneSetting(s.game.run).地点+'。'+stageCue+'。先核对本场事件、在场或递出信物与可点亮的世界书词条，按需调用工具；在思考中构思好本场的具体叙事把手，平衡水凝体的异质生命感与 ACGN 日常萌感，再给出高信息量、精炼直白的提纲式简报并调用 run_writer。')
+        return sceneTask(s,'玩家选定本场互动，Yuma 和露缇此刻在'+sceneSetting(s.game.run).地点+'。'+stageCue+'。先核对本场事件、在场或递出信物与可点亮的世界书词条，按需调用工具；构思符合直观物理常识的具体生活把手，平衡水凝体的异质生命感与日常萌感，简报只写精炼直白的现场事实与起手状况，再调用 run_writer。')
       }
       case 'respondScene': {
         const { mode, freeText, fullSerial } = response(s, event)
@@ -331,7 +331,9 @@ export const director: AgentExtension<WorkState> = {
       case 'finishSceneSeason':
         z.strictObject({}).parse(event.payload)
         if (s.game.run.phase !== 'web_step') return invalid()
-        return task('查阅本季增量，提交下一季的成长与备忘。', 'advance_season')
+        return task(s.game.run.cycle >= 7
+          ? '查阅潮后留存与刚失去的词，按实提交巩固、连线与备忘。退潮期间伴星不升职。'
+          : '查阅本季增量，提交下一季的成长与备忘。', 'advance_season')
       default:
         return { lane: 'reducer' }
     }
@@ -350,9 +352,14 @@ export const director: AgentExtension<WorkState> = {
     if (!['openScene','openEnding','respondScene','whisper'].includes(action)) return []
     const {run,scope}=projection(state,event)
     const input=scope.input || openingQuery(run)
+    const lens=sceneLens(state,event)
+    if (!question) {
+      if (action!=='respondScene') return recallFor(run,input,action==='whisper' ? 'free' : 'opening',archive,lens,catalog)
+      const {mode,freeText,lookback}=response(state,event)
+      return mode==='close' ? [] : recallFor(run,input,freeText || lookback ? 'free' : 'choice',archive,lens,catalog)
+    }
     const topic=action==='whisper' ? run.whispersThisSlice?.at(-1)?.reply : run.turn?.script?.beats.at(-1)?.text
-    const query=question ? [question,input,topic].filter(Boolean).join('\n') : input
-    return searchHistory(run,query,archive,sceneLens(state,event),catalog,!!question)
+    return searchHistory(run,[question,input,topic].filter(Boolean).join('\n'),archive,lens,catalog,true)
   },
   projectReceipt(name,value) {
     if ((name==='advance_season' || name==='commit_scene_settlement') && value && typeof value==='object' &&

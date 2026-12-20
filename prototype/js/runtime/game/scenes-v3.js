@@ -54,7 +54,7 @@ export function sceneLocation(turn, cycle = 0) {
         return turn.finale.location;
     const { script, target, outing } = turn;
     // A waning script can take the stage in place of the selected action.
-    if (script?.id.startsWith('wane-') || (cycle >= 7 && target in ROOMS && (!script || turn.eventId === RETURN_EVENT)))
+    if (script?.id.startsWith('wane-') || (cycle >= 7 && script?.id === RETURN_EVENT))
         return { kind: 'window' };
     if (target === 'outing') {
         return outing?.mode === 'carry' && script?.id === 'outing-' + outing.dest + '-carry'
@@ -73,7 +73,7 @@ export function scenePlace({ turn, cycle }) {
         return shot.room;
     if (shot.kind === 'outing')
         return shot.dest;
-    if (turn.target === 'pool' && !turn.finale && cycle < 7 && !turn.script?.id.startsWith('wane-'))
+    if (turn.target === 'pool' && !turn.finale && !turn.script?.id.startsWith('wane-'))
         return 'pool';
     return 'window';
 }

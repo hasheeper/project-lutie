@@ -80,16 +80,17 @@ reader.insertAdjacentHTML('afterbegin', L.Icons.ui('archive'));
 
 function gainChip(group) {
   const names = group.names.filter(Boolean);
-  const chip = document.createElement(names.length > 1 ? 'button' : 'span');
+  const expandable = group.tide || names.length > 1;
+  const chip = document.createElement(expandable ? 'button' : 'span');
   chip.className = 'ledger-gain';
   chip.dataset.icon = group.icon;
   const mark = document.createElement('i');
   mark.className = 'ledger-gain__mark';
   mark.innerHTML = symbol(group.icon);
   chip.append(mark);
-  const label = names.length === 1 ? group.title + ' · ' + names[0] : group.title;
+  const label = !expandable && names.length === 1 ? group.title + ' · ' + names[0] : group.title;
   chip.append(document.createTextNode(label));
-  if (names.length > 1) {
+  if (expandable) {
     const count = document.createElement('b');
     count.textContent = '⌄';
     count.setAttribute('aria-hidden', 'true');
@@ -106,7 +107,7 @@ function gainChip(group) {
       chip.setAttribute('aria-expanded', 'true');
       const list = document.createElement('p');
       list.className = 'ledger-gain-list';
-      list.textContent = names.join('、');
+      list.textContent = names.join(group.tide ? '\n' : '、');
       strip.append(list);
       list.scrollIntoView({ block: 'nearest' });
     });

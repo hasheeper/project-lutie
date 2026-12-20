@@ -113,6 +113,10 @@ export function applyGrowth(state: Pick<GameV3, 'run'>, web: WebV3, place: Place
         next = narrativeLink(web, from, to, proposal.bridgeZh, state.run.slice, proposal.points);
       }
     } else if (proposal.kind === 'promote' && !quota.promoted && proposal.concept) {
+      if (state.run.cycle >= 7) {
+        audit('promote', 'promotion is closed during waning');
+        continue;
+      }
       const name = source === 'external' ? nodeWord(proposal.concept.name) : proposal.concept.name;
       if (!name || (isFruitName(name) && !findConcept(web, name))) { audit('promote','invalid or reserved name'); continue; }
       const companions = Array.isArray(proposal.companions) ? proposal.companions.flatMap(child => {

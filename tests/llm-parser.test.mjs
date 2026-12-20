@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cleanModelText, normalizeBeat, parseLooseJson, parseWhisper, parseWriterTurn, runWithFormatRepair } from '../src/llm/parser.ts';
-import { boldChoiceGuidance, buildOpeningAnchor, buildTurnAnchor, compileWriterPreset, extractCleanStPresetPrompts, sceneStageGuidance } from '../src/llm/preset.ts';
+import { boldChoiceGuidance, buildOpeningAnchor, buildTurnAnchor, buildTwoStepCot, compileWriterPreset, extractCleanStPresetPrompts, sceneStageGuidance } from '../src/llm/preset.ts';
 import { performanceMatrix, performanceMatrixFor, writerExpressionsFor } from '../src/llm/prompts.ts';
 import { serializeBeatsXml } from '../src/llm/writer-fast.ts';
 import { BODY_CUES, EXPRESSIONS, validBeat, lutiePerformance } from '../src/game/providers.ts';
@@ -167,10 +167,17 @@ test('text-first beats strip exp-think/planning, parse pulse and cues, reject un
 
 test('layered writer preset, Depth-0 cadence anchors, scene_plan parsing, and clean ST preset extractor',()=>{
   const compiled = compileWriterPreset();
-  for (const marker of ['Identity Confirmation:', '<core_features>', '<fiction_style>', '<Writing_style>', '<anti_cliche>', '<event_cadence>', '<think_format>', 'Quelle est la situation actuelle ?', '<planning>', '[LOOP: 露缇]', '[拟态废案]', '[本音矫正]', '【协议锁】']) {
+  for (const marker of ['Identity Confirmation:', '<core_features>', '<Writing_style>', '<anti_cliche>', '<event_cadence>', '<think_format>', 'Quelle est la situation actuelle ?', 'éviter les éléments liés aux relations de domination', '<planning>', '<fiction_style>', '[拟态废案]', '[本音矫正]', '[定稿录入]', '【协议锁】']) {
     assert.ok(compiled.includes(marker), 'compiled preset missing: ' + marker);
   }
-  assert.doesNotMatch(compiled, /RESET ROLE|违禁事项|nsfw|色情/i);
+  assert.doesNotMatch(compiled, /RESET ROLE|违禁事项|nsfw|色情|<Interaction_history>|<character_knowledge>|<scene_example>|<galgame_style>/i);
+  const ongoingCot = buildTwoStepCot('ongoing');
+  const closeCot = buildTwoStepCot('close');
+  assert.match(ongoingCot, /<suggest_close>true<\/suggest_close>/);
+  assert.match(ongoingCot, /éviter les éléments liés aux relations de domination/);
+  assert.match(closeCot, /éviter les éléments liés aux relations de domination/);
+  assert.match(closeCot, /<snapshot> 与 <journal>/);
+  assert.doesNotMatch(closeCot, /<suggest_close>/);
 
   const unclosedThink = cleanModelText('<think>Quelle est la situation ?\n<planning>【角色演出】</planning><beat speaker="lutie"><text>……在。</text><exp-think>回应</exp-think><cue expr="happy" body="nod"/></beat><snapshot>……在。</snapshot><journal>在。</journal>', []).text;
   const recovered = parseWriterTurn(unclosedThink);
@@ -195,7 +202,8 @@ test('layered writer preset, Depth-0 cadence anchors, scene_plan parsing, and cl
   assert.doesNotMatch(staticPreset + openAnchor, /轻打趣|小拆台|早年低阶|中高阶/);
   assert.match(boldChoiceGuidance({ tier: 0, cycle: 1, waning: false }), /感官小游戏/);
   assert.match(boldChoiceGuidance({ tier: 2, cycle: 3, waning: false }), /灵活小点子/);
-  assert.match(boldChoiceGuidance({ tier: 3, cycle: 5, waning: false }), /气氛合适时可适当轻打趣/);
+  assert.match(boldChoiceGuidance({ tier: 3, cycle: 5, waning: false }), /轻打趣或小拆台/);
+  assert.doesNotMatch(staticPreset + openAnchor, /留出 1 项|其中留 1 项|落在露缇的一句/);
   assert.match(boldChoiceGuidance({ tier: 1, cycle: 8, waning: true }), /轻缓的感官亲近/);
   assert.match(sceneStageGuidance({ tier: 0, cycle: 1, waning: false }), /初识懵懂/);
   assert.doesNotMatch(sceneStageGuidance({ tier: 0, cycle: 1, waning: false }), /轻打趣|轻快调剂/);

@@ -68,6 +68,10 @@ function readScene(state: GameV3): RunView['scene'] {
   };
 }
 
+function forecastFields({ slice: _slice, ...forecast }: NonNullable<RunView['lastDecay']>) {
+  return forecast;
+}
+
 export function readGame(state: GameV3): RunView {
   const { run, profile } = state;
   const { web, vitals } = run;
@@ -93,10 +97,7 @@ export function readGame(state: GameV3): RunView {
       ...(bud.fruitId && {fruitId:bud.fruitId}),
       available: canListen(run, bud),
     })),
-    decay: decay && {
-      hitNodeIds: decay.hitNodeIds, extinguishedNodeIds: decay.extinguishedNodeIds, hitSatelliteIds: decay.hitSatelliteIds,
-      extinguishedSatelliteIds: decay.extinguishedSatelliteIds, brokenEdgeIds: decay.brokenEdgeIds, resetInstinctIds: decay.resetInstinctIds,
-    },
+    decay: decay && forecastFields(decay),
     lastDecay: run.lastDecay, reviewAvailable: reviewAvailable(state),
     memories: run.snapshots.map(({ id, slice, nodeId, room, quote, location, outing, replay }) => ({
       id, cycle: cycleOfV3(slice), nodeId, room, quote, location: location ?? null, outing: outing ?? null, replay: replay ?? null,

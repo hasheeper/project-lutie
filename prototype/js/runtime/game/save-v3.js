@@ -345,7 +345,10 @@ function validTurn(turn, phase) {
             !integer(turn.loadPlan.floating) || typeof turn.loadPlan.digestion !== 'number' ||
             turn.loadPlan.digestion < 0 || turn.loadPlan.digestion > .8 || !Number.isFinite(turn.loadPlan.stimulus) ||
             !Number.isFinite(turn.loadPlan.multiplier) ||
+            (turn.loadPlan.capacityScale !== undefined && (typeof turn.loadPlan.capacityScale !== 'number' ||
+                !(turn.loadPlan.capacityScale > 0 && turn.loadPlan.capacityScale <= 1))) ||
             (turn.loadPlan.reliefCap !== undefined && (!integer(turn.loadPlan.reliefCap, 10) || turn.loadPlan.reliefCap > 22)))) ||
+        (turn.choiceSatellite !== undefined && !validSatelliteProposal(turn.choiceSatellite)) ||
         [turn.interactionSurge, turn.choicePressure, turn.choiceAdjustment].some(n => n !== undefined && !Number.isFinite(n)) ||
         (turn.closingDecisionId !== undefined && (!safeId(turn.closingDecisionId) || turn.choice === null || turn.settlement === undefined)) ||
         (turn.presentedItemId != null && (!safeId(turn.presentedItemId) || turn.presentedItemId !== turn.itemId)) || !safeId(turn.target) || !integer(turn.beat) || !record(turn.before) ||
@@ -478,7 +481,20 @@ function validSave(input) {
         !run.items.every(item => record(item) && safeId(item.id) && typeof item.room === 'string' && strings(item.tags) &&
             Array.isArray(item.at) && item.at.length === 3 && item.at.every(Number.isFinite)))
         return false;
+    if (run.tides !== undefined) {
+        const plan = run.tides;
+        if (!record(run.web) || !record(run.web.nodes) || !record(plan) || plan.version !== 2 || run.slice < 33 || !integer(plan.defense) || !integer(plan.learned) ||
+            (plan.spent !== undefined && (plan.spent !== true || plan.protectedId !== undefined)) ||
+            (plan.protectedId !== undefined && (!safeId(plan.protectedId) || !Object.hasOwn(run.web.nodes, plan.protectedId))))
+            return false;
+        const last = plan.lastReview;
+        if (last !== undefined && (!record(last) || !integer(last.slice, 33) || last.slice > run.slice ||
+            !safeId(last.nodeId) || !Object.hasOwn(run.web.nodes, last.nodeId)))
+            return false;
+    }
     if (run.lastDecay !== null && (!record(run.lastDecay) || !integer(run.lastDecay.slice, 33) ||
+        (run.lastDecay.automatic !== undefined && (run.lastDecay.automatic !== true || !run.lastDecay.blockedId)) ||
+        [run.lastDecay.protectedId, run.lastDecay.blockedId].some(id => id !== undefined && !safeId(id)) ||
         run.lastDecay.slice > run.slice || !['hitNodeIds', 'extinguishedNodeIds', 'hitSatelliteIds', 'extinguishedSatelliteIds',
         'brokenEdgeIds', 'resetInstinctIds'].every(key => strings(run.lastDecay[key]))))
         return false;

@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {extension as app} from '../dist-koma/lutie.koma-app/server/index.mjs';
 import {settlePromises,validPromises} from '../src/game/promises.ts';
-import {searchHistory} from '../src/llm/recall.ts';
+import {openingQuery,recallFor,searchHistory} from '../src/llm/recall.ts';
+import {elapsedLabel} from '../src/game/season-v3.ts';
+import {readMemory} from '../src/llm/state-vfs.ts';
 import {startNewRun} from '../src/game/engine-v3.ts';
 import {readLoreBooks} from '@koma/protocol/lore-files';
 import {fileURLToPath} from 'node:url';
@@ -129,3 +131,51 @@ test('the room prefix survives a changed input, a new direction and a turn-local
     assert.match(a[last].content,/本轮场记杯沿的光/);
   }
 });
+
+test('a fixed option or an opening stays in the background unless it names the past or an open promise',()=>{
+  const replay={...action(),beats:[{speaker:'lutie',text:'我想去灯塔。'},{speaker:'lutie',text:'研究员认输了，那就去灯塔。'}]};
+  const photo=memory(state,replay);
+  const run={...state,snapshots:[photo]};
+  assert.deepEqual(recallFor(run,'看看灯塔','choice'),[]);
+  assert.equal(recallFor(run,'还记得灯塔吗','choice').length,1);
+  assert.equal(recallFor(run,'灯塔','free').length,1);
+  assert.deepEqual(recallFor(run,'研究员认输','free'),[]);
+  assert.deepEqual(recallFor(run,'灯塔','opening'),[]);
+  const promise={id:'p',kind:'promise',status:'open',summary:'去灯塔',keywords:['灯塔'],evidence:[{memoryId:photo.id,turn:2}]};
+  assert.equal(recallFor({...run,promises:[promise]},'灯塔','opening').length,1);
+  assert.deepEqual(recallFor({...run,promises:[{...promise,status:'fulfilled'}]},'灯塔','opening'),[]);
+});
+
+test('shared history reads as elapsed time and keeps only recent lines verbatim for the Writer',()=>{
+  assert.deepEqual([0,1,3,6,12].map(gap=>elapsedLabel(20,20-gap)),['这一季','前阵子','大半年前','一两年前','好几年前']);
+  const photo=memory(state,action());
+  const run={...state,snapshots:[photo]};
+  const later=(gap)=>({...run,slice:photo.slice+gap});
+  assert.match(searchHistory(later(6),'灯塔')[0].text,/^\[一两年前\]/);
+  const near=readMemory(later(1),{},'writer').experiences[0];
+  assert.match(near,/^前阵子 · .*窗上的灯/);
+  const far=readMemory(later(6),{},'writer').experiences[0];
+  assert.match(far,/^一两年前 · /);
+  assert.doesNotMatch(far,/窗上的灯/);
+  assert.match(readMemory(later(6),{},'gm').experiences[0],/^第\d年（一两年前） · .*窗上的灯/);
+  const lens=[{target:'path',mode:'emphasize',id:'/memories/'+photo.id}];
+  assert.match([...readMemory(later(6),{lens},'writer').foreground,...readMemory(later(6),{lens},'writer').experiences].join('\n'),/窗上的灯/);
+});
+
+test('opening recall admits only evidence of a present keepsake, a matching event or an open commitment',()=>{
+  const photo=(id,text)=>({...memory(state,{beats:[{speaker:'lutie',text}]}),id,quote:text})
+  const item={id:'cup',templateId:'caramel-cup',name:'焦糖布丁浅杯',room:'dining'}
+  const base={...state,items:[item],recognitions:[{itemId:'cup',templateId:item.templateId}],
+    snapshots:[photo('sweet','焦糖布丁浅杯底下还有点甜。'),photo('noise','水流和管道的声音。'),
+      photo('motion','露缇停下动作侧耳去听。'),photo('event','那晚的以太列车汽笛听起来特别远。')]}
+  const search=turn=>{
+    const run={...base,turn:{target:'living',script:null,...turn}}
+    return recallFor(run,openingQuery(run),'opening').map(row=>row.id)
+  }
+  assert.deepEqual(search({}),[])
+  assert.deepEqual(search({target:'dining'}),[])
+  assert.deepEqual(search({target:'dining',presentedItemId:item.id}),['/memories/sweet'])
+  assert.deepEqual(search({eventId:'fixed-fog-sea-ferry'}),['/memories/event'])
+  const run={...base,turn:{target:'living',script:null,eventId:'fixed-fog-sea-ferry'}}
+  assert.deepEqual(recallFor(run,openingQuery(run),'opening',[],[{target:'path',id:'/memories/event',mode:'suppress'}]),[])
+})

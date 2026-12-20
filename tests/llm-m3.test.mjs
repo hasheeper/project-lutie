@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as E from '../src/game/engine-v3.ts';
-import { addSatellite, newWeb, reinforce } from '../src/game/concept-graph.ts';
+import { addSatellite } from '../src/game/concept-graph.ts';
+import { playSample } from '../prototype/js/v3-play-samples.js';
 import { parseGame } from '../src/game/save-v3.ts';
 import { createGame } from '../src/browser/store-v3.ts';
 import { createStarWords } from '../prototype/js/star-words.js';
@@ -20,11 +21,11 @@ const choice = {intent:'none', nodeIds:[]};
 const restored = s => parseGame(JSON.stringify(s));
 
 test('only newly grown surviving review satellites receive the requested name', () => {
-  let state = playTo(33);
-  const web = addSatellite(state.run.web,'water',{name:'旧的重温',points:{p:10,k:0,m:0}},'review');
+  let state = playSample('decay-buds').initial;
+  const web = addSatellite(state.run.web,'reflection',{name:'旧的重温',points:{p:10,k:0,m:0}},'review');
   state = {...state,run:{...state.run,web}};
   const oldId = Object.keys(web.satellites).at(-1);
-  const reviewed = E.lingerReview(state,'water');
+  const reviewed = E.lingerReview(state,'reflection');
   const ids = reviewed.run.review.satelliteIds;
   assert.equal(ids.length,1);
   const {satelliteIds,...oldReview} = reviewed.run.review;
@@ -90,12 +91,22 @@ test('late shot is stable from prelude to replay, and lookback requires its loca
   const {compileRoomSceneContext}=await import('../src/llm/context.ts');
   const state=playTo(42);
   const base=E.commitAction(state,{kind:'room',room:'pool'});
-  const prelude={...base,run:{...base.run,turn:{...base.run.turn,target:'office'}}};
-  const scene=E.playScene(E.cacheSceneBrief(prelude,{tone:'静'}),open);
-  assert.match(scene.run.turn.script.id,/^wane-/);
-  assert.deepEqual(sceneLocation(prelude.run.turn,8),{kind:'window'});
-  assert.equal(compileRoomSceneContext(prelude.run).地点,'观察窗');
-  assert.equal(compileRoomSceneContext(prelude.run).原本想去,'错层观察室');
+  const deck=E.commitAction(state,{kind:'room',room:'wetdeck'});
+  const deckScript={...open,id:'wetdeck-42',where:'浅水平台'};
+  const deckScene=E.playScene(E.cacheSceneBrief(deck,{tone:'静'}),deckScript);
+  assert.equal(deckScene.run.turn.script.id,'wetdeck-42');
+  assert.equal(E.canRecallAtWindow(deckScene.run),false);
+  for (const {run} of [deck,deckScene]) {
+    assert.deepEqual(sceneLocation(run.turn,8),{kind:'room',room:'wetdeck'});
+    assert.equal(compileRoomSceneContext(run).地点,'浅水平台');
+    assert.equal(compileRoomSceneContext(run).原本想去,undefined);
+  }
+  const authored=E.playScene(deck);
+  assert.match(authored.run.turn.script.id,/^wane-/);
+  assert.equal(compileRoomSceneContext(authored.run).原本想去,'浅水平台');
+  const scene=E.playScene(E.cacheSceneBrief(base,{tone:'静'}),open);
+  assert.deepEqual(sceneLocation(base.run.turn,8),{kind:'window'});
+  assert.equal(compileRoomSceneContext(base.run).地点,'主水池');
   const response={kind:'close',afterBeat:0,beats:[line],snapshotQuote:line.text,journal:{entry:'听到了。'},settlement:{}};
   const narrated=E.applyChoice(scene,{kind:'custom',text:E.LOOKBACK_INTENT},response);
   assert.equal(narrated.run.caseRecalled,false);
@@ -186,9 +197,8 @@ test('sealing reload skips cached GM, and each of the three default paths preser
 });
 
 function wordChart(storage) {
-  const initial = playTo(33);
-  const web = reinforce(newWeb(),'water');
-  const game = createGame({initial:{...initial,run:{...initial.run,web,inspirationBonus:3,inspiration:3}},storage});
+  const initial = playSample('decay-buds').initial;
+  const game = createGame({initial:{...initial,run:{...initial.run,inspirationBonus:3,inspiration:3}},storage});
   assert.ok(game.setConfig(config));
   const run = () => game.select(s => s.run);
   const gate = {pending:false, action:'retry', calls:[], async recover(...args) {
@@ -199,9 +209,9 @@ function wordChart(storage) {
   const words = createStarWords(game,gate);
   words.attach(notice);
   function review() {
-    game.update(s => E.lingerReview(s,'water'),true);
+    game.update(s => E.lingerReview(s,'reflection'),true);
     const ids=run().review.satelliteIds;
-    words.review('water',ids);
+    words.review('reflection',ids);
     return ids;
   }
   return {game,gate,run,words,notice,review};

@@ -129,14 +129,13 @@ test('external scenes use local protected cameras through replay and place souve
   const solo = E.playScene(E.commitAction(state, {...action, mode:'solo'}), fork);
   assert.deepEqual(E.readGame(solo).scene.location, {kind:'window'});
   {
-    const slice = 38;
-    const run = {...fresh.run, slice, cycle:E.cycleOfV3(slice), seasonBrief:briefOf(slice)};
-    const visit = E.commitAction({...fresh, run}, {kind:'room', room:'office'});
+    const visit = E.commitAction(atSlice(fresh, 35), {kind:'room', room:'office'});
     const actual = E.playScene(visit, fork);
     const authored = E.playScene(visit);
     assert.ok(authored.run.turn.script.id.startsWith('wane-'));
-    assert.equal(actual.run.turn.script.id, authored.run.turn.script.id);
-    assert.deepEqual(E.readGame(actual).scene.location, {kind:'window'});
+    assert.equal(actual.run.turn.script.id, fork.id);
+    assert.deepEqual(E.readGame(actual).scene.location, {kind:'room',room:'office'});
+    assert.deepEqual(E.readGame(authored).scene.location, {kind:'window'});
   }
 });
 
@@ -276,13 +275,13 @@ test('explicit Cycle 07 and 08 growth coexists with decay and lets the player sp
       kind:'promote', satelliteId:sat.id, concept:{name:'新' + sat.name,points:{p:15,k:12,m:3}},
     }));
     const next = roundTrip(E.advanceSlice(spent, {growth:[{...inputs[0],satelliteId:'missing'}, ...inputs], inspirationDelta:4}));
-    assert.equal(owners(next).filter(sat=>sat.status==='promoted').length, 1);
-    assert.deepEqual([next.run.inspirationCarried,next.run.inspirationBonus,next.run.inspiration], [0,5,5]);
+    assert.equal(owners(next).filter(sat=>sat.status==='promoted').length, 0);
+    assert.deepEqual([next.run.inspirationCarried,next.run.inspirationBonus,next.run.inspiration], [0,4,4]);
     assert.deepEqual(next.run.lastDecay, web.run.lastDecay);
-    assert.equal(E.selectAir(next, next.run.air === 'tide' ? 'still' : 'tide').run.inspiration, 5);
+    assert.equal(E.selectAir(next, next.run.air === 'tide' ? 'still' : 'tide').run.inspiration, 4);
   }
   assert.ok(warn.mock.calls.some(call=>call.arguments[1].field==='satellites'));
-  assert.ok(warn.mock.calls.some(call=>call.arguments[1].reason==='season promotion already used'));
+  assert.ok(warn.mock.calls.some(call=>call.arguments[1].reason==='promotion is closed during waning'));
 });
 test('the fast lane can abort whispers and replace a live bridge without changing topology or vitals',async()=>{
   const abort=new AbortController();abort.abort();await assert.rejects(new LocalWhisperProvider().reply('水',{},abort.signal),{name:'AbortError'});
@@ -364,7 +363,7 @@ test('scene briefs survive reloads and online choices preview fixed room and cli
   assert.equal(settled.run.vitals.hyd, paid.run.vitals.hyd);
 });
 
-test('explicit buds can accumulate past two and the first late insight shares its milestone with promotion', () => {
+test('late insight still grants its milestone while satellite promotion is closed', () => {
   let state = waningWithDurableStar(36);
   for (let i = 0; i < 3; i++) {
     const end = after(E.applyChoice(playRoom(state), 0));
@@ -382,9 +381,9 @@ test('explicit buds can accumulate past two and the first late insight shares it
   assert.equal(hatched.run.lastDecay.slice, state.run.slice);
   const candidate = Object.values(hatched.run.web.satellites).find(sat=>sat.source==='emergence' && sat.status==='attached');
   const growth = [{kind:'promote',satelliteId:candidate.id,concept:{name:'迟来的回声',points:{p:12,k:8,m:9}}}];
-  const promoted = roundTrip(E.advanceSlice(hatched,{growth,inspirationDelta:3}));
-  assert.equal(promoted.run.web.satellites[candidate.id].status,'promoted');
-  assert.deepEqual([promoted.run.inspirationCarried,promoted.run.inspirationBonus,promoted.run.inspiration], [0,3,3]);
+  const next = roundTrip(E.advanceSlice(hatched,{growth,inspirationDelta:3}));
+  assert.equal(next.run.web.satellites[candidate.id].status,'attached');
+  assert.deepEqual([next.run.inspirationCarried,next.run.inspirationBonus,next.run.inspiration], [0,3,3]);
 });
 
 test('staged choices persist their positions and charge only once when the journal and settlement are both ready', async () => {

@@ -100,7 +100,7 @@ export function finaleOptions(state) {
     return { intents: awaitingEnding(state) ? intents : [], candidates, ending: run.ending };
 }
 export function validSeal(cores) {
-    return !cores.length || (cores.length === 1 ? cores[0].isMind : cores.length <= 3 && cores.every(core => !core.isMind));
+    return cores.length <= 1 || (cores.length <= 3 && cores.every(core => !core.isMind));
 }
 function selectedCores(state, choice, at) {
     if (!awaitingEnding(state) || !Number.isFinite(at) || at < 0 || !Array.isArray(choice?.nodeIds) ||

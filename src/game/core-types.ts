@@ -67,6 +67,13 @@ export type DecayReport = Readonly<{
   hitNodeIds: readonly Id[]; extinguishedNodeIds: readonly Id[];
   hitSatelliteIds: readonly Id[]; extinguishedSatelliteIds: readonly Id[];
   brokenEdgeIds: readonly Id[]; resetInstinctIds: readonly Id[];
+  protectedId?: Id; blockedId?: Id; automatic?: true;
+}>;
+// Missing on saves that were already in the ten tides before S2.
+export type TidePlan = Readonly<{
+  version: 2; defense: number; learned: number;
+  lastReview?: { slice: number; nodeId: Id };
+  protectedId?: Id; spent?: true;
 }>;
 export type Review = Readonly<{
   slice: number; nodeId: Id; added?: number; satelliteIds?: readonly Id[]; kind: 'block_lethal' | 'repair_body' | 'grow_shield';
@@ -151,6 +158,7 @@ export type UnresolvedLoad = Readonly<{
 }>;
 export type LoadPlan = Readonly<{
   floating: number; digestion: number; stimulus: number; multiplier: number; seasonal: number; reliefCap?: number;
+  capacityScale?: number;
 }>;
 export type SceneTurn = Frozen<Omit<CurrentTurn, 'target' | 'script'> & {
   target: SceneTarget; script: SliceScript | null;
@@ -158,6 +166,7 @@ export type SceneTurn = Frozen<Omit<CurrentTurn, 'target' | 'script'> & {
   voice?: SceneVoice;
   loadPlan?: LoadPlan;
   choicePressure?: number;
+  choiceSatellite?: ChoiceResolution['satellite'];
   interactionSurge?: number;
   choiceAdjustment?: number;
   eventId?: Id;
@@ -251,6 +260,7 @@ export type RunV3 = Frozen<Omit<RunState,
   recognitions?: readonly { templateId: Id; itemId: Id; memoryId: Id; floorId?: Id }[];
   cradle: readonly CradleSlot[];
   research: { eligible: readonly InstrumentId[]; claimed: readonly InstrumentId[] };
+  tides?: TidePlan;
   review: Review | null; lastDecay: DecayReport | null; lastLoopReviewSlice?: number;
   activeEventCue?: EventCue;
   seenIncidentIds?: readonly Id[];

@@ -4,7 +4,7 @@ import { canProposePersona } from '../game/cognitive-tier.ts';
 import { sceneBeats } from '../game/scenes-v3.ts';
 import { compileDirectorContext, sceneRecap } from './context.ts';
 import { guardSceneSettlement, guardSeasonSettlement } from './cognition-guard.ts';
-import { openingQuery, searchHistory } from './recall.ts';
+import { openingQuery, recallFor } from './recall.ts';
 import { runTool } from './gm-tools.ts';
 import { isObject, parseEndingArchiveNote, parseSceneBrief, parseSceneSettle, parseSeasonSettlement, parseToolCalls, runWithFormatRepair } from './parser.ts';
 import { archiveDirection, endingDirection, openingDirection, sceneDirection, seasonDirection, waningDirection, reunionDirection, budDirection } from './prompts.ts';
@@ -55,7 +55,7 @@ export function runSceneOpeningBrief(config:Config,state:GameV3,signal?:AbortSig
   const run = state.run;
   const direction = [openingDirection,run.cycle >= 7 && waningDirection,
     run.turn?.special?.kind === 'bud' && budDirection,run.turn?.special?.kind === 'reunion' && reunionDirection].filter(Boolean).join('\n');
-  return runGmLoop(config,state,direction,briefFormat,{...compileDirectorContext(state),旧事:searchHistory(run,openingQuery(run)).slice(0,2)},parseSceneBrief,signal,progress);
+  return runGmLoop(config,state,direction,briefFormat,{...compileDirectorContext(state),旧事:recallFor(run,openingQuery(run),'opening').slice(0,2)},parseSceneBrief,signal,progress);
 }
 export async function runSceneSettlement(config:Config,state:GameV3,signal?:AbortSignal,progress?:Progress) {
   const turn=state.run.turn!, script=turn.script!, picked=script.beats.at(-1)?.choices?.[turn.choice!];
@@ -66,7 +66,7 @@ export async function runSceneSettlement(config:Config,state:GameV3,signal?:Abor
 }
 export function runEndingOpeningBrief(config: Config, state: GameV3, stage: EndingStageSheet, signal?: AbortSignal, progress?: Progress) {
   return runGmLoop(config,state,openingDirection+'\n'+endingDirection,briefFormat,
-    {...compileDirectorContext(state,{stage}),旧事:searchHistory(state.run,openingQuery(state.run)).slice(0,2)},parseSceneBrief,signal,progress);
+    {...compileDirectorContext(state,{stage}),旧事:recallFor(state.run,openingQuery(state.run),'opening').slice(0,2)},parseSceneBrief,signal,progress);
 }
 export async function runEndingArchiveNote(config: Config, state: GameV3, stage: EndingStageSheet, signal?: AbortSignal, progress?: Progress) {
   const turn = state.run.turn!, script = turn.script!;

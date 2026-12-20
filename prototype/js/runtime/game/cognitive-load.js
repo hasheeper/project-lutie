@@ -3,8 +3,8 @@ import { placeOf } from "./growth.js";
 import { readyLoop, scanLoops } from "./loops.js";
 import { pressBand, readStability, readTexture } from "./readings.js";
 import { clamp } from "./state.js";
-const baseFactor = [0, 1.15, 1.15, 1.05, 1, 1, 1, .75, .55];
-const surgeFactor = [0, 1.35, 1.35, 1.1, 1, 1, 1, 2.1, 2.5];
+const baseFactor = [0, 1.15, 1.15, 1.05, 1, 1, 1, .45, .28];
+const surgeFactor = [0, 1.35, 1.35, 1.1, 1, 1, 1, 1.15, 1];
 function weight(star, metrics) {
     if (star.isInstinctBase)
         return .5;
@@ -24,7 +24,7 @@ function hostWeight(web, host, weights) {
     const [a, b] = edge.ends;
     return ((weights.get(a) ?? 0) + (weights.get(b) ?? 0)) / 2;
 }
-export function basePressure({ web, cycle, unresolvedLoads, vitals }) {
+export function basePressure({ web, cycle, unresolvedLoads, vitals, turn }) {
     const stable = new Set(scanLoops(web).filter(loop => readyLoop(loop, false)).flatMap(loop => loop.nodeIds));
     const weights = new Map();
     let total = unresolvedLoads.reduce((sum, load) => sum + load.weight, 0);
@@ -40,7 +40,11 @@ export function basePressure({ web, cycle, unresolvedLoads, vitals }) {
         if (sat.status === 'attached')
             total += .25 * hostWeight(web, sat.attachment, weights);
     }
-    return Math.min(Math.round(.72 * vitals.pressCap), Math.round(total * baseFactor[cycle]));
+    if (cycle >= 7 && turn?.loadPlan && turn.loadPlan.capacityScale === undefined) {
+        return Math.min(Math.round(.72 * vitals.pressCap), Math.round(total * (cycle === 7 ? .75 : .55)));
+    }
+    const limit = cycle >= 7 ? Math.floor(vitals.pressCap * (cycle === 7 ? .48 : .36)) : Math.round(.72 * vitals.pressCap);
+    return Math.min(limit, Math.round(total * baseFactor[cycle]));
 }
 export const floating = (v) => Math.max(0, v.press - v.basePress);
 export function rebase(run, amount = floating(run.vitals)) {
@@ -117,17 +121,24 @@ export function loadPlan(run, target, outing) {
         const familiar = recognized.some(entry => run.items.some(item => item.id === entry.itemId && item.room === target));
         stimulus = room.stimulus;
         digestion = Math.min(.8, air.digestion * room.digestion + (familiar ? .15 : 0));
+        if (run.cycle >= 7 && (target === 'pool' || target === 'wetdeck'))
+            digestion = Math.max(.15, digestion);
     }
     const seasonal = outing?.mode === 'solo' ? 0 : run.seasonBrief.modifiers.pressDelta ?? 0;
     const reliefCap = gmReliefLimit(run.vitals);
-    return { floating: floating(run.vitals), digestion, stimulus, multiplier, seasonal, ...(reliefCap > 10 && { reliefCap }) };
+    return { floating: floating(run.vitals), digestion, stimulus, multiplier, seasonal,
+        ...(run.cycle >= 7 && { capacityScale: run.vitals.pressCap / 100 }), ...(reliefCap > 10 && { reliefCap }) };
 }
-export function remainingFloating(plan, interaction = 0, adjustment = 0) {
+export function remainingFloating(plan, choicePressure = 0, adjustment = 0, interaction = 0) {
     const maxRelief = plan.reliefCap ?? 10;
     const gm = clamp(adjustment, -maxRelief, 12);
     const old = plan.floating * (1 - plan.digestion);
-    const surge = (plan.stimulus + interaction + Math.max(0, gm)) * plan.multiplier;
-    return Math.max(0, Math.round(old + surge + plan.seasonal + Math.min(0, gm)));
+    // Restored turns without capacityScale keep their original, unscaled entry contract.
+    const c = plan.capacityScale ?? 1;
+    const cognition = plan.capacityScale === undefined ? interaction : interaction * .30;
+    const surge = (plan.stimulus + choicePressure + cognition + Math.max(0, gm)) * plan.multiplier * c;
+    const relief = Math.min(0, gm) * Math.max(.4, c);
+    return Math.max(0, Math.round(old + surge + plan.seasonal * c + relief));
 }
 const concerns = {
     first_solo: ['门外的空荡', 'pulse', 16, '说说离开时去了哪里，陪她认一认归来的脚步。'],

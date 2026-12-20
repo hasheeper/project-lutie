@@ -116,6 +116,10 @@ export function applyGrowth(state, web, place, proposals, quota, source = 'exter
             }
         }
         else if (proposal.kind === 'promote' && !quota.promoted && proposal.concept) {
+            if (state.run.cycle >= 7) {
+                audit('promote', 'promotion is closed during waning');
+                continue;
+            }
             const name = source === 'external' ? nodeWord(proposal.concept.name) : proposal.concept.name;
             if (!name || (isFruitName(name) && !findConcept(web, name))) {
                 audit('promote', 'invalid or reserved name');

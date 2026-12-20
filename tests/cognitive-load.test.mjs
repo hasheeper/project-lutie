@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as E from '../src/game/engine-v3.ts'
-import { basePressure, floating, gmReliefLimit, interactionSurge, loadPlan, rebase } from '../src/game/cognitive-load.ts'
+import { basePressure, floating, gmReliefLimit, interactionSurge, loadPlan, rebase, remainingFloating } from '../src/game/cognitive-load.ts'
 import { addSatellite, connect, lightSeed, liveEdges, liveStars, narrativeLink, reinforce, reserveLink } from '../src/game/concept-graph.ts'
 import { RETURN_EVENT } from '../src/game/event-director.ts'
 import { parseGame } from '../src/game/save-v3.ts'
@@ -306,4 +306,36 @@ test('high-pressure entry unlocks stronger GM relief caps and scales with waning
   const enteredOver = reopen(E.commitAction(over,pool,'narrative'))
   assert.equal(enteredOver.run.turn.loadPlan.reliefCap,22)
   assert.equal(guardSceneSettlement(enteredOver.run,{pressureDelta:-40}).settlement.pressureDelta,-22)
+})
+
+test('waning caps use floor, resize only the floating part once and leave the pre-tide contract intact',()=>{
+  for (const [slice,limit] of [[33,40],[34,33],[35,26],[36,19],[37,12],[38,9]]) {
+    const {run}=at(slice)
+    assert.equal(basePressure({...run,unresolvedLoads:[{weight:200}]}),limit)
+    const tide={...run,air:'tide'}
+    for(const room of ['pool','wetdeck']) assert.equal(loadPlan(tide,room).digestion,.15)
+    const plan={...loadPlan(tide,'wetdeck'),seasonal:2,floating:10}
+    const c=run.vitals.pressCap/100
+    assert.equal(plan.capacityScale,c)
+    assert.equal(plan.multiplier,1.5*(slice<38 ? 1.15 : 1))
+    assert.equal(remainingFloating(plan,4,6,10),Math.round(8.5+(2+4+6+3)*plan.multiplier*c+2*c))
+    assert.equal(remainingFloating(plan,0,-6),Math.round(8.5+2*plan.multiplier*c+2*c-6*Math.max(.4,c)))
+  }
+  const old={floating:10,stimulus:2,multiplier:2.1,digestion:0,seasonal:1}
+  assert.equal(remainingFloating(old,4,-6,10),Math.round(10+16*2.1+1-6))
+  const settled=close(at(32),pool,{})
+  settled.run.vitals=rebase(settled.run,40)
+  const next=advance(settled)
+  assert.equal(floating(next.run.vitals),34)
+  assert.deepEqual(reopen(next).run.vitals,next.run.vitals)
+  assert.equal(loadPlan(next.run,'pool').floating,34)
+})
+
+test('C8 still water and active relief settle maximum floating pressure in two visits',()=>{
+  const {run}=at(38)
+  const plan={...loadPlan({...run,air:'still'},'pool'),seasonal:0,floating:16}
+  const first=remainingFloating(plan,0,-6)
+  const second=remainingFloating({...plan,floating:first},0,-6)
+  assert.deepEqual([first+9,second+9],[14,9])
+  assert.equal(pressBand({press:second+9,pressCap:25}),'calm')
 })

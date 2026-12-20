@@ -9,8 +9,8 @@ import * as game from '../src/game/engine-v3.ts'
 import { birthStar, connect } from '../src/game/concept-graph.ts'
 import { computeCognitiveTier, personaSignals, sceneVoice } from '../src/game/cognitive-tier.ts'
 import { parseGame } from '../src/game/save-v3.ts'
-import { earlyDialogue, personaText } from '../src/llm/persona-tiers.ts'
-import { lutieExamples, roomPrompt } from '../src/llm/prompts.ts'
+import { deepWaning, earlyDialogue, personaText, waningDirection } from '../src/llm/persona-tiers.ts'
+import { roomPrompt } from '../src/llm/prompts.ts'
 import { compileRoomSceneContext, compileWhisperContext } from '../src/llm/context.ts'
 import { requestSceneOpening, requestWhisperReply } from '../src/llm/writer-fast.ts'
 import { guardSeasonSettlement } from '../src/llm/cognition-guard.ts'
@@ -192,7 +192,19 @@ test('Hosted and standalone Writer messages carry one voiceprint, visible anatom
       assert.doesNotMatch(windowSlots[slot] ?? '',/你|我|\{\{subject\}\}/)
     }
     assert.equal(Boolean(windowSlots.waning),cycle>=7)
-    assert.equal(pack.sections.some(section=>section.id==='waning'),cycle>=7)
+    const roomWaning = pack.sections.find(section=>section.id==='waning')?.text ?? ''
+    assert.equal(Boolean(roomWaning),cycle>=7)
+    if (cycle >= 7 && tier <= 1) {
+      assert.equal(roomWaning, deepWaning)
+      assert.equal(windowSlots.waning, deepWaning)
+      assert.ok(!roomWaning.includes(waningDirection))
+    } else if (cycle >= 7) {
+      assert.ok(roomWaning.includes(waningDirection))
+      assert.equal(windowSlots.waning, waningDirection)
+    }
+    for (const line of [...pack.examples.split('\n'), ...(windowSlots.examples ?? '').split('\n')]) {
+      if (line.startsWith('露缇：')) assert.doesNotMatch(line, /这边/)
+    }
     const whisper = writerAssembly('whisper',run,compileWhisperContext(run,'pool','光'),[],'光',null,books)
     checkVoiceprint(whisper.preset.sequence,tier)
     await requestSceneOpening(config,run)
@@ -216,7 +228,7 @@ test('Hosted and standalone Writer messages carry one voiceprint, visible anatom
         assert.equal(count(text,description),Number(cycle<7 && character.personality.performance.baseTiers.includes(tier)))
       }
       for (const line of earlyDialogue.split('\n').filter(Boolean)) {
-        assert.equal(count(text,line.split('：')[1]),Number(tier<2))
+        assert.equal(count(text,line.split('：')[1]),Number(tier<2 && cycle<7))
       }
     }
     for (const text of windows) {
@@ -257,7 +269,7 @@ test('room dialogue stays frozen through restore, while window voice follows the
       assert.ok(text.includes(pack.examples))
       assert.ok(text.includes(pack.description))
       assert.ok(text.includes(assembly.format))
-      assert.ok(!text.includes(lutieExamples))
+      assert.ok(!text.includes('<char_example>'))
     }
     assert.ok(roomPrompt(low.cycle,'',personaText(low)).includes(pack.examples))
     assert.equal(personaText(low,true).description,personaText(young,true).description)
@@ -295,7 +307,8 @@ test('new examples distinguish spoken replies, with a shared second tier and fad
     echoes.add(personaText(late).description)
     const faded={...late,web:game.startNewRun().run.web}
     assert.equal(sceneVoice(faded).archetype,'none')
-    assert.equal(personaText(faded).examples,earlyDialogue)
+    assert.notEqual(personaText(faded).examples,earlyDialogue)
+    assert.ok(dialogue(faded).length > 0)
   }
   assert.equal(second.size,1)
   assert.equal(new Set([...second,...mature]).size,1+archetypes.length)
@@ -335,4 +348,24 @@ test('only a waning second tier keeps the branch echo, including at the window',
     assert.ok(slots(faded).waning && slots(faded,true).waning)
     assert.equal(slots(faded,true).tone,slots(game.startNewRun().run,true).tone)
   }
+})
+
+test('late voice uses surviving learned minds and the opening network, with no crystal bypass',()=>{
+  const {run}=grown()
+  const late={...run,cycle:8,tides:{version:2,defense:40,learned:8}}
+  assert.equal(computeCognitiveTier(late),3)
+  assert.equal(computeCognitiveTier({...late,tides:{...late.tides,learned:9}}),2)
+  assert.equal(computeCognitiveTier({...late,tides:{...late.tides,learned:19}}),1)
+  const {web}=late
+  for (const id of ['b','c']) web.nodes[id].intrinsic={p:25,k:0,m:0}
+  web.satellites={}
+  web.buds=[{status:'crystallized',concept:{name:'晚霞'}}]
+  assert.equal(computeCognitiveTier({...late,cycle:6}),3)
+  assert.equal(computeCognitiveTier({...late,cycle:7}),2)
+  web.nodes.touch.intrinsic={p:0,k:0,m:30}
+  assert.equal(computeCognitiveTier(late),2)
+  for (const id of ['pain','glass','name','b','c']) web.nodes[id].alive=false
+  assert.equal(computeCognitiveTier(late),1)
+  web.nodes.a.alive=false
+  assert.equal(computeCognitiveTier(late),0)
 })

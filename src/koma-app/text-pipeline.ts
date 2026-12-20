@@ -1,9 +1,9 @@
 import type { AssemblyItem, LoreCatalog, Json, ReadingBlock, SequenceNode, WriterAssembly, ZoneState } from '@koma/protocol'
 import { cleanModelText, extractXmlBlocks, parseWhisper, parseWriterTurn } from '../llm/codec.ts'
-import { DEFAULT_WRITER_PRESET, WHISPER_ANTI_CLICHE, boldChoiceGuidance } from '../llm/preset.ts'
+import { DEFAULT_WRITER_PRESET, WHISPER_ANTI_CLICHE, boldChoiceGuidance, buildTwoStepCot } from '../llm/preset.ts'
 import { personaText } from '../llm/persona-tiers.ts'
-import { galgameStyle, expRule, beatFormat, statusGuidance, roomPerspective, whisperPrompt,
-  reviewDirection, budDirection, reunionDirection, waningDirection, endingDirection } from '../llm/prompts.ts'
+import { expRule, beatFormat, statusGuidance, roomPerspective, whisperPrompt, galgameStyle,
+  reviewDirection, budDirection, reunionDirection, endingDirection } from '../llm/prompts.ts'
 import type { RunV3 } from '../game/core-types.ts'
 import { sceneVoice } from '../game/cognitive-tier.ts'
 import { lutiePerformance } from '../game/providers.ts'
@@ -16,22 +16,21 @@ const meaningful=(s:string)=>/[\p{L}\p{N}]/u.test(s)
 const words=(v:unknown):string[]=>Array.isArray(v)?v.filter((s):s is string=>typeof s==='string' && meaningful(s)):[]
 const sentence=(v:unknown)=>typeof v==='string' && meaningful(v)?v.trim():''
 /** The scene marker carries transient direction. Location, age and memories live in the books. */
-function sceneText(fields:Fields) {
+function sceneText(fields:Fields, briefKeys: readonly string[] = ['focus', 'direction', 'tone', 'relatedStars']) {
   const rows:{id:string;title:string;role:'user';text:string}[]=[]
   function add(id:string,title:string,text:string) {if(text) rows.push({id,title,text,role:'user'})}
   add('body','身体读数',words(fields.身体).join(''))
   add('air','舱内工况',sentence(fields.工况))
-  const here=words(fields.身边的东西)
-  const known=words(fields.已认识的信物).filter(name=>!here.some(text=>text.includes(name)))
-  if (known.length) add('known-items','已认识的信物','已认识的信物：'+known.join('、'))
   const brief=fields.起手
   if(brief && typeof brief==='object') {
+    const allowed = new Set(briefKeys)
+    const label:Record<string,string>={focus:'眼前小事',direction:'现场状况',tone:'气氛',relatedStars:'关联印象'}
     const lines=Object.entries(brief).flatMap(([key,value])=>{
-      const label:Record<string,string>={focus:'本轮焦点',direction:'演出方向',tone:'语气',relatedStars:'关联印象'}
+      if (!allowed.has(key)) return []
       const text=sentence(value)||words(value).join('、')
       return label[key] && text ? [label[key]+'：'+text] : []
     })
-    add('brief','导演简报',lines.join('\n'))
+    add('brief','现场起手',lines.join('\n'))
   }
   if(fields.舱外 && sentence(fields.地点)) add('place','当轮地点','此刻身在'+fields.地点+'。')
   if (Array.isArray(fields.留影)) {
@@ -78,8 +77,8 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
 }
 const interactionFormatFor = (boldHint: string) =>
   '阶段：ongoing。' + beatFormat +
-  `末尾附 <choices>[{"label":"4～10字简要意图","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"}]</choices>（2～3 项，紧扣当前话题给出真正不同方向的行动或回应态度——在顺应陪伴与切入推进之外，留出 1 项${boldHint}，遇高压或凝重气氛时随现场收轻；think 为选定该项后露缇思考回应时的情绪底色）。当眼前这件小事告一段落时，在末尾附 <suggest_close>true</suggest_close>。`
-const interactionFormat = interactionFormatFor('按本轮尾锚指定的带活气互动项')
+  `末尾附 <choices>[{"label":"4～10字简要意图","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"}]</choices>（2～3 项，紧扣停笔处，彼此是真正不同的行动或态度，不是同一种顺从换个说法；tendency 只标对露缇心绪的力度：gentle 为放缓安抚，guide 为平常推进、顺着手头的事往下走，bold 为带点刺激或活气；气氛合适时可以有一项是${boldHint}；think 为选定该项后露缇思考回应时的情绪底色）。当眼前这件小事告一段落时，在末尾附 <suggest_close>true</suggest_close>。`
+const interactionFormat = interactionFormatFor('带点活气的回应')
 const whisperCue = '另附一个 <lutie_cue expr="calm" body="peek" glow="steady" water="none" glass="false"/>。'
 export const formats = {
   whisper:'用 1 个 <lutie>放露缇随口说的一小句短轻语</lutie>（简短自然，仅话头确有自然续句时最多拆 2 个 <lutie>；绝不写旁白、舞台动作或替 Yuma 说话）。' + whisperCue,
@@ -92,7 +91,6 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   const layer = (id:string, title:string, text:string):SequenceNode => ({id,title,text,role:'system',kind:'text',placement:relative})
   const marker = (id:Extract<SequenceNode,{kind:'marker'}>['marker'], title:string, role:AssemblyItem['role']='user',
     placement:SequenceNode['placement']=relative):SequenceNode => ({id,title,role,kind:'marker',marker:id,placement})
-  const cotLayer = DEFAULT_WRITER_PRESET.find(p => p.enabled && p.id === 'twoStepCot')
   const persona = personaText(run, mode === 'whisper')
   const personaLayers = persona.sections.map(({id, text}) => layer(
     id === 'cognition' || id === 'voiceprint' ? id : 'persona-' + id,
@@ -116,7 +114,6 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
       ]
   const special = run.turn?.special?.kind
   if (mode !== 'whisper') {
-    if (run.cycle >= 7) voice.push(layer('waning','退潮',waningDirection))
     if (special === 'bud') voice.push(layer('bud','星蕾顿悟',budDirection))
     if (special === 'reunion') voice.push(layer('reunion','晶核重逢',reunionDirection))
     if (run.turn?.finale) voice.push(layer('finale','尾声',endingDirection+'\n'+sentence(context.语气)))
@@ -126,15 +123,16 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   const boldHint = boldChoiceGuidance({ tier: activeVoice.tier, cycle: run.cycle, waning: activeVoice.waning })
   const whisperAnchor = '<depth_anchor>本轮指定 whisper。像平时隔窗随口搭一句短话，1 个 <lutie>…</lutie>、十来字到一小句即可，贴合此刻具体细节直白开口，另附一个 <lutie_cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
   const tailText = mode === 'opening'
-    ? `<depth_anchor>本轮指定 opening。按当下气氛铺开房间画面、起手小动静与露缇的反应，单幕保持 1～2 句轻快短句，整轮幕数随戏的呼吸感灵活展开，演到需要玩家表态的切口时停笔；末尾选项紧扣眼前话题，保留不同态度并留出 1 项${boldHint}。</depth_anchor>`
+    ? `<depth_anchor>本轮指定 opening。按当下气氛铺开房间画面、起手小动静与露缇的反应，单幕保持 1～2 句轻快短句，整轮幕数随戏的呼吸感灵活展开，演到需要玩家表态的切口时停笔；末尾选项紧扣眼前话题，保留不同态度，气氛合适时可有一项是${boldHint}。</depth_anchor>`
     : mode === 'continue'
       ? completedTurns >= 3
-        ? `<depth_anchor>本轮指定 continue。顺着本轮互动方向把眼前这段小戏演透，单幕保持 1～2 句轻快短句（细节拆成多幕交错），整轮幕数与节奏随画面呼吸感灵活伸缩，不必对齐上轮长度；如果眼前这件事已经告一段落，就在末尾附 <suggest_close>true</suggest_close>，还没聊透就继续自然往下走。末尾选项紧扣当前话题，保留不同回应态度并留出 1 项${boldHint}。</depth_anchor>`
-        : `<depth_anchor>本轮指定 continue。顺着本轮互动方向把眼前这段小戏演透，单幕保持 1～2 句轻快短句（细节拆成多幕交错），整轮幕数与节奏随画面呼吸感灵活伸缩，不必对齐上轮长度；末尾选项紧扣当前话题，保留不同回应态度并留出 1 项${boldHint}。</depth_anchor>`
+        ? `<depth_anchor>本轮指定 continue。顺着本轮互动方向把眼前这段小戏演透，单幕保持 1～2 句轻快短句（细节拆成多幕交错），整轮幕数与节奏随画面呼吸感灵活伸缩，不必对齐上轮长度；如果眼前这件事已经告一段落，就在末尾附 <suggest_close>true</suggest_close>，还没聊透就继续自然往下走。末尾选项紧扣当前话题，保留不同回应态度，气氛合适时可有一项是${boldHint}。</depth_anchor>`
+        : `<depth_anchor>本轮指定 continue。顺着本轮互动方向把眼前这段小戏演透，单幕保持 1～2 句轻快短句（细节拆成多幕交错），整轮幕数与节奏随画面呼吸感灵活伸缩，不必对齐上轮长度；末尾选项紧扣当前话题，保留不同回应态度，气氛合适时可有一项是${boldHint}。</depth_anchor>`
       : mode === 'whisper'
         ? whisperAnchor
         : '<depth_anchor>本轮指定 close。紧接上一幕往前收尾离场，只写新的收尾动作与道别余音（跳过已描写过的环境空镜），单幕保持 1～2 句轻快短句；每幕用 <lutie_cue/> 延续露缇的神情，有变化时填写相应属性，末尾只附 <snapshot> 与 <journal>，不出 <choices>。</depth_anchor>'
-  const characterAndScene = sceneText(context)
+  const openingBriefKeys = mode === 'opening' ? ['focus', 'direction', 'tone', 'relatedStars'] : ['focus', 'relatedStars']
+  const characterAndScene = sceneText(context, openingBriefKeys)
   const transient:string[]=[]
   if (brief && special!=='reunion') for (const row of sceneText({起手:brief})) {
     transient.push(sceneDialogueText(run,row.text))
@@ -172,14 +170,18 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   if (foreground.length && special !== 'reunion') slots.gm_notes!.push({
     id:'scene-focus',title:'本场前景',role:'system',text:'本场前景：'+foreground.join('\n'),
   })
-  const sequence:SequenceNode[] = [...voice,marker('output_protocol','演出格式','system'),
+  const sequence:SequenceNode[] = [
+    ...voice,
+    marker('output_protocol','演出格式','system'),
+    ...(mode !== 'whisper' ? [
+      layer('twoStepCot', '两步思维链（法语思考 + 幕前直觉锚点）', buildTwoStepCot(mode === 'close' ? 'close' : 'ongoing')),
+    ] : []),
     marker('world_lore_before','世界书 · 角色设定前'),marker('character_and_scene','角色与现场'),
     marker('world_lore_after','世界书 · 角色设定后'),
     marker('gm_notes','本场场记','user',{kind:'user_suffix'}),
     marker('chat_history','对话历史'),
     {kind:'text',id:'direction',title:'本轮尾锚',text:[...transient,tailText].join('\n'),
       role:'user',placement:{kind:'user_suffix'}},
-    ...(mode !== 'whisper' && cotLayer ? [layer(cotLayer.id, cotLayer.name, cotLayer.content)] : []),
   ]
   const inputLabel = mode === 'continue' || mode === 'close' ? 'Yuma 此刻的言行意图' : '本轮互动方向'
   const currentInput = input ? inputLabel + '：' + input : ''

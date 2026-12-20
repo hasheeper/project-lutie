@@ -5,7 +5,7 @@ import { sceneFocus, scenePlace } from '../game/scenes-v3.ts';
 import { readStar } from '../game/view-v3.ts';
 import { DESTINATIONS, itemTemplate } from '../game/outings.ts';
 import { eventBoundItem } from '../game/event-director.ts';
-import { cycleOfV3 } from '../game/season-v3.ts';
+import { cycleOfV3, elapsedLabel, isRecentSlice } from '../game/season-v3.ts';
 import { isRoom, ROOM_NAMES, ROOMS, type RoomId } from '../game/state.ts';
 import { projectState, memoryBudget, estimateTokens, type StateNode, type StateQuery } from '../hosted/state-vfs.ts';
 import type { LensEntry } from '@koma/protocol';
@@ -212,6 +212,15 @@ function* experiences(run: RunV3, scope: Scope, clean: (text:string)=>string): G
   const quotes = new Set(recent.map(e=>e.quote));
   const history = new Map(run.history.map(entry => [entry.slice, entry]));
   const memories = new Map(run.snapshots.map(memory => [memory.slice, memory]));
+  const emphasized = (target:'path'|'episode', id:string) =>
+    !!scope.lens?.some(l=>l.target === target && l.id === id && l.mode === 'emphasize');
+  // Host episodes carry no slice. Their quote is a performed line of one local snapshot.
+  const sliceOfQuote = new Map<string, number>();
+  for (const entry of run.history) if (entry.quote) sliceOfQuote.set(entry.quote, entry.slice);
+  for (const memory of run.snapshots) {
+    for (const beat of memory.replay?.beats ?? []) if (!sliceOfQuote.has(beat.text)) sliceOfQuote.set(beat.text, memory.slice);
+    sliceOfQuote.set(memory.quote, memory.slice);
+  }
   const promoted = new Map<number, string[]>();
   for (const sat of Object.values(run.web.satellites)) {
     const star = sat.promotedTo && run.web.nodes[sat.promotedTo];
@@ -234,14 +243,16 @@ function* experiences(run: RunV3, scope: Scope, clean: (text:string)=>string): G
         facts.push(outing ? '随 Yuma 提箱去了' + DESTINATIONS[outing.dest] :
           memory?.replay?.where ?? (isRoom(room) ? ROOM_NAMES[room] : '观察窗'));
         const quote = memory?.quote ?? entry?.quote;
-        if (quote && !quotes.has(quote) && !(writer && faded(quote))) facts.push(quote);
+        const verbatim = !writer || isRecentSlice(run.slice,slice) || emphasized('path','/memories/'+(memory?.id ?? slice));
+        if (quote && verbatim && !quotes.has(quote) && !(writer && faded(quote))) facts.push(quote);
       }
       for (const id of new Set([...(entry?.gained ?? []), ...(promoted.get(slice) ?? [])])) {
         const star = run.web.nodes[id];
         if (star?.alive) facts.push('记起了' + star.name);
       }
       if (entry?.lost?.length) facts.push('有些词想不起来了');
-      const text = '第' + cycleOfV3(slice) + '年 · ' + facts.join(' · ');
+      const when = elapsedLabel(run.slice,slice);
+      const text = (writer ? when : '第' + cycleOfV3(slice) + '年（' + when + '）') + ' · ' + facts.join(' · ');
       return {experience:writer ? clean(text) : text};
     };
     yield { path:`/memories/${(memory?.id ?? slice)}`, tier:'persistent', visibility:'masked',
@@ -253,15 +264,19 @@ function* experiences(run: RunV3, scope: Scope, clean: (text:string)=>string): G
   for (const episode of recent) {
     const {digest,quote} = episode;
     const background = scope.lens?.some(l=>l.target === 'episode' && l.id === episode.episodeId && l.mode === 'de_emphasize');
+    const slice = sliceOfQuote.get(quote);
+    const when = slice === undefined ? undefined : elapsedLabel(run.slice,slice);
+    const verbatim = slice === undefined || isRecentSlice(run.slice,slice) || emphasized('episode',episode.episodeId);
     const parts = (background || digest.includes(quote) ? [digest] : [digest,quote]).filter(text=>{
       if (used.has(text)) return false;
       used.add(text);
       return true;
     });
     if (!parts.length) continue;
-    const experience = parts.join(' · ');
+    const experience = [when, ...parts].filter(Boolean).join(' · ');
+    const told = [when, ...parts.filter(text=>verbatim || text !== quote)].filter(Boolean).join(' · ');
     yield { path:`/episodes/${episode.episodeId}`, tier:'persistent', visibility:'masked',
-      read:{1:()=>({experience})}, writer:{1:()=>({experience:clean(experience)})} };
+      read:{1:()=>({experience})}, writer:{1:()=>({experience:clean(told)})} };
   }
 }
 

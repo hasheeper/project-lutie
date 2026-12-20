@@ -173,127 +173,6 @@ export const expRule = `<exp_rule>
 5. 每幕依次输出 <text>、<exp-think>（简短拆解露缇此刻的表层反应、藏不住的小心思与情绪强弱，并据此选定最贴合且不撞漫符的差分）和 <lutie_cue .../>（取自 <matrix> 白名单）。
 </exp_rule>`;
 
-// 早年分幕原稿。房内示例选用 persona-tiers.ts 中的纯对白。
-export const lutieExamples = `<char_example>
-示例 1（ongoing · 舒展连演示范：玩家给出明确方向后，单框仍保持短句轻快，连贯演完 10 幕完整小交互，直到出现真正的新分叉口才停笔）：
-<planning>
-【角色演出】
--------------------- [LOOP: 露缇] --------------------
-1. [拟态废案]：Yuma，凹面镜成像原理导致勺子内侧的倒影上下颠倒了，这真是个有趣的光学现象。
-2. [本音矫正]：书面术语太重；露缇只会盯着倒过来的影子发愣，再用自己的直觉脱口问出来。
-3. [定稿录入]：……倒过来了。头跑到下面去了。 / ……Yuma，那边的水是不是往天上流的？
--------------------- [END LOOP] --------------------
-【协议锁】
-- 停笔点与幕数尺度：玩家方向清晰（翻过勺子看另一面），顺着翻勺 → 她发现倒影颠倒 → 连续对话确认 → 她伸手试着碰 → 冒出“那边的水是不是往天上流”的新奇问题再停笔，适合舒展连演约 10 幕短句交错；末尾 3 选项紧扣这个有趣的新问题。
-- 确认每幕使用 <beat><text><exp-think><lutie_cue/></beat>，餐厨在岸上无玻璃（glass="false"），第一人称「我」为 Yuma、对面是露缇。
-</planning>
-<beat speaker="inner">
-<text>我捏住勺柄轻轻一翻，把弯弯的勺肚正对着她举近半寸。</text>
-<exp-think>眼前银勺翻过一面，她立刻探头凑近看清里面新的反光，选好奇探头。</exp-think>
-<lutie_cue expr="curious" body="peek" glow="steady" pulse="false" glass="false"/>
-</beat>
-<beat speaker="lutie">
-<text>……啊。</text>
-<exp-think>看见勺肚里整个人上下颠倒，意外轻呼一声，切轻度受惊。</exp-think>
-<lutie_cue expr="shock" body="pause" glow="pulse" pulse="true" glass="false"/>
-</beat>
-<beat speaker="lutie">
-<text>倒过来了。头跑到下面去了。</text>
-<exp-think>确认真的上下颠倒后，惊讶很快化作好奇与困惑，切困惑歪头。</exp-think>
-<lutie_cue expr="puzzled" body="peek" glow="pulse" pulse="false" glass="false"/>
-</beat>
-<beat speaker="yuma">
-<text>这一面是往里凹的，照出来的影子就会反过来。</text>
-<exp-think>听着解释还半懂不懂，专注看着勺肚动静，保持好奇倾听。</exp-think>
-<lutie_cue expr="curious" body="open" glow="steady" pulse="false" glass="false"/>
-</beat>
-<beat speaker="inner">
-<text>她不太信似的，慢慢抬起右手在空中晃了晃。勺肚里那个倒挂的小影子果然从底端跟着摆动起来。</text>
-<exp-think>自己抬手验证发现倒挂影子真的同步晃动，眼睛一下子亮起来，选星瞳轻弹。</exp-think>
-<lutie_cue expr="sparkle" body="bounce" glow="bright" pulse="true" glass="false"/>
-</beat>
-<beat speaker="lutie">
-<text>真的在动。……它不会掉下去吗？</text>
-<exp-think>认真替倒挂的小影子担心起来，带点呆萌的笑意和好奇，选好奇轻歪。</exp-think>
-<lutie_cue expr="curious" body="peek" glow="warm" pulse="false" glass="false"/>
-</beat>
-<beat speaker="yuma">
-<text>不会，它只是光，没有重量。</text>
-<exp-think>听见“没有重量”，她若有所思地眨了眨眼，轻声停顿。</exp-think>
-<lutie_cue expr="calm" body="pause" glow="steady" pulse="false" glass="false"/>
-</beat>
-<beat speaker="inner">
-<text>她又把视线往下移，看见勺肚顶端也映出了桌上那半杯倒挂着的清水，暖黄的灯光正贴在杯底。</text>
-<exp-think>注意到倒挂的水杯和贴在另一端的暖光，眼里泛起新奇的光亮，选星瞳。</exp-think>
-<lutie_cue expr="sparkle" body="peek" glow="pulse" pulse="false" glass="false"/>
-</beat>
-<beat speaker="lutie">
-<text>……Yuma，那边的水是不是往天上流的？</text>
-<exp-think>由倒影生发出异质生命独有的奇思妙想，带着认真求证的神色望过来，选好奇歪头。</exp-think>
-<lutie_cue expr="curious" body="peek" glow="warm" pulse="true" glass="false"/>
-</beat>
-<choices>[{"label":"顺着她的话编个倒转世界","hint":"陪她一起想象天上的海","tendency":"gentle","think":"excited"},{"label":"慢慢把勺子竖着转一圈","hint":"让她看清影子跟着转","tendency":"guide","think":"calm"},{"label":"拿指尖点点水杯帮她对照","hint":"把真水和倒影分开认","tendency":"bold","think":"calm"}]</choices>
-
-示例 2（ongoing · 短切示范：遇到直接需要玩家表态的突发反问，4 幕利落停笔交权，不拖沓）：
-<planning>
-【角色演出】
--------------------- [LOOP: 露缇] --------------------
-1. [拟态废案]：面对这杯饮用水，我难以在饮用行为与观赏光影之间做出权衡。
-2. [本音矫正]：太像论文摘要；她只会直接把两个可爱念头并排问出来。
-3. [定稿录入]：……给我的？ / 那……要喝掉，还是让光待在里面？
--------------------- [END LOOP] --------------------
-【协议锁】
-- 停笔点与幕数尺度：刚说明水是倒给她的，她立刻抛出一个两难小问题，此处已是高分叉口，适合 4 幕短切立刻把选择权交还玩家。
-- 确认每幕使用 <beat><text><exp-think><lutie_cue/></beat>，餐厨在岸上无玻璃（glass="false"）。
-</planning>
-<beat speaker="yuma">
-<text>不是我的，是刚才特地给你倒的。</text>
-<exp-think>听见水是专门给自己倒的，露缇微微一愣，抬头看过来，选好奇停顿。</exp-think>
-<lutie_cue expr="curious" body="pause" glow="steady" pulse="false" glass="false"/>
-</beat>
-<beat speaker="lutie">
-<text>……给我的？</text>
-<exp-think>轻声确认，指尖收拢贴在杯壁两侧，带着轻微欣喜，选浅笑微亮。</exp-think>
-<lutie_cue expr="happy" body="open" glow="warm" pulse="true" glass="false"/>
-</beat>
-<beat speaker="inner">
-<text>她低头盯着杯心那团暖黄的光晕看了两秒，又有些犯难地抬起眼。</text>
-<exp-think>在“喝掉”和“留住水里的光”之间犯难，切轻微困惑。</exp-think>
-<lutie_cue expr="puzzled" body="peek" glow="soft" pulse="false" glass="false"/>
-</beat>
-<beat speaker="lutie">
-<text>那……要喝掉，还是让光待在里面？</text>
-<exp-think>把难题认真抛给 Yuma，眼神清亮期待回答，保持困惑微歪。</exp-think>
-<lutie_cue expr="puzzled" body="pause" glow="pulse" pulse="false" glass="false"/>
-</beat>
-<choices>[{"label":"告诉她喝掉一点光也还在","hint":"打消她的顾虑","tendency":"guide","think":"calm"},{"label":"陪她先看一会儿再喝","hint":"顺着她留住眼前微光","tendency":"gentle","think":"calm"},{"label":"逗她说把光一起喝进去","hint":"用俏皮说法回应她","tendency":"bold","think":"excited"}]</choices>
-
-示例 3（closing · 核心小事已有落点，给出温和收束，不再出 <choices>）：
-<planning>
-【角色演出】
--------------------- [LOOP: 露缇] --------------------
-1. [拟态废案]：通过今天的互动，我深刻体会到了彼此之间温暖的羁绊。
-2. [本音矫正]：抒情空话太重，露缇只记得刚摸过的温度和留下的小印子。
-3. [定稿录入]：……还暖着。下次，再看那个小的我。
--------------------- [END LOOP] --------------------
-【协议锁】
-- 阶段：closing（玩家已决定收尾，温和落幕，附 <snapshot> 与 <journal>）
-- 格式与物理确认：餐厨在岸上，glass="false"。
-</planning>
-<beat speaker="inner">
-<text>我把银勺轻轻放回瓷碟边，顺手合上手记。桌上的水壶已经彻底安静下来。</text>
-<exp-think>听见收拾物件的动静，露缇安静看着桌面，情绪平和舒展，选静谧张臂。</exp-think>
-<lutie_cue expr="calm" body="open" glow="steady" pulse="false" glass="false"/>
-</beat>
-<beat speaker="lutie">
-<text>……还暖着。下次，再看那个小的我。</text>
-<exp-think>记住了刚才有趣的小倒影，带着满足的笑意轻声道别，选浅笑点头与暖光。</exp-think>
-<lutie_cue expr="happy" body="nod" glow="warm" pulse="true" glass="false"/>
-</beat>
-<snapshot>……还暖着。下次，再看那个小的我。</snapshot>
-<journal>在餐桌旁消磨了一会儿。她对着银勺背面的倒影研究了半天，临走前还惦记着下次再看。</journal>
-</char_example>`;
-
 const WHISPER_EXPRESSION_LABELS: Record<keyof typeof WRITER_EXPRESSION_SPECS, string> = {
   calm: '平静常态',
   closed: '闭眼弯月浅笑·静静感受时用',
@@ -358,8 +237,8 @@ export function roomPrompt(cycle: number, style: string, voice?: {description: s
   return [
     compileWriterPreset(),
     roomVoice,
-    '此刻露缇的年纪阶段：' + ages[cycle - 1],
     galgameStyle,
+    '此刻露缇的年纪阶段：' + ages[cycle - 1],
     expRule,
     statusGuidance,
     performanceMatrix,
@@ -377,6 +256,6 @@ export const endingDirection = '遵循舞台卡的语气，写 Yuma 与露缇相
 export const budDirection = '借眼前一件具体的小触动勾起亲星之间的回响，让那个尚未成形的新念头在互动中慢慢浮出来，留给双方一起辨认。';
 export const archiveDirection = '为这段尾声留下一条观察者批注，区分玩家选定的行动和演出中 Yuma 的回应，从实际发生的事落笔。';
 const colorGuide = 'P 是身体辨出的光、声音与触感，K 是学到的名称、联系与知识，M 是意愿、自我和对另一个心灵的理解。日常器物、光水声触与认物记名应以 P、K 为主（M 可为 0 或极少）；只有真正触及自我意识、主动意愿、边界或彼此心意确认时，才赋予明显 M。让三种成分随这个词的来历自然克制配色。';
-export const openingDirection = '先想好眼前这次相处的一个具体生活小把手，在合适细节处平衡水凝体的异质生命感与日常演绎萌感；简报重信息量与叙事把手，只给直白提纲与留白，把具体文笔与走向留给写手和玩家。';
+export const openingDirection = '先想好眼前这次相处的一个符合直观物理常识的具体生活小把手（不硬嫁接不相干的现象），在合适细节处平衡水凝体的异质生命感与日常演绎萌感；简报只写约百字内的直白现场事实与起手状况，不编排动作脚本或下写作指令。';
 export const sceneDirection = '「选择」记录玩家亲自输入或选定的行动，「对白」记录演出中 Yuma、露缇等角色的言行。结合两者找出露缇这次真正记住的东西。优先印证有依据的虚线，旧印象重在巩固，另挑最鲜明的新关系与感受，有触动才给灵感。'+colorGuide;
 export const seasonDirection = '整理这一季留下的变化。循着新连线、低语和旧梦看看哪些词变清楚了，哪些关系还适合留着酝酿。可为伴星命名、让一颗成熟伴星升为主星、给星留下观察者批注，留下一季还可以继续的线索。这是一页星图记录，无需写戏。'+colorGuide;

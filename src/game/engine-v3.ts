@@ -7,8 +7,8 @@ import { addSatellite, connect, findConcept, lightSeed, liveStar, liveStars, new
 import type { Action, ChoicePick, ChoiceResolution, EndingStageSheet, FinaleChoice, ProactiveGreetSlots, SceneBrief, SceneEpisode, SceneResponse, SceneSettlement, SceneTurn, Frozen, GameV3, SeasonSettlement, GrowthProposal, Id, LoopContext, LoopVerdict, NurseryConfig, Place, Profile, RunV3, WebV3 } from './core-types.ts';
 import { matchesEndingReservation, endingLocation, finishEndingScene, previewEnding, validEndingBeats } from './endings.ts';
 import { airCue, eventById, itemEventCue, recognizableSceneItem, RETURN_EVENT, recordConsumedEvent, resolveRoomEvent, rollSliceCue } from './event-director.ts';
-import { simulateDecay } from './decay-v3.ts';
-import { applyGrowth, auditSettlement, eventPoints, localGrowth, placeOf, promoteCatalyst, resolveLive, seedCompanion, settlementGrowth } from './growth.ts';
+import { settleTide, startTides } from './decay-v3.ts';
+import { applyGrowth, auditSettlement, eventPoints, localGrowth, validSatelliteProposal, placeOf, promoteCatalyst, resolveLive, seedCompanion, settlementGrowth } from './growth.ts';
 import { addBud, canListen, crystallizeBud, eligibleLoops, isEmergenceCatalyzed, localLoopVerdicts, reviewLoops } from './loops.ts';
 import { offerFruit } from './fruits.ts';
 import { drawOutingItem, itemTemplate, placement, type Destination } from './outings.ts';
@@ -209,7 +209,7 @@ export function playScene(state: GameV3, customScript?: Frozen<SliceScript>, sce
   if (run.phase !== 'prelude' || !run.turn) return state;
   if ((customScript && !validScript(customScript)) || (sceneBrief !== undefined && !validSceneBrief(sceneBrief))) return state;
   let script;
-  if (customScript && (sceneBrief || run.turn.sceneBrief) && run.cycle < 7 && run.turn.target in ROOMS &&
+  if (customScript && run.turn.target in ROOMS &&
       !run.turn.special && !/^(?:wane-|outing-.+-carry$)/.test(customScript.id)) {
     // Ordinary online scenes interpret the room's items as sensory cues.
     script = { ...structuredClone(customScript), outingItem: undefined };
@@ -318,7 +318,7 @@ export const LOOKBACK_INTENT = '在池边提箱回望';
 export function canRecallAtWindow(run: RunV3) {
   const turn = run.turn;
   return run.slice === 42 && !run.caseRecalled && run.phase === 'theatre' && !!turn?.externalScript &&
-    !!turn.sceneBrief && !turn.finale && turn.target !== 'outing' && turn.choice === null &&
+    !!turn.sceneBrief && !turn.finale && sceneLocation(turn, run.cycle).kind === 'window' && turn.choice === null &&
     turn.beat === (turn.script?.beats.length ?? 0) - 1;
 }
 
@@ -376,11 +376,11 @@ export function applyChoice(state: GameV3, pick: ChoicePick, resolution?: Choice
       press:fixed.press, effects:fixed.effects ?? [], then:resolution.then, snapshotQuote:resolution.snapshotQuote };
     const choices = [...options]; choices[index] = choice;
     const beats = script.beats.map((beat,i) => i === script.beats.length - 1 ? {...beat,choices} : beat);
-    script = { ...script, id:externalSceneId(local.id, script.id),
+    script = { ...script,
       beats, close:resolution.close, journal:resolution.journal,
       outingItem:turn.outing && local.outingItem ? resolvedItem(local.outingItem,resolution.outingItem,run.items) : undefined };
     extra = resolution.pressureDelta ?? 0;
-    if (resolution.satellite) {
+    if (resolution.satellite && !run.tides) {
       next = withWeb(next,applyGrowth(state,run.web,selectedPlace(run),[{...resolution.satellite,kind:'add_satellite'}],quota));
     }
   } else if (turn.externalScript || !choice.then || !choice.effects || !choice.snapshotQuote || !script.close || !script.journal) return state;
@@ -392,6 +392,7 @@ export function applyChoice(state: GameV3, pick: ChoicePick, resolution?: Choice
   return updateRun(next, { turn: { ...turn, script, choice:index, beat:script.beats.length,
     ...(turn.loadPlan && { choicePressure: press ?? 0, choiceAdjustment: extra, interactionSurge: surge }),
     decisions: [{ afterBeat:script.beats.length - 1, index, label:choice.label, ...(custom ? { custom:true as const } : {}) }],
+    ...(run.tides && resolution && validSatelliteProposal(resolution.satellite) && { choiceSatellite: resolution.satellite }),
     ...(resolution ? { growthQuota:quota } : {}), ...(resonance ? { resonance } : {}) } });
 }
 
@@ -475,6 +476,7 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
   }
   let web = next.run.web;
 
+  if (turn.choiceSatellite) web = applyGrowth(state, web, place, [{ ...turn.choiceSatellite, kind: 'add_satellite' }], quota);
   if (settlement) web = applyGrowth(state, web, place, settlementGrowth(settlement), quota);
   const addedBeforeAuthored = quota.added;
 
@@ -555,9 +557,9 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
   if (run.cycle < 7) {
     web = offerFruit({ ...next.run, web }, place);
   } else if (run.lastDecay?.slice !== run.slice) {
-    const result = simulateDecay(web, run.slice, run.review);
+    const result = settleTide(state, web);
     web = result.web;
-    next = updateRun(next, { lastDecay: result.report });
+    next = updateRun(next, { lastDecay: result.report, ...(result.tides && { tides: result.tides }) });
     if (run.cycle === 7) next = recordResearch(next, 'cycle_7_decay');
   }
 
@@ -578,7 +580,7 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
     if (next.run.lastDecay?.slice === run.slice && next.run.lastDecay.extinguishedNodeIds.length && !run.history.some(h => h.lost?.length)) {
       next = { ...next, run: addConcern(next.run, concern('life_shock', run.slice)) };
     }
-    const amount = remainingFloating(turn.loadPlan, surge + (turn.choicePressure ?? 0), settlement?.pressureDelta ?? turn.choiceAdjustment);
+    const amount = remainingFloating(turn.loadPlan, turn.choicePressure, settlement?.pressureDelta ?? turn.choiceAdjustment, surge);
     const vitals = rebase(next.run, 0);
     next = changeVitals(updateRun(next, { vitals }), { press: amount });
     web = next.run.web;
@@ -610,7 +612,7 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
     ...(settlement?.promises?.length && {promises:settlePromises(run,replay,settlement.promises).rows}),
     inspirationBonus: bonus, inspiration: Math.max(0, inspirationSupply({ ...run, inspirationBonus: bonus }) - run.inspirationSpent),
     companionship: clampCompanionship(companionshipOf(next.run) + companionshipGain),
-    phase: 'settle', activeEventCue: undefined, turn:{...turn, ...(episodes && {settlement}), ...(resonance && {resonance}), growthQuota:quota}, snapshots: [...run.snapshots, { ...memory, location: sceneLocation(turn), replay }],
+    phase: 'settle', activeEventCue: undefined, turn:{...turn, ...(episodes && {settlement}), ...(resonance && {resonance}), growthQuota:quota}, snapshots: [...run.snapshots, { ...memory, location: sceneLocation(turn, run.cycle), replay }],
     history: [...run.history, { ...memory, ...(turn.presentedItemId !== undefined && {presentedItemId:turn.presentedItemId}), choice: choice.label, gained, lost, changes,
       ...(item ? { itemId: item.id } : {}) }],
   });
@@ -858,13 +860,16 @@ export function advanceSlice(state: GameV3, input?: readonly LoopVerdict[] | Sea
   const cap = capOf(slice);
   const cycle = cycleOfV3(slice);
   const resized = { ...next.run.vitals, hydCap: cap, pressCap: cap };
-  const vitals = applyVitalDelta(rebase({ ...next.run, vitals: resized, cycle }), {});
+  const prior = next.run.vitals;
+  const carried = cap < prior.pressCap ? Math.round(floating(prior) * cap / prior.pressCap) : floating(prior);
+  const vitals = applyVitalDelta(rebase({ ...next.run, vitals: resized, cycle, turn: null }, carried), {});
   const earnedPromotionBonus = !firstInsightSettled(run) && promotedBetween(run.web, next.run.web);
   const delta = settlement?.inspirationDelta ?? 0;
   if (!validInspirationDelta(delta)) auditSettlement('inspirationDelta', 'invalid inspiration amount');
   const supply = { cycle, air: run.air, inspirationCarried: carryForward(run),
     inspirationBonus: Number(earnedPromotionBonus) + (validInspirationDelta(delta) ? delta : 0) };
   return withSliceCue(updateRun(next, { slice, ...supply, phase: 'brief', turn: null, review: null, vitals,
+    ...(slice === 33 && { tides: startTides(next.run.web) }),
     companionship: clampCompanionship(Math.round(companionshipOf(next.run) * 0.65 + 10)),
     ...(run.whispersThisSlice ? {whispersThisSlice:[]} : {}),
     seasonBrief: briefOf(slice), inspiration: inspirationSupply(supply), inspirationSpent: 0 }));

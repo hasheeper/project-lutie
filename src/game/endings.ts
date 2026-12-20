@@ -109,7 +109,7 @@ export function finaleOptions(state: GameV3) {
 }
 
 export function validSeal(cores: readonly { isMind: boolean }[]) {
-  return !cores.length || (cores.length === 1 ? cores[0].isMind : cores.length <= 3 && cores.every(core => !core.isMind));
+  return cores.length <= 1 || (cores.length <= 3 && cores.every(core => !core.isMind));
 }
 
 function selectedCores(state: GameV3, choice: FinaleChoice, at: number) {

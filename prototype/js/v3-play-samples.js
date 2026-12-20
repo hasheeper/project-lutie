@@ -2,6 +2,8 @@
 import * as E from './runtime/game/engine-v3.js';
 import { addSatellite, connect, reinforce, playerLink, semanticKey } from './runtime/game/concept-graph.js';
 
+import { startTides } from './runtime/game/decay-v3.js';
+
 const pool = {kind:'room', room:'pool'};
 const play = (state, action=pool) => E.playScene(E.commitAction(state,action));
 const close = state => E.enterWebStep(E.settleSlice(E.applyChoice(state,0),[]));
@@ -124,7 +126,12 @@ export function playSample(scenario) {
     const proposal={kind:'promote',satelliteId:sat.id,concept:{name:edge?'隔水相望':'掌心余温',points:{p:12,k:9,m:13}}};
     return {initial:s, settle:s=>E.settleSlice(s,[proposal]), promotion:true};
   }
-  if (scenario==='decay-buds') return {initial:withWeb(atSlice(33),twoLoops(false).run.web),tab:'web'};
+  if (scenario==='decay-buds') {
+    // Reflection must survive the forecast for the Fast lane to name new shields.
+    const web=reinforce(twoLoops(false).run.web,'reflection',3);
+    const initial=withWeb(atSlice(33),web);
+    return {initial:{...initial,run:{...initial.run,tides:startTides(web)}},tab:'web'};
+  }
   if (scenario==='decay' || scenario==='instinct') {
     // A small surviving colony at a real late-season boundary.
     let s=atSlice(scenario==='instinct' ? 42 : 37), web=E.startNewRun().run.web;

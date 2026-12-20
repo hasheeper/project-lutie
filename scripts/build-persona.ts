@@ -48,7 +48,10 @@ export function buildPersona() {
     .filter(entry => entry.slot === 'world_lore_after' && entry.activation === 'constant' && !entry.sourceField)
     .map(entry => entry.body)
   save('persona', { writer, template })
-  save('habitat', { ages, after })
+  const places = Object.fromEntries(book.entries.flatMap(entry =>
+    book.enabled !== false && entry.activation === 'conditional' && entry.match?.place && Object.keys(entry.match).length === 1
+      ? [[entry.match.place, entry.body]] : []))
+  save('habitat', { ages, after, places })
 }
 
 if (import.meta.main) buildPersona()

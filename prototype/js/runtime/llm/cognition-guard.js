@@ -142,6 +142,8 @@ function guard(run, raw, game, scene) {
     });
     if (game)
         list('promote', v => {
+            if (run.cycle >= 7)
+                return '退潮期伴星不再升职';
             if (!isObject(v) || quota.promoted)
                 return false;
             const sat = satellite(web, v.satellite, v.host);

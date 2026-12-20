@@ -37,6 +37,7 @@ import { installMusicGel } from './music-gel.js';
 import { archiveShelves } from './archive-shelves.js';
 import { installWhisper } from './whisper.js';
 import { installSeason } from './season.js';
+import { tideGain } from './settlement-record.js';
 import { notices } from './feedback-notes.js';
 import { cameraKey, cameraPlace, placeNames, sceneArt } from './scene-backgrounds.js';
 import { formatBeatText, replayBeats } from './memory-record.js';
@@ -98,7 +99,7 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
   function preparePrelude(state) {
     if (!preparedScenes.has(state)) {
       const next = E.playScene(state);
-      const room = cameraKey(sceneLocation(next.run.turn));
+      const room = cameraKey(sceneLocation(next.run.turn, next.run.cycle));
       preparedScenes.set(state, { next, room, load: L.Shore.prepare(room),
         commit: current => current === state ? next : E.playScene(current) });
     }
@@ -254,7 +255,8 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
       if (!receipt || epoch!==game.sessionEpoch || getRun().review?.nodeId!==id) return;
     } else if (game.update(s => E.lingerReview(s,id), online) === before) return;
     L.Web.showReview(id);
-    L.Feedback.banner('web','shield','驻留温习 · '+nodeName(id));
+    const guarded = game.get().decay?.protectedId === id;
+    L.Feedback.banner('web','shield',(guarded ? '已蓄一次保护 · ' : '驻留温习 · ')+nodeName(id));
     if (online) words.review(id,getRun().review?.satelliteIds);
   }
   async function reunite(id) {
@@ -288,7 +290,13 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     if(!entry || entry.slice!==run.slice) return result;
     function add(title,icon,names) {if(names.length) result.push({title,icon,names});}
     add('星辰点亮','cognition',entry.gained.map(nodeName));
-    add('星辰熄灭','cognition',entry.lost.map(nodeName));
+    const tide = tideGain(run, game.get());
+    if (tide) result.push(tide);
+    else add('星辰熄灭','cognition',entry.lost.map(nodeName));
+    const report = run.lastDecay;
+    if (report?.slice === run.slice && report.automatic && tide?.hasLoss) {
+      add('保护已用', 'shield', [nodeName(report.blockedId)]);
+    }
     const born=seasonEvents.filter(e=>e.type==='graph_changed').flatMap(e=>e.bornSatelliteIds);
     add('伴星凝结','satellites',game.get().satellites.filter(s=>born.includes(s.id)&&s.status==='attached').map(s=>s.name));
     if(entry.itemId) add('带回','archive',run.items.filter(i=>i.id===entry.itemId).map(i=>i.name));

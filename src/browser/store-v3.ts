@@ -35,12 +35,12 @@ function savePhase(run: RunV3) {
 }
 export function metadata(state: GameV3, mode: Config['mode']) {
   const { run } = state;
-  const turn = run.phase === 'prelude' ? playScene(state).run.turn : run.turn;
+  const turn = run.phase === 'prelude' && mode === 'offline' ? playScene(state).run.turn : run.turn;
   const stage = run.ending?.stage ?? endingSheet(state);
-  const shot = turn ? sceneLocation(turn) : stage && endingLocation(stage);
+  const shot = turn ? sceneLocation(turn, run.cycle) : stage && endingLocation(stage);
   const locationKey = shot?.kind === 'room' ? shot.room : shot?.kind === 'outing' ? shot.dest : 'pool';
   const placeLabel = shot?.kind === 'room' ? ROOM_NAMES[shot.room] : shot?.kind === 'outing' ? DESTINATIONS[shot.dest]
-    : scenePlace(run) === 'pool' ? ROOM_NAMES.pool : '观察窗';
+    : scenePlace({ ...run, turn }) === 'pool' ? ROOM_NAMES.pool : '观察窗';
   const script = turn?.script;
   const choice = sceneSelection(script, turn?.choice);
   const line = run.phase === 'theatre' && script && turn ? sceneBeats(script,choice)[turn.beat]?.text.trim() : '';

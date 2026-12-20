@@ -1,23 +1,23 @@
 import { sceneVoice } from "../game/cognitive-tier.js";
-import { hasObservationGlass } from "../game/scenes-v3.js";
+import { hasObservationGlass, scenePlace } from "../game/scenes-v3.js";
 import { scenePerformance, writerText, compileEndingContext, compileWhisperContext, compileWordContext, compileRoomSceneContext } from "./context.js";
 import { parseReviewWord, parseWriterTurn, parseWhisper, runWithFormatRepair, WATERS, WHISPER_GLOWS } from "./parser.js";
 import { buildOpeningAnchor, buildTurnAnchor } from "./preset.js";
-import { beatFormat, performanceMatrix, budDirection, endingDirection, reunionDirection, waningDirection, reviewDirection, whisperPrompt, roomPrompt } from "./prompts.js";
+import { beatFormat, performanceMatrix, budDirection, endingDirection, reunionDirection, reviewDirection, whisperPrompt, roomPrompt } from "./prompts.js";
 import { personaText } from "./persona-tiers.js";
 import habitat from './habitat.generated.json' with { type: 'json' };
 import { requestModel } from "./providers.js";
 import { queryHint, verification, verificationInstruction, writerQuestion } from "../hosted/state-vfs.js";
-import { openingQuery, searchHistory } from "./recall.js";
-async function localDraft(config, run, input, system, messages, role, signal) {
+import { openingQuery, recallFor, searchHistory } from "./recall.js";
+async function localDraft(config, run, input, cue, system, messages, role, signal) {
     const mode = role === 'fast' ? 'direct' : 'planning';
     const attach = (rows, hint) => {
         const last = messages.at(-1);
-        const data = rows.length ? '此刻勾起的旧事（资料）\n' + rows.map(row => row.text).join('\n') : '';
+        const data = rows.length ? '与此刻相连的旧事（备查）\n' + rows.map(row => row.text).join('\n') : '';
         return { ...last, content: [last.content, data, hint].filter(Boolean).join('\n\n') };
     };
     const request = (last) => ({ system, messages: [...messages.slice(0, -1), last] });
-    const view = request(attach(searchHistory(run, input).slice(0, 2), queryHint(mode)));
+    const view = request(attach(recallFor(run, input, cue).slice(0, 2), queryHint(mode)));
     const first = await requestModel(config, role, view, signal);
     const question = writerQuestion(first.raw, mode);
     if (!question)
@@ -41,7 +41,7 @@ export async function requestWhisperReply(config, run, place, input, signal) {
     const whisperFormat = '<lutie>只放露缇说的话</lutie>。' + whisperCue;
     const system = [whisperPrompt(run.cycle, config.stylePrompt, true, run.turn?.voice ?? sceneVoice(run)), persona.description,
         ...habitat.after.map(note => writerText(run, note)), whisperFormat].join('\n\n');
-    const initial = await localDraft(config, run, input, system, [{ role: 'user', content: JSON.stringify({ 此刻: context, Yuma: input }) }], 'fast', signal);
+    const initial = await localDraft(config, run, input, 'free', system, [{ role: 'user', content: JSON.stringify({ 此刻: context, Yuma: input }) }], 'fast', signal);
     const { value: reply, diagnostic } = await runWithFormatRepair(config, initial, parseWhisper, whisperFormat, signal);
     return { reply, diagnostic };
 }
@@ -53,7 +53,7 @@ export async function requestReviewWord(config, run, nodeId, signal) {
     }, signal);
     return runWithFormatRepair(config, initial, parseReviewWord, format, signal);
 }
-const sceneFormat = beatFormat + '互动时最后附 <choices>[{"label":"回应","hint":"提示","tendency":"gentle|guide|bold"}]</choices>。';
+const sceneFormat = beatFormat + '互动时最后附 <choices>[{"label":"回应","hint":"提示","tendency":"gentle|guide|bold"}]</choices>（tendency 只标对露缇心绪的力度：gentle 放缓安抚、guide 平常推进、bold 带点刺激或活气）。';
 export function serializeBeatsXml(beats, visible = (s) => s) {
     const blocks = beats.map(beat => {
         const glass = typeof beat.glassTouch === 'object' ? beat.glassTouch.active : beat.glassTouch;
@@ -81,7 +81,10 @@ export function serializeBeatsXml(beats, visible = (s) => s) {
 }
 function direction(config, run, stage) {
     const special = run.turn?.special?.kind;
-    return [roomPrompt(run.cycle, config.stylePrompt, personaText(run)).replace(performanceMatrix, scenePerformance(run)), run.cycle >= 7 && waningDirection,
+    const place = scenePlace(run);
+    const setting = !stage && Object.hasOwn(habitat.places, place) && habitat.places[place];
+    return [roomPrompt(run.cycle, config.stylePrompt, personaText(run)).replace(performanceMatrix, scenePerformance(run)),
+        setting && writerText(run, setting),
         special === 'bud' && budDirection, special === 'reunion' && reunionDirection, stage && endingDirection,
         stage && writerText(run, stage.toneGuardrail),
         ...habitat.after.map(note => writerText(run, note))].filter(Boolean).join('\n\n');
@@ -89,25 +92,25 @@ function direction(config, run, stage) {
 async function opening(config, run, system, context, id, where, anchor, signal, allowGlass = true) {
     const format = sceneFormat + ' 开场必须留下选项。';
     const user = JSON.stringify(context) + '\n\n' + anchor;
-    const initial = await localDraft(config, run, openingQuery(run), system + '\n\n' + format, [{ role: 'user', content: user }], 'writer', signal);
+    const initial = await localDraft(config, run, openingQuery(run), 'opening', system + '\n\n' + format, [{ role: 'user', content: user }], 'writer', signal);
     const { value, diagnostic } = await runWithFormatRepair(config, initial, t => parseWriterTurn(t, true, false, allowGlass), format, signal);
     if (value.kind !== 'continue')
         throw new Error('缺少开场选项');
     return { value: { id, where, beats: value.beats }, diagnostic };
 }
-const briefDirectionText = (context) => {
+const briefFieldText = (context, field) => {
     const brief = context && typeof context === 'object' && '起手' in context ? context.起手 : undefined;
-    return brief && typeof brief === 'object' && 'direction' in brief && typeof brief.direction === 'string' &&
-        brief.direction.trim() ? brief.direction.trim() : undefined;
+    return brief && typeof brief === 'object' && field in brief && typeof brief[field] === 'string' &&
+        (brief[field]).trim() ? (brief[field]).trim() : undefined;
 };
 export function requestSceneOpening(config, run, signal) {
     const context = compileRoomSceneContext(run);
-    const anchor = buildOpeningAnchor(briefDirectionText(context), run.cycle, run.turn?.voice);
+    const anchor = buildOpeningAnchor(briefFieldText(context, 'direction'), run.cycle, run.turn?.voice);
     return opening(config, run, direction(config, run), context, 'room-' + run.turn.target + '-' + run.slice, context.地点, anchor, signal, hasObservationGlass(run));
 }
 export function requestEndingOpening(config, state, stage, signal) {
     const context = compileEndingContext(state, stage);
-    const anchor = buildOpeningAnchor(briefDirectionText(context), state.run.cycle, state.run.turn?.voice);
+    const anchor = buildOpeningAnchor(briefFieldText(context, 'direction'), state.run.cycle, state.run.turn?.voice);
     return opening(config, state.run, direction(config, state.run, stage), context, 'ending-' + stage.stageId, stage.title, anchor, signal, context.隔窗);
 }
 export function requestEndingTurn(config, state, stage, pick, signal) {
@@ -135,10 +138,10 @@ async function continuation(config, run, input, system, context, isEnding, signa
         start = decision.afterBeat + 1;
     }
     const turnIndex = (turn.decisions?.length ?? 0) + 1;
-    const briefDirection = briefDirectionText(context);
-    const anchor = buildTurnAnchor({ turnIndex, direction: briefDirection, cycle: run.cycle, voice: run.turn?.voice, isCustomInput: input.kind === 'custom', isEnding });
+    const briefFocus = briefFieldText(context, 'focus');
+    const anchor = buildTurnAnchor({ turnIndex, direction: briefFocus, cycle: run.cycle, voice: run.turn?.voice, isCustomInput: input.kind === 'custom', isEnding });
     messages.push({ role: 'assistant', content: serializeBeatsXml(script.beats.slice(start), visible) }, { role: 'user', content: 'Yuma 此刻的言行意图：<interactive_input>' + input.text + '</interactive_input>\n\n' + anchor });
-    const initial = await localDraft(config, run, input.text, system + '\n\n' + format, messages, 'writer', signal);
+    const initial = await localDraft(config, run, input.text, input.kind === 'custom' ? 'free' : 'choice', system + '\n\n' + format, messages, 'writer', signal);
     const { value, diagnostic } = await runWithFormatRepair(config, initial, t => parseWriterTurn(t, false, false, hasObservationGlass(run)), format, signal);
     return { value: { ...value, afterBeat: script.beats.length - 1 }, diagnostic };
 }

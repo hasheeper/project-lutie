@@ -41,6 +41,31 @@ export function seasonDiscoveries(run) {
   return result;
 }
 
+export function tideGain(run, hud) {
+  const report = run.lastDecay;
+  if (report?.slice !== run.slice) return;
+  const stars = new Map(hud.nodes.map(node => [node.id, node.name]));
+  const links = new Map(hud.edges.map(edge => [edge.id, edge.ends.map(id => stars.get(id)).join('—')]));
+  const satellites = new Map(hud.satellites.map(sat => [sat.id, sat.name]));
+  const { extinguishedNodeIds: lost, brokenEdgeIds: broken, extinguishedSatelliteIds: faded, blockedId } = report;
+  const details = [];
+  function list(label, ids, names) {
+    if (ids.length) details.push(label + ' · ' + ids.map(id => names.get(id) ?? id).join('、'));
+  }
+  list('熄灭', lost, stars);
+  list('断开', broken, links);
+  list('消散', faded, satellites);
+  const totals = details.length ? `熄灭 ${lost.length} 颗 · 断开 ${broken.length} 条 · 消散 ${faded.length} 颗` : '';
+  const saved = blockedId && (report.automatic ? '保护已用 · ' : '温习守住 · ') + stars.get(blockedId);
+  if (saved) details.push(saved);
+  list('回幼', report.resetInstinctIds, stars);
+  const damaged = report.hitNodeIds.filter(id => !lost.includes(id) && id !== blockedId && !report.resetInstinctIds.includes(id));
+  list('受潮', damaged, stars);
+  if (!details.length) return;
+  return { title: totals || saved || (damaged.length ? '受潮 ' + damaged.length + ' 颗' : '本能回幼'),
+    icon: 'cognition', names: details, tide: true, hasLoss: !!totals };
+}
+
 export function ledgerGains(run) {
   const entry = run.history.at(-1);
   if (entry?.slice !== run.slice) return [];

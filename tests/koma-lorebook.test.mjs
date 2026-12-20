@@ -183,7 +183,7 @@ test('installed work sends complete current-room facts once and omits empty memo
     }
   }
   const scene=assembly.slots.character_and_scene
-  assert.match(scene.find(e=>e.id==='brief').text,/本轮焦点：光[\s\S]*演出方向：轻叩两下/)
+  assert.match(scene.find(e=>e.id==='brief').text,/眼前小事：光[\s\S]*现场状况：轻叩两下[\s\S]*气氛：轻声/)
   for(const [book,id] of [['norrens','objects'],['memory','links'],['memory','lost'],['memory','shared']]) {
     const entry=get(assembly,book,id)
     assert.equal(entry.active,false)
@@ -210,7 +210,7 @@ test('items expose sensory evidence until recognized and lost words only enter t
   const known={...run,recognitions:[{templateId:item.templateId,itemId:item.id,memoryId:'m',floorId:'f'}]}
   assert.match(get(room(known),'norrens','objects').content,/焦糖布丁/)
   const late=room({...known,cycle:7,web:{...known.web,nodes:{...known.web.nodes,pudding:{alive:false,name:'布丁'}}}})
-  assert.match(get(late,'memory','lost').content,/避开：布丁/)
+  assert.match(get(late,'memory','lost').content,/已经想不起这些词：布丁/)
   const positive=late.loreBooks.flatMap(b=>b.entries.filter(e=>e.active && e.id!=='lost').map(e=>e.content))
   assert.doesNotMatch(positive.join('\n'),/布丁/)
 })
@@ -261,9 +261,9 @@ test('each room has one physical habitat note, one age note and the matching cam
       assert.equal(gm.同室,true)
       assert.match(get(assembly,'habitat',key).content,/已经离水/)
       const late={...state,game:{...state.game,run:{...state.game.run,cycle:7}}}
-      const window=writer(late,opening,call)
-      assert.ok(get(window,'habitat','window').active && !get(window,'habitat','office').active)
-      assert.equal(window.decode(raw).value.beats[0].glassTouch,true)
+      const office=writer(late,opening,call)
+      assert.ok(get(office,'habitat','office').active && !get(office,'habitat','window').active)
+      assert.equal(office.decode(raw).value.beats[0].glassTouch,false)
     }
   }
 })

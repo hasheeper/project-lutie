@@ -10,6 +10,7 @@ import * as E from '../src/game/engine-v3.ts'
 import {diffViewAnimations} from '../src/game/view-v3.ts'
 import {guardSeasonSettlement,reviewWord} from '../src/llm/cognition-guard.ts'
 import {budDirection,reunionDirection,waningDirection} from '../src/llm/prompts.ts'
+import {deepWaning} from '../src/llm/persona-tiers.ts'
 import {compileSeasonIncrement} from '../src/llm/context.ts'
 
 const books=readLoreBooks(fileURLToPath(new URL('../dist-koma/lutie.koma-app/lorebooks/',import.meta.url)))
@@ -65,15 +66,16 @@ test('review requires a forecast hit, spends one opportunity, preserves the scen
     assert.deepEqual(run.turn,onStage.game.run.turn)
     assert.equal(run.review.kind,'grow_shield')
     assert.equal(run.review.added,2)
+    assert.deepEqual(run.review.satelliteIds.map(id=>run.web.satellites[id].shield),[2,2])
     for(const id of run.review.satelliteIds) assert.equal(run.web.satellites[id].name,raw===modelSamples.writer.fast?'余温':'倒影的重温')
     assert.throws(()=>app.agent.dispatch(result,event))
     assert.throws(()=>commit(result,event))
   }
-  state.game.run.web.nodes.reflection.bodyShield=7
+  state.game.run.web.nodes.reflection.bodyShield=4
   assert.equal(app.agent.dispatch(state,event).lane,'reducer')
   const fixed=commit(state,event).game.run
   assert.equal(fixed.review.kind,'repair_body')
-  assert.equal(fixed.web.nodes.reflection.bodyShield,9)
+  assert.equal(fixed.web.nodes.reflection.bodyShield,6)
   const late=seed('decay'), lethal=review('glass')
   assert.equal(app.agent.dispatch(late,lethal).lane,'reducer')
   const protectedState=commit(late,lethal)
@@ -142,7 +144,8 @@ test('only an eligible, confirmed lookback changes the case flag and its current
   assert.equal(app.projectView(next).chamber.canRecallAtWindow,true)
   assert.ok(!next.game.run.caseRecalled)
   const plan=writer(next,recall)
-  assert.ok(text(plan).includes(waningDirection))
+  assert.ok(text(plan).includes(deepWaning))
+  assert.ok(!text(plan).includes(waningDirection))
   assert.match(text(plan),/已在池边提起水箱回望/)
   assert.throws(()=>plan.decode(''))
   assert.ok(!next.game.run.caseRecalled)

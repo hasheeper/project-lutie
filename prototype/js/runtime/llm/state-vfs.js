@@ -4,7 +4,7 @@ import { sceneFocus, scenePlace } from "../game/scenes-v3.js";
 import { readStar } from "../game/view-v3.js";
 import { DESTINATIONS, itemTemplate } from "../game/outings.js";
 import { eventBoundItem } from "../game/event-director.js";
-import { cycleOfV3 } from "../game/season-v3.js";
+import { cycleOfV3, elapsedLabel, isRecentSlice } from "../game/season-v3.js";
 import { isRoom, ROOM_NAMES, ROOMS } from "../game/state.js";
 import { projectState, memoryBudget, estimateTokens } from "../hosted/state-vfs.js";
 import { airLabels, compileItemSensory, compilePhysiologyCue, loreTextFilter, lostWords, memoryBoundary, recognized } from "./perception.js";
@@ -181,6 +181,18 @@ function* experiences(run, scope, clean) {
     const quotes = new Set(recent.map(e => e.quote));
     const history = new Map(run.history.map(entry => [entry.slice, entry]));
     const memories = new Map(run.snapshots.map(memory => [memory.slice, memory]));
+    const emphasized = (target, id) => !!scope.lens?.some(l => l.target === target && l.id === id && l.mode === 'emphasize');
+    // Host episodes carry no slice. Their quote is a performed line of one local snapshot.
+    const sliceOfQuote = new Map();
+    for (const entry of run.history)
+        if (entry.quote)
+            sliceOfQuote.set(entry.quote, entry.slice);
+    for (const memory of run.snapshots) {
+        for (const beat of memory.replay?.beats ?? [])
+            if (!sliceOfQuote.has(beat.text))
+                sliceOfQuote.set(beat.text, memory.slice);
+        sliceOfQuote.set(memory.quote, memory.slice);
+    }
     const promoted = new Map();
     for (const sat of Object.values(run.web.satellites)) {
         const star = sat.promotedTo && run.web.nodes[sat.promotedTo];
@@ -208,7 +220,8 @@ function* experiences(run, scope, clean) {
                 facts.push(outing ? '随 Yuma 提箱去了' + DESTINATIONS[outing.dest] :
                     memory?.replay?.where ?? (isRoom(room) ? ROOM_NAMES[room] : '观察窗'));
                 const quote = memory?.quote ?? entry?.quote;
-                if (quote && !quotes.has(quote) && !(writer && faded(quote)))
+                const verbatim = !writer || isRecentSlice(run.slice, slice) || emphasized('path', '/memories/' + (memory?.id ?? slice));
+                if (quote && verbatim && !quotes.has(quote) && !(writer && faded(quote)))
                     facts.push(quote);
             }
             for (const id of new Set([...(entry?.gained ?? []), ...(promoted.get(slice) ?? [])])) {
@@ -218,7 +231,8 @@ function* experiences(run, scope, clean) {
             }
             if (entry?.lost?.length)
                 facts.push('有些词想不起来了');
-            const text = '第' + cycleOfV3(slice) + '年 · ' + facts.join(' · ');
+            const when = elapsedLabel(run.slice, slice);
+            const text = (writer ? when : '第' + cycleOfV3(slice) + '年（' + when + '）') + ' · ' + facts.join(' · ');
             return { experience: writer ? clean(text) : text };
         };
         yield { path: `/memories/${(memory?.id ?? slice)}`, tier: 'persistent', visibility: 'masked',
@@ -230,6 +244,9 @@ function* experiences(run, scope, clean) {
     for (const episode of recent) {
         const { digest, quote } = episode;
         const background = scope.lens?.some(l => l.target === 'episode' && l.id === episode.episodeId && l.mode === 'de_emphasize');
+        const slice = sliceOfQuote.get(quote);
+        const when = slice === undefined ? undefined : elapsedLabel(run.slice, slice);
+        const verbatim = slice === undefined || isRecentSlice(run.slice, slice) || emphasized('episode', episode.episodeId);
         const parts = (background || digest.includes(quote) ? [digest] : [digest, quote]).filter(text => {
             if (used.has(text))
                 return false;
@@ -238,9 +255,10 @@ function* experiences(run, scope, clean) {
         });
         if (!parts.length)
             continue;
-        const experience = parts.join(' · ');
+        const experience = [when, ...parts].filter(Boolean).join(' · ');
+        const told = [when, ...parts.filter(text => verbatim || text !== quote)].filter(Boolean).join(' · ');
         yield { path: `/episodes/${episode.episodeId}`, tier: 'persistent', visibility: 'masked',
-            read: { 1: () => ({ experience }) }, writer: { 1: () => ({ experience: clean(experience) }) } };
+            read: { 1: () => ({ experience }) }, writer: { 1: () => ({ experience: clean(told) }) } };
     }
 }
 export function* lutieState(run, scope = {}) {

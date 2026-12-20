@@ -52,8 +52,9 @@ function perform(s,action,payload={},place) {
 
 test('seal validates eligibility, number, identity, carry trip and mature fruit before creating a reservation',()=>{
   const s=seed()
-  for (const ids of [['home','ember'],['home','freedom'],['echo'],['echo','echo'],['unknown','ember'],['pain','echo','ember','tideline']])
+  for (const ids of [['home','ember'],['home','freedom'],['water'],['echo','echo'],['unknown','ember'],['pain','echo','ember','tideline']])
     assert.throws(()=>reserve(s,'keep',ids))
+  assert.deepEqual(reserve(s,'keep',['echo']).game.run.pendingEnding.choice.nodeIds,['echo'])
   assert.throws(()=>reserve(seed('finale-still'),'reverse',[]))
   const unripe=structuredClone(s)
   delete unripe.game.run.web.fruitMaturedAt.freedom

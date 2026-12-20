@@ -119,6 +119,7 @@ function guard(run: RunV3, raw: Raw, game?: GameV3, scene?: SceneGuardContext) {
     satellites.push({nodeId,concept:c}); return true;
   });
   if (game) list('promote', v=>{
+    if (run.cycle >= 7) return '退潮期伴星不再升职';
     if (!isObject(v) || quota.promoted) return false;
     const sat = satellite(web,v.satellite,v.host);
     if (!sat) return false;

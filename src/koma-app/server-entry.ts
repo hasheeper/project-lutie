@@ -85,6 +85,7 @@ function project(state: State) {
       inspirationSpent:run.inspirationSpent, inspirationBonus:run.inspirationBonus, inspirationCarried:run.inspirationCarried,
       seasonEndRequested:!!run.turn?.seasonEndRequested,
       review,
+      lastDecay: run.lastDecay,
       activeEventCue,
       canRecallAtWindow:canRecallAtWindow(run),
       whispersThisSlice: run.whispersThisSlice ?? [],

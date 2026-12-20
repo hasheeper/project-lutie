@@ -16,7 +16,9 @@ function lastSeason() {
     const scene = E.playScene(E.commitAction(state,{kind:'room',room:'pool'}));
     state = E.advanceSlice(E.enterWebStep(E.settleSlice(E.applyChoice(scene,0))));
   }
+  // A late, nearly bare graph leaves enough tide to hit water after the ordinary stars.
   const web = reinforce(newWeb(),'water');
+  web.nodes.glass = {...web.nodes.glass,alive:false,bodyShield:0};
   return {...state,run:{...state.run,web,inspirationBonus:3,inspiration:3}};
 }
 
@@ -108,6 +110,12 @@ test('official star chart, last season, interactive sealing and offline replay',
   await choice();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('lutie.game.core.v3')).run.turn.settlement?.inspirationDelta===1);
   await page.locator('#dialog.is-ready').press('ArrowRight');
+  const tide=page.locator('.ledger-gain').filter({hasText:/熄灭 \d+ 颗 · 断开 \d+ 条 · 消散 \d+ 颗/});
+  await tide.click();
+  assert.match(await page.locator('.ledger-gain-list').innerText(), /断开 · .*—/);
+  assert.equal(await page.locator('#notesBody').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  await tide.click();
+  assert.equal(await page.locator('.ledger-gain-list').count(),0);
   await page.locator('#ledgerEnter').click();
   await page.locator('.web__finish').waitFor();
   const chart=await read(), nodes=Object.keys(chart.run.web.nodes);
