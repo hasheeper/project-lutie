@@ -315,8 +315,9 @@ export type RunView = Readonly<{
   decay: Omit<DecayReport, 'slice'> | null;
   lastDecay: DecayReport | null;
   reviewAvailable: boolean;
-  memories: readonly Readonly<Pick<Memory, 'id' | 'nodeId' | 'room' | 'quote'> & {
+  memories: readonly Readonly<Pick<Memory, 'id' | 'slice' | 'nodeId' | 'room' | 'quote'> & {
     cycle: number; location: SceneLocation | null; outing: Readonly<Outing> | null; replay: SceneReplay | null;
+    replaySummary?: { where: string; sceneId: string; label: string };
   }>[];
   metaUnlocked: boolean;
   snapshotCount: number; items: Frozen<RunState['items']>;

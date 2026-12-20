@@ -90,56 +90,6 @@ export function installConsoleMap(L, game, {
   let lastRightKey = '';
   let lastLeftSig = '';
   let lastRightSig = '';
-  const thumbCache = new Map();
-
-  /**
-   * Downsamples each 5-6MB 4K room/ocean PNG ONCE in the background into a crisp 2x Retina
-   * 540×310 WebP/JPEG data URL (~18KB), eliminating 200-350ms main-thread PNG decode freezes on tab switches!
-   */
-  function warmThumb(url) {
-    if (!url || thumbCache.has(url)) return;
-    thumbCache.set(url, url); // placeholder until downsampled
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      try {
-        const cw = 540;
-        const ch = 310;
-        const c = document.createElement('canvas');
-        c.width = cw;
-        c.height = ch;
-        const ctx = c.getContext('2d');
-        const ir = img.naturalWidth / (img.naturalHeight || 1);
-        const cr = cw / ch;
-        let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
-        if (ir > cr) { sw = sh * cr; sx = (img.naturalWidth - sw) / 2; }
-        else { sh = sw / cr; sy = (img.naturalHeight - sh) / 2; }
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
-        const tiny = c.toDataURL('image/webp', 0.86);
-        const dataUrl = tiny.startsWith('data:image/webp') ? tiny : c.toDataURL('image/jpeg', 0.86);
-        thumbCache.set(url, dataUrl);
-      } catch { /* keep original URL if canvas tainted */ }
-    };
-    img.src = url;
-  }
-
-  function thumbSrc(url) {
-    if (!thumbCache.has(url)) warmThumb(url);
-    return thumbCache.get(url) || url;
-  }
-
-  function prewarmAllThumbs() {
-    const urls = new Set([
-      ...Object.values(ROOM_META).map((r) => r.art),
-      ...Object.keys(DESTINATIONS).map(key => sceneArt[key]),
-      ...Object.values(BRIEF_VISUALS).map((b) => b.art),
-    ]);
-    let delay = 250;
-    urls.forEach((u) => {
-      setTimeout(() => warmThumb(u), delay);
-      delay += 140; // stagger gently on idle so boot never spikes
-    });
-  }
 
   function ensureRooms() {
     if (!roomsBound && L.Rooms?.onChange) {
@@ -210,7 +160,7 @@ export function installConsoleMap(L, game, {
             `<span>CYCLE ${pad2(run.cycle)} · ${stageOf(run.cycle)}</span>` +
           '</div>' +
           '<div class="cslot-brief-card">' +
-            `<div class="cslot-brief-thumb cslot-brief-thumb--${vis.tone}"><img src="${thumbSrc(vis.art)}" data-src-key="${vis.art}" decoding="async" alt="" draggable="false"></div>` +
+            `<div class="cslot-brief-thumb cslot-brief-thumb--${vis.tone}"><img src="${vis.art}" data-src-key="${vis.art}" decoding="async" alt="" draggable="false"></div>` +
             '<div class="cslot-brief-copy">' +
               `<b>${esc(brief.title)}</b>` +
               `<p>${esc(briefAtmosphere(brief))}</p>` +
@@ -276,7 +226,7 @@ export function installConsoleMap(L, game, {
             <div class="cslot-dests" role="group" aria-label="外出目的地">
               ${Object.entries(DESTINATIONS).map(([id, label]) => `
                 <button type="button" class="cslot-dest" data-outing-dest="${id}">
-                  <img src="${esc(thumbSrc(sceneArt[id]))}" alt="" draggable="false">
+                  <img decoding="async" src="${esc(sceneArt[id])}" alt="" draggable="false">
                   <span class="cslot-dest__copy"><b>${esc(label)}</b>${esc(DEST_NOTES[id])}</span>
                   <span class="cslot-climate-pill__dot" aria-hidden="true"></span>
                 </button>`).join('')}
@@ -395,7 +345,7 @@ export function installConsoleMap(L, game, {
                 `<span>HABITAT ${meta.code}</span>` +
               '</div>') +
           `<div class="cslot-thumb${accessible ? '' : ' is-shut'}">` +
-            `<img src="${thumbSrc(shownArt)}" data-src-key="${shownArt}" decoding="async" alt="${esc(meta.name)}" draggable="false">` +
+            `<img src="${shownArt}" data-src-key="${shownArt}" decoding="async" alt="${esc(meta.name)}" draggable="false">` +
           '</div>' +
           '<div class="cslot-room-editorial">' +
             `<h3 class="cslot-room-title"><em>${meta.code}</em>${esc(meta.name)}</h3>` +
@@ -553,15 +503,7 @@ export function installConsoleMap(L, game, {
     rightSlot = rightEl;
     bindEvents();
     ensureRooms();
-    // The title and its settings only need the pictures they actually show.
-    // Defer the bulk room-art decode until the terminal can use it.
-    let thumbsDeferred = !!L.Title?.inMenu();
-    if (!thumbsDeferred) prewarmAllThumbs();
     L.store.on('mode', (m) => {
-      if (thumbsDeferred && m === 'map') {
-        thumbsDeferred = false;
-        prewarmAllThumbs();
-      }
       if (m !== 'map' && outingOpen) {
         outingOpen = false;
         lastRightSig = '';
@@ -577,7 +519,7 @@ export function installConsoleMap(L, game, {
     img.alt = '';
     img.decoding = 'async';
     img.dataset.srcKey = art;
-    img.src = thumbSrc(art);
+    img.src = art;
     return img;
   }
 
@@ -590,5 +532,5 @@ export function installConsoleMap(L, game, {
   }
 
   L.ConsoleMap = { attach, render, renderLeftOnly, closeOuting, roomPhoto, selectedForecast,
-    thumbUrl: key => thumbSrc(sceneArt[key] ?? sceneArt.pool) };
+    thumbUrl: key => sceneArt[key] ?? sceneArt.pool };
 }

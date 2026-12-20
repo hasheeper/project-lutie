@@ -1,3 +1,4 @@
+import { createPlaybackContext } from './core/playback-context.ts';
 import preset from './recipes/lutie.v1.json' with { type: 'json' };
 import { SoundEngine, type Context, type Reverbs } from './core/engine.ts';
 import { RtpcStore, seeded, clamp, gainOf, setTargetSafe } from './core/params.ts';
@@ -36,7 +37,7 @@ export async function createKomaSound(options: {
   context?: Context; pack?: Pack; seed?: number; sampleBase?: URL;
 } = {}) {
   const pack = structuredClone(options.pack ?? defaultPack);
-  const ctx = options.context ?? new AudioContext();
+  const ctx = options.context ?? createPlaybackContext();
   const engine = await SoundEngine.create(ctx, pack.reverb, !options.context);
   const samples = options.sampleBase && new SampleLibrary(ctx, options.sampleBase);
   const deck = options.sampleBase ? new MusicDeck(engine, options.sampleBase) : undefined;
@@ -125,7 +126,7 @@ export async function createKomaSound(options: {
     mix();
   }
   function syncDeck(crossfadeSec = 2.1) {
-    if (!bgmEnabled || !deck || !engine.ready) return;
+    if (!bgmEnabled || !deck) return;
     deck.sync({ base: snapshots.base, overlay: snapshots.overlay, cycle }, crossfadeSec);
   }
   function setSpace(base: string, overlay = 'none', view = false) {

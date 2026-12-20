@@ -357,8 +357,18 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
         'LOCATE IN WEB', 'cognition', ` data-node-id="${esc(entry.nodeId)}"${lit ? '' : ' disabled'}`);
     rightSlot.innerHTML = archiveSheet('archive-memory', stamp + `<figure class="memory-exhibit">${image}<figcaption>${caption}</figcaption></figure>` +
       (fields ? `<dl class="memory-links">${fields}</dl>` : ''), action);
-    rightSlot.querySelector('.memory-replay-trigger')?.addEventListener('click', e => {
-      L.Theatre.replayMemory(memory, e.currentTarget);
+    rightSlot.querySelector('.memory-replay-trigger')?.addEventListener('click', async e => {
+      const button = e.currentTarget;
+      if (typeof memory !== 'function') return L.Theatre.replayMemory(memory, button);
+      button.disabled = true;
+      try {
+        const loaded = await memory();
+        if (loaded && button.isConnected && L.store.get('mode') === 'archive') L.Theatre.replayMemory(loaded, button);
+      } catch {
+        button.querySelector('span').textContent = '重试回放';
+      } finally {
+        button.disabled = false;
+      }
     });
     const exposure = rightSlot.querySelector('.memory-exposure');
     if (outing && !photo) mountLens(exposure.querySelector('.console-reticle__core'), 70);

@@ -145,7 +145,12 @@ export function startStage(L, consoleSignals, { deferLoop = false } = {}) {
   window.addEventListener('keydown', (e) => {
     // While the pane is the system sheet or the map, Escape closes that (system.js, map.js) and the view stays human.
     if (stage.dataset.route === 'title' || stage.dataset.routing || stage.hasAttribute('data-opening') || L.store.get('mode') !== 'observe' || stage.hasAttribute('data-memory-replay')) return;
-    if (!stage.hasAttribute('data-modal') && stage.dataset.place !== 'shore' && (e.key === 'v' || e.key === 'V')) L.Sense.toggle();
+    if ((e.key === 'v' || e.key === 'V') && !e.defaultPrevented && !e.repeat && !e.isComposing &&
+        !e.metaKey && !e.ctrlKey && !e.altKey && !stage.hasAttribute('data-modal') && stage.dataset.place !== 'shore') {
+      const target = e.composedPath()[0];
+      if (target instanceof Element && (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]'))) return;
+      L.Sense.toggle();
+    }
     if (e.key === 'Escape') L.store.set('view', 'human');
   });
 

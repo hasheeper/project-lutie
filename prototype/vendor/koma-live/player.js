@@ -16693,7 +16693,7 @@ async function Ab(e, t) {
 	let p = document.createElement("div");
 	p.className = "koma-canvas-stack", p.style.position = "absolute", p.style.left = "0", p.style.top = "0", p.style.transformOrigin = "0 0", p.style.willChange = "transform", f.appendChild(p);
 	let m, h;
-	i && (h = document.createElement("img"), h.alt = "", h.draggable = !1, h.style.position = "absolute", h.style.inset = "0", h.style.width = "100%", h.style.height = "100%", h.style.display = "none", h.style.pointerEvents = "none", i instanceof Blob ? (m = URL.createObjectURL(i), h.src = m) : h.src = new URL(String(i), document.baseURI).href, p.appendChild(h));
+	i && (h = document.createElement("img"), h.alt = "", h.draggable = !1, h.style.position = "absolute", h.style.inset = "0", h.style.width = "100%", h.style.height = "100%", h.style.display = "none", h.style.pointerEvents = "none", p.appendChild(h));
 	let g = document.createElement("canvas");
 	g.style.position = "absolute", g.style.inset = "0", g.style.width = "100%", g.style.height = "100%", g.style.display = "block", g.style.pointerEvents = "none";
 	let _, v, y;
@@ -16807,7 +16807,13 @@ async function Ab(e, t) {
 			down: !1
 		};
 	}, R = (e) => {
-		e.preventDefault(), de(), h && (h.style.display = "block", _.canvas.style.display = "none"), F(/* @__PURE__ */ Error("WebGL 上下文已丢失"));
+		e.preventDefault(), de();
+		if (h) {
+			if (!h.hasAttribute("src")) h.src = i instanceof Blob ? (m = URL.createObjectURL(i)) : new URL(String(i), document.baseURI).href;
+			h.style.display = "block";
+			_.canvas.style.display = "none";
+		}
+		F(/* @__PURE__ */ Error("WebGL 上下文已丢失"));
 	};
 	f.addEventListener("pointermove", ae), f.addEventListener("pointerdown", L), f.addEventListener("pointerup", oe), f.addEventListener("pointercancel", se), f.addEventListener("pointerleave", se), _.canvas.addEventListener("webglcontextlost", R);
 	let ce = typeof ResizeObserver < "u" ? new ResizeObserver(() => re(!0)) : void 0;

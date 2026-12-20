@@ -35,7 +35,7 @@ export function resolveMusicSlot({ base, overlay, cycle }) {
 export class MusicDeck {
     engine;
     baseUrl;
-    cache = new Map();
+    loading = new Map();
     cursors = new Map();
     listeners = new Set();
     abort = new AbortController();
@@ -86,7 +86,7 @@ export class MusicDeck {
             fn(snapshot);
     }
     sync(context, crossfadeSec = 2.0) {
-        if (this.disposed || !this.engine.ready)
+        if (this.disposed)
             return;
         const plan = resolveMusicSlot(context);
         if (plan.slotKey === this.currentSlotKey && (this.active || this.pendingTimer || this.pendingTrackSlug))
@@ -97,13 +97,16 @@ export class MusicDeck {
         const slug = plan.tracks[idx % plan.tracks.length];
         this.cursors.set(plan.slotKey, (idx + 1) % plan.tracks.length);
         if (this.active && !this.active.stopped && this.active.slug === slug) {
+            this.epoch++;
+            this.pendingTrackSlug = '';
+            this.clearPending();
             this.emit();
             return;
         }
         void this.playSlug(slug, plan, crossfadeSec);
     }
     next(crossfadeSec = 1.4) {
-        if (this.disposed || !this.engine.ready || !this.currentPlan || this.currentPlan.tracks.length <= 1)
+        if (this.disposed || !this.currentPlan || this.currentPlan.tracks.length <= 1)
             return false;
         const plan = this.currentPlan;
         const refSlug = this.pendingTrackSlug || this.currentTrackSlug;
@@ -141,7 +144,7 @@ export class MusicDeck {
         for (const track of this.fading)
             this.killNow(track);
         this.fading.clear();
-        this.cache.clear();
+        this.loading.clear();
         this.listeners.clear();
     }
     clearPending() {
@@ -149,7 +152,14 @@ export class MusicDeck {
         this.pendingTimer = undefined;
     }
     async loadTrack(slug) {
-        let pending = this.cache.get(slug);
+        // The two source nodes own the decoded PCM. Share only in-flight decodes.
+        if (this.active?.slug === slug && this.active.source.buffer)
+            return this.active.source.buffer;
+        for (const track of this.fading) {
+            if (track.slug === slug && track.source.buffer)
+                return track.source.buffer;
+        }
+        let pending = this.loading.get(slug);
         if (!pending) {
             pending = (async () => {
                 for (const ext of ['.webm', '.m4a']) {
@@ -171,7 +181,8 @@ export class MusicDeck {
                 }
                 return undefined;
             })();
-            this.cache.set(slug, pending);
+            this.loading.set(slug, pending);
+            void pending.finally(() => this.loading.delete(slug));
         }
         return pending;
     }
@@ -180,7 +191,9 @@ export class MusicDeck {
         this.clearPending();
         this.pendingTrackSlug = slug;
         const buffer = await this.loadTrack(slug);
-        if (this.disposed || token !== this.epoch || this.currentSlotKey !== plan.slotKey || !buffer || !this.engine.ready) {
+        // Web Audio freezes currentTime while suspended. Schedule on that same clock,
+        // so the latest selection starts exactly once on resume.
+        if (this.disposed || token !== this.epoch || this.currentSlotKey !== plan.slotKey || !buffer) {
             if (token === this.epoch)
                 this.pendingTrackSlug = '';
             return;
@@ -214,8 +227,9 @@ export class MusicDeck {
             if (this.active !== track || this.disposed)
                 return;
             this.active = undefined;
-            if (this.currentSlotKey !== plan.slotKey)
+            if (this.pendingTrackSlug || !this.currentPlan)
                 return;
+            const plan = this.currentPlan;
             // Serene underwater breathing pause before rotating to the next track in this slot.
             const nextAt = ctx.currentTime + plan.breathSec;
             this.pendingTimer = this.engine.clock.at(nextAt, () => {
@@ -235,6 +249,9 @@ export class MusicDeck {
         if (track.stopped)
             return;
         track.stopped = true;
+        for (const previous of this.fading)
+            this.killNow(previous);
+        this.fading.clear();
         this.fading.add(track);
         const now = this.engine.ctx.currentTime;
         const dur = Math.max(0.08, fadeSec);

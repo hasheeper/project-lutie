@@ -139,28 +139,29 @@ export class SoundEngine {
         }
     }
     gesture = (event) => {
-        if (event.isTrusted && !this.unlocked)
+        if (event.isTrusted && !this.ready)
             void this.unlock();
     };
     get ready() {
         return this.unlocked && !this.disposed && ('startRendering' in this.ctx || this.ctx.state === 'running');
     }
-    async unlock() {
+    async unlock(returning = false) {
         const ctx = this.ctx, epoch = this.epoch;
         if (this.disposed || 'startRendering' in ctx || document.hidden)
             return;
         try {
-            if (ctx.state !== 'running')
+            if (returning || ctx.state !== 'running')
                 await ctx.resume();
         }
         catch {
             return;
         }
-        if (epoch !== this.epoch || this.disposed || document.hidden || this.unlocked)
+        if (epoch !== this.epoch || this.disposed || document.hidden || ctx.state !== 'running')
             return;
+        if (!this.unlocked)
+            this.clock.start();
         this.unlocked = true;
         rampLinear(this.outputFade.gain, 1, ctx.currentTime, 0.12);
-        this.clock.start();
     }
     visibility = () => {
         const ctx = this.ctx;
@@ -176,10 +177,7 @@ export class SoundEngine {
             }, 195);
         }
         else {
-            void ctx.resume().then(() => {
-                if (!this.disposed && epoch === this.epoch)
-                    rampLinear(this.outputFade.gain, 1, ctx.currentTime, 0.12);
-            }).catch(() => { });
+            void this.unlock(true);
         }
     };
     setVolume(bus, value, duration = 0.12) {

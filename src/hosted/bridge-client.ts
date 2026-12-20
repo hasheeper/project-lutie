@@ -37,7 +37,7 @@ function prefs() {
 export async function connectHosted() {
   const longActions = new Set(['openScene','openEnding','respondScene','finishSceneSeason','whisper','greetWhisper','lingerReview'])
   const client = await connectSurface({
-    appId:'lutie', decode,
+    appId:'lutie', decode, startsAtTitle:true,
     timeoutMs: action=>longActions.has(action) ? 1_200_000 : 15_000,
     focusTarget: ()=>document.querySelector<HTMLElement>('#stage'),
     messages:{
@@ -107,7 +107,10 @@ export async function connectHosted() {
     get view() { return client.view },
     get snapshot() { return client.snapshot },
     get prologueSeen() { return client.view.prologueSeen },
-    get chamber() { return client.view.chamber },
+    get chamber() {
+      const {chamber,hud} = client.view
+      return {...chamber, snapshots:hud.memories}
+    },
     get: () => client.view.hud,
     subscribe(fn: Listener) {
       return client.subscribe((next,previous,continuous,completed)=>{
@@ -143,7 +146,7 @@ export async function connectHosted() {
     },
     get hasAuto() {
       const {snapshot,view} = client
-      return snapshot.checkpoints.length > 1 || snapshot.branches.length > 1 || view.prologueSeen
+      return (snapshot.checkpointCount ?? snapshot.checkpoints.length) > 1 || snapshot.branches.length > 1 || view.prologueSeen
     },
     slots: [],
     config: { mode: 'hosted' },

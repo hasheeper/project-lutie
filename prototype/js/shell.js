@@ -189,6 +189,7 @@ export async function installShell(stage, params, direct, hosted) {
     if (stage.dataset.route === 'play' && chamber) { restore?.(); return Promise.resolve(); }
     syncHash('play', historyMethod);
     stage.dataset.route = 'play';
+    hosted?.setTitleVisible(false);
     stage.dataset.routing = 'chamber';
     const leaving = fromTitle ? title.leave() : Promise.resolve();
     transition = (async () => {
@@ -204,6 +205,7 @@ export async function installShell(stage, params, direct, hosted) {
     })().catch(error => {
       // Keep the title usable if a dynamic chunk or its initialization failed.
       stage.dataset.route = 'title';
+      hosted?.setTitleVisible(true);
       delete stage.dataset.routing;
       syncHash('title', 'replace');
       title.show();
@@ -226,6 +228,7 @@ export async function installShell(stage, params, direct, hosted) {
       if (closeDebug) L.System.close();
     }
     stage.dataset.route = 'title';
+    hosted?.setTitleVisible(true);
     syncHash('title', historyMethod);
     chamber?.suspend();
     title.show({ focusFirst });

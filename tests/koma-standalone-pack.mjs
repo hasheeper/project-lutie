@@ -129,6 +129,14 @@ test('standalone .koma-app boots offline via --app only, loads all runtime asset
   const pageErrors = [];
   const consoleErrors = [];
   const diag = { httpErrors, pageErrors, consoleErrors };
+  await context.addInitScript(() => {
+    const encode = HTMLCanvasElement.prototype.toDataURL;
+    window.thumbEncodes = 0;
+    HTMLCanvasElement.prototype.toDataURL = function (...args) {
+      if (this.width === 540 && this.height === 310) window.thumbEncodes++;
+      return encode.apply(this, args);
+    };
+  });
   const loadedPaths = new Set();
   const whisperCommands = [];
   const sceneCommands = [];
@@ -244,12 +252,13 @@ test('standalone .koma-app boots offline via --app only, loads all runtime asset
   const rigSize = await frame.locator('.lutie--live .lutie__rig canvas').first().evaluate(c => ({ w: c.width, h: c.height }));
   assert.ok(rigSize.w > 0 && rigSize.h > 0, '2D Rig canvas should draw with non-zero dimensions');
 
+  assert.ok(![...loadedPaths].some(p => p.endsWith('/reference.png')), 'The live rig should not fetch a hidden fallback poster');
   // Toggle LUTIE sense view to verify portrait-transparent.webp loads under koma-stage allowlist.
   await frame.locator('#viewSwitch').click();
   await frame.waitForFunction(() => document.querySelector('#stage')?.dataset.view === 'sense');
   await frame.waitForFunction(() => {
     const c = document.querySelector('#senseSelf');
-    return c && c.width > 0 && c.height > 0;
+    return c && c.hasAttribute('width') && c.hasAttribute('height') && c.width > 0 && c.height > 0;
   }, { timeout: 10_000 });
   assert.ok(loadedPaths.has('/references/game-hud/portrait-transparent.webp'), 'Sense silhouette WebP should load from standalone pack');
   await frame.locator('#viewSwitch').click();
@@ -481,6 +490,15 @@ test('standalone .koma-app boots offline via --app only, loads all runtime asset
   await frame.getByRole('button', { name: '主动合上手记' }).click();
   assert.equal((await close).status(), 200);
   assert.ok((await readHostView()).view.chamber.turn.closingDecisionId);
+
+  assert.equal(await frame.evaluate(() => window.thumbEncodes), 0);
+  const stack = frame.locator('.lutie__rig .koma-canvas-stack').first();
+  assert.equal(await stack.locator('img').getAttribute('src'), null);
+  await stack.locator('canvas').evaluateAll(nodes => {
+    for (const el of nodes) el.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+  });
+  await stack.locator('img[src$="reference.png"]').evaluate(img => img.decode());
+  assert.ok([...loadedPaths].some(path => path.endsWith('/reference.png')));
 
   // Verify the deliberately delayed pre-reset whisper was rejected as MOUNT_STALE, with zero unexpected HTTP or page errors.
   assert.equal(staleRequestRejected, true, 'Delayed pre-reset in-flight whisper should receive expected 409 MOUNT_STALE');

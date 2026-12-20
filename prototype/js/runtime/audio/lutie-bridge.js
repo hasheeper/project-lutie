@@ -1,3 +1,4 @@
+import { createPlaybackContext } from "./core/playback-context.js";
 import { clamp } from "./core/params.js";
 const terminalModes = new Set(['map', 'web', 'archive']);
 const starCue = { perception: 'web.star.p', knowledge: 'web.star.k', mind: 'web.star.m' };
@@ -170,11 +171,15 @@ export function installAudio(L, game, store) {
                 fn(sound.bgmState);
     }
     async function startPlayback() {
-        if (!sound || playing || document.hidden)
+        if (!sound || document.hidden || (playing && sound.engine.ready))
             return;
         await sound.engine.unlock();
-        if (!sound?.engine.ready || playing || document.hidden)
+        if (!sound?.engine.ready || document.hidden)
             return;
+        if (playing) {
+            sound.bgm(true);
+            return;
+        }
         playing = true;
         sound.bed(true);
         sound.bgm(true);
@@ -224,8 +229,13 @@ export function installAudio(L, game, store) {
         }
     }
     function gesture(event) {
-        if (!event.isTrusted || document.hidden || sound || typeof AudioContext !== 'function')
+        if (!event.isTrusted || document.hidden || typeof AudioContext !== 'function')
             return;
+        if (sound) {
+            if (!playing)
+                void startPlayback();
+            return;
+        }
         if (event.type === 'keydown') {
             const { key, repeat } = event;
             if (repeat || ['Alt', 'Control', 'Meta', 'Shift', 'Escape'].includes(key))
@@ -244,7 +254,7 @@ export function installAudio(L, game, store) {
             return;
         }
         try {
-            ctx = new AudioContext();
+            ctx = createPlaybackContext();
             void boot(ctx);
         }
         catch {

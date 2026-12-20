@@ -1,3 +1,4 @@
+import { createPlaybackContext } from './core/playback-context.ts';
 import type { Sound } from './index.ts';
 import type { BgmState } from './dsp/music-deck.ts';
 import { clamp } from './core/params.ts';
@@ -190,9 +191,13 @@ export function installAudio(L: Host, game: Game, store: Store) {
   }
 
   async function startPlayback() {
-    if (!sound || playing || document.hidden) return;
+    if (!sound || document.hidden || (playing && sound.engine.ready)) return;
     await sound.engine.unlock();
-    if (!sound?.engine.ready || playing || document.hidden) return;
+    if (!sound?.engine.ready || document.hidden) return;
+    if (playing) {
+      sound.bgm(true);
+      return;
+    }
     playing = true;
     sound.bed(true);
     sound.bgm(true);
@@ -238,7 +243,11 @@ export function installAudio(L: Host, game: Game, store: Store) {
   }
 
   function gesture(event: Event) {
-    if (!event.isTrusted || document.hidden || sound || typeof AudioContext !== 'function') return;
+    if (!event.isTrusted || document.hidden || typeof AudioContext !== 'function') return;
+    if (sound) {
+      if (!playing) void startPlayback();
+      return;
+    }
     if (event.type === 'keydown') {
       const { key, repeat } = event as KeyboardEvent;
       if (repeat || ['Alt', 'Control', 'Meta', 'Shift', 'Escape'].includes(key)) return;
@@ -252,7 +261,7 @@ export function installAudio(L: Host, game: Game, store: Store) {
       return;
     }
     try {
-      ctx = new AudioContext();
+      ctx = createPlaybackContext();
       void boot(ctx);
     } catch {
       // Audio is optional when the browser cannot create a context.

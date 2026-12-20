@@ -33,6 +33,6 @@ export function cameraPlace(entry) {
   const key = cameraKey(entry.location), outing = entry.outing;
   const context = outing ? OUTING_MODES[outing.mode] + ' · ' + placeNames[outing.dest]
     : key === 'pool' ? '观察窗' : '设施内';
-  const windowShot = entry.location?.kind === 'window' && (entry.room !== 'pool' || entry.replay?.sceneId.startsWith('wane-'));
+  const windowShot = entry.location?.kind === 'window' && (entry.room !== 'pool' || (entry.replaySummary ?? entry.replay)?.sceneId.startsWith('wane-'));
   return { place:windowShot ? '观察窗' : placeNames[key], context };
 }

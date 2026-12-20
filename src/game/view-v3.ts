@@ -72,7 +72,7 @@ function forecastFields({ slice: _slice, ...forecast }: NonNullable<RunView['las
   return forecast;
 }
 
-export function readGame(state: GameV3): RunView {
+export function readGame(state: GameV3, summarizeMemories = false): RunView {
   const { run, profile } = state;
   const { web, vitals } = run;
   const hyd = hydBand(vitals), press = pressBand(vitals);
@@ -100,7 +100,11 @@ export function readGame(state: GameV3): RunView {
     decay: decay && forecastFields(decay),
     lastDecay: run.lastDecay, reviewAvailable: reviewAvailable(state),
     memories: run.snapshots.map(({ id, slice, nodeId, room, quote, location, outing, replay }) => ({
-      id, cycle: cycleOfV3(slice), nodeId, room, quote, location: location ?? null, outing: outing ?? null, replay: replay ?? null,
+      id, slice, cycle: cycleOfV3(slice), nodeId, room, quote, location: location ?? null, outing: outing ?? null,
+      replay: summarizeMemories ? null : replay ?? null,
+      ...(summarizeMemories && replay?.beats.length && { replaySummary: {
+        where: replay.where, sceneId: replay.sceneId, label: replay.choice.label,
+      } }),
     })),
     snapshotCount: run.snapshots.length, items: run.items,
     metaUnlocked: run.runIndex > 1 || !!run.ending || profile.cabinet.length > 0 ||

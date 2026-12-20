@@ -86,6 +86,12 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     return formatBeatText(text,{...context,hydCap:'已收窄'});
   }
   function replay(entry) {
+    if (entry.replaySummary && game.hosted) {
+      return async () => {
+        const record = await game.readReplay(entry.id);
+        return replay({...entry, replaySummary: undefined, replay: record});
+      };
+    }
     if (!entry.replay?.beats.length) return null;
     const {where}=entry.replay;
     const context={cycle:E.cycleOfV3(entry.slice),where};

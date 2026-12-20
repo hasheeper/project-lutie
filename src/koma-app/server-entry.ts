@@ -44,7 +44,6 @@ function project(state: State) {
     vitals,
     seasonBrief,
     items,
-    snapshots,
     history,
     peakNodes,
     caseRecalled,
@@ -54,7 +53,7 @@ function project(state: State) {
     activeEventCue,
   } = run
   return {
-    hud: readGame(game),
+    hud: readGame(game, true),
     prologueSeen,
     chamber: {
       firstSolo: run.firstSolo,
@@ -76,7 +75,6 @@ function project(state: State) {
       vitals,
       seasonBrief,
       items,
-      snapshots,
       history,
       peakNodes,
       caseRecalled,
@@ -137,6 +135,7 @@ export const extension = defineKomaApp<State>({
   state,
   initial: () => ({ game: startNewRun(), prologueSeen: false }),
   projectView: (s) => JSON.parse(JSON.stringify(project(s))),
+  projectReplay: (s, id) => s.game.run.snapshots.find(memory => memory.id === id)?.replay,
   sceneFactsVersion: 1,
   activeZone: s => s.zone ? zoneRef.parse(s.zone) : null,
   agent: director,

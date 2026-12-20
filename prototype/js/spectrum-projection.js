@@ -14,10 +14,11 @@ export function spectrumProjection(game) {
     const threads = view.edges.filter(e => e.status === 'live').map(e => ({from:e.ends[0],to:e.ends[1]}));
     const anchors = catalogue.chartAnchors(view.nodes.map(n => n.id),threads);
     for (const n of fresh) {
+      const hint = view.memories.find(m => m.nodeId === n.id);
       const parent = definitions.find(p => n.parentIds.includes(p.id));
       definitions.push({id:n.id, zh:n.name, en:'', tier:n.isMind ? 'mind' : n.spectrum.k > n.spectrum.p ? 'knowledge' : 'perception',
         at:anchors.get(n.id), traces:[], latent:[], quadrant:parent?.quadrant, originalAnchor:false,
-        yumaHint:view.memories.find(m => m.nodeId === n.id)?.replay?.choice.label ?? ''});
+        yumaHint:hint?.replaySummary?.label ?? hint?.replay?.choice.label ?? ''});
       known.add(n.id);
     }
   }
@@ -79,7 +80,7 @@ export function spectrumProjection(game) {
       snapshots:view.memories.map(m => {
         const place = m.location;
         const key = place ? cameraKey(place) : m.room;
-        return {...m, source: m.replay?.where, photo: sceneArt[key]};
+        return {...m, source: m.replaySummary?.where ?? m.replay?.where, photo: sceneArt[key]};
       }),
       web:{litNodes:view.nodes.filter(n => n.alive).map(n => n.id),
         extinguishedNodes:view.nodes.filter(n => !n.alive).map(n => n.id),

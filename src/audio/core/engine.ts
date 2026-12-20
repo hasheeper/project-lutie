@@ -145,24 +145,24 @@ export class SoundEngine {
     }
   }
   private gesture = (event: Event) => {
-    if (event.isTrusted && !this.unlocked) void this.unlock();
+    if (event.isTrusted && !this.ready) void this.unlock();
   };
   get ready() {
     return this.unlocked && !this.disposed && ('startRendering' in this.ctx || this.ctx.state === 'running');
   }
-  async unlock() {
+  async unlock(returning = false) {
     const ctx = this.ctx,
       epoch = this.epoch;
     if (this.disposed || 'startRendering' in ctx || document.hidden) return;
     try {
-      if (ctx.state !== 'running') await ctx.resume();
+      if (returning || ctx.state !== 'running') await ctx.resume();
     } catch {
       return;
     }
-    if (epoch !== this.epoch || this.disposed || document.hidden || this.unlocked) return;
+    if (epoch !== this.epoch || this.disposed || document.hidden || ctx.state !== 'running') return;
+    if (!this.unlocked) this.clock.start();
     this.unlocked = true;
     rampLinear(this.outputFade.gain, 1, ctx.currentTime, 0.12);
-    this.clock.start();
   }
   private visibility = () => {
     const ctx = this.ctx;
@@ -175,9 +175,7 @@ export class SoundEngine {
         if (epoch === this.epoch && !this.disposed) void ctx.suspend().catch(() => {});
       }, 195);
     } else {
-      void ctx.resume().then(() => {
-        if (!this.disposed && epoch === this.epoch) rampLinear(this.outputFade.gain, 1, ctx.currentTime, 0.12);
-      }).catch(() => {});
+      void this.unlock(true);
     }
   };
   setVolume(bus: 'master' | Bus, value: number, duration = 0.12) {
