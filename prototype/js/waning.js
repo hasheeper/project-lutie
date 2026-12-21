@@ -191,3 +191,95 @@ export function tideTray(view, selected, items, room, ui = {}) {
     focusHtml +
   '</div>';
 }
+
+export function tideDock(view, selected, items, room, ui = {}) {
+  const available = ['pool', 'wetdeck', 'office'].includes(room);
+  const anchors = view.targets.filter(t => t.anchored);
+  const possible = view.targets.filter(t => !t.anchored || t.knot);
+  const selectedItemId = ui.selectedItemId ?? window.Lutie?.Rooms?.selectedItem?.() ?? null;
+  const itemIcon = (it) => ui.forItem ? ui.forItem(it) : (window.Lutie?.Icons?.forItem?.(it) ?? '');
+
+  const knot = possible.find(t => t.knot);
+  const frozenCount = view.targets.filter(t => t.frozen).length;
+  const dangerCount = possible.filter(t => !t.frozen && t.risk <= 1).length;
+  const warnCount = possible.filter(t => t.risk === 2).length;
+  const usableRelics = view.items.filter(i => i.nodeId).length;
+  const hasPendingGuard = !view.guardUsed && anchors.some(t => !t.guarded);
+  const hasFrozenGuard = !view.guardUsed && anchors.some(t => t.frozen && !t.guarded);
+
+  const headRight = anchors.length
+    ? `<button type="button" class="tide-dock__guard${hasFrozenGuard ? ' is-ice' : hasPendingGuard ? ' is-live' : ''}" data-map-action="open-tide" data-open-tab="guard">已立锚 · 续护 ${view.guardUsed ? '0/1' : '1/1'} ›</button>`
+    : '<button type="button" class="tide-chart-link" data-map-action="goto-web">星图 ↗</button>';
+
+  if (selected && available) {
+    const activeRelic = selectedItemId ? items.find(m => m.id === selectedItemId) : null;
+    const ico = activeRelic ? itemIcon(activeRelic) : tideMark(selected);
+    const title = activeRelic ? `${esc(activeRelic.name)} <i>→</i> ${esc(selected.name)}` : esc(selected.name);
+    const effect = selected.knot || selected.frozen ? tideTip(view, selected) : '完成本场后立锚生效';
+    const delta = selected.changes.length ? '护住后，' + selected.changes.join('、') + '。' : '';
+    return '<div class="tide-dock is-picked" aria-label="本季退潮护持">' +
+      `<div class="cslot-tray__head"><span>退潮护持</span>${headRight}</div>` +
+      '<div class="tide-dock__card is-on">' +
+        '<div class="tide-dock__main">' +
+          `<span class="tide-row__ico ${tideTone(selected)}">${ico}</span>` +
+          `<div class="tide-dock__copy"><b>${title}</b><small>护盾 ${selected.shield} · 伴星 ${selected.attached}</small></div>` +
+          `<button type="button" class="tide-dock__act" data-map-action="open-tide" data-open-tab="${activeRelic ? 'relic' : 'thought'}">更换 ›</button>` +
+          '<button type="button" class="tide-focus__clear" data-tide-clear aria-label="取消选择">×</button>' +
+        '</div>' +
+        `<p class="tide-dock__note">${esc(effect)}${delta ? `<span class="tide-focus__delta">${esc(delta)}</span>` : ''}</p>` +
+      '</div>' +
+    '</div>';
+  }
+
+  let headline = '';
+  let subline = '';
+  let tone = 'is-calm';
+  let mark = tideMark({ risk: 3 });
+  if (!available) {
+    headline = '仅水边房间可携念入场';
+    subline = anchors.length ? `已立锚 ${anchors.length} 颗可场外续护，或前往主水池携念` : '前往主水池、浅水台或开放观察室携念';
+  } else if (knot) {
+    headline = `心结 · ${knot.name}`;
+    subline = '带去水边陪她直面，决定挽留或释怀';
+    tone = 'is-knot';
+    mark = tideMark(knot);
+  } else if (frozenCount) {
+    headline = `${frozenCount} 颗概念已霜封`;
+    subline = view.slice === 42 ? '最后唤醒机会，错过将在终潮消散' : '本季内可唤醒或带去水边护持';
+    tone = 'is-frozen';
+    mark = tideMark({ frozen: true });
+  } else if (dangerCount) {
+    const parts = [`本潮 ${dangerCount} 颗将熄`];
+    if (usableRelics) parts.push(`${usableRelics} 件旧物可携`);
+    headline = '携念或旧物入场';
+    subline = parts.join(' · ');
+    tone = 'is-danger';
+    mark = tideMark({ risk: 1 });
+  } else if (warnCount) {
+    const parts = [`${warnCount} 颗将受潮`];
+    if (usableRelics) parts.push(`${usableRelics} 件旧物可携`);
+    headline = '携念或旧物入场';
+    subline = parts.join(' · ');
+    tone = 'is-warn';
+    mark = tideMark({ risk: 2 });
+  } else {
+    const parts = [`${possible.length} 颗概念本潮安稳`];
+    if (usableRelics) parts.push(`${usableRelics} 件旧物可携`);
+    headline = '携念或旧物入场';
+    subline = parts.join(' · ');
+  }
+
+  const openAction = !available
+    ? (anchors.length ? 'data-map-action="open-tide" data-open-tab="guard"' : 'data-tide-jump="pool"')
+    : 'data-map-action="open-tide"';
+  const ctaText = !available ? (anchors.length ? '续护 ›' : '去水池 ›') : (knot ? '查看 ›' : '挑选 ›');
+
+  return '<div class="tide-dock" aria-label="本季退潮护持">' +
+    `<div class="cslot-tray__head"><span>退潮护持</span>${headRight}</div>` +
+    `<button type="button" class="tide-dock__card tide-dock__btn ${tone}" ${openAction}>` +
+      `<span class="tide-row__ico">${mark}</span>` +
+      `<span class="tide-dock__copy"><b>${esc(headline)}</b><small>${esc(subline)}</small></span>` +
+      `<em class="tide-dock__cta">${ctaText}</em>` +
+    '</button>' +
+  '</div>';
+}

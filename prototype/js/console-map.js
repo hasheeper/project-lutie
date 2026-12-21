@@ -1,4 +1,4 @@
-import {tideTray, resolveTideTab} from './waning.js';
+import {tideTray, tideDock, resolveTideTab} from './waning.js';
 import { outingNote, soloRoute } from './outing-panel.js';
 import { sceneArt as defaultArt } from './scene-backgrounds.js';
 import { AIR, ROOM_NAMES, ROOMS as ROOM_ACCESS, capOf } from './runtime/game/state.js';
@@ -92,6 +92,7 @@ export function installConsoleMap(L, game, {
   let lastRightKey = '';
   let lastLeftSig = '';
   let lastRightSig = '';
+  let tideOpen = false;
   let tideTab = null;
   let tideShowCalm = false;
   let tideSlice = 0;
@@ -288,6 +289,7 @@ export function installConsoleMap(L, game, {
     if (!rightSlot) return;
     const selecting = ['brief', 'choose'].includes(run.phase);
     if (outingOpen && !selecting) outingOpen = false;
+    if (tideOpen && (!selecting || !L.Waning?.get())) tideOpen = false;
     if (outingOpen) {
       renderOutingView(run);
       return;
@@ -352,16 +354,39 @@ export function installConsoleMap(L, game, {
     const trayMeta = activeItem ? '已选 1 项' : `共 ${trayCount} 项`;
 
     const rightSig = [
-      'room', roomKey, target?.id, activeTideTab, tideShowCalm, waning?.guardUsed, waning?.targets.map(t => [t.id, t.anchored, t.guarded, t.frozen, t.risk, t.knot].join(':')).join(','), run.review?.nodeId, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0,
+      'room', roomKey, tideOpen, target?.id, activeTideTab, tideShowCalm, waning?.guardUsed, waning?.targets.map(t => [t.id, t.anchored, t.guarded, t.frozen, t.risk, t.knot].join(':')).join(','), run.review?.nodeId, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0,
       selectedItemId || '', roomItems.map(i => [i.id,i.name,i.iconHint,i.templateVersion].join('/')).join(','), showLookback, activeCue ? activeCue.eventId + ':' + activeCue.room : '',
     ].join('|');
     if (rightSig === lastRightSig && rightSlot.childElementCount) return;
     lastRightSig = rightSig;
 
     const scrolls=[...rightSlot.querySelectorAll('.tide-list')].map(e=>e.scrollTop);
+    if (waning && tideOpen) {
+      rightSlot.innerHTML =
+        '<div class="cslot-zone cslot-zone--right is-waning-drawer">' +
+          '<div class="cslot-section cslot-section--tide">' +
+            '<div class="cslot-index cslot-index--ctrl">' +
+              `<b>退潮护持 · ${esc(meta.name)}</b>` +
+              '<button type="button" class="cslot-mini-btn" data-map-action="close-tide">返回详情</button>' +
+            '</div>' +
+            tideTray(waning, target, run.items, roomKey, { tab: activeTideTab, showCalm: tideShowCalm, selectedItemId, forItem: L.Icons?.forItem }) +
+          '</div>' +
+          '<div class="cslot-cta-stack">' +
+            `<button type="button" class="cslot-cta" data-map-action="enter-room"${selecting && accessible ? '' : ' disabled'}>` +
+              L.Icons.ui('enter') +
+              `<span class="cslot-cta__label">${esc(ctaZh)}</span>` +
+              L.Icons.ui('next') +
+            '</button>' +
+          '</div>' +
+        '</div>';
+      rightSlot.querySelectorAll('.tide-list').forEach((el,i)=>el.scrollTop=scrolls[i]??0);
+      const selected = rightSlot.querySelector('.tide-row.is-on');
+      if (selected) selected.scrollIntoView({block:'nearest', inline:'nearest'});
+      return;
+    }
     rightSlot.innerHTML =
-      '<div class="cslot-zone cslot-zone--right'+(waning?' is-waning':'')+'">' +
-        `<div class="cslot-section cslot-section--detail${trayCount ? ' has-tray' : ''}">` +
+      '<div class="cslot-zone cslot-zone--right">' +
+        `<div class="cslot-section cslot-section--detail${trayCount || waning ? ' has-tray' : ''}">` +
           (siblings.length > 1
             ? '<div class="cslot-index cslot-index--ctrl">' +
                 '<b>区域详情</b>' +
@@ -390,7 +415,7 @@ export function installConsoleMap(L, game, {
               : '') +
             (riskText ? `<p class="cslot-room-risk">${L.Icons.ui(risk === 'overload' ? 'pressure' : 'drop')}<span>${riskText}</span></p>` : '') +
           '</div>' +
-          (waning ? tideTray(waning, target, run.items, roomKey, { tab: activeTideTab, showCalm: tideShowCalm, selectedItemId, forItem: L.Icons?.forItem }) : trayCount
+          (waning ? tideDock(waning, target, run.items, roomKey, { selectedItemId, forItem: L.Icons?.forItem }) : trayCount
             ? '<div class="cslot-tray" aria-label="室内事项与携行">' +
                 `<div class="cslot-tray__head"><span>${trayTitle}</span><em>${trayMeta}</em></div>` +
                 '<div class="cslot-tray__list">' +
@@ -453,7 +478,7 @@ export function installConsoleMap(L, game, {
     const run = game.get();
     renderLeft(run);
     const picked = L.Rooms?.chosen?.();
-    const nextKey = outingOpen ? 'outing' : (picked ? picked.key : 'office');
+    const nextKey = outingOpen ? 'outing' : tideOpen ? 'tide' : (picked ? picked.key : 'office');
     const changed = nextKey !== lastRightKey;
     lastRightKey = nextKey;
     renderRight(run);
@@ -543,6 +568,7 @@ export function installConsoleMap(L, game, {
           break;
         case 'open-outing':
           outingOpen = true;
+          tideOpen = false;
           lastRightSig = '';
           render();
           rightSlot.querySelector('[data-outing-dest].is-on')?.focus({preventScroll:true});
@@ -553,6 +579,19 @@ export function installConsoleMap(L, game, {
           lastRightKey = '';
           render();
           rightSlot.querySelector('[data-map-action="open-outing"]')?.focus({preventScroll:true});
+          break;
+        case 'open-tide':
+          tideOpen = true;
+          outingOpen = false;
+          if (act.dataset.openTab) tideTab = act.dataset.openTab;
+          lastRightSig = '';
+          render();
+          break;
+        case 'close-tide':
+          tideOpen = false;
+          lastRightSig = '';
+          lastRightKey = '';
+          render();
           break;
         case 'depart-outing':
           L.Rooms?.departOuting?.(outingDest, outingMode);
@@ -573,8 +612,9 @@ export function installConsoleMap(L, game, {
     bindEvents();
     ensureRooms();
     L.store.on('mode', (m) => {
-      if (m !== 'map' && outingOpen) {
+      if (m !== 'map' && (outingOpen || tideOpen)) {
         outingOpen = false;
+        tideOpen = false;
         lastRightSig = '';
       }
     });
