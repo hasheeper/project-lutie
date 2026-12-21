@@ -60,27 +60,27 @@ const wire = (value: unknown): Json => JSON.parse(JSON.stringify(value))
 const nonempty = z.string().trim().min(1)
 const writersRoom = z.strictObject({
   rejectedDraft: nonempty.describe(
-    '先写出针对当前房间最容易滑过去的平庸第一稿（例如又演“想不起 XXX 词”、无痛科普/透明玩水小游戏、纯氛围发呆或老妈子叮嘱），并一针见血指出它为什么平庸无戏、明确枪毙',
+    '先排掉一个针对当前房间最容易重复或流于过场的平庸点子，说清避开什么即可',
   ),
   privateHook: nonempty.describe(
-    '本局专属戏眼或私密刀子：从 directorSeeds、经历、未了事项、酝酿池或刚熄灭的特定旧忆里抓 1 个只属于这一局的真实锚点，撞上当前房间与阶段，说清为什么这场戏非发生在这一局的此刻不可',
+    '从 directorSeeds、经历、未了事项、酝酿池或近期变化里挑 1 个只属于这一局的具体线索，落到当前房间',
   ),
   twoSides: nonempty.describe(
-    '双视角心理错位（缺一不可）：①露缇表面在做什么、心底实际藏着什么小主意/执拗或不舍；②Yuma 看到这一幕心里的真实反应、职业习惯或压下去的停顿（严禁把 Yuma 写成冷淡木头摄像头）',
+    '仅内部构思：露缇此刻在做什么、心里在意什么；Yuma 看到这件事时卡在哪儿或手头在干什么（不要把心理描写直接抄进 direction）',
   ),
 })
 const brief = z.strictObject({
   wildStyle:z.enum(['A','B','C','D']).optional().describe('仅野生尾声，按导演舞台卡四选一'),
   writersRoom: writersRoom.describe(
-    '开场必填的编剧室自拷打槽（仅 GM 内部与回放审计可见，系统会自动剥离绝不发给 Writer）。必须按顺序先毙掉平庸初稿、再立本局私密刀子与双人错位，最后填写下方正式简报',
+    '开场必填的编剧室构思槽（仅 GM 内部与回放审计可见，系统会自动剥离绝不发给 Writer）。先排掉平庸点子、定好本局线索与双方动机，再填写下方只含现场事实的正式简报',
   ),
-  focus: nonempty.describe('此刻正在发生、自带反差或情感暗流的具体起手戏眼（1 句直白事实）'),
+  focus: nonempty.describe('此刻正在发生的具体起手小事（1 句直白事实）'),
   relatedStars: z.array(nonempty).min(1).describe('与本场直接相关的 1～3 颗活星名'),
   direction: nonempty.describe(
-    '2～4 句直白现场事实（约 100～150 字）：交代两人站位、眼前正在发生的具体状况、露缇起手神态里藏不住的异样或小执拗，以及 Yuma 看见那一瞬的真实反应或停顿；不编排后续多轮脚本，不下写作元指令',
+    '2～3 句直白现场事实（约 80～120 字）：只交代两人站位、眼前正在发生的具体小事与露缇起手动作；不替写手写 Yuma 的心理或情绪描写，不编排后续脚本，不下写作元指令',
   ),
   tone: nonempty.describe(
-    '用两三个直白短词标出此刻气氛与暗流（成长期如：轻快、较真、暗自得意、微凉；退潮期如：安静微沉、强装平常、悄悄发紧、克制不舍、温柔发涩），随阶段真实变化',
+    '用一两个直白短词标出此刻气氛，随具体情景自然变化，不要套用固定词组',
   ),
   gmSuggestClose: z.boolean().optional().describe('仅在本轮互动已抵达自然的停顿点、适合向玩家亮起收束提示时为 true'),
 })
@@ -166,14 +166,14 @@ const proposalFields = {
     reunion: z.object({ core: nonempty, ready: z.boolean() }).nullable().optional(),
     personaSignal: z.enum(personaSignals).optional().describe(personaSignalGuide),
     nextSeasonMemo: nonempty.optional().describe(
-      '面向玩家展示的「季末总结」。用 1～2 句克制平实的文字收束本季发生的事与阶段变化；不写后台避重清单、不剧透下季编排、不复读体征数值；切面 42 只写八年收束，勿写“下一季/切面 43”',
+      '面向玩家展示的「季末总结」。用 1～2 句平实的日常手记收束本季发生的事与阶段变化（不写散文抒情句、不写后台避重清单、不剧透下季编排、不复读体征数值）；切面 42 只写八年收束，勿写“下一季/切面 43”',
     ),
     directorSeeds: z
       .array(nonempty)
       .max(3)
       .optional()
       .describe(
-        '仅下一季导演可见的「私密戏剧种子」（1～3 条，绝不展示给玩家；切面 42 省略）。趁热把本季高光、未了约定、旧物变化或刚在退潮中熄灭的特定词，加工成可供下季撞出反差或私密刀子的具体引子（含“旧事/旧物锚点 + 双人反差或情感落差”），严禁写成“下季演她忘了某词”或“继续温柔陪伴”',
+        '仅下一季导演可见的「戏剧种子」（1～3 条，绝不展示给玩家；切面 42 省略）。用一句直白事实记下本季留下的未了旧账、旧物线索或刚变化的状态，不写情绪抒情和预设反应',
       ),
   }),
 }
@@ -293,13 +293,13 @@ function seasonTaskGoal(run: WorkState['game']['run']) {
     return `当前为${tl.progressLabel}（${tl.stageLabel}），${tl.nextTransition}按实提交终潮巩固与连线（退潮期间伴星不升职）；nextSeasonMemo 写给玩家看，用 1～2 句凝练收束八年时光与当下留存，省略 directorSeeds，勿写“下一季/切面 43”。`
   }
   if (tl.transition === 'enter_waning') {
-    return `当前为${tl.progressLabel}（${tl.stageLabel}），${tl.nextTransition}这是成长期最后一次成长与升职窗口；请按实落盘本季增量，并公私分家写好 nextSeasonMemo（给玩家看的 1～2 句季末手记，不写后台避重或过时放缓指令）与 directorSeeds（仅下季导演可见的 1～3 颗私密戏剧种子，把本局最具分量的旧物、约定或默契准备成跨入退潮期的对照引子）。`
+    return `当前为${tl.progressLabel}（${tl.stageLabel}），${tl.nextTransition}这是成长期最后一次成长与升职窗口；请按实落盘本季增量，并公私分家写好 nextSeasonMemo（给玩家看的 1～2 句平实季末手记）与 directorSeeds（仅下季导演可见的 1～3 条纯事实旧账或旧物线索，供跨入退潮期照应）。`
   }
   if (tl.transition === 'enter_final_year') {
-    return `当前为${tl.progressLabel}（${tl.stageLabel}），${tl.nextTransition}按实提交潮后巩固与连线（退潮期间伴星不升职）；nextSeasonMemo 写给玩家看（1～2 句克制手记），directorSeeds 仅留给下季导演（1～3 颗趁热把刚经历的潮损、温习护星或本局未了旧账炼成的“露缇克制不舍 × Yuma 真实反应”私密种子，严禁写成下季再演忘词）。`
+    return `当前为${tl.progressLabel}（${tl.stageLabel}），${tl.nextTransition}按实提交潮后巩固与连线（退潮期间伴星不升职）；nextSeasonMemo 写给玩家看（1～2 句平实手记，不写散文抒情），directorSeeds 仅留给下季导演（1～3 条纯事实记录：刚经历的潮损、护住的星或未了旧账，不写情绪预设）。`
   }
   if (run.cycle >= 7) {
-    return `当前位于${tl.progressLabel}（${tl.stageLabel}）。按实提交潮后巩固与连线（退潮期间伴星不升职）；nextSeasonMemo 写给玩家看（1～2 句克制手记，不剧透、不写体征数值），directorSeeds 仅留给下季导演（1～3 颗趁热把本季潮损、温习护住的星或未了旧账炼成的具体私密刀子种子，严禁写成“下季再演忘词”或“继续轻缓陪伴”）。`
+    return `当前位于${tl.progressLabel}（${tl.stageLabel}）。按实提交潮后巩固与连线（退潮期间伴星不升职）；nextSeasonMemo 写给玩家看（1～2 句平实手记，不剧透、不写散文抒情与体征数值），directorSeeds 仅留给下季导演（1～3 条纯事实记录：本季潮损、护住的星或未了旧账，不写情绪预设）。`
   }
   if (tl.transition === 'next_year') {
     return `当前位于${tl.progressLabel}（${tl.stageLabel}），${tl.nextTransition}按实提交成长；nextSeasonMemo 写给玩家看（1～2 句凝练手记），directorSeeds 留给下季导演（1～2 颗借本局新梗、旧物或性格苗头可继续发芽的具体种子）。`
@@ -369,8 +369,8 @@ export const director: AgentExtension<WorkState> = {
         const stageCue = sceneStageGuidance({ tier: voice.tier, cycle: s.game.run.cycle, waning: voice.waning })
         const arcHint = openingArcHint(s.game.run)
         const roomPromptLead = s.game.run.cycle >= 7
-          ? '进入终盘编剧室模式：词语消失只是退潮引子与被动边界，严禁拿“又想不起 XXX 词”或“把变透明/变小当成清润好奇小游戏”敷衍交卷！若有本场固定事件卡，以其现实冲突为骨并结合本局私人史落地；若是自由场，先翻「本季.戏剧种子」、近期经历、未了事项与刚熄灭的特定旧忆（需要把某条仍活着的旧诺推入 Writer 前景或查某场旧细节时，可先调 curate_scene_context 或 read_episode）。调用 run_writer 时必须先填 writersRoom：亲手枪毙掉“忘词复读 / 躺平小游戏”第一稿，磨出一把扎进「露缇克制不舍 × Yuma 真实心沉与反应」的本局私密刀子，再交付简报。'
-          : '进入编剧室模式：先扫近两三场已用过的物件与动作避免复读，核对本场事件、在场或递出信物与可点亮的世界书词条；自由场优先从「本季.戏剧种子」、未了事项与近期具体经历里抓 1 个本局专属锚点（需要查旧细节或推入 Writer 前景时，可先调 read_episode 或 curate_scene_context）。调用 run_writer 时必须先填 writersRoom：亲手枪毙平庸白开水初稿，再立起带生活反差、水凝体异质感、ACGN 灵动萌感与双人互动火花的起手戏眼，绝不把 Yuma 写成冷淡摄像头。'
+          ? '开场前先扫近两三场已用过的物件与动作避免复读；若有本场固定事件卡，按其现场事实结合本局经历落地；若是自由场，先翻「本季.戏剧种子」、近期经历与未了事项（需要把旧线索推入 Writer 前景或查旧细节时，可先调 curate_scene_context 或 read_episode）。调用 run_writer 时先填 writersRoom 排掉重复过场并理清双方动机，再把纯现场事实写进 direction（不替写手写情绪和生理反应，不把退潮写成轻浮玩水游戏）。'
+          : '开场前先扫近两三场已用过的物件与动作避免复读，核对本场事件、在场或递出信物与可点亮的世界书词条；自由场优先从「本季.戏剧种子」、未了事项与近期具体经历里挑 1 个本局具体线索（需要查旧细节或推入 Writer 前景时，可先调 read_episode 或 curate_scene_context）。调用 run_writer 时先填 writersRoom 排掉平庸过场并理清双方动机，再把带生活感与水凝体细节的纯现场事实写进 direction。'
         return sceneTask(s,'玩家选定本场互动，Yuma 和露缇此刻在'+sceneSetting(s.game.run).地点+'。'+arcHint+stageCue+'。'+roomPromptLead)
       }
       case 'respondScene': {

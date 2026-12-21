@@ -197,9 +197,9 @@ Yuma：困了就先睡，醒了找我。
     },
 };
 // C7–8 · 房间和低语分别使用的退潮提示
-const waning = '她还记得的事照常说、照常做，也会在相处里流露藏不住的不舍与倔强；只有当眼前确实碰到已经想不起的词，才让动作或熟悉的触感轻轻接过去，不必反复强调叫不出名字。';
-export const deepWaning = '她还记得的事照常应声，也会凭着熟悉感悄悄靠近留恋；碰到已经想不起的词或眼熟却叫不出的物件，不必勉强找词，留给停顿、发呆或安静的触感就好。';
-export const waningDirection = '时间在悄悄变少，眼前的触感与仍记得的习惯仍能托住彼此。';
+const waning = '她还记得的事照常说、照常做；只有当眼前确实碰到已经想不起的词，才让动作或熟悉的触感自然接过去，不必反复强调叫不出名字。';
+export const deepWaning = '她还记得的事照常应声；碰到已经想不起的词或眼熟却叫不出的物件，不必勉强找词，留给停顿、发呆或安静的触感就好。';
+export const waningDirection = '时间在变少，照常按此刻还记得的事和眼前触感相处。';
 function stageSlots({ tier, archetype, waning }, atWindow) {
     if (tier === 0 || tier === 1) {
         const stage = early[tier];

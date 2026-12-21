@@ -260,8 +260,8 @@ test('directorSeeds stay GM-only and separate from player-facing nextSeasonMemo 
   // Verify Writer C7-8 visualNovelStyle uses late-game restrained weight instead of growth-stage light tone
   const c7Assembly=writer(entered,opening,modelSamples.gm.openScene.input)
   const c7Text=text(c7Assembly)
-  assert.match(c7Text,/晚年克制分量/)
-  assert.doesNotMatch(c7Text,/严肃性消解/)
+  assert.match(c7Text,/晚年基调/)
+  assert.doesNotMatch(c7Text,/轻松日常基调/)
   assert.doesNotMatch(c7Text,/平庸初稿/)
 
   const roomDone=E.playScene(E.commitAction(base.game,{kind:'room',room:'pool'}))

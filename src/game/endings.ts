@@ -94,7 +94,7 @@ export const finaleCards = {
       {speaker:'inner',text:'玻璃那头不再有熟悉的轮廓，只剩一团巴掌大小、几乎全透明的水光，悬在深处轻轻浮动。'},
       {speaker:'inner',text:'我合上桌边已经停笔的观测本，没有再念出任何名字。'},
       {speaker:'inner',text:'一缕淡青天光落进水里，那团透明的小东西顺着水波慢悠悠转过来，轻轻追着亮处晃了一下。'},
-      {speaker:'inner',text:'不是认出了我——只是像最初那一天一样，本能地喜欢暖一点的光。'},
+      {speaker:'inner',text:'她只是像最初那一天一样，本能地追着暖一点的光游过去。'},
       {speaker:'inner',text:'我把主灯调暗一格，在玻璃前安静坐了很久，听水流一点点回到最初的声音。'},
     ],
   },
@@ -121,7 +121,7 @@ export const finaleCards = {
       {speaker:'inner',text:'我坐在石阶旁，把搭在椅背上的旧薄毯往手边拉了拉，没有去碰灯钮，也没有看墙上的钟。'},
       {speaker:'lutie',text:'……Yuma。灯还亮着，你没有走远，真好。'},
       {speaker:'inner',text:'“嗯，今晚不关灯。”我伸手轻轻覆住她搭在浅水里的指尖，水波顺着掌心微微荡开。'},
-      {speaker:'inner',text:'外海夜雾正浓，潮水终究会退；但至少在天亮之前，这里始终有一盏暖灯，和两双还贴在一起的手。'},
+      {speaker:'inner',text:'外海夜雾渐浓，我们都没再说话，只在暖灯底下坐着。'},
     ],
   },
   FOG_SEA: {
@@ -143,11 +143,11 @@ export const finaleCards = {
     actions:[],
     beats:[
       {speaker:'inner',text:'八年走到尾声，那些一页页教给她的名字与道理，大多已经顺着晚潮轻轻退淡了。'},
-      {speaker:'inner',text:'可水面之下，偏偏还悬着一点不属于任何旧目录的微光——那是连我当初也不曾料到，她会自己生出来的词。'},
-      {speaker:'inner',text:'它不在书本里，也不在任何来信的条文里，只长在这间屋子、这片水，和只有这一回的我们之间。'},
+      {speaker:'inner',text:'可水面之下，还悬着一点不属于任何旧目录的微光——那是连我当初也没料到，她会自己生出来的词。'},
+      {speaker:'inner',text:'水底那点浅青微光随水流轻轻晃了一下，没有很快散掉。'},
       {speaker:'lutie',text:'……这个，留下来了。是我自己的。'},
       {speaker:'inner',text:'我把观测本翻到最后一张干干净净的空白页，没有再写日期，也没有添任何说明。'},
-      {speaker:'inner',text:'纸页中央只孤零零、稳稳当当地落着这一个词——足够把整段八年认出来。'},
+      {speaker:'inner',text:'纸页中央只孤零零落着这一个词，墨迹很快干了。'},
     ],
   },
 } as const;
