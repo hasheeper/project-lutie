@@ -216,7 +216,8 @@ export function validScript(script) {
     const choices = script.beats.at(-1)?.choices;
     const validChoice = (c) => record(c) &&
         typeof c.label === 'string' && !!c.label.trim() && typeof c.hint === 'string' && (c.nodeId === undefined || safeId(c.nodeId)) &&
-        (c.intent === undefined || c.intent === 'close') && (c.tendency === undefined || ['gentle', 'guide', 'bold'].includes(String(c.tendency))) &&
+        (c.intent === undefined || c.intent === 'close') && (c.knot === undefined || c.knot === 'keep' || c.knot === 'release') &&
+        (c.tendency === undefined || ['gentle', 'guide', 'bold'].includes(String(c.tendency))) &&
         (c.think === undefined || ['calm', 'excited', 'sad'].includes(String(c.think))) &&
         (c.then === undefined || (Array.isArray(c.then) && c.then.every(b => validBeat(b) && b.choices === undefined))) &&
         (c.snapshotQuote === undefined || (typeof c.snapshotQuote === 'string' && !!c.snapshotQuote.trim())) &&
@@ -232,7 +233,8 @@ export function validBrewingEntry(entry, known) {
 export const validPool = (pool, known) => Array.isArray(pool) && pool.every(e => validBrewingEntry(e, known)) && unique(pool.map(e => e.id));
 function validDecisions(value, count) {
     return value === undefined || (Array.isArray(value) && value.every((d, i) => record(d) && integer(d.afterBeat) && d.afterBeat < count && (i === 0 || d.afterBeat > value[i - 1].afterBeat) &&
-        integer(d.index) && typeof d.label === 'string' && !!d.label.trim() && (d.custom === undefined || d.custom === true)));
+        integer(d.index) && typeof d.label === 'string' && !!d.label.trim() && (d.custom === undefined || d.custom === true) &&
+        (d.knot === undefined || d.knot === 'keep' || d.knot === 'release')));
 }
 const growthLists = { reinforce: validName, satellites: validSatelliteProposal, links: validLinkProposal };
 function validGrowthLists(value) {

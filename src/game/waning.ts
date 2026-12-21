@@ -1,11 +1,33 @@
 import { NODES } from './catalog.ts';
 import { compareId, currentName, starMetrics } from './concept-graph.ts';
 import { itemTarget } from './outings.ts';
-import type { Action, DecayReport, Id, Knot, RunV3, SceneSettlement, WaningAnchor, WebV3 } from './core-types.ts';
+import type { Action, DecayReport, Id, Knot, RunV3, SceneDecision, SceneSettlement, WaningAnchor, WebV3 } from './core-types.ts';
 import type { Rescue } from './decay-v3.ts';
 
+export type KnotAction = 'keep' | 'release';
 export const knotLabels = { keep:'挽留，把这个念头留在身边', release:'释怀，让这个念头随潮水离开' };
 export const currentKnot = (run: RunV3) => run.knots?.find(k=>!k.outcome);
+export function decisionKnot(decision: Pick<SceneDecision, 'custom' | 'label' | 'knot'>): KnotAction | undefined {
+  if (decision.custom) return undefined;
+  if (decision.knot === 'keep' || decision.knot === 'release') return decision.knot;
+  if (decision.label === knotLabels.keep) return 'keep';
+  if (decision.label === knotLabels.release) return 'release';
+  return undefined;
+}
+export function choiceKnot(choice?: { id?: string; label?: string; knot?: KnotAction } | null): KnotAction | undefined {
+  if (!choice) return undefined;
+  if (choice.knot === 'keep' || choice.knot === 'release') return choice.knot;
+  if (choice.id === 'knot-keep' || choice.label === knotLabels.keep) return 'keep';
+  if (choice.id === 'knot-release' || choice.label === knotLabels.release) return 'release';
+  return undefined;
+}
+export function pendingKnot(run: RunV3, decisions = run.turn?.decisions): Knot | undefined {
+  const id = run.turn?.anchor?.nodeId;
+  const knot = currentKnot(run);
+  if (!id || knot?.nodeId !== id) return undefined;
+  if (decisions?.some(d => decisionKnot(d) !== undefined)) return undefined;
+  return knot;
+}
 export const isMature = (web: WebV3, id: Id) =>
   web.nodes[id]?.role === 'fruit' && Object.hasOwn(web.fruitMaturedAt,id);
 
@@ -88,8 +110,8 @@ export function knotChoice(run: RunV3, proposal?: SceneSettlement['knotDecision'
   const knot = currentKnot(run);
   if (!knot || turn?.anchor?.nodeId!==knot.nodeId) return;
   const decisions = turn.decisions ?? [];
-  const selected = decisions.find(d=>!d.custom && Object.values(knotLabels).includes(d.label));
-  if (selected) return selected.label===knotLabels.keep ? 'keep' : 'release';
+  const decided = decisions.map(decisionKnot).find((k): k is KnotAction => k !== undefined);
+  if (decided) return decided;
   if (!proposal) return;
   const decision = decisions[proposal.turn-2];
   if (!decision?.custom || decision.label.trim()!==proposal.quote.trim()) return;

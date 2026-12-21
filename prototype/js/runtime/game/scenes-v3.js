@@ -1,4 +1,4 @@
-import { currentKnot, knotLabels } from "./waning.js";
+import { choiceKnot, currentKnot, decisionKnot } from "./waning.js";
 import { liveAnchors } from "./profile-v3.js";
 import { currentName, liveEdges, liveStar, liveStars, starMetrics } from "./concept-graph.js";
 import { RETURN_EVENT } from "./event-director.js";
@@ -272,22 +272,36 @@ function knotOptions(id) {
     const keep = '她把散开的微光收了回来，在我的指腹下停了很久。';
     const release = '我松开手。那点光顺着水纹慢慢散开，她也舒展开了。';
     return [
-        { id: 'knot-keep', label: knotLabels.keep, hint: '解开心结，立锚并护住本潮', nodeId: id,
+        { id: 'knot-keep', knot: 'keep', label: '试着把这份牵挂留下来', hint: '握住眼前，守住这一段记忆', nodeId: id,
             effects: [], snapshotQuote: keep, then: [{ speaker: 'inner', text: keep }] },
-        { id: 'knot-release', label: knotLabels.release, hint: '解锚并永久放生，往后的重负轻一层', nodeId: id,
+        { id: 'knot-release', knot: 'release', label: '轻轻松开手，不再勉强记着', hint: '让它随水散开，轻快一些', nodeId: id,
             effects: [], snapshotQuote: release, then: [{ speaker: 'inner', text: release }] },
     ];
 }
 export function withKnotChoices(run, script, decisions = run.turn?.decisions) {
     const id = run.turn?.anchor?.nodeId;
-    if (!id || currentKnot(run)?.nodeId !== id)
-        return script;
     const last = script.beats.at(-1);
-    const decided = decisions?.some(d => !d.custom && Object.values(knotLabels).includes(d.label));
-    const rest = last.choices?.filter(c => !Object.values(knotLabels).includes(c.label)) ?? [];
-    const choices = decided ? rest : [...knotOptions(id), ...rest.slice(0, 1)];
-    if (!choices.length)
-        choices.push({ label: '陪她坐一会儿', hint: '' });
+    if (!last?.choices)
+        return script;
+    if (!id || currentKnot(run)?.nodeId !== id) {
+        if (!last.choices.some(c => c.knot))
+            return script;
+        const cleaned = last.choices.map(({ knot: _knot, ...rest }) => rest);
+        return { ...script, beats: [...script.beats.slice(0, -1), { ...last, choices: cleaned }] };
+    }
+    const decided = decisions?.some(d => decisionKnot(d) !== undefined);
+    const raw = last.choices;
+    const rest = raw.filter(c => !choiceKnot(c));
+    if (decided) {
+        const choices = rest.length ? rest : [{ label: '陪她坐一会儿', hint: '' }];
+        return { ...script, beats: [...script.beats.slice(0, -1), { ...last, choices }] };
+    }
+    const [fallbackKeep, fallbackRelease] = knotOptions(id);
+    const writerKeep = raw.find(c => choiceKnot(c) === 'keep');
+    const writerRelease = raw.find(c => choiceKnot(c) === 'release');
+    const keep = writerKeep ? { ...writerKeep, id: 'knot-keep', knot: 'keep', nodeId: id } : fallbackKeep;
+    const release = writerRelease ? { ...writerRelease, id: 'knot-release', knot: 'release', nodeId: id } : fallbackRelease;
+    const choices = [keep, release, ...rest.slice(0, 1)];
     return { ...script, beats: [...script.beats.slice(0, -1), { ...last, choices }] };
 }
 function anchorScene(run) {

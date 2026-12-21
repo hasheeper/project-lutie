@@ -1,4 +1,4 @@
-import { nextKnot, plannedRescue, resolveWaning } from "./waning.js";
+import { choiceKnot, nextKnot, plannedRescue, resolveWaning } from "./waning.js";
 import { withKnotChoices } from "./scenes-v3.js";
 import { assessSceneItem, placeSceneItem } from "./scene-items.js";
 import { addConcern, afterDepletion, basePressure, concern, floating, reliefFactor, interactionSurge, loadPlan, rebase, remainingFloating, incidentLoad, recognizedNowForLoad } from "./cognitive-load.js";
@@ -315,7 +315,8 @@ function applySceneResponse(state, pick, response, explicitExit = false) {
         : !Number.isInteger(index) || !options[index])
         return state;
     const label = custom ? pick.text : options[index].label;
-    const decisions = [...turn.decisions ?? [], { afterBeat, index, label, ...(custom && !explicitExit ? { custom: true } : {}) }];
+    const knot = custom ? undefined : choiceKnot(options[index]);
+    const decisions = [...turn.decisions ?? [], { afterBeat, index, label, ...(custom && !explicitExit ? { custom: true } : {}), ...(knot ? { knot } : {}) }];
     const beat = script.beats.length;
     if (response.kind === 'continue') {
         if (!validScript({ id: script.id, where: script.where, beats: response.beats }))
@@ -426,9 +427,10 @@ export function applyChoice(state, pick, resolution) {
     next = changeVitals(next, { hyd: choice.hyd, press: turn.loadPlan ? 0 : press });
     if (!turn.loadPlan && extra)
         next = changeVitals(next, { press: extra });
+    const knot = custom ? undefined : choiceKnot(choice);
     return updateRun(next, { turn: { ...turn, script, choice: index, beat: script.beats.length,
             ...(turn.loadPlan && { choicePressure: press ?? 0, choiceAdjustment: extra, interactionSurge: surge }),
-            decisions: [{ afterBeat: script.beats.length - 1, index, label: choice.label, ...(custom ? { custom: true } : {}) }],
+            decisions: [{ afterBeat: script.beats.length - 1, index, label: choice.label, ...(custom ? { custom: true } : {}), ...(knot ? { knot } : {}) }],
             ...(run.tides && resolution && validSatelliteProposal(resolution.satellite) && { choiceSatellite: resolution.satellite }),
             ...(resolution ? { growthQuota: quota } : {}), ...(resonance ? { resonance } : {}) } });
 }

@@ -365,13 +365,19 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
       const view=game.get();
       if (view.scene?.ending) showExposure({stage:view.scene.ending,runIndex:view.runIndex},game,moment);
     },
+    knotMeta: () => game.get().scene?.knot ?? null,
     choiceImpact(host,k) {
       const scene=game.get().scene, c=scene?.choices[k];
       if (!c) {host.replaceChildren();return;}
-      host.textContent=c.hint;
+      const displayHint = c.knot === 'keep' && c.hint === '解开心结，立锚并护住本潮'
+        ? '握住眼前，守住这一段记忆'
+        : c.knot === 'release' && c.hint === '解锚并永久放生，往后的重负轻一层'
+          ? '让它随水散开，轻快一些'
+          : c.hint;
+      host.textContent=displayHint;
       // Online multi-turn Writer options carry dialogue intent rather than per-choice vital deltas;
       // climate settles once when the scene closes (already previewed on the MAP card).
-      if (c.tendency || (game.hosted ? !scene.outing : !!getRun().turn?.externalScript)) return;
+      if (c.knot || c.tendency || (game.hosted ? !scene.outing : !!getRun().turn?.externalScript)) return;
       const effects = document.createElement('span');
       effects.className = 'choice__effects';
       for (const [key, label] of [['hydration', '凝润'], ['pressure', '心绪']]) {

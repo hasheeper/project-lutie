@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import * as E from '../src/game/engine-v3.ts'
 import {birthStar, connect, liveEdges, newWeb, reinforce, starMetrics} from '../src/game/concept-graph.ts'
 import {simulateDecay, startTides, wakeStar} from '../src/game/decay-v3.ts'
-import {currentKnot, knotCandidates, knotChoice} from '../src/game/waning.ts'
+import {currentKnot, knotCandidates, knotChoice, knotLabels} from '../src/game/waning.ts'
+import {parseWriterTurn} from '../src/llm/codec.ts'
+import {writerAssembly} from '../src/koma-app/text-pipeline.ts'
 import {rebase, basePressure, remainingFloating, loadPlan} from '../src/game/cognitive-load.ts'
 import {actionProblem, entryAnchor} from '../src/game/action-cost.ts'
 import {itemTarget} from '../src/game/outings.ts'
@@ -331,4 +333,68 @@ test('S42 last-chance thaw and guard round-trip into summary with zero remaining
   const summary=restore(E.advanceSlice(settled,{}))
   assert.equal(summary.run.phase,'summary')
   assert.equal(E.previewNextDecay(summary),null)
+})
+
+test('Writer paraphrased knot choices preserve intent, survive save/restore, resolve rescue, and clear after decision',()=>{
+  const s33=restore(E.advanceSlice(chart(['home']),{waningKnot:'home'}))
+  const entered=E.commitAction(s33,{...pool,anchorNodeId:'home'})
+  const raw=`<beat speaker="inner"><text>水光轻轻晃了一下。</text><lutie_cue expr="calm"/></beat>
+<choices>[
+  {"label":"握住她贴在窗边的指尖，记住此刻","hint":"留住眼前这一点牵挂","tendency":"gentle","think":"calm","knot":"keep"},
+  {"label":"向这份执念轻声道别，不再勉强","hint":"松开手，让心里轻一些","tendency":"gentle","think":"sad","knot":"release"},
+  {"label":"先陪她静静看一会儿水波","hint":"暂不急着决定","tendency":"guide","think":"calm"}
+]</choices>`
+  const parsed=parseWriterTurn(raw,true,true,true)
+  assert.equal(parsed.kind,'continue')
+  assert.equal(parsed.beats.at(-1).choices.length,3)
+  assert.equal(parsed.beats.at(-1).choices[0].knot,'keep')
+  assert.equal(parsed.beats.at(-1).choices[1].knot,'release')
+  assert.equal(parsed.beats.at(-1).choices[2].knot,undefined)
+
+  const openAssembly=writerAssembly('opening',entered.run,{},[],'在主水池开始这次相处。')
+  assert.match(openAssembly.format,/心结抉择选项/)
+  assert.match(openAssembly.format,/围绕「依恋」的心结/)
+
+  const opened=restore(E.playScene(entered,{id:'room-pool-33',where:'观察窗',beats:parsed.beats}))
+  const view=E.readGame(opened)
+  assert.deepEqual(view.scene.knot,{nodeId:'home',name:'依恋'})
+  assert.equal(view.scene.choices[0].label,'握住她贴在窗边的指尖，记住此刻')
+  assert.equal(view.scene.choices[0].knot,'keep')
+  assert.equal(view.scene.choices[1].knot,'release')
+  assert.equal(view.scene.choices[2].knot,undefined)
+
+  // Picking paraphrased release records knot on decision and instructs Writer not to re-ask knot choices
+  const nextAssembly=writerAssembly('continue',opened.run,{},[],view.scene.choices[1].label,undefined,[],undefined,undefined,'release')
+  assert.doesNotMatch(nextAssembly.format,/心结抉择选项/)
+  assert.ok(nextAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('选定了释怀方向')))
+
+  const afterRelease=restore(E.applyChoice(opened,1,{
+    kind:'continue',afterBeat:0,
+    beats:[{speaker:'inner',text:'水面平静下来。',choices:[{label:'陪她多坐一会儿',hint:'安静待着',knot:'keep'}]}],
+  }))
+  assert.equal(afterRelease.run.turn.decisions[0].knot,'release')
+  assert.equal(knotChoice(afterRelease.run),'release')
+  // Once decided, any stray knot choice from Writer is stripped
+  assert.equal(afterRelease.run.turn.script.beats.at(-1).choices.some(c=>c.knot),false)
+
+  // Picking paraphrased keep resolves to keep and protects the star
+  const afterKeep=restore(E.applyChoice(opened,0,{
+    kind:'close',afterBeat:0,
+    beats:[{speaker:'inner',text:'我按住她的手背。'}],
+    snapshotQuote:'留下来了。',journal:{entry:'把这份牵挂留在了身边。'},settlement:{},
+  }))
+  assert.equal(afterKeep.run.turn.decisions[0].knot,'keep')
+  assert.equal(knotChoice(afterKeep.run),'keep')
+  const settled=restore(E.settleSlice(E.setBeat(afterKeep,1)))
+  assert.equal(settled.run.knots.at(-1).outcome,'keep')
+  assert.ok(settled.run.waningAnchors.some(a=>a.nodeId==='home'))
+
+  // Legacy decision without knot field still matches via knotLabels
+  const legacyRun={...opened.run,turn:{...opened.run.turn,decisions:[{afterBeat:0,index:1,label:knotLabels.release}]}}
+  assert.equal(knotChoice(legacyRun),'release')
+
+  // Non-knot scenes strip hallucinated knot fields
+  const normalEntered=E.commitAction(E.advanceSlice(chart(['home']),{}),pool)
+  const normalOpened=E.playScene(normalEntered,{id:'room-pool-33',where:'观察窗',beats:parsed.beats})
+  assert.equal(normalOpened.run.turn.script.beats.at(-1).choices.some(c=>c.knot),false)
 })

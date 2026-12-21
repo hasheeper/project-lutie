@@ -234,6 +234,15 @@ export function roomPrompt(cycle, style, voice) {
 export const edgeDirection = '为这两颗星写一句简短的题词，让露缇凭一次她自己能感知到的接触，认出两者之间的联系。';
 export const reviewDirection = '替露缇为她仍记得的那份触感取一个简短的名字，让它像一枚记号，下次再碰到时能凭它认出来。';
 export const groundedChoices = '选项必须紧扣本场正在发生的具体物件、话头或情绪变化，禁止在无语境触发时用通用隔窗手势凑选项。';
+export function knotChoiceRule(starName, frozen) {
+    const ref = frozen ? '此刻触及的那份模糊牵挂（不要说出已忘词名）' : `围绕「${starName}」的心结`;
+    return `【心结抉择选项】本场正在直面${ref}，玩家尚未决定。请在 <choices> 中给出 3 项：第 1 项附 "knot":"keep"（留住这份牵挂的意向），第 2 项附 "knot":"release"（松手放下这份牵挂的意向），第 3 项不写 knot（暂不表态、继续聊一会儿）。要求：前两项的 label（6～14 字）与 hint（4～12 字）必须贴合此刻正在发生的对白、动作与物件，用自然的场景口吻转义表达，不要直白写“挽留/释怀/立锚/放生/减压”等系统词——界面会在悬浮选项时另行显示真实方向与作用。`;
+}
+export function knotResolvedCue(choice) {
+    return choice === 'keep'
+        ? '（玩家刚选定了挽留方向：顺着此刻的言行把留住这份牵挂的一幕自然演完；本轮后续选项不再出心结抉择。）'
+        : '（玩家刚选定了释怀方向：顺着此刻的言行把松手放下这份牵挂后的轻松与平静自然演完；本轮后续选项不再出心结抉择。）';
+}
 export const reunionDirection = '写重逢时只写此刻身体认出的熟悉感，至于她从哪一世归来，留在她自己也不知道的地方，不要点破。';
 export const endingDirection = '遵循舞台卡的语气，写 Yuma 与露缇相处的最后片刻，让告别、留下或干预各自承载应有的分量，措辞不评判玩家的选择。';
 export const budDirection = '借眼前一件具体小事牵出亲星之间的联系，让那个尚未成形的新念头在互动里慢慢浮出来，留给双方一起辨认。';

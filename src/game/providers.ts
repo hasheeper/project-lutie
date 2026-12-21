@@ -133,6 +133,7 @@ export type ThinkMode = (typeof THINK_MODES)[number];
 
 export interface Choice {
   intent?: 'close';
+  knot?: 'keep' | 'release';
   id?: string;
   tendency?: 'gentle' | 'guide' | 'bold';
   think?: ThinkMode;
@@ -148,10 +149,11 @@ export interface Choice {
 export type OpeningChoice = Omit<Choice, 'then' | 'effects' | 'snapshotQuote' | 'nodeId'> &
   Partial<Pick<Choice, 'then' | 'effects' | 'snapshotQuote' | 'nodeId'>>;
 export const MAX_SCENE_CHOICES = 3;
-export function isSceneExitChoice({ intent, label, hint }: Pick<OpeningChoice, 'intent' | 'label' | 'hint'>) {
+export function isSceneExitChoice({ intent, knot, label, hint }: Pick<OpeningChoice, 'intent' | 'knot' | 'label' | 'hint'>) {
+  if (knot) return false;
   return intent === 'close' || /合上手记|结束(?:本场|场景|这次相处|桌旁的尝试)|离开(?:餐厨|客厅|卧室|(?:错层)?观察室|(?:维生与)?培育区|浅水平台|主水池|房间|现场)|(?:向她|轻声|和她|与她)道别|说声(?:再见|晚安)|送她回(?:水里|池边|水池)|去水池边(?:[。！!]|$)|今天就(?:先)?到这里/.test(label+'\n'+hint) || label.trim() === '道别';
 }
-export function sceneChoiceIndices(choices: readonly Pick<OpeningChoice, 'intent' | 'label' | 'hint'>[], ritual=false) {
+export function sceneChoiceIndices(choices: readonly Pick<OpeningChoice, 'intent' | 'knot' | 'label' | 'hint'>[], ritual=false) {
   if (ritual) return choices.slice(0,2).map((_,i)=>i);
   return choices.flatMap((choice, index) => isSceneExitChoice(choice) ? [] : [index]).slice(0, MAX_SCENE_CHOICES);
 }

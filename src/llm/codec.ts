@@ -221,8 +221,9 @@ export function parseWriterTurn(text: string, opening = false, hosted = false, a
       if (!isObject(c) || typeof c.label !== 'string' || !c.label.trim() || typeof c.hint !== 'string') throw new SyntaxError('选项缺少正文或提示');
       const tendency = member(['gentle','guide','bold'] as const, c.tendency);
       const think = member(THINK_MODES, c.think);
-      const choice = {label:c.label.trim(), hint:c.hint, ...(tendency && {tendency}), ...(think && {think}), ...(c.intent==='close' && {intent:'close' as const})};
-      if (!ritual && hosted && isSceneExitChoice(choice)) continue;
+      const knot = member(['keep','release'] as const, c.knot);
+      const choice = {label:c.label.trim(), hint:c.hint, ...(tendency && {tendency}), ...(think && {think}), ...(knot && {knot}), ...(c.intent==='close' && {intent:'close' as const})};
+      if (!ritual && hosted && !knot && isSceneExitChoice(choice)) continue;
       choices.push(choice);
       if (ritual && choices.length===2) break;
       if (hosted && choices.length === MAX_SCENE_CHOICES) break;

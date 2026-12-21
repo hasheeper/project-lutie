@@ -240,8 +240,9 @@ export function parseWriterTurn(text, opening = false, hosted = false, allowGlas
                 throw new SyntaxError('选项缺少正文或提示');
             const tendency = member(['gentle', 'guide', 'bold'], c.tendency);
             const think = member(THINK_MODES, c.think);
-            const choice = { label: c.label.trim(), hint: c.hint, ...(tendency && { tendency }), ...(think && { think }), ...(c.intent === 'close' && { intent: 'close' }) };
-            if (!ritual && hosted && isSceneExitChoice(choice))
+            const knot = member(['keep', 'release'], c.knot);
+            const choice = { label: c.label.trim(), hint: c.hint, ...(tendency && { tendency }), ...(think && { think }), ...(knot && { knot }), ...(c.intent === 'close' && { intent: 'close' }) };
+            if (!ritual && hosted && !knot && isSceneExitChoice(choice))
                 continue;
             choices.push(choice);
             if (ritual && choices.length === 2)

@@ -1,4 +1,4 @@
-import { anchorFor, currentKnot, oldItem, riskRank } from './waning.ts';
+import { anchorFor, choiceKnot, currentKnot, oldItem, riskRank } from './waning.ts';
 import { endingRecordId, summarizeEndingRecord } from './chronicle.ts';
 import { computeCognitiveTier } from './cognitive-tier.ts';
 import type { WaningView, DecayReport } from './core-types.ts';
@@ -52,8 +52,11 @@ function readScene(state: GameV3): RunView['scene'] {
   const options = turn.script.beats.at(-1)?.choices ?? [];
   const selected = sceneSelection(turn.script, turn.choice);
   const stage=turn.finale && endingSheet(state);
+  const activeKnot = turn.anchor?.nodeId && currentKnot(run)?.nodeId === turn.anchor.nodeId ? currentKnot(run) : undefined;
+  const knotNode = activeKnot && run.web.nodes[activeKnot.nodeId];
   return {
     ...(stage && {ending:{...endingPolicy(stage),keySnapshots:stage.keySnapshots}}),
+    ...(activeKnot && knotNode && {knot:{nodeId:activeKnot.nodeId,name:currentName(knotNode.name),...(activeKnot.special && {special:true as const})}}),
     id: turn.script.id, where: turn.script.where, beat: turn.beat, choice: turn.choice,
     decisions: turn.decisions ?? (selected && turn.choice !== null
       ? [{ afterBeat: turn.script.beats.length - 1, index: turn.choice, label: selected.label }] : []),
@@ -66,8 +69,9 @@ function readScene(state: GameV3): RunView['scene'] {
       const settled = turn.loadPlan
         ? applyVitalDelta({ ...chosen, press: chosen.basePress,knotFloat:undefined }, { press: remainingFloating(turn.loadPlan, press) })
         : applyVitalDelta(chosen, legacyClimateDelta(run, turn.target));
+      const knot = choiceKnot(choice);
       return {
-        index, label: choice.label, ...(choice.tendency ? {tendency:choice.tendency} : {}), ...(choice.think ? {think:choice.think} : {}), hint: choice.hint.split('·').map(part => part.trim())
+        index, label: choice.label, ...(knot ? {knot} : {}), ...(choice.tendency ? {tendency:choice.tendency} : {}), ...(choice.think ? {think:choice.think} : {}), hint: choice.hint.split('·').map(part => part.trim())
           .filter(part => !/(凝润|压力|灵感)\s*[+−-]?\d/u.test(part)).join(' · '),
         impact: readImpact(run.vitals, chosen, settled),
       };

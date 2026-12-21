@@ -1,6 +1,6 @@
 import {twoBeat} from './runtime/game/endings.js';
 import {showExposure,glimmer} from './ending-exhibit.js';
-import {knotLabels} from './runtime/game/waning.js';
+import {choiceKnot, currentKnot} from './runtime/game/waning.js';
 import { choiceHint, bindForecastIntent, tendencyPreview } from './forecast-display.js';
 import { yearStamp, seasonStamp } from './season-brief.js';
 import { renderLedger, flyLedger, skipLedgerFlight } from './settle-ledger.js';
@@ -28,7 +28,7 @@ export function installTheatre(L, game, {
   applyChoice, attachScript, cacheScript, commitAction, commitOuting, contextFor, enterWebStep,
   finishWebStep, previewSlice, recallCase, setBeat, settleSlice, settleWithLedger, provider,
   startScene, prepareScene, prepareReply, seasonFlow, closeSeason, sceneRoom = run => run.turn.target, sceneText = formatBeatText, gains,
-  hosted, hostedFlow, exposeEnding, choiceImpact, previewChoice = (run, k) => applyChoice(run, k),
+  hosted, hostedFlow, exposeEnding, choiceImpact, knotMeta, previewChoice = (run, k) => applyChoice(run, k),
 }) {
 
   async function hostedAction(action,payload={},recovery) {
@@ -165,7 +165,7 @@ export function installTheatre(L, game, {
   let dialogSpeakerEl = null;
   let whisperEl = null;
   let dotsEl = null;
-  let choicesEl = null, freeForm, freeField, freeSend, suggestion, composing = false;
+  let choicesEl = null, knotTipEl = null, freeForm, freeField, freeSend, suggestion, composing = false;
   let drops = [], choiceTemplate;
   let visibleChoices = [];
   let notesEl = null;
@@ -690,6 +690,65 @@ export function installTheatre(L, game, {
     }
   });
 
+  const KNOT_EMBLEMS = {
+    keep: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5L9.55 6.45L14.5 8L9.55 9.55L8 14.5L6.45 9.55L1.5 8L6.45 6.45Z"/><circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none"/></svg>',
+    release: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"><path d="M2.2 6.6c1.9-1.7 3.9-1.7 5.8 0s3.9 1.7 5.8 0"/><path d="M3.7 10.7c1.45-1.2 2.85-1.2 4.3 0s2.85 1.2 4.3 0" opacity=".62"/></svg>',
+  };
+
+  function activeKnotMeta(run) {
+    const provided = knotMeta?.();
+    if (provided) return provided;
+    const id = run?.turn?.anchor?.nodeId;
+    const knot = id ? currentKnot(run) : null;
+    if (!id || knot?.nodeId !== id) return null;
+    const raw = run?.web?.nodes?.[id]?.name || '';
+    return { nodeId: id, name: raw === '我是谁' ? '自我' : raw, ...(knot.special && { special: true }) };
+  }
+
+  function knotExplain(kind, meta) {
+    const name = meta?.name;
+    if (kind === 'keep') {
+      if (meta?.special) {
+        return {
+          dir: name ? `挽留 · 稳固原锚「${name}」` : '挽留 · 稳固原锚',
+          tag: '护盾 +2',
+          effect: '解开心结，原锚护盾 +2 并护住本潮',
+        };
+      }
+      return {
+        dir: name ? `挽留 · 留住「${name}」` : '挽留 · 留住这个念头',
+        tag: '立锚护潮',
+        effect: '解开心结，立锚并护住本潮',
+      };
+    }
+    return {
+      dir: name ? `释怀 · 放生「${name}」` : '释怀 · 放生这个念头',
+      tag: '永久放生',
+      effect: '本场结束时解锚并永久放生，往后的重负轻一层',
+    };
+  }
+
+  function showKnotTip(kind) {
+    if (!knotTipEl || (kind !== 'keep' && kind !== 'release') || phase !== 'choice' || picked >= 0 || replay) {
+      hideKnotTip();
+      return;
+    }
+    const info = knotExplain(kind, activeKnotMeta(game.get()));
+    knotTipEl.dataset.knot = kind;
+    L.$('.knot-tip__glyph', knotTipEl).innerHTML = KNOT_EMBLEMS[kind];
+    L.$('.knot-tip__dir', knotTipEl).textContent = info.dir;
+    L.$('.knot-tip__tag', knotTipEl).textContent = info.tag;
+    L.$('.knot-tip__effect', knotTipEl).textContent = info.effect;
+    knotTipEl.setAttribute('aria-hidden', 'false');
+    knotTipEl.classList.add('is-visible');
+  }
+
+  function hideKnotTip() {
+    if (!knotTipEl) return;
+    knotTipEl.classList.remove('is-visible');
+    knotTipEl.setAttribute('aria-hidden', 'true');
+  }
+
   function openChoices(list) {
     const writerScene = hosted && !game.get().turn?.outing;
     visibleChoices = writerScene ? sceneChoiceIndices(list,twoBeat(game.get().turn?.finale)) : list.map((_, index) => index);
@@ -700,18 +759,44 @@ export function installTheatre(L, game, {
       drops.push(button);
     }
     choicesEl.scrollTop = 0;
+    hideKnotTip();
+    let hasKnot = false;
     drops.forEach((drop, i) => {
       const k = visibleChoices[i];
       const c = list[k];
       drop.hidden = !c;
-      if (!c) return;
+      if (!c) {
+        delete drop.dataset.knot;
+        drop.removeAttribute('aria-describedby');
+        return;
+      }
       if (i < 9) drop.setAttribute('aria-keyshortcuts', String(i + 1));
+      const knot = choiceKnot(c);
+      const emblem = L.$('.choice__emblem', drop);
+      if (knot) {
+        hasKnot = true;
+        drop.dataset.knot = knot;
+        if (emblem) emblem.innerHTML = KNOT_EMBLEMS[knot];
+        drop.setAttribute('aria-describedby', 'knotTip');
+      } else {
+        delete drop.dataset.knot;
+        if (emblem) emblem.replaceChildren();
+        drop.removeAttribute('aria-describedby');
+      }
       L.$('.choice__text', drop).textContent = c.label;
       const run = game.get();
       const host = L.$('.choice__hint', drop);
       if (choiceImpact) choiceImpact(host, k);
-      else choiceHint(host, c, run.vitals, previewChoice(run, k).vitals);
+      else {
+        const displayChoice = knot && c.hint === '解开心结，立锚并护住本潮'
+          ? { ...c, hint: '握住眼前，守住这一段记忆' }
+          : knot && c.hint === '解锚并永久放生，往后的重负轻一层'
+            ? { ...c, hint: '让它随水散开，轻快一些' }
+            : c;
+        choiceHint(host, displayChoice, run.vitals, previewChoice(run, k).vitals);
+      }
     });
+    choicesEl.classList.toggle('has-knot', hasKnot);
     choicesEl.classList.remove('is-nudge');
     choicesEl.classList.add('is-open');
     syncSceneInput();
@@ -736,7 +821,8 @@ export function installTheatre(L, game, {
   }
 
   function closeChoices() {
-    choicesEl.classList.remove('is-open', 'is-nudge');
+    choicesEl.classList.remove('is-open', 'is-nudge', 'has-knot');
+    hideKnotTip();
     if (freeForm) freeForm.hidden = true;
     showSuggestion(false);
   }
@@ -771,9 +857,11 @@ export function installTheatre(L, game, {
   async function pick(k) {
     if (reply || L.Passage.busy() || phase !== 'choice' || picked >= 0 || !beats[fork]?.choices?.[k]) return;
     const run = game.get();
-    if (run.turn?.anchor && beats[fork].choices[k].label===knotLabels.release) {
+    if (run.turn?.anchor && choiceKnot(beats[fork].choices[k])==='release') {
       const epoch=hosted?.sessionEpoch;
-      const yes=await L.Confirm.ask({title:'让这个念头随潮水离开',caption:'释怀',icon:'cognition',
+      const meta=activeKnotMeta(run);
+      const title=meta?.name ? `放下「${meta.name}」，让它随潮水离开` : '让这个念头随潮水离开';
+      const yes=await L.Confirm.ask({title,caption:'释怀',icon:'cognition',
         note:'本场结束时解锚并永久放生，撤下本潮护持。留影仍在，往后的重负轻一层。',accept:'确认释怀',cancel:'再想一想'});
       if (!yes || hosted?.sessionEpoch!==epoch || run.turn!==game.get().turn) return;
     }
@@ -1248,6 +1336,7 @@ export function installTheatre(L, game, {
     whisperEl = L.$('#whisper');
     dotsEl = L.$('#preludeDots');
     choicesEl = L.$('#choices');
+    knotTipEl = L.$('#knotTip');
     suggestion = L.$('#sceneSuggestion');
     suggestion.querySelector('button').addEventListener('click', () => void chooseOnline({kind:'close'}));
     freeForm = L.$('#sceneInputForm');
@@ -1287,6 +1376,7 @@ export function installTheatre(L, game, {
     game.records?.onSessionReset(()=>{
       freeField.value='';composing=false;frame=null;waitingForJournal=false;
       journalDialog?.abort();journalDialog=undefined;journalFailure=undefined;
+      hideKnotTip();
       L.AgentPresence?.clearDialogLoading();
     });
     hosted?.onBackgroundError((id,error)=>{
@@ -1346,6 +1436,27 @@ export function installTheatre(L, game, {
       if (tendency) return tendency;
       const next = previewChoice(run, k);
       return {hydAt:next.vitals.hyd, pressAt:next.vitals.press, source:'choice'};
+    });
+    choicesEl.addEventListener('pointerover', e => {
+      if (e.pointerType === 'touch') return;
+      const btn = e.target.closest('.choice');
+      if (btn?.dataset.knot) showKnotTip(btn.dataset.knot);
+      else hideKnotTip();
+    });
+    choicesEl.addEventListener('pointerout', e => {
+      if (e.pointerType === 'touch') return;
+      const next = e.relatedTarget?.closest?.('.choice');
+      if (!next || !choicesEl.contains(next)) hideKnotTip();
+      else if (!next.dataset.knot) hideKnotTip();
+    });
+    choicesEl.addEventListener('focusin', e => {
+      const btn = e.target.closest('.choice');
+      if (btn?.dataset.knot) showKnotTip(btn.dataset.knot);
+      else hideKnotTip();
+    });
+    choicesEl.addEventListener('focusout', e => {
+      const next = e.relatedTarget?.closest?.('.choice');
+      if (!next || !choicesEl.contains(next) || !next.dataset.knot) hideKnotTip();
     });
     choicesEl.addEventListener('click', e => pick(visibleChoices[drops.indexOf(e.target.closest('.choice'))]));
 

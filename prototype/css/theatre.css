@@ -1010,6 +1010,238 @@
   background: rgb(var(--scene-light));
   box-shadow: 0 0 8px rgba(var(--scene-light), .7);
 }
+.choice__emblem {
+  display: none;
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+  opacity: .84;
+  transition: opacity .26s var(--ease), transform .3s var(--ease), filter .26s var(--ease);
+}
+.choice__emblem svg { width: 100%; height: 100%; display: block; }
+.choice[data-knot] {
+  padding-inline: 44px 36px;
+}
+.choice[data-knot] .choice__emblem { display: grid; place-items: center; }
+.choice[data-knot]::before {
+  content: "";
+  position: absolute;
+  inset: 7px 34px auto;
+  height: 1px;
+  pointer-events: none;
+  opacity: .56;
+  transition: opacity .28s var(--ease);
+}
+.choice[data-knot]:is(:hover, :focus-visible)::before { opacity: .95; }
+.choice[data-knot]:is(:hover, :focus-visible)::after { display: none; }
+.choice[data-knot]:is(:hover, :focus-visible) .choice__emblem {
+  opacity: 1;
+  transform: scale(1.16);
+}
+
+/* Knot choice: Keep (amber star-anchor bioluminescence) */
+.choice[data-knot="keep"] .reply-film .glass__body {
+  background:
+    radial-gradient(ellipse 62% 46% at 50% 96%, rgba(242, 207, 145, .30), transparent 72%),
+    radial-gradient(ellipse 36% 52% at 14% 12%, rgba(255, 226, 170, .24), transparent 70%),
+    linear-gradient(176deg, rgba(64, 52, 34, .46), rgba(14, 30, 44, .66) 68%);
+}
+.choice[data-knot="keep"] .reply-film .glass__light {
+  filter: sepia(.62) saturate(1.48) hue-rotate(-14deg) brightness(1.12);
+}
+.choice[data-knot="keep"]::before {
+  background: linear-gradient(90deg, transparent, rgba(246, 214, 154, .74) 50%, transparent);
+}
+.choice[data-knot="keep"] .choice__emblem {
+  color: #f4d395;
+  filter: drop-shadow(0 0 6px rgba(242, 207, 145, .48));
+}
+.choice[data-knot="keep"] .choice__text {
+  color: #fff8ea;
+  text-shadow: 0 1px 3px rgba(10, 8, 4, .55), 0 0 14px rgba(242, 207, 145, .20);
+}
+.choice[data-knot="keep"] .choice__hint {
+  color: rgba(244, 224, 188, .84);
+}
+.choice[data-knot="keep"]:is(:hover, :focus-visible) {
+  filter: drop-shadow(0 6px 20px rgba(242, 207, 145, .18));
+}
+.choice[data-knot="keep"]:is(:hover, :focus-visible) .glass__body {
+  background:
+    radial-gradient(ellipse 68% 48% at 50% 94%, rgba(246, 214, 152, .42), transparent 72%),
+    radial-gradient(ellipse 38% 52% at 16% 12%, rgba(255, 232, 184, .30), transparent 70%),
+    linear-gradient(176deg, rgba(78, 62, 38, .54), rgba(18, 34, 48, .70) 68%);
+}
+.choice[data-knot="keep"]:is(:hover, :focus-visible) .reply-film .glass__light {
+  filter: sepia(.65) saturate(1.62) hue-rotate(-14deg) brightness(1.26);
+}
+.choice[data-knot="keep"]:is(:hover, :focus-visible) .choice__emblem {
+  filter: drop-shadow(0 0 9px rgba(246, 214, 154, .82));
+}
+
+/* Knot choice: Release (moonlit silver-tide translucence) */
+.choice[data-knot="release"] .reply-film .glass__body {
+  background:
+    radial-gradient(ellipse 64% 44% at 50% 94%, rgba(196, 220, 240, .24), transparent 72%),
+    radial-gradient(ellipse 36% 48% at 86% 14%, rgba(214, 232, 248, .20), transparent 70%),
+    linear-gradient(176deg, rgba(46, 62, 82, .38), rgba(14, 24, 38, .58) 68%);
+}
+.choice[data-knot="release"] .reply-film .glass__light {
+  filter: saturate(.34) brightness(1.15);
+}
+.choice[data-knot="release"]::before {
+  background: linear-gradient(90deg, transparent, rgba(206, 228, 244, .66) 50%, transparent);
+}
+.choice[data-knot="release"] .choice__emblem {
+  color: #cfe3f2;
+  filter: drop-shadow(0 0 6px rgba(196, 222, 242, .42));
+}
+.choice[data-knot="release"] .choice__text {
+  color: #f1f8fd;
+  text-shadow: 0 1px 3px rgba(6, 12, 20, .55), 0 0 12px rgba(196, 220, 240, .18);
+}
+.choice[data-knot="release"] .choice__hint {
+  color: rgba(198, 218, 234, .82);
+}
+.choice[data-knot="release"]:is(:hover, :focus-visible) {
+  filter: drop-shadow(0 6px 20px rgba(196, 220, 240, .16));
+}
+.choice[data-knot="release"]:is(:hover, :focus-visible) .glass__body {
+  background:
+    radial-gradient(ellipse 68% 48% at 50% 92%, rgba(206, 228, 246, .35), transparent 72%),
+    radial-gradient(ellipse 38% 50% at 84% 14%, rgba(224, 238, 250, .26), transparent 70%),
+    linear-gradient(176deg, rgba(56, 74, 96, .46), rgba(16, 28, 44, .64) 68%);
+}
+.choice[data-knot="release"]:is(:hover, :focus-visible) .reply-film .glass__light {
+  filter: saturate(.32) brightness(1.28);
+}
+.choice[data-knot="release"]:is(:hover, :focus-visible) .choice__emblem {
+  filter: drop-shadow(0 0 9px rgba(212, 232, 248, .82));
+}
+
+/* Subordinate non-knot option slightly when paired with fateful knot choices */
+.stage[data-mode="observe"] .choices.is-open.has-knot .choice:not([data-knot]) {
+  opacity: .84;
+  margin-top: 4px;
+}
+.stage[data-mode="observe"] .choices.is-open.has-knot .choice:not([data-knot]):is(:hover, :focus-visible) {
+  opacity: 1;
+}
+
+/* Floating knot hover / focus explanation card */
+.knot-tip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 22px;
+  right: 22px;
+  z-index: 4;
+  padding: 11px 15px 12px 17px;
+  border-radius: 14px;
+  border: 1px solid rgba(206, 232, 244, .24);
+  background:
+    radial-gradient(ellipse 72% 88% at 14% 0%, rgba(206, 232, 244, .12), transparent 68%),
+    linear-gradient(180deg, rgba(8, 22, 34, .88), rgba(4, 15, 25, .93));
+  box-shadow: 0 12px 30px rgba(1, 8, 15, .52), inset 0 1px 0 rgba(255, 255, 255, .10);
+  backdrop-filter: blur(16px) saturate(1.16);
+  -webkit-backdrop-filter: blur(16px) saturate(1.16);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 6px;
+  transition: opacity .2s var(--ease), translate .24s var(--ease), visibility 0s linear .22s, border-color .2s var(--ease);
+}
+.knot-tip::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 2.5px;
+  border-radius: 0 2px 2px 0;
+  background: rgba(206, 232, 244, .65);
+}
+.stage[data-mode="observe"] .knot-tip.is-visible {
+  opacity: 1;
+  visibility: visible;
+  translate: 0 0;
+  transition-delay: 0s, 0s, 0s, 0s;
+}
+.knot-tip[data-knot="keep"] {
+  border-color: rgba(242, 207, 145, .40);
+  background:
+    radial-gradient(ellipse 76% 92% at 12% 0%, rgba(242, 207, 145, .16), transparent 68%),
+    linear-gradient(180deg, rgba(20, 24, 30, .90), rgba(7, 16, 26, .94));
+  box-shadow: 0 12px 30px rgba(2, 8, 14, .56), 0 0 18px rgba(242, 207, 145, .10), inset 0 1px 0 rgba(255, 232, 186, .16);
+}
+.knot-tip[data-knot="keep"]::before {
+  background: linear-gradient(180deg, rgba(252, 224, 168, .92), rgba(226, 184, 112, .52));
+}
+.knot-tip[data-knot="release"] {
+  border-color: rgba(196, 220, 240, .36);
+  background:
+    radial-gradient(ellipse 76% 92% at 12% 0%, rgba(196, 220, 240, .14), transparent 68%),
+    linear-gradient(180deg, rgba(13, 24, 36, .90), rgba(6, 15, 25, .94));
+  box-shadow: 0 12px 30px rgba(2, 8, 14, .56), 0 0 18px rgba(196, 220, 240, .08), inset 0 1px 0 rgba(224, 240, 252, .14);
+}
+.knot-tip[data-knot="release"]::before {
+  background: linear-gradient(180deg, rgba(214, 234, 248, .88), rgba(164, 198, 224, .48));
+}
+.knot-tip__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.knot-tip__glyph {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+}
+.knot-tip__glyph svg { width: 100%; height: 100%; display: block; }
+.knot-tip[data-knot="keep"] .knot-tip__glyph { color: #f4d395; }
+.knot-tip[data-knot="release"] .knot-tip__glyph { color: #cfe3f2; }
+.knot-tip__dir {
+  font: 500 13.5px/1.3 var(--font-choice);
+  letter-spacing: .05em;
+  color: #f6fbff;
+}
+.knot-tip[data-knot="keep"] .knot-tip__dir { color: #fff5e0; }
+.knot-tip[data-knot="release"] .knot-tip__dir { color: #eef7fd; }
+.knot-tip__tag {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font: 400 11px/1.25 var(--font-label);
+  letter-spacing: .08em;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, .06);
+  color: rgba(235, 245, 250, .86);
+  white-space: nowrap;
+}
+.knot-tip[data-knot="keep"] .knot-tip__tag {
+  border-color: rgba(242, 207, 145, .36);
+  background: rgba(242, 207, 145, .11);
+  color: #f6d9a0;
+}
+.knot-tip[data-knot="release"] .knot-tip__tag {
+  border-color: rgba(196, 220, 240, .32);
+  background: rgba(196, 220, 240, .10);
+  color: #d6e7f4;
+}
+.knot-tip__effect {
+  margin: 5px 0 0 21px;
+  font: 400 12.5px/1.48 var(--font-label);
+  letter-spacing: .03em;
+  color: rgba(218, 232, 240, .86);
+}
+.knot-tip[data-knot="keep"] .knot-tip__effect { color: rgba(244, 228, 198, .86); }
+.knot-tip[data-knot="release"] .knot-tip__effect { color: rgba(210, 226, 238, .86); }
+
 .choices.is-open.is-nudge .choice { animation: wobble .7s var(--ease); }
 .stage[data-reduced-motion] .scene-replies * { transition: none; animation: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -1207,7 +1439,7 @@
 .stage[data-play][data-mode="observe"] :is(.hud__layer, .imprint, .feedback-rack, .shade) { transition: opacity .28s var(--ease); }
 .stage[data-hud-hidden] :is(.hud__layer, .imprint, .feedback-rack, .shade) { opacity: 0; }
 
-.stage[data-backlog="open"] :is(#dialog, #choices, .dialog-tools) {
+.stage[data-backlog="open"] :is(#dialog, #choices, #knotTip, .dialog-tools) {
   opacity: 0;
   pointer-events: none;
   transition: opacity .26s var(--ease);

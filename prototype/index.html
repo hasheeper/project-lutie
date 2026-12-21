@@ -404,6 +404,14 @@
       <div class="w w-air" id="air"></div>
 
       <div class="w scene-replies">
+        <aside id="knotTip" class="knot-tip" role="note" aria-hidden="true">
+          <div class="knot-tip__head">
+            <span class="knot-tip__glyph" aria-hidden="true"></span>
+            <strong class="knot-tip__dir" data-human></strong>
+            <span class="knot-tip__tag" data-human></span>
+          </div>
+          <p class="knot-tip__effect" data-human></p>
+        </aside>
         <div id="sceneSuggestion" class="scene-suggestion glass reply-film" inert>
           <shore-ink></shore-ink>
           <button type="button" aria-label="合上手记（休止建议）" aria-describedby="sceneSuggestionText">
@@ -415,6 +423,7 @@
         <nav class="choices" id="choices" aria-label="选择回应">
           <button class="choice" type="button">
             <shore-ink></shore-ink>
+            <span class="choice__emblem" aria-hidden="true"></span>
             <span class="choice__text" data-human></span>
             <span class="choice__hint" data-human></span>
           </button>

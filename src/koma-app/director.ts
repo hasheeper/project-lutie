@@ -38,6 +38,7 @@ import { isRoom, ROOM_NAMES } from '../game/state.ts'
 import { DESTINATIONS } from '../game/outings.ts'
 import { endingSheet } from '../game/endings.ts'
 import { archiveDirection, endingDirection, openingDirection } from '../llm/prompts.ts'
+import { choiceKnot, type KnotAction } from '../game/waning.ts'
 import { hasObservationGlass } from '../game/scenes-v3.ts'
 import { sceneChoiceIndices } from '../game/providers.ts'
 import { sceneAction, closeSceneLabel, room, decision, endingNote, runChronicleSchema, invalid, pickSchema, inputSchema, greetReasonSchema, checkedGreeting, reviewTarget, type WorkState } from './game-actions.ts'
@@ -105,7 +106,7 @@ function sceneTask(s:WorkState, goal:string) {
   return policy
 }
 function response({ game }: WorkState, event: TaskEvent): {
-  text: string; mode: 'continue' | 'close'; freeText?: boolean; fullSerial?: boolean
+  text: string; mode: 'continue' | 'close'; freeText?: boolean; fullSerial?: boolean; knot?: KnotAction
 } {
   const t = room(game, 'theatre')
   const options = t.script?.beats.at(-1)?.choices
@@ -120,9 +121,11 @@ function response({ game }: WorkState, event: TaskEvent): {
   if (!choice) return invalid()
   // Old receipts may reference the former explicit exit at its saved index.
   if (choice.intent !== 'close' && !sceneChoiceIndices(options,twoBeat(t.finale)).includes(pick)) return invalid()
+  const knot = choiceKnot(choice)
   return {
     text: choice.label,
     mode: twoBeat(t.finale) || choice.intent === 'close' ? ('close' as const) : ('continue' as const),
+    ...(knot && { knot }),
     ...(serial && { fullSerial:true }),
   }
 }
@@ -540,6 +543,7 @@ export const director: AgentExtension<WorkState> = {
       }
     }
     let text: string
+    let pickedKnot: KnotAction | undefined
     const lane = director.dispatch(s,event).lane
     const sheet=endingSheet(s.game)
     const stage=sheet && (event.action==='openEnding' ? directedStage(sheet,sceneBrief) : sheet)
@@ -555,6 +559,7 @@ export const director: AgentExtension<WorkState> = {
         ? '玩家已要求收束，导演需要委派 close 落幕'
         : '玩家仍在互动，导演只能委派 continue 并给出休止建议')
       text = choice.freeText ? choice.text : sceneDialogueText(run,choice.text)
+      pickedKnot = choice.knot
     } else return invalid()
     const turn = pending && stage ? endingTurn(run,stage,pending.choice,pending.createdAt) : run.turn
     const projected = mode==='opening' && sceneBrief && turn ? { ...run, turn: { ...turn, sceneBrief } } : run
@@ -573,6 +578,7 @@ export const director: AgentExtension<WorkState> = {
         serializeHistoryTurn(run),
         text, s.zone, catalog, mode==='opening' ? undefined : sceneBrief,
         s.game.profile,
+        pickedKnot,
       ),
 
       decode(raw) {

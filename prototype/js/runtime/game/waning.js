@@ -3,6 +3,37 @@ import { compareId, currentName, starMetrics } from "./concept-graph.js";
 import { itemTarget } from "./outings.js";
 export const knotLabels = { keep: '挽留，把这个念头留在身边', release: '释怀，让这个念头随潮水离开' };
 export const currentKnot = (run) => run.knots?.find(k => !k.outcome);
+export function decisionKnot(decision) {
+    if (decision.custom)
+        return undefined;
+    if (decision.knot === 'keep' || decision.knot === 'release')
+        return decision.knot;
+    if (decision.label === knotLabels.keep)
+        return 'keep';
+    if (decision.label === knotLabels.release)
+        return 'release';
+    return undefined;
+}
+export function choiceKnot(choice) {
+    if (!choice)
+        return undefined;
+    if (choice.knot === 'keep' || choice.knot === 'release')
+        return choice.knot;
+    if (choice.id === 'knot-keep' || choice.label === knotLabels.keep)
+        return 'keep';
+    if (choice.id === 'knot-release' || choice.label === knotLabels.release)
+        return 'release';
+    return undefined;
+}
+export function pendingKnot(run, decisions = run.turn?.decisions) {
+    const id = run.turn?.anchor?.nodeId;
+    const knot = currentKnot(run);
+    if (!id || knot?.nodeId !== id)
+        return undefined;
+    if (decisions?.some(d => decisionKnot(d) !== undefined))
+        return undefined;
+    return knot;
+}
 export const isMature = (web, id) => web.nodes[id]?.role === 'fruit' && Object.hasOwn(web.fruitMaturedAt, id);
 export function knotCandidates(run) {
     const slice = run.slice + 1;
@@ -96,9 +127,9 @@ export function knotChoice(run, proposal) {
     if (!knot || turn?.anchor?.nodeId !== knot.nodeId)
         return;
     const decisions = turn.decisions ?? [];
-    const selected = decisions.find(d => !d.custom && Object.values(knotLabels).includes(d.label));
-    if (selected)
-        return selected.label === knotLabels.keep ? 'keep' : 'release';
+    const decided = decisions.map(decisionKnot).find((k) => k !== undefined);
+    if (decided)
+        return decided;
     if (!proposal)
         return;
     const decision = decisions[proposal.turn - 2];

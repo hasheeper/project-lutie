@@ -1,5 +1,7 @@
 import {twoBeat} from '../game/endings.ts'
-import {ritualFormat,silentEndingRule} from '../llm/prompts.ts'
+import {currentName} from '../game/concept-graph.ts'
+import {pendingKnot, type KnotAction} from '../game/waning.ts'
+import {knotChoiceRule, knotResolvedCue, ritualFormat, silentEndingRule} from '../llm/prompts.ts'
 import type { AssemblyItem, LoreCatalog, Json, ReadingBlock, SequenceNode, WriterAssembly, ZoneState } from '@koma/protocol'
 import { cleanModelText, extractXmlBlocks, parseWhisper, parseWriterTurn } from '../llm/codec.ts'
 import { DEFAULT_WRITER_PRESET, WHISPER_ANTI_CLICHE, boldChoiceGuidance, buildTwoStepCot, buildVisualNovelStyle } from '../llm/preset.ts'
@@ -79,9 +81,9 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
     input:[star.名称, ...star.印象, ...context.共同经历].join('\n'),
   }
 }
-const interactionFormatFor = (boldHint: string) =>
-  '阶段：ongoing。' + beatFormat + groundedChoices +
-  `末尾附 <choices>[{"label":"4～10字简要意图","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"}]</choices>（2～3 项，紧扣停笔处，彼此是真正不同的行动或态度，不是同一种顺从换个说法；tendency 只标对露缇心绪的力度：gentle 为放缓安抚，guide 为平常推进、顺着手头的事往下走，bold 为带点刺激或活气；气氛合适时可以有一项是${boldHint}；think 为选定该项后露缇思考回应时的情绪底色）。当眼前这件小事告一段落时，在末尾附 <suggest_close>true</suggest_close>。`
+const interactionFormatFor = (boldHint: string, knotPrompt = '') =>
+  '阶段：ongoing。' + beatFormat + groundedChoices + (knotPrompt ? '\n' + knotPrompt : '') +
+  `末尾附 <choices>[{"label":"${knotPrompt ? '6～14字场景意向' : '4～10字简要意图'}","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（2～3 项，紧扣停笔处，彼此是真正不同的行动或态度，不是同一种顺从换个说法；tendency 只标对露缇心绪的力度：gentle 为放缓安抚，guide 为平常推进、顺着手头的事往下走，bold 为带点刺激或活气；气氛合适时可以有一项是${boldHint}；think 为选定该项后露缇思考回应时的情绪底色）。当眼前这件小事告一段落时，在末尾附 <suggest_close>true</suggest_close>。`
 const interactionFormat = interactionFormatFor('带点活气的回应')
 const whisperCue = '另附一个 <lutie_cue expr="calm" body="peek" glow="steady" water="none" glass="false"/>。'
 export const formats = {
@@ -90,7 +92,7 @@ export const formats = {
   continue:interactionFormat,
   close:'阶段：closing。'+beatFormat+'末尾附 <snapshot>留影原句</snapshot><journal>观察手记</journal>。',
 }
-export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown>,history:WriterAssembly['history'],input:string,zone?:ZoneState|null,catalog:LoreCatalog=[],brief?:Fields,profile?:Profile):WriterAssembly {
+export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown>,history:WriterAssembly['history'],input:string,zone?:ZoneState|null,catalog:LoreCatalog=[],brief?:Fields,profile?:Profile,pickedKnot?:KnotAction):WriterAssembly {
   const relative = {kind:'sequence'} as const
   const layer = (id:string, title:string, text:string):SequenceNode => ({id,title,text,role:'system',kind:'text',placement:relative})
   const marker = (id:Extract<SequenceNode,{kind:'marker'}>['marker'], title:string, role:AssemblyItem['role']='user',
@@ -142,6 +144,11 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   const openingBriefKeys = mode === 'opening' ? ['focus', 'direction', 'tone', 'relatedStars'] : ['focus', 'relatedStars']
   const characterAndScene = sceneText(context, openingBriefKeys)
   const transient:string[]=[]
+  const activeKnot = !ritual && (mode === 'opening' || mode === 'continue') && !pickedKnot ? pendingKnot(run) : undefined
+  const knotNode = activeKnot ? run.web.nodes[activeKnot.nodeId] : undefined
+  const knotPrompt = activeKnot && knotNode ? knotChoiceRule(currentName(knotNode.name), !!knotNode.frozenSlice) : ''
+  if (pickedKnot && (mode === 'continue' || mode === 'close')) transient.push(knotResolvedCue(pickedKnot))
+  if (knotPrompt) transient.push(knotPrompt)
   const reminder = (mode === 'opening' || mode === 'continue') && glassReminder(run,input)
   if (reminder) transient.push(reminder)
   if (brief) for (const row of sceneText({起手:brief})) {
@@ -201,7 +208,7 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   ]
   const inputLabel = mode === 'continue' || mode === 'close' ? 'Yuma 此刻的言行意图' : '本轮互动方向'
   const currentInput = input ? inputLabel + '：' + input : ''
-  const format = ritual ? ritualFormat(mode==='opening',silent) : mode === 'opening' || mode === 'continue' ? interactionFormatFor(boldHint) : formats[mode]
+  const format = ritual ? ritualFormat(mode==='opening',silent) : mode === 'opening' || mode === 'continue' ? interactionFormatFor(boldHint, knotPrompt) : formats[mode]
   return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(mode==='whisper'&&{generationProfileRef:'whisper_writer'}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,
     tailLore:zone?.activeLore?.filter(entry=>entry.turn>1),
     loreBooks:projectBooks(catalog,run,context,mode==='whisper',zone),history,input:currentInput,format}
