@@ -33,7 +33,7 @@ const original = [
   },
   {
     id: 'pain', tier: 'perception', en: 'Pain', zh: '痛', at: [0.245, 0.44], lit: true,
-    traces: [['sting', '刺'], ['bump', '撞'], ['edge', '边缘'], ['ache', '酸'], ['stop', '停住']],
+    traces: [['sting', '刺'], ['bump', '撞'], ['edge', '边缘'], ['tense', '发紧'], ['stop', '停住']],
     latent: [['sharp', '尖锐'], ['afraid', '害怕']],
     note: { en: 'Something stopped her, and it stayed.', zh: '有什么挡住了她，留下了感觉。' },
   },
@@ -158,10 +158,10 @@ const additions: NewWord[] = [
   ['mirror','knowledge','Mirror','镜子','让她同时面对镜面和样本缸，看看哪一边会回应她的挥手。',['silver','银亮的'],['reversed','左右颠倒的'],['polished','滑亮的']],
   ['door','knowledge','Door','舱门','低声说一声回来，再开门。她是否听得出门闩落下和抬起？',['hinged','会转开的'],['latched','扣住的'],['threshold','隔一线的']],
   ['kettle','knowledge','Kettle','水壶','轻碰冷却的黄铜壶，再指一指蒸汽从哪里冒出来。',['brass','黄铜色的'],['steaming','冒汽的'],['whistling','会鸣的']],
-  ['sea','knowledge','Open sea','真正的海','比较绘本和箱口所见的海平线，让她找一个没有玻璃框的边。',['boundless','望不到头的'],['swelling','涌起的'],['salty air','有咸气的']],
-  ['sky','knowledge','Sky','天空','从提箱的开口抬头。哪一块蓝色不会像舱顶那样留下水滴？',['open','开阔的'],['pale','淡蓝的'],['high','很高的']],
+  ['sea','knowledge','Open sea','真正的海','海鸟或列车余声越过窗框，第一次意识到世界还在往前延伸。',['boundless','望不到头的'],['swelling','涌起的'],['salty air','有咸气的']],
+  ['sky','knowledge','Sky','天空','从窗前抬头。哪一块蓝色不会像舱顶那样留下水滴？',['open','开阔的'],['pale','淡蓝的'],['high','很高的']],
   ['crowd','knowledge','Crowd','人群','在散去的人声里再叫她的名字，等她分出那个熟悉的声源。',['many voices','许多声音的'],['passing','擦身的'],['warm air','暖烘烘的']],
-  ['identity','mind','Self','我是谁','把她亲手选出的姿势留给样本缸的倒影。她如何辨认自己？',['mine','是我的'],['different','有一点不同的'],['chosen','自己选的']],
+  ['identity','mind','Self','自我','把她亲手选出的姿势留给样本缸的倒影。她如何辨认自己？',['mine','是我的'],['different','有一点不同的'],['chosen','自己选的']],
   ['freedom','mind','The far shore','远方','让她自己翻过绘本的最后一页，听听她还想往哪里去。',['beyond','还在更远的'],['unfolding','向外展开的'],['possible','还可以的']],
 ];
 const extra: NodeDefinition[] = additions.map(([id,tier,en,zh,hint,...traces]) => ({
@@ -502,7 +502,7 @@ export const ASSOCIATIONS: readonly Association[] = [
   { pair: ['water', 'lamp'], wake: ['warm light'], bridge: [['caustic', '水纹光']] },
   { pair: ['water', 'name'], wake: ['answer'], bridge: [['muffled', '闷闷的声音']] },
   { pair: ['pain', 'light'], wake: ['flicker', 'sharp'], bridge: [['glare', '刺眼']] },
-  { pair: ['pain', 'touch'], wake: ['sharp'], bridge: [['sore', '按疼']] },
+  { pair: ['pain', 'touch'], wake: ['sharp'], bridge: [['flinch', '发紧']] },
   { pair: ['pain', 'pudding'], wake: ['spoonful'], bridge: [['comfort', '安慰']] },
   { pair: ['pain', 'lamp'], wake: ['dark'], bridge: [['too bright', '太亮']] },
   { pair: ['pain', 'name'], wake: ['afraid'], bridge: [['worry', '担心']] },

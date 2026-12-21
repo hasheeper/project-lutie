@@ -65,6 +65,10 @@ function abortProactive() {
   proactiveInFlightKey = null;
 }
 
+function guardSurface() {
+  return !document.hidden && ['web','map'].includes(L.store.get('mode')) && !L.Title?.inMenu() &&
+    L.Theatre.phase()==='idle' && !L.Passage.busy() && ['brief','choose'].includes(game.get().phase);
+}
 function available() {
   const run = game.get();
   return !document.hidden && stage.dataset.route !== 'title' && L.store.get('mode') === 'observe' && L.store.get('view') === 'human' &&
@@ -198,7 +202,7 @@ function scheduleAutoProactive() {
 function sync() {
   if (state === 'error_frozen') { clearProactiveDelay(); paint(); return; }
   const currentSlice = game.get().slice;
-  if (proactiveTicket && (!available() || L.Shore.place() || (proactiveInFlightKey !== null && !proactiveInFlightKey.includes(`:${currentSlice}:`)))) {
+  if (proactiveTicket && (!(proactiveInFlightKey?.endsWith(':anchor_guard') ? guardSurface() : available()) || L.Shore.place() || (proactiveInFlightKey !== null && !proactiveInFlightKey.includes(`:${currentSlice}:`)))) {
     abortProactive();
   }
   if (state !== 'idle' && (!available() || slice !== currentSlice || place !== L.Shore.place())) restore();
@@ -397,8 +401,11 @@ function playReply(result, live, holdMs = 3600) {
   }});
 }
 async function requestProactive(reason, { force = false } = {}) {
-  if (!online?.enabled() || !online.prepareProactive) return false;
-  if (state !== 'idle' || proactiveTicket || !available() || L.Shore.place()) return false;
+  const guard=reason==='anchor_guard';
+  const prepare=online?.prepareProactive ?? (guard && online?.prepareGuard);
+  if (!online?.enabled() || !prepare) return false;
+  const visible=guard?guardSurface:available;
+  if (state !== 'idle' || proactiveTicket || !visible() || L.Shore.place()) return false;
   const run = game.get();
   if (!canProactiveGreet(run, reason)) return false;
   const startSlice = run.slice;
@@ -417,13 +424,19 @@ async function requestProactive(reason, { force = false } = {}) {
   proactiveTicket = controller;
   proactiveInFlightKey = key;
   try {
-    const send = online.prepareProactive(reason);
+    const send = prepare(reason);
     const receipt = await send(controller.signal);
     if (controller.signal.aborted || proactiveTicket !== controller) return false;
-    if (startEpoch !== online.epoch() || state !== 'idle' || !available() || L.Shore.place() || game.get().slice !== startSlice) return false;
+    if (startEpoch !== online.epoch() || state !== 'idle' || !visible() || L.Shore.place() || game.get().slice !== startSlice) return false;
     const rawReply = receipt?.reply;
     const result = rawReply ? (reason === 'hover_glass' ? { ...rawReply, glassTouch: true } : rawReply) : null;
     if (!result || typeof result.text !== 'string' || !result.text.trim()) return false;
+    if (guard) {
+      if (game.get().review?.nodeId!==run.review?.nodeId || game.get().runIndex!==run.runIndex) return false;
+      online.commitGuard?.(result.text);
+      L.Feedback.banner(L.store.get('mode'),'shield','露缇　'+result.text);
+      return true;
+    }
     session++;
     slice = startSlice;
     place = '';

@@ -1,6 +1,7 @@
 ---
 id: fixed-old-field-sketch
 kind: fixed
+scope: run
 title: 夹在旧页里的幼体素描
 rooms: [office, bedroom]
 cycleRange: [3, 5]

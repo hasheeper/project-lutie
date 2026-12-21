@@ -1,12 +1,15 @@
-import { addConcern, afterDepletion, basePressure, concern, floating, interactionSurge, loadPlan, rebase, remainingFloating, incidentLoad, recognizedNowForLoad } from './cognitive-load.ts';
+import { nextKnot, plannedRescue, resolveWaning } from './waning.ts';
+import { withKnotChoices } from './scenes-v3.ts';
+import { assessSceneItem, placeSceneItem } from './scene-items.ts';
+import { addConcern, afterDepletion, basePressure, concern, floating, reliefFactor, interactionSurge, loadPlan, rebase, remainingFloating, incidentLoad, recognizedNowForLoad } from './cognitive-load.ts';
 import { settlePromises } from './promises.ts';
 import { outingArrival } from './outing-load.ts';
 import { nextPersona, sceneVoice } from './cognitive-tier.ts';
-import { actionPhase, actionProblem, applyVitalDelta, legacyClimateDelta, entryDelta, type VitalDelta } from './action-cost.ts';
+import { entryAnchor, actionPhase, actionProblem, applyVitalDelta, legacyClimateDelta, entryDelta, type VitalDelta } from './action-cost.ts';
 import { addSatellite, connect, findConcept, lightSeed, liveStar, liveStars, newWeb, playerLink, reserveLink, nodeWord, semanticKey, validName, reinforce, type LinkBridge } from './concept-graph.ts';
 import type { Action, ChoicePick, ChoiceResolution, EndingStageSheet, FinaleChoice, ProactiveGreetSlots, SceneBrief, SceneEpisode, SceneResponse, SceneSettlement, SceneTurn, Frozen, GameV3, SeasonSettlement, GrowthProposal, Id, LoopContext, LoopVerdict, NurseryConfig, Place, Profile, RunV3, WebV3 } from './core-types.ts';
-import { matchesEndingReservation, endingLocation, finishEndingScene, previewEnding, validEndingBeats } from './endings.ts';
-import { airCue, eventById, itemEventCue, recognizableSceneItem, RETURN_EVENT, recordConsumedEvent, resolveRoomEvent, rollSliceCue } from './event-director.ts';
+import { directedStage, endingPolicy, twoBeat, matchesEndingReservation, endingLocation, finishEndingScene, previewEnding, validEndingBeats } from './endings.ts';
+import { airCue, eventBoundItem, eventById, itemEventCue, recognizableSceneItem, RETURN_EVENT, recordConsumedEvent, resolveRoomEvent, rollSliceCue } from './event-director.ts';
 import { settleTide, startTides } from './decay-v3.ts';
 import { applyGrowth, auditSettlement, eventPoints, localGrowth, validSatelliteProposal, placeOf, promoteCatalyst, resolveLive, seedCompanion, settlementGrowth } from './growth.ts';
 import { addBud, canListen, crystallizeBud, eligibleLoops, isEmergenceCatalyzed, localLoopVerdicts, reviewLoops } from './loops.ts';
@@ -16,8 +19,8 @@ import { branchAnchors, newProfile, prepareResonance, recordResearch, researchFo
 import { hydBand, pressBand } from './readings.ts';
 import type { OpeningChoice, SliceScript } from './providers.ts';
 import { parseGame, prepareSceneSettlement, validBeat, validBrewingEntry, validJournal, validSceneBrief, validScript } from './save-v3.ts';
-import { localCare, prepareScene, sceneBeats, sceneContext, sceneLocation, sceneSelection } from './scenes-v3.ts';
-import { AIR, ROOMS, clamp, briefOf, capOf, startNewRun as initialV2, type AirMode } from './state.ts';
+import { insightLocation, localCare, prepareScene, sceneBeats, sceneContext, sceneLocation, sceneSelection } from './scenes-v3.ts';
+import { AIR, ROOM_NAMES, ROOMS, clamp, briefOf, capOf, startNewRun as initialV2, type AirMode } from './state.ts';
 import { contextForGrowth, readStar } from './view-v3.ts';
 
 import { carryForward, cycleOfV3, DEMO_START_SLICE, inspirationSupply, validInspirationDelta } from './season-v3.ts';
@@ -62,22 +65,32 @@ export function restoreGame(json: string | null): GameV3 {
   return parseGame(json) ?? startNewRun();
 }
 
+function cleanRunScopedSeenEvents(profile: Profile): Profile {
+  if (!profile.seenEventIds?.length) return profile;
+  const kept = profile.seenEventIds.filter((id) => eventById(id)?.scope !== 'run');
+  if (kept.length === profile.seenEventIds.length) return profile;
+  const { seenEventIds: _dropped, ...rest } = profile;
+  return kept.length ? { ...rest, seenEventIds: kept } : rest;
+}
+
 export function startNextRun(state: GameV3, coreIds: readonly Id[], nursery?: NurseryConfig): GameV3 {
   if (!state.run.ending || !Array.isArray(coreIds) || coreIds.length > 3 || new Set(coreIds).size !== coreIds.length ||
       coreIds.some(id => !state.profile.cabinet.some(core => core.id === id))) return state;
-  return withSliceCue({ ...state, run: newRun(state.run.runIndex + 1, state.profile, coreIds, nursery) });
+  const profile = cleanRunScopedSeenEvents(state.profile);
+  return withSliceCue({ ...state, profile, run: newRun(state.run.runIndex + 1, profile, coreIds, nursery) });
 }
 
 export function restartObservation(state: GameV3): GameV3 {
-  const { run, profile } = state;
+  const { run } = state;
   if (run.ending) return startNextRun(state, []);
+  const profile = cleanRunScopedSeenEvents(state.profile);
   // Older Hosted restarts kept the cabinet but reset the counter to one.
   const archived = [...profile.cabinet, ...profile.wildArchive, ...Object.values(profile.canonArchive).flat()];
   const index = archived.reduce((next, entry) => Math.max(next, entry.runIndex + 1), run.runIndex);
   const opening = newRun(index, profile, run.cradle.map(slot => slot.coreId));
   // Discoveries made in this run only become available after sealing it.
   const eligible = index === run.runIndex ? run.research.eligible : opening.research.eligible;
-  return withSliceCue({ ...state, run: { ...opening, research: { eligible, claimed: [] } } });
+  return withSliceCue({ ...state, profile, run: { ...opening, research: { eligible, claimed: [] } } });
 }
 
 function updateRun(state: GameV3, patch: Partial<RunV3>): GameV3 {
@@ -151,12 +164,13 @@ export function commitAction(state: GameV3, action: Action, rules?: 'narrative')
   const { run } = state;
   if (!action || actionProblem(run, action)) return state;
   const target = action.kind === 'room' ? action.room : 'outing';
+  const anchor = action.kind==='room' && entryAnchor(run,action);
   const eventId = (rules === 'narrative' || run.firstSolo === 'pending') && action.kind === 'room'
     ? resolveRoomEvent(state, action.room, action.itemId)
     : undefined;
   const turn: NonNullable<RunV3['turn']> = {
     voice: sceneVoice(run), loadPlan: loadPlan(run, target, action.kind === 'outing' ? action : undefined),
-    ...(rules && {rules}), ...(eventId && {eventId}), ...(action.kind === 'room' && {presentedItemId:run.cycle < 7 ? action.itemId ?? null : null}),
+    ...(rules && {rules}), ...(eventId && {eventId}), ...(anchor && {anchor}), ...(action.kind === 'room' && {presentedItemId:run.cycle < 7 || anchor ? action.itemId ?? null : null}),
     target, script: null, beat: 0, choice: null, before: { hyd: run.vitals.hyd, press: run.vitals.press },
     ...(action.kind === 'room' && action.itemId ? { itemId: action.itemId } : {}),
     ...(action.kind === 'outing' ? { outing: { dest: action.dest, mode: action.mode } } : {}),
@@ -173,11 +187,12 @@ export function reserveBud(state: GameV3, id: Id): GameV3 {
   const { run } = state;
   const bud = run.web.buds.find(entry => entry.id === id);
   if (!bud || !canListen(run, bud)) return state;
-  return updateRun(state, {
+  return changeVitals(updateRun(state, {
     phase: 'prelude', web: { ...run.web, buds: run.web.buds.map(entry => entry === bud ? { ...entry, status: 'reserved' } : entry) },
-    turn: { ...lastReturn(run), voice: sceneVoice(run), loadPlan: loadPlan(run, 'bud_insight'), target: 'bud_insight', special: { kind: 'bud', budId: id }, script: null, beat: 0, choice: null,
+    turn: { ...lastReturn(run), voice: sceneVoice(run), loadPlan: loadPlan(run, 'bud_insight'), target: 'bud_insight', specialLocation: insightLocation(run, bud),
+      special: { kind: 'bud', budId: id }, script: null, beat: 0, choice: null,
       before: { hyd: run.vitals.hyd, press: run.vitals.press } },
-  });
+  }), entryDelta(run, {kind:'room', room:'pool'}));
 }
 
 export function reserveReunion(state: GameV3, id: Id): GameV3 {
@@ -186,10 +201,11 @@ export function reserveReunion(state: GameV3, id: Id): GameV3 {
       !run.cradle.some(slot => slot.coreId === id && slot.status === 'ready_to_awaken')) return state;
   const core = state.profile.cabinet.find(entry => entry.id === id);
   if (!core || findConcept(run.web, core.name)?.alive === false) return state;
-  return updateRun(state, {
-    phase: 'prelude', turn: { ...lastReturn(run), voice: sceneVoice(run), loadPlan: loadPlan(run, 'core_reunion'), target: 'core_reunion', special: { kind: 'reunion', coreId: id },
+  return changeVitals(updateRun(state, {
+    phase: 'prelude', turn: { ...lastReturn(run), voice: sceneVoice(run), loadPlan: loadPlan(run, 'core_reunion'), target: 'core_reunion', specialLocation: insightLocation(run, core),
+      special: { kind: 'reunion', coreId: id },
       script: null, beat: 0, choice: null, before: { hyd: run.vitals.hyd, press: run.vitals.press } },
-  });
+  }), entryDelta(run, {kind:'room', room:'pool'}));
 }
 
 function externalSceneId(localId: Id, suppliedId: Id): Id {
@@ -219,26 +235,29 @@ export function playScene(state: GameV3, customScript?: Frozen<SliceScript>, sce
     script = customScript ? { ...structuredClone(customScript), id: run.turn.special ? local.id : externalSceneId(local.id, customScript.id),
       outingItem: local.outingItem } : local;
   }
-  return updateRun(state, { phase: 'theatre', turn: { ...run.turn, script, ...(customScript ? { externalScript:true } : {}),
+  return updateRun(state, { phase: 'theatre', turn: { ...run.turn, script:customScript ? withKnotChoices(run,script) : script, ...(customScript ? { externalScript:true } : {}),
     ...(sceneBrief !== undefined && { sceneBrief: structuredClone(sceneBrief) }) } });
 }
 
 export function reserveEnding(state: GameV3, choice: FinaleChoice, createdAt: number): GameV3 {
-  if (state.run.pendingEnding || !Number.isFinite(createdAt) || createdAt < 0 || !previewEnding(state, choice)) return state;
-  return updateRun(state, { pendingEnding: { choice: structuredClone(choice), createdAt } });
+  const stage=previewEnding(state,choice);
+  if (state.run.pendingEnding || !Number.isFinite(createdAt) || createdAt < 0 || !stage) return state;
+  return updateRun(state, { pendingEnding: { choice: structuredClone(choice), policyVersion:3, ...endingPolicy(stage), createdAt } });
 }
 
 export function cacheEndingBrief(state: GameV3, brief: SceneBrief): GameV3 {
   const pending = state.run.pendingEnding;
   if (state.run.phase !== 'summary' || !pending || pending.sceneBrief || !validSceneBrief(brief)) return state;
-  return updateRun(state, { pendingEnding: { ...pending, sceneBrief: structuredClone(brief) } });
+  const stage=previewEnding(state,pending.choice);
+  if (!stage) return state;
+  return updateRun(state, { pendingEnding: { ...pending, ...endingPolicy(directedStage(stage,brief)), sceneBrief: structuredClone(brief) } });
 }
 
 // The opening projection and the committed performance use the same shot.
 export function endingTurn(run: RunV3, stage: EndingStageSheet, choice: FinaleChoice, createdAt: number): SceneTurn {
   const { hyd, press } = run.vitals;
   return { voice: sceneVoice(run), target: 'pool', before: { hyd, press }, script: null, externalScript: true, beat: 0, choice: null,
-    finale: { choice: structuredClone(choice), createdAt, location: endingLocation(stage), visualTheme:stage.visualTheme } };
+    finale: { choice: structuredClone(choice), policyVersion:run.pendingEnding ? run.pendingEnding.policyVersion : 3, ...endingPolicy(stage), createdAt, location: endingLocation(stage), visualTheme:stage.visualTheme } };
 }
 
 export function beginEndingScene(state: GameV3, choice: FinaleChoice, createdAt: number, script: Frozen<SliceScript>,
@@ -246,10 +265,13 @@ export function beginEndingScene(state: GameV3, choice: FinaleChoice, createdAt:
   const stage = previewEnding(state, choice);
   if (!stage || !matchesEndingReservation(state, choice, createdAt) || !Number.isFinite(createdAt) || createdAt < 0 || !validScript(script) ||
       (sceneBrief !== undefined && !validSceneBrief(sceneBrief))) return state;
+  const directed=directedStage(stage,state.run.pendingEnding?.sceneBrief ?? sceneBrief);
+  if (directed.allowLutieSpeech===false && script.beats.some(b=>b.speaker==='lutie')) return state;
+  if (twoBeat(directed) && (script.beats.at(-1)?.choices?.length ?? 0)>2) return state;
   const { pendingEnding, ...run } = state.run;
   sceneBrief ??= pendingEnding?.sceneBrief;
   return updateRun({ ...state, run }, { phase: 'theatre', turn: {
-    ...endingTurn(run, stage, choice, createdAt), script: structuredClone(script),
+    ...endingTurn(state.run, directed, choice, createdAt), script: structuredClone(script),
     ...(sceneBrief !== undefined && { sceneBrief: structuredClone(sceneBrief) }) } });
 }
 
@@ -282,6 +304,8 @@ function applySceneResponse(state: GameV3, pick: ChoicePick, response: SceneResp
   if (response.afterBeat !== afterBeat || turn.beat !== afterBeat) return state;
   const options = script.beats[afterBeat].choices!;
   const custom = typeof pick !== 'number';
+  if (twoBeat(turn.finale) && (custom || explicitExit || response.kind!=='close' || turn.decisions?.length)) return state;
+  if (turn.finale?.allowLutieSpeech===false && response.beats.some(b=>b.speaker==='lutie')) return state;
   const index = custom ? options.length : pick;
   if (custom ? !pick || pick.kind !== 'custom' || typeof pick.text !== 'string' || !pick.text.trim()
     : !Number.isInteger(index) || !options[index]) return state;
@@ -291,11 +315,11 @@ function applySceneResponse(state: GameV3, pick: ChoicePick, response: SceneResp
   if (response.kind === 'continue') {
     if (!validScript({ id: script.id, where: script.where, beats: response.beats })) return state;
     const beats = [...sceneBeats(script), ...structuredClone(response.beats)];
-    return updateRun(state, { turn: { ...turn, beat, decisions, script: { ...script, beats, suggestClose:response.suggestClose, close: undefined, journal: undefined } } });
+    return updateRun(state, { turn: { ...turn, beat, decisions, script: withKnotChoices(state.run,{ ...script, beats, suggestClose:response.suggestClose, close: undefined, journal: undefined },decisions) } });
   }
   if (response.kind !== 'close' || !validEndingBeats(response.beats) || !validJournal(response.journal) ||
       typeof response.snapshotQuote !== 'string' || !response.snapshotQuote.trim()) return state;
-  const settlement = response.settlement == null ? undefined : prepareSceneSettlement(response.settlement);
+  const settlement = response.settlement == null ? undefined : prepareSceneSettlement(response.settlement, {...turn,decisions});
   if (response.settlement != null && !settlement) return state;
   // Writer choices carry dialogue only. The scene settlement supplies the final focus and effects.
   const focus = options[index]?.nodeId ?? options[0].nodeId;
@@ -315,17 +339,13 @@ function applySceneResponse(state: GameV3, pick: ChoicePick, response: SceneResp
 }
 
 export const LOOKBACK_INTENT = '在池边提箱回望';
-export function canRecallAtWindow(run: RunV3) {
-  const turn = run.turn;
-  return run.slice === 42 && !run.caseRecalled && run.phase === 'theatre' && !!turn?.externalScript &&
-    !!turn.sceneBrief && !turn.finale && sceneLocation(turn, run.cycle).kind === 'window' && turn.choice === null &&
-    turn.beat === (turn.script?.beats.length ?? 0) - 1;
+// Kept for clients reopening a checkpoint created with the retired control.
+export function canRecallAtWindow(_run: RunV3): boolean {
+  return false;
 }
 
-export function applyLookbackChoice(state: GameV3, response: SceneResponse): GameV3 {
-  if (!canRecallAtWindow(state.run)) return state;
-  const next = applyChoice(state, {kind:'custom',text:LOOKBACK_INTENT}, response);
-  return next === state ? state : updateRun(next, { caseRecalled:true });
+export function applyLookbackChoice(state: GameV3, _response: SceneResponse): GameV3 {
+  return state;
 }
 
 // Beat advancement retains the decision list. Restoring or replacing the turn creates a new one.
@@ -335,7 +355,7 @@ export function supplySceneSettlement(state: GameV3, closingTurn: SceneTurn | st
   const turn = state.run.turn;
   if (state.run.phase !== 'theatre' || turn?.settlement !== null || !closingTurn ||
       (typeof closingTurn === 'string' ? closingTurn !== turn.closingDecisionId : closingTurn.decisions !== turn.decisions)) return state;
-  const accepted = prepareSceneSettlement(settlement);
+  const accepted = prepareSceneSettlement(settlement, turn);
   if (!accepted) return state;
   const ready = updateRun(state, { turn: { ...turn, settlement: accepted, journalRequested: undefined } });
   return turn.journalRequested ? settleSlice(ready,undefined,floorId,onEpisode) : ready;
@@ -354,6 +374,7 @@ export function applyChoice(state: GameV3, pick: ChoicePick, resolution?: Choice
   if (custom ? !pick || pick.kind !== 'custom' || typeof pick.text !== 'string' || !pick.text.trim() || !resolution
     : !Number.isInteger(index) || !options[index]) return state;
   let choice: Frozen<OpeningChoice> = options[index];
+  if (choice?.effects?.some(e=>e.kind==='lookback')) return state;
   if (turn.externalScript && !resolution && choice?.then && choice.snapshotQuote && script.close && script.journal) {
     resolution = {then:choice.then,close:script.close,snapshotQuote:choice.snapshotQuote,journal:script.journal};
   }
@@ -416,9 +437,10 @@ function firstInsightSettled(run: RunV3) {
 function recognizeItem(state: GameV3, itemId: Id | undefined, memoryId: Id, floorId?: Id) {
   const {run} = state;
   const item = recognizableSceneItem(run, itemId);
-  const template = itemTemplate(item?.templateId);
+  const template = itemTemplate(item);
   if (!item || !template || run.recognitions?.some(r=>r.templateId === template.templateId)) return state;
-  const recognition = {templateId:template.templateId,itemId:item.id,memoryId,...(floorId && {floorId})};
+  const recognition = {templateId:template.templateId,itemId:item.id,memoryId,
+    ...(item.id !== run.turn?.presentedItemId && {eventId:run.turn?.eventId}), ...(floorId && {floorId})};
   let web = run.web;
   if (run.cycle < 7) {
     const grown = lightSeed(web, template.target, run.slice, selectedPlace(run));
@@ -463,11 +485,8 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
   const choice = focus ? { ...branch, nodeId: focus } : branch;
   if (!choice.nodeId || !choice.effects || !choice.snapshotQuote) return state;
   const evolved = episodes ? applySceneEpisodes(state,episodes,memoryId,floorId,quota,onEpisode) : state;
-  // Writer responses receive their actual focus only after both closing receipts arrive.
-  const resonance = settlement ? prepareResonance(evolved, choice) : turn.resonance;
   const place = selectedPlace(run);
-  const oldIds = new Set(liveStars(run.web).map(node => node.id));
-  const anchors = [...branchAnchors(run, choice).keys()];
+  const oldIds = new Set(Object.keys(run.web.nodes));
   const changes: string[] = [];
   let next = evolved;
   if (!turn.loadPlan) {
@@ -478,19 +497,21 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
 
   if (turn.choiceSatellite) web = applyGrowth(state, web, place, [{ ...turn.choiceSatellite, kind: 'add_satellite' }], quota);
   if (settlement) web = applyGrowth(state, web, place, settlementGrowth(settlement), quota);
+  const contacts = branchAnchors(run, choice, settlement ? web : undefined);
+  const resonance = settlement ? prepareResonance(withWeb(next, web), choice, contacts) : turn.resonance;
   const addedBeforeAuthored = quota.added;
 
   function seed(hostId: Id, nodeId: Id) {
     if (quota.added - addedBeforeAuthored >= 2) return;
-    const added = seedCompanion(web, hostId, nodeId);
+    const added = seedCompanion(web, hostId, nodeId, run.slice);
     if (added !== web) {
       quota.added++;
       web = added;
     }
   }
-  function ordinary(hostId: Id, name: string, source: 'event' | 'old_dream' = 'event') {
+  function ordinary(hostId: Id, name: string) {
     if (quota.added - addedBeforeAuthored >= 2 || !liveStar(web, hostId)) return;
-    const added = addSatellite(web, hostId, { name, points: eventPoints(web, hostId) }, source);
+    const added = addSatellite(web, hostId, { name, points: eventPoints(web, hostId), originSlice:run.slice }, 'event');
     if (added !== web) {
       quota.added++;
       web = added;
@@ -499,15 +520,10 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
   if (run.cycle < 7 && resonance && liveStar(web, resonance.nodeId)) {
     const { nodeId } = resonance;
     web = reinforce(web, nodeId, 2);
-    ordinary(nodeId, web.nodes[nodeId].name + '的旧梦', 'old_dream');
     changes.push('既视感');
   }
 
   for (const effect of choice.effects) {
-    if (effect.kind === 'lookback' && run.slice === 42) {
-      next = updateRun(next, { caseRecalled: true });
-      changes.push('最后一次提箱');
-    }
     if (run.cycle >= 7) continue;
     if (effect.kind === 'light') web = liveStar(web, effect.nodeId) && resonance?.nodeId !== effect.nodeId
       ? reinforce(web, effect.nodeId) : lightSeed(web, effect.nodeId, run.slice, place);
@@ -535,9 +551,22 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
     web = next.run.web;
     changes.push('带回 · ' + item.name);
   }
+  if (settlement?.newItem) {
+    const checked = assessSceneItem(run, web, { beats:sceneBeats(turn.script, branch), decisions:turn.decisions },
+      settlement.newItem, focus);
+    if (typeof checked === 'string') {
+      auditSettlement('newItem', checked);
+    } else {
+      const kept = placeSceneItem(run, checked, memoryId);
+      next = updateRun(next, {items:[...next.run.items, kept]});
+      changes.push('留念 · ' + kept.name + ' · ' + ROOM_NAMES[kept.room]);
+    }
+  }
   const special = turn.special;
   if (special?.kind === 'bud') {
+    const before = web.nextId;
     web = crystallizeBud(withWeb(next, web), special.budId);
+    if (web.nextId !== before) quota.added += settlement?.insightCompanions?.length ?? 0;
     changes.push('顿悟');
   }
   if (growth) {
@@ -551,15 +580,17 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
         proposal.kind !== 'reinforce' || proposal.nodeId !== resonance?.nodeId), quota, 'local');
     }
   }
-  const cradle = settleCradle(state, web, choice, place, resonance);
+  const cradle = settleCradle(state, web, choice, place, resonance, contacts);
   next = updateRun(next, { cradle: cradle.cradle });
   web = cradle.web;
   if (run.cycle < 7) {
     web = offerFruit({ ...next.run, web }, place);
   } else if (run.lastDecay?.slice !== run.slice) {
-    const result = settleTide(state, web);
+    const rescue = plannedRescue(run);
+    const result = settleTide(state, web,rescue);
     web = result.web;
-    next = updateRun(next, { lastDecay: result.report, ...(result.tides && { tides: result.tides }) });
+    const resolved = run.tides?.version===3 ? resolveWaning(run,web,rescue,changes) : {};
+    next = updateRun(next, { ...resolved, lastDecay: result.report, ...(result.tides && { tides: result.tides }) });
     if (run.cycle === 7) next = recordResearch(next, 'cycle_7_decay');
   }
 
@@ -567,6 +598,7 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
   if (turn.loadPlan) {
     if (settlement?.hydDelta) next = changeVitals(next, { hyd: clamp(settlement.hydDelta, -10, 10) });
     const resolved = new Set(settlement?.resolveLoadIds ?? local.resolveLoadIds);
+    resolved.delete("waning_knot");
     const cleared = run.unresolvedLoads.filter(load => resolved.has(load.id));
     if (cleared.length) {
       const before = basePressure(next.run);
@@ -577,10 +609,11 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
     }
     const incident = incidentLoad(run, settlement?.flagAcuteLoad);
     if (incident) next = { ...next, run: addConcern(next.run, incident) };
-    if (next.run.lastDecay?.slice === run.slice && next.run.lastDecay.extinguishedNodeIds.length && !run.history.some(h => h.lost?.length)) {
+    if (next.run.lastDecay?.slice === run.slice && next.run.lastDecay.extinguishedNodeIds.some(id=>!next.run.lastDecay?.releasedNodeIds?.includes(id)) &&
+        !run.history.some(h => h.lost?.some(id=>!run.knots?.some(k=>k.nodeId===id && k.outcome==='release')))) {
       next = { ...next, run: addConcern(next.run, concern('life_shock', run.slice)) };
     }
-    const amount = remainingFloating(turn.loadPlan, turn.choicePressure, settlement?.pressureDelta ?? turn.choiceAdjustment, surge);
+    const amount = remainingFloating({...turn.loadPlan,reliefFactor:reliefFactor(next.run)}, turn.choicePressure, settlement?.pressureDelta ?? turn.choiceAdjustment, surge);
     const vitals = rebase(next.run, 0);
     next = changeVitals(updateRun(next, { vitals }), { press: amount });
     web = next.run.web;
@@ -593,7 +626,7 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
     : special?.kind === 'reunion' ? next.run.cradle.find(slot => slot.coreId === special.coreId)?.awakenedNodeId ?? choice.nodeId
       : choice.nodeId;
   const memory = { id: memoryId, slice: run.slice, room: turn.target,
-    nodeId, quote: choice.snapshotQuote, anchorKeys: anchors, ...(turn.outing ? { outing: turn.outing } : {}),
+    nodeId, quote: choice.snapshotQuote, anchorKeys: [...contacts.keys()], ...(turn.outing ? { outing: turn.outing } : {}),
     ...(settlement?.gmNote !== undefined && { gmNote: settlement.gmNote }) };
   const replay = structuredClone({
     sceneId: turn.script.id, where: turn.script.where,
@@ -608,12 +641,14 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
   const recognizedNow = (next.run.recognitions?.length ?? 0) > (run.recognitions?.length ?? 0);
   const companionshipGain = (decisions.length >= 2 ? 10 : 0) + (decisions.some(d => d.custom) ? 8 : 0) +
     (gained.length > 0 || recognizedNow || milestone ? 8 : 0);
+  const focused = eventBoundItem(run);
   const settled = updateRun(withWeb(next, web), {
     ...(settlement?.promises?.length && {promises:settlePromises(run,replay,settlement.promises).rows}),
     inspirationBonus: bonus, inspiration: Math.max(0, inspirationSupply({ ...run, inspirationBonus: bonus }) - run.inspirationSpent),
     companionship: clampCompanionship(companionshipOf(next.run) + companionshipGain),
     phase: 'settle', activeEventCue: undefined, turn:{...turn, ...(episodes && {settlement}), ...(resonance && {resonance}), growthQuota:quota}, snapshots: [...run.snapshots, { ...memory, location: sceneLocation(turn, run.cycle), replay }],
-    history: [...run.history, { ...memory, ...(turn.presentedItemId !== undefined && {presentedItemId:turn.presentedItemId}), choice: choice.label, gained, lost, changes,
+    history: [...run.history, { ...memory, ...(turn.anchor && {anchor:turn.anchor}), ...(turn.eventId && {eventId:turn.eventId}),
+      ...(focused && {focusedItemId:focused.id}), ...(turn.presentedItemId !== undefined && {presentedItemId:turn.presentedItemId}), choice: choice.label, gained, lost, changes,
       ...(item ? { itemId: item.id } : {}) }],
   });
   return recordConsumedEvent(settled, turn.eventId);
@@ -650,9 +685,10 @@ export const clampCompanionship = (value: number): number => Math.max(0, Math.mi
 export const companionshipOf = (run: Pick<RunV3, 'companionship'>): number =>
   typeof run.companionship === 'number' && Number.isFinite(run.companionship) ? clampCompanionship(run.companionship) : DEFAULT_COMPANIONSHIP;
 
-export const PROACTIVE_GREET_REASONS = ['season', 'hover_glass', 'outing_return', 'after_scene'] as const;
+export const PROACTIVE_GREET_REASONS = ['season', 'hover_glass', 'outing_return', 'after_scene','anchor_guard'] as const;
 export type ProactiveGreetReason = (typeof PROACTIVE_GREET_REASONS)[number];
 const proactiveGreetLabels: Record<ProactiveGreetReason, string> = {
+  anchor_guard:'（Yuma 刚在水边护住一颗星）',
   season: '（新的观测切面开始，Yuma 走回观察窗前）',
   hover_glass: '（Yuma 把手静静停在观察窗玻璃外侧没有移开）',
   outing_return: '（Yuma 独自出门带回新信物，回到观察窗前）',
@@ -672,7 +708,7 @@ export function recordWhisper(state: GameV3, input: string, reply: string): Game
 
 type ProactiveRunInput = Pick<RunV3,
   'runIndex' | 'slice' | 'cycle' | 'phase' | 'vitals' | 'items' | 'history' | 'turn' | 'proactiveGreetSlice' | 'proactiveGreetSlots' | 'companionship'
-> & Readonly<{ seasonEndRequested?: boolean }>;
+> & Readonly<{ seasonEndRequested?: boolean; review?:RunV3['review'] }>;
 
 export function proactiveSlotsOf(
   run: Pick<RunV3, 'slice' | 'proactiveGreetSlice' | 'proactiveGreetSlots'>,
@@ -685,6 +721,8 @@ export function canProactiveGreet(run: ProactiveRunInput, reason: ProactiveGreet
   if (!PROACTIVE_GREET_REASONS.includes(reason) || run.seasonEndRequested || run.turn?.seasonEndRequested) return false;
   const slots = proactiveSlotsOf(run);
   switch (reason) {
+    case 'anchor_guard':
+      return actionPhase(run.phase) && run.review?.kind==='guard' && run.review.slice===run.slice && !run.review.replied;
     case 'season':
       return actionPhase(run.phase) && !slots.pre;
     case 'hover_glass':
@@ -716,7 +754,7 @@ export function shouldProactiveGreet(
   reason: ProactiveGreetReason,
 ): Readonly<{ trigger: boolean; probability: number; pity: boolean }> {
   if (!canProactiveGreet(run, reason)) return { trigger: false, probability: 0, pity: false };
-  if (reason === 'hover_glass' || reason === 'outing_return') return { trigger: true, probability: 1, pity: false };
+  if (reason==='anchor_guard' || reason === 'hover_glass' || reason === 'outing_return') return { trigger: true, probability: 1, pity: false };
   const hyd = hydBand(run.vitals);
   const press = pressBand(run.vitals);
   let score = companionshipOf(run);
@@ -746,6 +784,10 @@ export function shouldProactiveGreet(
 export function recordProactiveWhisper(state: GameV3, reason: ProactiveGreetReason, reply: string): GameV3 {
   const { run } = state;
   if (!canProactiveGreet(run, reason) || typeof reply !== 'string' || !reply.trim()) return state;
+  if (reason==='anchor_guard' && run.review) {
+    return updateRun(state,{review:{...run.review,replied:true},whispersThisSlice:[...run.whispersThisSlice ?? [],
+      {source:reason,input:proactiveGreetLabels[reason],reply:reply.trim()}]});
+  }
   const prev = proactiveSlotsOf(run);
   const isPre = reason === 'season' || (reason === 'hover_glass' && run.phase !== 'web_step');
   const isPost = reason === 'after_scene' || (reason === 'hover_glass' && run.phase === 'web_step');
@@ -819,10 +861,17 @@ function seasonSettlement(state: GameV3, settlement: SeasonSettlement): GameV3 {
     poolIds.add(entry.id);
     return true;
   }) : undefined;
+  const directorSeeds = Array.isArray(settlement.directorSeeds)
+    ? settlement.directorSeeds
+        .filter((s): s is string => typeof s === 'string' && !!s.trim())
+        .map(s => s.trim())
+        .slice(0, 3)
+    : undefined;
   const result = updateRun(next, { cradle,
     ...(brewingPool && (brewingPool.length || !settlement.brewingPool?.length) && { brewingPool: structuredClone(brewingPool) }),
     ...(typeof settlement.nextSeasonMemo === 'string' && settlement.nextSeasonMemo.trim() &&
       { nextSeasonMemo: settlement.nextSeasonMemo.trim() }),
+    ...(directorSeeds !== undefined && { directorSeeds }),
   });
   if (!settlement.bud) return result;
   const planted = addBud(result, settlement.bud);
@@ -859,6 +908,7 @@ export function advanceSlice(state: GameV3, input?: readonly LoopVerdict[] | Sea
   const slice = run.slice + 1;
   const cap = capOf(slice);
   const cycle = cycleOfV3(slice);
+  next = updateRun(next,nextKnot(next.run,settlement?.waningKnot,input===undefined));
   const resized = { ...next.run.vitals, hydCap: cap, pressCap: cap };
   const prior = next.run.vitals;
   const carried = cap < prior.pressCap ? Math.round(floating(prior) * cap / prior.pressCap) : floating(prior);

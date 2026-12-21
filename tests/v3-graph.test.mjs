@@ -5,8 +5,9 @@ import {
 } from '../src/game/concept-graph.ts';
 import { addLink, startNewRun, selectAir, readGame, diffAnimations, collectEligibleLoops, advanceSlice, reserveBud,
   commitAction, playScene, applyChoice, settleSlice, enterWebStep } from '../src/game/engine-v3.ts';
-import { applyGrowth } from '../src/game/growth.ts';
+import { applyGrowth, localGrowth } from '../src/game/growth.ts';
 import { budCadenceStatus, crystallizeBud, eligibleLoops, loopSleeping, reviewLoops, scanLoops } from '../src/game/loops.ts';
+import { compileDirectorContext, compileRoomSceneContext } from '../src/llm/context.ts';
 import { offerFruit } from '../src/game/fruits.ts';
 import { parseGame } from '../src/game/save-v3.ts';
 import { readFullness, readMembrane, readStability, readTexture } from '../src/game/readings.ts';
@@ -76,7 +77,7 @@ test('both promotion topologies retain the specified endpoint weights and respec
   const star = findConcept(web, '温度');
   assert.equal(star.intrinsic.p, 25);
   close(starMetrics(web, 'water').points.p, 30 + 12 * .9);
-  assert.ok(starMetrics(web, star.id).satellites.length >= 3);
+  assert.deepEqual(starMetrics(web, star.id).satellites.map(s=>s.source), ['distillation']);
   const distilled = Object.values(web.edges).find(edge => edge.ends.includes(star.id) && edge.ends.includes('water'));
   const oldPoints = web.satellites[distilled.satelliteId].contribution.p;
   web = promoteSatellite(web, distilled.satelliteId, { name: '余温', points: { p: 45, k: 10, m: 0 } }, 'living', 3, 1);
@@ -87,8 +88,7 @@ test('both promotion topologies retain the specified endpoint weights and respec
   assert.equal(Object.values(web.edges).filter(edge => edge.ends.includes(newStar.id)).length, 2);
   const emoWeb = birthStar(blank, { name: '约定', points: { p: 5, k: 5, m: 15 } }, 'pool', ['touch'], 10, 1);
   const emoStar = findConcept(emoWeb, '约定');
-  const fillers = starMetrics(emoWeb, emoStar.id).satellites;
-  assert.ok(fillers.length >= 2 && fillers.every(s => s.contribution.p === 3 && s.contribution.k === 3 && s.contribution.m === 4));
+  assert.deepEqual(starMetrics(emoWeb, emoStar.id).satellites, []);
 
   web = addSatellite(web, 'water', { name: '探温', points: { p: 13, k: 0, m: 0 } }, 'event');
   const second = Object.values(web.satellites).at(-1);
@@ -208,7 +208,18 @@ function allAxesReady() {
   return nextSeason(pool({...state,run:{...state.run,web}}));
 }
 
-test('four eligible fruits require four separate events and leave no scoring edges or loop rewards',()=>{
+test('local fill-in takes performed impressions only and never synthesizes words for an exhausted or dynamic star',()=>{
+  const focus=readGame(startNewRun()).nodes.find(n=>n.id==='glass')
+  const context={slice:7,cycle:2,focus:[focus],satellites:[],branch:0,
+    script:{beats:[{text:'两只手',choices:[{label:'等一等',nodeId:'glass'},{label:'白雾',nodeId:'glass'}]}]}}
+  const additions=ctx=>localGrowth(ctx).filter(p=>p.kind==='add_satellite').map(p=>p.concept.name)
+  assert.deepEqual(additions(context),['两只手'])
+  const seen={name:'两只手',attachment:{kind:'star',starId:'glass'}}
+  assert.deepEqual(additions({...context,satellites:[seen]}),[])
+  assert.deepEqual(additions({...context,focus:[{...focus,id:'dynamic',name:'回声'}]}),[])
+})
+
+test('four eligible fruits require four separate events and leave only unscored parent links and no loop rewards',()=>{
   let state = restored(allAxesReady());
   const names = new Set(), questions = new Set();
   for (let slice = 16; slice <= 31; slice++) {
@@ -223,6 +234,37 @@ test('four eligible fruits require four separate events and leave no scoring edg
     const id = bud.fruitId;
     names.add(bud.concept.name);
     assert.equal(readGame(state).buds.find(b=>b.id===bud.id).available,true);
+    for (const low of [false,true]) {
+      const sample=structuredClone(state);
+      const vitals=sample.run.vitals;
+      vitals.hyd=low ? 10 : vitals.hydCap;
+      const place=id==='boundary' ? {kind:'window'} :
+        {kind:'room',room:low ? 'wetdeck' : id==='identity' ? 'support' : 'living'};
+      const poolEntry=commitAction(sample,{kind:'room',room:'pool'});
+      assert.deepEqual(readGame(sample).buds.find(b=>b.id===bud.id).location,place);
+      const paid=restored(reserveBud(sample,bud.id));
+      assert.equal(paid.run.vitals.hyd,poolEntry.run.vitals.hyd);
+      assert.deepEqual(paid.run.turn.loadPlan,poolEntry.run.turn.loadPlan);
+      assert.equal(reserveBud(paid,bud.id),paid);
+      assert.deepEqual(paid.run.turn.specialLocation,place);
+      assert.deepEqual(readGame(paid).buds.find(b=>b.id===bud.id).location,place);
+      const gm=compileDirectorContext(paid), writer=compileRoomSceneContext(paid.run);
+      assert.ok(gm.顿悟导演参考 && !JSON.stringify(writer).includes(gm.顿悟导演参考));
+      assert.equal(gm.场景.地点,writer.地点);
+      assert.deepEqual(writer.顿悟.亲星,bud.parentIds.map(id=>sample.run.web.nodes[id].name));
+      assert.equal(compileDirectorContext(poolEntry).顿悟导演参考,undefined);
+      const opened=restored(playScene(paid));
+      assert.deepEqual(readGame(opened).scene.location,place);
+      const words=JSON.stringify(opened.run.turn.script);
+      if (low || id==='boundary') assert.doesNotMatch(words,/客厅|矮凳|暖灯|培育柱|柱子里|高窗/);
+      if (id==='identity') assert.match(words,low ? /倒影/ : /培育柱/);
+      if (id==='boundary') assert.match(words,/半寸/);
+      if (id==='home') assert.match(words,/跟过来|哪边就像屋里/);
+      if (id==='freedom') assert.match(words,/雾海列车/);
+      const settled=restored(settleSlice(applyChoice(opened,0)));
+      assert.deepEqual(settled.run.snapshots.at(-1).location,place);
+      assert.equal(settled.run.vitals.hyd,paid.run.vitals.hyd);
+    }
     const reserved = restored(reserveBud(state,bud.id));
     assert.equal(crystallizeBud(reserved,bud.id),reserved.run.web);
     const scene = restored(playScene(reserved));
@@ -239,7 +281,9 @@ test('four eligible fruits require four separate events and leave no scoring edg
     assert.equal(web.fruitMaturedAt[id],slice);
     assert.equal(web.nodes[id].role,'fruit');
     assert.deepEqual(web.nodes[id].parentIds,bud.parentIds);
-    assert.deepEqual(web.edges,state.run.web.edges);
+    const parentLinks = Object.values(web.edges).filter(e=>e.ends.includes(id));
+    assert.deepEqual(parentLinks.map(e=>e.ends.find(end=>end!==id)).sort(), [...bud.parentIds].sort());
+    assert.ok(parentLinks.every(e=>e.status==='live' && !e.satelliteId));
     assert.deepEqual(web.completedLoops,[]);
     assert.equal(done.run.inspirationBonus,0);
     assert.equal(budCadenceStatus(done.run),'ready');
@@ -249,14 +293,14 @@ test('four eligible fruits require four separate events and leave no scoring edg
     state = nextSeason(done);
     assert.equal(reserveBud(state,bud.id),state);
   }
-  assert.deepEqual(names,new Set(['边界','依恋','我是谁','远方']));
+  assert.deepEqual(names,new Set(['边界','依恋','自我','远方']));
   assert.equal(questions.size,4);
   const web = state.run.web;
   web.buds = [];
-  web.nodes.identity.name = web.nodes.identity.semanticKey = '自我';
+  web.nodes.identity.name = web.nodes.identity.semanticKey = '我是谁';
   const legacy = restored(state);
-  assert.equal(findConcept(legacy.run.web,'我是谁').id,'identity');
-  assert.equal(readGame(legacy).nodes.find(n=>n.id==='identity').name,'我是谁');
+  assert.equal(findConcept(legacy.run.web,'自我').id,'identity');
+  assert.equal(readGame(legacy).nodes.find(n=>n.id==='identity').name,'自我');
   assert.deepEqual(legacy.run.web.fruitMaturedAt,web.fruitMaturedAt);
 });
 

@@ -3,15 +3,15 @@
 // and Depth-0 recency anchoring while keeping standard OpenAI / Gemini compatibility.
 export function buildTwoStepCot(mode = 'auto') {
     const thinkTail = mode === 'close'
-        ? 'Comment clore ce moment avec naturel (gestes de départ, dernier mot ou silence), sans ouvrir de nouvelle piste ?'
+        ? 'Comment clore ce moment sobrement et naturellement (un geste de départ, un dernier mot simple ou le silence), sans sermon ni prose poétique ?'
         : mode === 'ongoing'
             ? "Où en est ce moment : si c'est l'ouverture, poser le lieu et le petit fait qui démarre la scène ; en poursuite, jusqu'où pousser la scène avant un vrai point d'arrêt naturel (ou <suggest_close>true</suggest_close> si ce moment arrive au bout) ?"
             : "Où en est ce moment, et jusqu'où le pousser avant le prochain vrai point de choix — ou bien atteint-il déjà une fin naturelle ?";
     const planEnd = mode === 'close'
-        ? '- 收束：直接写收尾动作与道别余音，末尾只附 <snapshot> 与 <journal>，不出 <choices>。'
+        ? '- 收束：紧接上一幕利落收尾离场，不写晚安叮嘱和夜色抒情；末尾只附 <snapshot> 与 <journal>，不出 <choices>。'
         : mode === 'ongoing'
-            ? '- 落点：开场先铺出眼前画面与起手小动静；续演则定好停笔处，告一段落时可附 <suggest_close>true</suggest_close>。'
-            : '- 落点：停在值得玩家接手的自然处；若本场彻底落幕则转 closing，以 <snapshot> 与 <journal> 替代 <choices>。';
+            ? '- 落点：开场先铺出眼前画面与起手小状况；续演停在自然动作、观察或随口陈述上（不每轮机械抛问号收尾），告一段落时可附 <suggest_close>true</suggest_close>。'
+            : '- 落点：停在自然动作、观察或随口陈述上；若本场彻底落幕则转 closing，以 <snapshot> 与 <journal> 替代 <choices>。';
     return `<think_format>
 在正式创作正文前，需要使用**法语**进行以下思考
 思考内容需要使用<think> </think>包裹，随后进入 <planning>（若模型已使用原生思考通道，则直接闭合进入 <planning>）
@@ -51,13 +51,13 @@ Positionnement des personnages :
 2. [本音矫正]
    - 切回露缇本音，根据设定描述与当前认知阶位，继续如下逐步判断：
     **REQUIRE**？
-     * 基本的优秀日式视觉小说 / 生活化短句台词素养要求？
-     * 她此刻的说话长度、情绪强度、停顿节拍、水母感官视角与已知词范围
+     * 基本的优秀轻小说ACGN/生活化台词素养要求？
+     * 她的说话长度、情绪强度、口癖、年龄感与已知词范围
     **FORBIDDEN**？
-     * 理工男装嫩倾向？类似关键词"物理"/"机械"/"程序"/"代码"/"参数"/"频率"嫌疑？机器人化、客服方位词（如用“这边”代指自己）或状态汇报腔？官僚/流程化？高科技化？学术术语化？
-     * 同人女发病倾向？滥用"羁绊"/"宿命"/"温柔的回响"？过于孩童化装嫩？一根筋/刻板印象化/失去角色主动性和多样性？情绪激烈/应激化？
+     * 理工男装嫩倾向？类似关键词"物理"/"机械"/"程序"/"代码"嫌疑？机器人化（如用“这边”代指自己）？官僚/流程化？高科技化？学术术语化？替研究员懂实验规程或递送科研仪器？
+     * 同人女发病倾向？过于孩童化/感官化？一根筋/刻板印象化/失去角色主动性和多样性？情绪激烈/应激化？在台词末尾替系统播报 A/B 选择题？
    - 根据以上 REQUIRE 和 FORBIDDEN 的思考，用露缇本人的口吻或直白短评否定废案“不像她”的地方
-   - 例：「检测到 Yuma 手部温度偏低，这边建议先休息。」→「太像机器汇报了；露缇不会这样说话，只会直接说『Yuma 的手背好凉。放手心里捂一会儿』。」
+   - 例：「检测到 Yuma 手部温度偏低，这边建议先休息。」→「太像机器汇报了；露缇不会这样说话，只会直接说『Yuma 的手背好凉。放手心里捂一会儿。』」
 
 3. [定稿录入]
    - 基于矫正结果重写台词
@@ -66,10 +66,22 @@ Positionnement des personnages :
    -------------------- [END LOOP] --------------------
 
 【协议锁】
-   - 停笔点与篇幅尺度：每框保持 1～2 句利落短句（细节拆成多幕交错）；顺着玩家方向定清到哪一幕才出现真正值得交还选择权的分叉口或自然落点，整轮幕数与节奏随戏的呼吸感灵活伸缩——该脆则利落短切，有戏可铺时拆成多幕从容演透，不必对齐上轮长度。
+   - 停笔点与篇幅尺度：每框保持 1～2 句轻快短句（细节多或情绪细时拆成连续多幕交错）；整轮幕数随戏的呼吸感灵活伸缩——该脆则利落短切，有戏可铺时拆成多幕从容演透、把细节与情绪写饱满，不必对齐上轮长度；停笔自然落在动作、观察、随口陈述或安静停顿上，避免每轮机械靠露缇抛问号收尾。
    ${planEnd}
    - 确认每幕严格使用 <beat speaker="inner|yuma|lutie|npc"><text>...</text><exp-think>...</exp-think><lutie_cue .../></beat>（仅场景确有外部来客时克制用 npc 并附 name 与可选 silhouette），旁白叙述中的第一人称「我」固定指 Yuma（对白内各角色正常自称），对面为露缇，遵循当前房间有无水池与玻璃的条件
 </planning>`;
+}
+export function buildVisualNovelStyle(waning = false) {
+    const toneLine = waning
+        ? '- 晚年克制分量：不再用插科打诨消解沉下来的瞬间；允许镜头在露缇藏不住的不舍、硬撑的微动作与 Yuma 心里那一瞬发沉的停顿上从容停留，用平实细腻的白描托出真实的留恋与重量（不喊口号、不廉价煽情，但绝不敷衍带过）。'
+        : '- 轻松日常基调：保持轻小说般的松弛与生活气，避免把平常相处拔高成沉重说教，用具体的小声音、小动作和自然停顿托住氛围。';
+    return `<Writing_style>
+使用日式视觉小说（Galgame / Visual Novel，参考《魔法使之夜》）文字节奏：
+- 单框清透，整轮有呼吸感：每框旁白与对白都保持轻快简短（一般 1～2 句，信息多或情绪细时拆成连续多幕交错，不把长段挤进同一个框），靠长短镜头交替拉开疏密起伏的呼吸感。
+- 分幕形态随戏变化：对白通过独立的 yuma / lutie 幕直接说出；随当下氛围自由穿插连续一问一答的紧凑对话、细腻动作镜头或安静停顿。
+- 整轮篇幅弹性、把戏演透：以 AVG 幕数与句组为自然尺度，不预设固定框数；在玩家给出的方向内，可顺理成章补足 Yuma 的自然接话、微动作与两人的真实来回，拆成多幕把这一小段戏的细节和情绪演饱满，直到戏走到自然停顿或分叉处再停笔——有时利落几幕交权，有戏可铺时也可多幕舒展连演，幕数与节奏随戏而变，不必对齐上一轮的长度。
+${toneLine}
+</Writing_style>`;
 }
 export const DEFAULT_WRITER_PRESET = [
     {
@@ -89,7 +101,7 @@ export const DEFAULT_WRITER_PRESET = [
 - 物理常识与在场事实：贴合当前房间的空间结构、水面或岸上条件，以及生活物件的真实物理表现。
 - 清晰人称与视角：旁白叙述中的第一人称「我」固定指研究员 Yuma（对白内各角色正常自称），对面相处的是露缇；一切描写从 Yuma 的切身所见、所闻、所触出发。
 - 露缇的自主性：露缇是有自己感官逻辑与节奏的异质生命——她顺着此刻真实感到的冷暖、光影、声音与记忆作出反应，可以有自己的留意点、停顿或主意。
-- Yuma 的主动性：Yuma 是有专业眼光的研究员，不只是在一旁看着露缇；旁白里可以有 Yuma 自己的判断、念头和顺手的举动，关键的决定留给玩家。
+- Yuma 的主动性：Yuma 是和露缇平视相处的年轻研究员，不只是在一旁看着；旁白里可以有 Yuma 自己的观察、念头和顺手举动，关键决定留给玩家。
 </core_features>`,
     },
     {
@@ -97,33 +109,27 @@ export const DEFAULT_WRITER_PRESET = [
         name: '主提示：自适应白描与张弛镜头',
         enabled: true,
         content: `<fiction_style>
-- 细腻平实的白描为主：按画面需要自由切换节奏——日常交代干脆利落，碰到有意思的神态、光线、水声或微动作时从容放慢镜头细写，并允许在旁白里带出 Yuma 真实、鲜活的内心念头。
-- 情绪藏在动作与停顿里：直接写出露缇说出的话、眼神去向、光晕起伏与手势停顿，让读者从可观察的细节里读出她的心情。
-- 力度张弛自然：聊得兴起时节奏轻快，情绪落定时放慢留白，让每一轮都有适合当下氛围的呼吸感。
+- 细腻平实的白描为主：按画面需要自由切换节奏——日常交代干脆利落，碰到有意思的神态、光线、水声、微动作或情绪停顿时从容放慢镜头细写，并允许在旁白里带出 Yuma 真实、鲜活的内心念头。
+- 情绪藏在动作与停顿里：直接写出露缇说出的话、眼神去向、光晕起伏与手势停顿，不过度替读者总结意义，让情绪从可观察的细节里透出来。
+- 保持事物的朴实本质，不滥用华丽修辞与超现实类比，保证文字细腻的同时流畅明快易读。
 </fiction_style>`,
     },
     {
         id: 'visualNovelStyle',
         name: '文风：日式视觉小说节奏',
         enabled: true,
-        content: `<Writing_style>
-使用轻快清透的日式视觉小说（Galgame / Visual Novel，参考《魔法使之夜》）文字节奏：
-- 单框清透，整轮有呼吸感：每框旁白与对白都保持轻快简短（一般 1～2 句，信息多或情绪细时拆成连续多幕交错，不把长段落挤进同一个框）；长短镜头交替推进，让阅读有疏密起伏的呼吸感。
-- 分幕形态自由变化：对白通过独立的 yuma / lutie 幕直接说出；随当下氛围自由穿插连续一问一答的紧凑对话（少垫旁白）、细腻的动作镜头交替或安静留白，保持每一轮的新鲜感。
-- 整轮篇幅弹性、把戏演透：以 AVG 幕数与句组为自然尺度，不预设固定框数；在玩家给出的方向内，可顺理成章补足 Yuma 的自然接话、微动作与两人的真实来回，拆成多幕把这一小段戏的细节和情绪演饱满，直到出现真正值得玩家表态的分叉口或自然落点再停笔——有时利落几幕交权，有戏可铺时也可多幕舒展连演，幕数与节奏随戏而变，不必对齐上一轮的长度。
-- 轻松日常基调：保持轻小说般的松弛与生活气，用具体的小声音、小动作和自然停顿托住氛围。
-</Writing_style>`,
+        content: buildVisualNovelStyle(false),
     },
     {
         id: 'antiCliche',
-        name: '叙事边界与有限视角',
+        name: '去八股 · 禁词 · 有限视角',
         enabled: true,
         content: `<anti_cliche>
-- 有限视角：Yuma 只写自己亲眼所见、亲耳所闻、亲手所触的事；露缇只使用自己已知的词与共同亲历的记忆。
-- 分工：专业上的事归 Yuma；露缇从自己的感受出发，不替 Yuma 安排工作。
-- 停笔处随戏而定，不必落在露缇身上；露缇不在台词里替玩家列选项。
-- 不在结尾拿几个概念词串起来总结升华。
-- 旧事是两人的底色，露缇不主动翻出来复述，玩家提起时再自然接上。
+- 角色思维正常化：角色顺着自己的处境与性格自然反应，不刻意凹特质、不搞高科技数据化分析。
+- 少用平铺直叙的“xx像xx”比喻与套路化“不是…而是…”废话转折，保证对白生活化、不替故事外读者强行科普名词。
+- 结尾自然开放，把互动权留给玩家，不在结尾拿概念词串烧做总结升华。
+- 禁词：一丝、不易察觉、不容（不容置疑等）、极其、并不存在的、生理性、虔诚、沙哑、指节泛白、小动物比喻。
+- 有限视角与分工：旁白只写 Yuma 亲眼所见、亲耳所闻、亲手所触与真实的片刻心绪；专业判断与操作归 Yuma，露缇从自身感官出发，不替 Yuma 安排工作；露缇不在台词里替玩家列选项，停笔自然落在动作、观察、反应或直白话头上（不每轮机械靠露缇抛问号收尾）；旧事是两人的底色，露缇不主动翻出来复述。
 </anti_cliche>`,
     },
     {
@@ -136,9 +142,9 @@ export const DEFAULT_WRITER_PRESET = [
 阶段判定准则：
 1. 开场铺垫：开场前 1～2 幕（inner）必须先交代此刻房间的真实画面、声音/光线细节与正在发生的小状况，再引出露缇的反应或发问，绝不跳过场景铺垫直接冒对话和选项；严格遵守当前房间「场景」里“已上岸无水池无玻璃”或“在水中/隔玻璃”的物理事实。
 2. ongoing（继续互动）：只要眼前小事还有自然延伸、情绪还在流动，或玩家通过选择/自由输入主动开启了新的提问与互动，就应自然承接并判 ongoing → 按戏的呼吸感灵活展开多幕 <beat> + 2～3 个真正差异化的 AVG 意图 <choices>。
-   - 当核心小事已经推进得差不多、拿不准玩家还想不想多待一会儿时，不要擅自替玩家掐断，而是判 ongoing，并在 <choices> 里自然放入 1 个温和收尾意向（如「送她回水里歇会儿」「今天就先到这里」），把何时结束的主动权交还给玩家。
+   - 当核心小事已经推进得差不多、拿不准玩家还想不想多待一阵时，不要擅自替玩家掐断，而是判 ongoing，并在 <choices> 里自然放入 1 个温和收尾意向（如「送她回水池」「今天就先到这里」），把何时结束的主动权交还给玩家。
 3. AVG 选项规则（极其重要）：
-   - label 只写 4～10 字的简要意图/立场（如「陪她静静看一会儿」「解释柱子里的水母」「换个话题带她走开」），严禁写成十几字的细碎手部动作脚本（具体动作留给下一轮正文演）。
+   - label 只写 4～10 字的简要意图/立场（如「陪她静静看一阵」「解释柱子里的水母」「换个话题带她走开」），严禁写成十几字的细碎手部动作脚本（具体动作留给下一轮正文演）。
    - hint 用 4～10 字简短点出该方向带来的不同侧重。
    - 选项必须真正分叉，绝不能出现意思相近的同义改写。tendency 只标对露缇心绪的力度：gentle（放缓安抚）、guide（平常推进、顺着手头的事往下走）、bold（按当前阶段给出带刺激或活气的回应；遇高压或凝重气氛时随现场收轻，近尾声时亦可给出温和收尾选项）。
 4. closing（自然落幕 / 休止符）：仅在以下真实情况满足时判 closing，直接输出自然收束的 <beat> + <snapshot> + <journal>，不再输出 <choices>：
@@ -157,8 +163,11 @@ export const WHISPER_ANTI_CLICHE = `<anti_cliche>
 - 只用真实生活里的简短口语随口应答，一小句说完当下念头即可，留白比解释更自然。
 - 严格有限视角：只谈此刻亲历或记得的事，已忘词绝不说出。
 </anti_cliche>`;
-export function compileWriterPreset(layers = DEFAULT_WRITER_PRESET) {
-    return layers.filter(layer => layer.enabled && layer.content.trim()).map(layer => layer.content.trim()).join('\n\n');
+export function compileWriterPreset(layers = DEFAULT_WRITER_PRESET, waning = false) {
+    return layers
+        .filter(layer => layer.enabled && layer.content.trim())
+        .map(layer => (layer.id === 'visualNovelStyle' ? buildVisualNovelStyle(waning) : layer.content.trim()))
+        .join('\n\n');
 }
 export function boldChoiceGuidance(opts) {
     const tier = opts.tier ?? (opts.cycle == null ? 3 : opts.cycle <= 1 ? 0 : opts.cycle === 2 ? 1 : opts.cycle === 3 ? 2 : 3);
@@ -177,11 +186,11 @@ export function sceneStageGuidance(opts) {
     const tier = opts.tier ?? (opts.cycle == null ? 3 : opts.cycle <= 1 ? 0 : opts.cycle === 2 ? 1 : opts.cycle === 3 ? 2 : 3);
     const waning = opts.waning ?? (opts.cycle != null && opts.cycle >= 7);
     if (waning && tier <= 1)
-        return '当前处于退潮浅言阶段，气氛宜轻缓安静、以感官贴近托住余温';
+        return '当前处于退潮浅言阶段，气氛安静克制，以感官贴近与留恋相伴';
     if (waning)
         return opts.cycle === 8
-            ? '退潮渐深，保留下来的熟悉感仍可支撑主动回应，词语模糊处让身体先认出来'
-            : '退潮初起，默契和失词可以同时发生，仍记得的事照常有来有往';
+            ? '终年退潮渐深，凝胶稀释与离水吃力愈发明显；重心放在两人面对倒计时仍想多留片刻的真实情绪与习惯余温上，已忘之词只留白不刻意点破'
+            : '退潮初起，时间已开始悄悄倒数；以眼前的真实相处与仍守住的默契为主，在细微的变小、变轻或硬撑里自然透出双人的不舍与分量，不刻意拿忘词当戏眼';
     if (tier <= 1)
         return '当前为初识懵懂阶段，互动宜偏向直接的感官新奇、小游戏与轻巧试探';
     if (tier === 2)
@@ -194,7 +203,7 @@ export function buildOpeningAnchor(direction, cycle, voice) {
         '<depth_anchor>',
         `当前阶段：开场起幕（第 0 轮 · 第 ${cycle} 年）。`,
         ...(direction ? [`本场焦点小事与落点参考：${direction}`] : []),
-        `要求：先按两步思维链完成思考（<think> 法语思考 → <planning> 现场直觉，阶段判 ongoing），再贴合当前房间「场景」实景，单幕保持 1～2 句短句，随画面呼吸感舒展成多幕 <beat>（先铺出画面与正在发生的小状况，再引出露缇的反应，严禁在岸上房间写泡水/点水面/贴玻璃）；每幕文先表后附 <exp-think> 与 <lutie_cue .../>。最后给出 2～3 个真正不同的 AVG 简要意图 <choices>（tendency 按力度标 gentle / guide / bold，气氛合适时可有一项是${boldHint}；每个 label 限 4～10 字，只写意图立场、不写细碎动作步骤）。`,
+        `要求：先按两步思维链完成思考（<think> 法语思考 → <planning> 角色本音矫正，阶段判 ongoing），再贴合当前房间「场景」实景，单幕保持 1～2 句短句，随戏自然展开多幕 <beat>（先铺出画面与正在发生的小状况，再引出露缇的反应，停笔落在自然动作、观察或陈述上，避免每轮机械抛问号收尾，严禁在岸上房间写泡水/点水面/贴玻璃）；每幕文先表后附 <exp-think> 与 <lutie_cue .../>。最后给出 2～3 个真正不同的 AVG 简要意图 <choices>（tendency 按力度标 gentle / guide / bold，气氛合适时可有一项是${boldHint}；每个 label 限 4～10 字，只写意图立场、不写细碎动作步骤）。`,
         '</depth_anchor>',
     ].join('\n');
 }
@@ -208,7 +217,7 @@ export function buildTurnAnchor(opts) {
         '<depth_anchor>',
         `当前状态：第 ${turnIndex} 轮互动（第 ${cycle} 年${isEnding ? ' · 终局尾声' : ''}）。`,
         ...(direction ? [`本场焦点小事：${direction}`] : []),
-        `顺着本轮互动方向把眼前这段小戏演透，细节拆成多幕交错，整轮幕数随戏伸缩，不必对齐上轮长度。${cadenceHint}`,
+        `顺着本轮互动方向把眼前这段小戏演透，细节和情绪拆成多幕从容展开，整轮幕数随戏伸缩，不必对齐上轮长度；停笔自然落在动作、观察或陈述上，不每轮机械抛问号收尾。${cadenceHint}`,
         `格式锁：先完成两步思维链（法语 <think> → 中文 <planning> 现场直觉）；接着输出 <beat speaker="inner|yuma|lutie|npc"><text>...</text><exp-think>...</exp-think><lutie_cue .../></beat>（inner 严禁夹带引号台词；yuma/lutie/npc 严禁夹带动作描写；仅场景确有外部人物在场时克制用 npc 并附 name 与可选 silhouette；严格遵守当前房间「场景」有无水池与玻璃的物理事实）；ongoing 末尾附 2～3 个真正不同的 4～10 字简要意图 <choices>（tendency 按力度标 gentle/guide/bold，气氛合适时可有一项是${boldHint}；严禁同质化或写细碎动作），closing 末尾只附 <snapshot> 与 <journal>。`,
         '</depth_anchor>',
     ].join('\n');

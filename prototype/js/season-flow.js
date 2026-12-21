@@ -1,5 +1,5 @@
 import * as E from './runtime/game/engine-v3.js';
-import { endingSheet } from './runtime/game/endings.js';
+import { endingSheet, localEndingOpening, localEndingClose, twoBeat } from './runtime/game/endings.js';
 import { localSceneClosing } from './runtime/game/scenes-v3.js';
 
 import { isRoom } from './runtime/game/state.js';
@@ -12,7 +12,7 @@ export function createSeasonFlow(L, game, gate, stage) {
   const jobs = new Map();
   let sequence = 0;
   const read = () => game.select(s=>s);
-  const online = () => game.config.mode === 'online';
+  const online = () => game.config?.mode === 'online';
   const presence = L.AgentPresence;
   function once(key, execute) {
     if (jobs.has(key)) return jobs.get(key).promise;
@@ -84,13 +84,17 @@ export function createSeasonFlow(L, game, gate, stage) {
         if (!done || !t.valid()) return;
       }
       await step(t,{lane:'正在写下相处的第一幕',form:'screen',fallback,
-        request:async signal=>(await import('./runtime/llm/writer-fast.js')).requestSceneOpening(game.config,read().run,signal),
+        request:async signal=>(await import('./runtime/llm/writer-fast.js')).requestSceneOpening(game.config,read().run,signal,read().profile),
         apply:value=>commit(s=>E.playScene(s,value))});
     });
   }
   function beginEnding(selection, createdAt) {
     return once('ending',async ticket => {
-      const fallback = () => commit(s => E.finalizeRun(s,selection,createdAt));
+      const fallback = () => commit(s => {
+        const stage=E.previewEnding(s,selection);
+        if (!stage?.endingGenre) return E.finalizeRun(s,selection,createdAt);
+        return E.beginEndingScene(s,selection,createdAt,localEndingOpening(stage),{localEnding:true});
+      });
       if (!read().run.pendingEnding) {
         const saved = await step(ticket,{lane:'正在收好封存记录',fallback,request:async () => ({value:null}),
           apply:() => commit(s => E.reserveEnding(s,selection,createdAt))});
@@ -104,7 +108,7 @@ export function createSeasonFlow(L, game, gate, stage) {
         if (!saved || !ticket.valid()) return;
       }
       await step(ticket,{lane:'正在展开最后一页',form:'screen',fallback,
-        request:async signal => (await import('./runtime/llm/writer-fast.js')).requestEndingOpening(game.config,read(),sheet,signal),
+        request:async signal => (await import('./runtime/llm/writer-fast.js')).requestEndingOpening(game.config,read(),endingSheet(read()),signal),
         apply:script => commit(s => E.beginEndingScene(s,selection,createdAt,script))});
     });
   }
@@ -113,9 +117,27 @@ export function createSeasonFlow(L, game, gate, stage) {
     if (lookback && !E.canRecallAtWindow(run)) return;
     const sheet = run.turn.finale && endingSheet(current);
     const afterBeat=run.turn.beat, options=run.turn.script.beats[afterBeat].choices;
+    if (sheet && choice?.kind==='close') {
+      const response=localEndingClose(sheet,'合上手记',afterBeat);
+      if (run.turn.sceneBrief?.localEnding) return commit(s=>E.closeSceneWithResponse(s,'合上手记',response));
+      return once('pick',t=>step(t,{lane:'正在收好最后一页',form:'dialog',input:'合上手记',
+        request:async signal=>(await import('./runtime/llm/writer-fast.js')).requestEndingTurn(game.config,current,sheet,choice,signal),
+        apply:result=>commit(s=>E.closeSceneWithResponse(s,'合上手记',result)),
+        fallback:()=>commit(s=>E.closeSceneWithResponse(s,'合上手记',response))}));
+    }
     const apply=value=>commit(s=>lookback ? E.applyLookbackChoice(s,value) : E.applyChoice(s,choice,value));
+    if (sheet && run.turn.sceneBrief?.localEnding) {
+      if (twoBeat(sheet)) return apply(localEndingClose(sheet,options[choice].label,afterBeat));
+      const lines=sheet.fallbackBeats.slice(3,5);
+      const first=!run.turn.decisions?.length;
+      const touch=choice===1;
+      const line=first ? lines[0] : {speaker:'inner',text:touch ? '她的指尖在我手心里轻轻动了动。' : '灯光照着湿石阶，水纹静下来又漾开。'};
+      const choices=sheet.actions.map(label=>({label,hint:''}));
+      return apply({kind:'continue',afterBeat,beats:[{...line,choices}]});
+    }
     function fallback() {
       if (!sheet) return apply({...localSceneClosing(run),afterBeat});
+      if (twoBeat(sheet)) return apply(localEndingClose(sheet,options[choice].label,afterBeat));
       const beats = sheet.fallbackBeats;
       const quote = beats.findLast(b=>b.speaker === 'lutie')?.text ?? beats.at(-1).text;
       apply({kind:'close',afterBeat,beats,snapshotQuote:quote,journal:{entry:beats.at(-1).text},settlement:{}});
@@ -124,7 +146,7 @@ export function createSeasonFlow(L, game, gate, stage) {
       request:async signal=>{
         const writer = await import('./runtime/llm/writer-fast.js');
         return sheet ? writer.requestEndingTurn(game.config,current,sheet,choice,signal) :
-          writer.requestSceneTurn(game.config,lookback ? {...run,caseRecalled:true} : run,choice,signal);
+          writer.requestSceneTurn(game.config,lookback ? {...run,caseRecalled:true} : run,choice,signal,current.profile);
       },apply,fallback}));
   }
   function settle() {
@@ -168,5 +190,5 @@ export function createSeasonFlow(L, game, gate, stage) {
   });
   return {sync,open,pick,finish,generated,beginEnding,online,lookbackIntent:E.LOOKBACK_INTENT,
     canLookback:run=>online() && E.canRecallAtWindow(run),shouldOpen:run=>supported(run) && online(),
-    showInput:run=>generated(run) && online(), shouldFinish:run=>online() || run.turn?.seasonEndRequested || generated(run)};
+    showInput:run=>generated(run) && !twoBeat(run.turn?.finale) && (online() || run.turn?.sceneBrief?.localEnding), shouldFinish:run=>online() || run.turn?.seasonEndRequested || generated(run)};
 }

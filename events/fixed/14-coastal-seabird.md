@@ -1,6 +1,7 @@
 ---
 id: fixed-coastal-seabird
 kind: fixed
+scope: run
 title: 窗台抖水的普通海鸟
 rooms: [living, bedroom]
 cycleRange: [2, 5]

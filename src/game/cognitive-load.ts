@@ -20,14 +20,20 @@ function weight(star: Star, metrics: ReturnType<typeof starMetrics>) {
 function hostWeight(web: WebV3, host: Attachment, weights: Map<Id, number>) {
   if (host.kind === 'star') return weights.get(host.starId) ?? 0;
   const edge = web.edges[host.edgeId];
-  if (edge?.status !== 'live') return 0;
+  if (edge?.status !== 'live' || !edge.ends.every(id=>weights.has(id))) return 0;
   const [a, b] = edge.ends;
   return ((weights.get(a) ?? 0) + (weights.get(b) ?? 0)) / 2;
 }
 
-type Structure = Pick<RunV3, 'web' | 'cycle' | 'unresolvedLoads' | 'vitals'> & Partial<Pick<RunV3, 'turn'>>;
+type Structure = Pick<RunV3, 'web' | 'cycle' | 'unresolvedLoads' | 'vitals'> & Partial<Pick<RunV3, 'turn' | 'waningReliefStacks'>>;
 
-export function basePressure({ web, cycle, unresolvedLoads, vitals, turn }: Structure) {
+const knotRatio = .83;
+const reliefRatio = .82;
+export const reliefFactor = (run: Structure) => reliefRatio ** (run.waningReliefStacks ?? 0);
+const hasKnot = (run: Structure) => run.unresolvedLoads.some(load=>load.source==='waning_knot');
+
+export function basePressure(run: Structure) {
+  const { web, cycle, unresolvedLoads, vitals, turn } = run;
   const stable = new Set(scanLoops(web).filter(loop => readyLoop(loop, false)).flatMap(loop => loop.nodeIds));
   const weights = new Map<Id, number>();
   let total = unresolvedLoads.reduce((sum, load) => sum + load.weight, 0);
@@ -46,14 +52,16 @@ export function basePressure({ web, cycle, unresolvedLoads, vitals, turn }: Stru
     return Math.min(Math.round(.72 * vitals.pressCap), Math.round(total * (cycle === 7 ? .75 : .55)));
   }
   const limit = cycle >= 7 ? Math.floor(vitals.pressCap * (cycle === 7 ? .48 : .36)) : Math.round(.72 * vitals.pressCap);
-  return Math.min(limit, Math.round(total * baseFactor[cycle]));
+  const ordinary = Math.round(Math.min(limit, Math.round(total * baseFactor[cycle])) * reliefFactor(run));
+  return hasKnot(run) ? Math.max(ordinary, Math.ceil(vitals.pressCap*knotRatio)) : ordinary;
 }
 
-export const floating = (v: Readonly<Vitals>) => Math.max(0, v.press - v.basePress);
+export const floating = (v: Readonly<Vitals>) => v.knotFloat ?? Math.max(0, v.press - v.basePress);
 
 export function rebase(run: Structure, amount = floating(run.vitals)): Vitals {
   const basePress = basePressure(run);
-  return { ...run.vitals, basePress, press: clamp(basePress + amount, basePress, run.vitals.pressCap) };
+  const {knotFloat, ...vitals} = run.vitals;
+  return { ...vitals, ...(hasKnot(run) && {knotFloat:amount}), basePress, press: clamp(basePress + amount, basePress, run.vitals.pressCap) };
 }
 
 // Only pass mutations made by the interaction. Periodic growth and automatic
@@ -91,7 +99,8 @@ const climate = {
   mist: { multiplier: 1, digestion: .25 },
   tide: { multiplier: 1.5, digestion: 0 },
 };
-const keepsakes = new Set(['caramel-cup', 'lamp-prism', 'shell-chime', 'picture-leaf', 'ocean-shell']);
+const keepsakes = new Set(['caramel-cup','lamp-prism','shell-chime','picture-leaf','ocean-shell',
+  'music-box','moisture-blanket','sound-box']);
 const distance = { street: 24, shoal: 28, institute: 26 };
 
 export function recognizedNowForLoad(before: RunV3, after: RunV3) {
@@ -106,6 +115,7 @@ export function gmReliefLimit(vitals: Readonly<Pick<Vitals, 'press' | 'pressCap'
 }
 
 export function loadPlan(run: RunV3, target: SceneTarget, outing?: Outing): LoadPlan {
+  if (target === 'bud_insight' || target === 'core_reunion') target = 'pool';
   const air = climate[run.air];
   const fork = run.air === 'tide' && run.research.claimed.includes('ether_tuning_fork');
   const multiplier = (fork ? 1.2 : air.multiplier) * surgeFactor[run.cycle];
@@ -114,10 +124,10 @@ export function loadPlan(run: RunV3, target: SceneTarget, outing?: Outing): Load
   let digestion = 0;
   if (outing?.mode === 'solo') {
     const pudding = recognized.some(item => item.templateId === 'caramel-cup');
-    stimulus = (pudding ? 6 : 18) - (recognized.length - Number(pudding));
+    stimulus = Math.max(0, (pudding ? 6 : 18) - (new Set(recognized.map(r=>r.templateId)).size - Number(pudding)));
   } else if (outing) {
     stimulus = distance[outing.dest] * (run.research.claimed.includes('soundproof_carrier') ? .72 : 1);
-  } else if (target !== 'outing' && target !== 'core_reunion' && target !== 'bud_insight') {
+  } else if (target !== 'outing') {
     const room = roomLoad[target];
     const familiar = recognized.some(entry => run.items.some(item => item.id === entry.itemId && item.room === target));
     stimulus = room.stimulus;
@@ -127,6 +137,7 @@ export function loadPlan(run: RunV3, target: SceneTarget, outing?: Outing): Load
   const seasonal = outing?.mode === 'solo' ? 0 : run.seasonBrief.modifiers.pressDelta ?? 0;
   const reliefCap = gmReliefLimit(run.vitals);
   return { floating: floating(run.vitals), digestion, stimulus, multiplier, seasonal,
+    ...(run.waningReliefStacks && {reliefFactor:reliefFactor(run)}),
     ...(run.cycle >= 7 && { capacityScale: run.vitals.pressCap / 100 }), ...(reliefCap > 10 && { reliefCap }) };
 }
 
@@ -139,7 +150,9 @@ export function remainingFloating(plan: LoadPlan, choicePressure = 0, adjustment
   const cognition = plan.capacityScale === undefined ? interaction : interaction * .30;
   const surge = (plan.stimulus + choicePressure + cognition + Math.max(0, gm)) * plan.multiplier * c;
   const relief = Math.min(0, gm) * Math.max(.4, c);
-  return Math.max(0, Math.round(old + surge + plan.seasonal * c + relief));
+  const factor = plan.reliefFactor ?? 1;
+  const scaled = (value:number) => value > 0 ? value * factor : value;
+  return Math.max(0, Math.round(old + scaled(surge) + scaled(plan.seasonal * c) + relief));
 }
 
 const concerns = {

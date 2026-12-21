@@ -1,6 +1,7 @@
 ---
 id: fixed-new-field-notebook
 kind: fixed
+scope: run
 title: 换新的观测本
 rooms: [office, dining]
 cycleRange: [4, 6]

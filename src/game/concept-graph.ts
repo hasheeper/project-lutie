@@ -1,15 +1,32 @@
 import { ASSOCIATIONS, LINKS, NODES } from './catalog.ts';
-import type { Concept, Edge, Id, NurseryConfig, Place, Points, Satellite, SoilGene, Star, WebV3 } from './core-types.ts';
+import type { Companion, Concept, Edge, Id, NurseryConfig, Place, Points, Satellite, SceneDecision, SoilGene, Star, WebV3 } from './core-types.ts';
 import { inheritSoil, seedSoil, SOIL_AXES } from './soil.ts';
-import { AXES, clampPoints, dominantAxis, EPS, isMind, reinforcementOf, scalePoints, spectrumOf, sumPoints, totalPoints, validPoints, ZERO } from './spectrum.ts';
+import { AXES, clampPoints, EPS, isMind, reinforcementOf, scalePoints, spectrumOf, sumPoints, totalPoints, validPoints } from './spectrum.ts';
 
 export const isInstinct = (id: Id) => id === 'water' || id === 'light' || id === 'touch';
 export const INSTINCT_POINTS: Points = Object.freeze({ p: 30, k: 0, m: 0 });
 export const compareId = (a: Id, b: Id) => a < b ? -1 : a > b ? 1 : 0;
 export const edgeKey = (a: Id, b: Id) => JSON.stringify([a, b].sort(compareId));
-export const liveStars = (web: WebV3) => Object.values(web.nodes).filter(node => node.alive);
-export const liveEdges = (web: WebV3) => Object.values(web.edges).filter(edge => edge.status === 'live');
-export const liveStar = (web: WebV3, id: Id) => Object.hasOwn(web.nodes, id) && web.nodes[id].alive ? web.nodes[id] : undefined;
+// Keep dormant stars and lines on the board, excluding them from cognition and growth.
+export const activeStar = (node?: Star) => !!node?.alive && node.frozenSlice === undefined;
+export const liveStar = (web: WebV3, id: Id) => Object.hasOwn(web.nodes, id) && activeStar(web.nodes[id]) ? web.nodes[id] : undefined;
+export const liveStars = (web: WebV3) => Object.values(web.nodes).filter(activeStar);
+export const activeEdge = (web: WebV3, edge: Edge) => edge.status === 'live' && edge.ends.every(id => liveStar(web, id));
+export const liveEdges = (web: WebV3) => Object.values(web.edges).filter(edge => activeEdge(web, edge));
+export function activeSatellite(web: WebV3, sat: Satellite) {
+  if (sat.status !== 'attached') return false;
+  const at = sat.attachment;
+  if (at.kind === 'star') return !!liveStar(web, at.starId);
+  const edge = web.edges[at.edgeId];
+  return !!edge && activeEdge(web, edge);
+}
+
+export function realCompanion(web: WebV3, sat: Satellite) {
+  if (sat.source === 'review' || sat.source === 'old_dream') return false;
+  if (sat.attachment.kind !== 'star' || sat.source !== 'emergence' || sat.evidenceTurn) return true;
+  const prefix = web.nodes[sat.attachment.starId].name.slice(0, 110);
+  return !['的第一眼','的余响','的另一面'].some(suffix => sat.name === prefix + suffix);
+}
 
 const catalog = new Map<string, typeof NODES[number]>(NODES.map(node => [node.id, node]));
 const starterIds = ['water', 'light', 'touch', 'pain', 'glass', 'name'];
@@ -22,10 +39,16 @@ export function semanticKey(name: string) {
 export const validName = (name: unknown): name is string =>
   typeof name === 'string' && !!semanticKey(name);
 
+// Keep old semantic keys and replay text intact on disk. Normalize only at
+// display and lookup boundaries, including cores carried into a later run.
+export const currentName = (word: string) => word === '我是谁' ? '自我' : word;
+
 export function findConcept(web: WebV3, name: string) {
   const key = semanticKey(name);
   const exact = Object.values(web.nodes).find(node => node.semanticKey === key);
-  if (!exact && (key === '自我' || key === '我是谁')) return web.nodes.identity;
+  if (!exact && currentName(key) === '自我') {
+    return Object.values(web.nodes).find(node => currentName(node.semanticKey) === '自我');
+  }
   return exact;
 }
 
@@ -42,7 +65,7 @@ export function starMetrics(web: WebV3, id: Id) {
       ordinary++;
     } else {
       const edge = web.edges[sat.attachment.edgeId];
-      if (edge?.status !== 'live' || !edge.ends.includes(id)) continue;
+      if (!edge || !activeEdge(web, edge) || !edge.ends.includes(id)) continue;
       connections++;
     }
     satellites.push(sat);
@@ -106,7 +129,21 @@ export function reinforce(web: WebV3, id: Id, count = 1): WebV3 {
   return node ? { ...web, nodes: { ...web.nodes, [id]: { ...node, repeatCount: node.repeatCount + count } } } : web;
 }
 
-export function addSatellite(web: WebV3, starId: Id, concept: Concept, source: Satellite['source'],
+// A decision belongs to the turn it starts. The guard and the replay inspector
+// must point at the same performed line, never at a choice the player skipped.
+export function companionLine(name: string, beats: readonly {text:string}[], decisions: readonly SceneDecision[] | undefined, turn: number) {
+  const key = semanticKey(name);
+  const choice = decisions?.[turn-2];
+  const start = (choice?.afterBeat ?? -1) + 1;
+  const end = (decisions?.[turn-1]?.afterBeat ?? beats.length-1) + 1;
+  for (let i = start; i < end; i++) {
+    const text = beats[i]?.text;
+    if (text && semanticKey(text).includes(key)) return text;
+  }
+  if (choice && semanticKey(choice.label).includes(key)) return choice.label;
+}
+
+export function addSatellite(web: WebV3, starId: Id, concept: Companion, source: Satellite['source'],
   catalyst?: Satellite['catalyst']): WebV3 {
   if (!liveStar(web, starId) || !validName(concept.name) || !validPoints(concept.points)) return web;
   const semantic = semanticKey(concept.name);
@@ -118,6 +155,8 @@ export function addSatellite(web: WebV3, starId: Id, concept: Concept, source: S
   const sat: Satellite = {
     id, name: concept.name.trim(), semanticKey: semantic, attachment: { kind: 'star', starId },
     contribution, source, status: 'attached', shield: totalPoints(contribution) >= 13 - EPS ? 2 : 1,
+    ...(concept.originSlice && { originSlice: concept.originSlice }),
+    ...(concept.evidenceTurn && { evidenceTurn: concept.evidenceTurn }),
     ...(catalyst ? { catalyst } : {}),
   };
   return { ...web, nextId: web.nextId + 1, satellites: { ...web.satellites, [id]: sat } };
@@ -213,7 +252,7 @@ export function playerLink(web: WebV3, from: Id, to: Id, bridge?: LinkBridge, bo
 }
 
 export function birthStar(web: WebV3, concept: Concept, place: Place, parentIds: readonly Id[], slice: number,
-  runIndex: number, options: { id?: Id; soilGene?: SoilGene; role?: Star['role']; companions?: readonly Concept[] } = {}): WebV3 {
+  runIndex: number, options: { id?: Id; soilGene?: SoilGene; role?: Star['role']; companions?: readonly Companion[] } = {}): WebV3 {
   if (!validName(concept.name) || !validPoints(concept.points) || findConcept(web, concept.name)) return web;
   const id = options.id ?? 'run-' + runIndex + '-star-' + web.nextId;
   if (Object.hasOwn(web.nodes, id)) return web;
@@ -226,24 +265,8 @@ export function birthStar(web: WebV3, concept: Concept, place: Place, parentIds:
     soilGene: options.soilGene ? { ...options.soilGene } : inheritSoil(place, parents.map(parent => web.nodes[parent])),
   };
   let next = insertStar({ ...web, nextId: web.nextId + 1 }, node);
-  let companionCount = 0;
-  function attach(companion: Concept) {
-    const grown = addSatellite(next, id, companion, 'emergence');
-    if (grown !== next) { next = grown; companionCount++; }
-  }
   for (const companion of options.companions ?? []) {
-    if (companion) attach(companion);
-  }
-  const label = node.name.slice(0, 110);
-  const names = [label + '的第一眼', label + '的余响', label + '的另一面'];
-  const count = options.companions ? 2 : (node.name.codePointAt(0) ?? 0) % 2 + 2;
-  const axis = dominantAxis(intrinsic);
-  const fillerPoints = axis === 'm' && node.role !== 'fruit'
-    ? { p: 3, k: 3, m: 4 }
-    : { ...ZERO, [axis]: 10 };
-  for (const name of names) {
-    if (companionCount >= count) break;
-    attach({ name, points: fillerPoints });
+    if (companion) next = addSatellite(next, id, { originSlice: slice, ...companion }, 'emergence');
   }
   return next;
 }

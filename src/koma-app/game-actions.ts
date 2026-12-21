@@ -1,7 +1,6 @@
 import { z, type Json, type ZoneState } from '@koma/protocol'
 import {
   applyChoice,
-  applyLookbackChoice,
   reserveBud,
   reserveReunion,
   reserveEnding,
@@ -26,6 +25,7 @@ import {
 } from '../game/engine-v3.ts'
 import type { SceneBrief, SceneResponse } from '../game/core-types.ts'
 import { isRoom } from '../game/state.ts'
+import { currentName } from '../game/concept-graph.ts'
 import { instrumentNames } from '../game/profile-v3.ts'
 import { DESTINATIONS, OUTING_MODES, type Destination, type OutingMode } from '../game/outings.ts'
 import { sceneSetting } from '../llm/context.ts'
@@ -33,7 +33,7 @@ import type { SliceScript } from '../game/providers.ts'
 import { localSceneClosing, sceneBeats, sceneSelection } from '../game/scenes-v3.ts'
 import { guardSeasonSettlement, reviewWord } from '../llm/cognition-guard.ts'
 import { lingerReview, reviewPlan } from '../game/decay-v3.ts'
-import { endingSheet, finalizeRun, finishEndingScene } from '../game/endings.ts'
+import { localEndingClose, twoBeat, endingSheet, finalizeRun, finishEndingScene } from '../game/endings.ts'
 
 export type WorkState = { game: GameV3; prologueSeen: boolean; zone?: ZoneState | null }
 export const invalid = (message = '当前场景状态无法执行这一步'): never => {
@@ -45,7 +45,6 @@ export const pickSchema = z.strictObject({
     z.int().nonnegative(),
     z.strictObject({ kind: z.literal('custom'), text: z.string().refine((s) => !!s.trim()) }),
     z.strictObject({ kind: z.literal('close') }),
-    z.strictObject({ kind: z.literal('lookback') }),
   ]),
   fullSerial: z.boolean().optional(),
 })
@@ -66,18 +65,41 @@ const outingSchema = z.strictObject({
 })
 const outingChoice = z.strictObject({ pick: z.int().nonnegative() })
 export const decision = z.strictObject({ decisionId: z.string().min(1) })
-export const endingNote = z.strictObject({gmNote:z.string().trim().min(1)})
+const chronicleEntrySchema = z.strictObject({
+  index: z.int().min(1),
+  keywords: z.array(z.string().trim().min(1)).min(1).max(5),
+  story: z.string().trim().min(1),
+})
+export const runChronicleSchema = z.strictObject({
+  headline: z.string().trim().min(1),
+  entries: z.array(chronicleEntrySchema).max(12),
+})
+export const endingNote = z.strictObject({
+  gmNote: z.string().trim().min(1),
+  runChronicle: runChronicleSchema.optional(),
+})
 const seal = z.strictObject({
   intent:z.enum(['none','farewell','keep','release','reverse']),
   nodeIds:z.array(z.string().min(1)).max(3),
 })
 export const inputSchema = z.strictObject({ input: z.string().refine((x) => !!x.trim()) })
-export const greetReasonSchema = z.strictObject({ reason: z.enum(PROACTIVE_GREET_REASONS) })
+export const greetReasonSchema = z.union([
+  z.strictObject({reason:z.literal('anchor_guard'),runIndex:z.int(),slice:z.int(),nodeId:z.string().min(1)}),
+  z.strictObject({reason:z.enum(PROACTIVE_GREET_REASONS).exclude(['anchor_guard'])}),
+])
+export function checkedGreeting(game:GameV3,input:Json) {
+  const event=greetReasonSchema.parse(input)
+  const {run}=game
+  if (event.reason==='anchor_guard' && (run.slice!==event.slice || run.runIndex!==event.runIndex ||
+      run.review?.nodeId!==event.nodeId || run.review.replied)) return invalid()
+  return event.reason
+}
 export const whisperReplySchema = z.object({ text: z.string(), followUp: z.string().optional() })
 export const whisperCombinedText = (reply: { text: string; followUp?: string }) =>
   reply.followUp?.trim() ? `${reply.text.trim()} ${reply.followUp.trim()}` : reply.text.trim()
 export const entrySchema = z.union([
-  z.strictObject({room: z.custom<import('../game/state.ts').RoomId>(isRoom), itemId: z.string().min(1).optional()}),
+  z.strictObject({room: z.custom<import('../game/state.ts').RoomId>(isRoom), itemId: z.string().min(1).optional(),
+    anchorNodeId:z.string().min(1).optional(),confirmedNodeId:z.string().min(1).optional()}),
   z.strictObject({budId:z.string().min(1)}),
   z.strictObject({coreId:z.string().min(1)}),
 ])
@@ -94,7 +116,7 @@ export function reviewTarget(game: GameV3, input: Json) {
 export function specialTitle(game: GameV3, entry: {budId:string} | {coreId:string}) {
   if ('coreId' in entry) return '晶核重逢'
   const bud = game.run.web.buds.find(b => b.id === entry.budId)
-  return bud?.fruitId ? '心智果实 · ' + bud.concept.name : '星蕾顿悟'
+  return bud?.fruitId ? '心智果实 · ' + currentName(bud.concept.name) : '星蕾顿悟'
 }
 // A replay of an already published dining response still carries the original action.
 export const sceneAction = (action: string) => action === 'respondDining' ? 'respondScene' : action
@@ -171,12 +193,7 @@ export function materialize(
         const brought = soloOuting(game, trip.dest, 'narrative')
         return brought === game ? invalid('当前无法独自出门') : brought
       }
-      const paid = commitAction(game, { kind: 'outing', ...trip }, 'narrative')
-      if (paid === game) return invalid('当前无法出舱')
-      // The cost and the local script belong to the same checkpoint.
-      const opened = playScene(paid)
-      if (!opened.run.turn?.script?.outingItem) return invalid('外出底本不可用')
-      return opened
+      return invalid('当前仅支持独行采买')
     }
     case 'chooseOuting':
     case 'completeOuting': {
@@ -197,8 +214,7 @@ export function materialize(
       const entry = entrySchema.parse(input)
       if ('budId' in entry) return reserveBud(game, entry.budId)
       if ('coreId' in entry) return reserveReunion(game, entry.coreId)
-      const { room, itemId } = entry
-      return commitAction(game, { kind: 'room', room, itemId }, 'narrative')
+      return commitAction(game, { kind: 'room', ...entry }, 'narrative')
     }
     case 'openEnding':
     case 'openScene': {
@@ -222,18 +238,19 @@ export function materialize(
       const local=action==='respondSceneLocally'
       const turn=room(game,'theatre')
       const manualClose = typeof pick !== 'number' && pick.kind === 'close'
-      const oldClose = typeof pick === 'number' && run.turn?.script?.beats.at(-1)?.choices?.[pick]?.intent === 'close'
+      const ritual=twoBeat(turn.finale)
+      const chosen=typeof pick==='number' && turn.script?.beats.at(-1)?.choices?.[pick]
+      if (ritual && !chosen) return invalid()
+      const oldClose = ritual || !!chosen && chosen.intent==='close'
       if (local && !manualClose && !oldClose) return invalid()
-      const response = local ? localClosing(game) : prepared as unknown as SceneResponse
+      const response = local && ritual && chosen ? localEndingClose(endingSheet(game)!,chosen.label,turn.beat)
+        : local ? localClosing(game) : prepared as unknown as SceneResponse
       if (!response || !id) return invalid()
       const reply = turn.finale && response.kind === 'close' ? {...response, settlement:null} : response
       let next: GameV3
       if (typeof pick !== 'number' && pick.kind === 'close') {
         if (reply.kind !== 'close') return invalid()
         next = closeSceneWithResponse(game,closeSceneLabel,reply)
-      } else if (typeof pick !== 'number' && pick.kind === 'lookback') {
-        if (reply.kind !== 'continue') return invalid()
-        next = applyLookbackChoice(game, reply)
       } else {
         if ((reply.kind === 'close') !== oldClose) return invalid()
         next = applyChoice(game,pick,reply)
@@ -292,7 +309,7 @@ export function materialize(
       if (!prepared) return invalid()
       return recordProactiveWhisper(
         game,
-        greetReasonSchema.parse(input).reason,
+        checkedGreeting(game,input),
         whisperCombinedText(whisperReplySchema.parse(prepared)),
       )
     }

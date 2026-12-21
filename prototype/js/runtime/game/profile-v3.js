@@ -1,40 +1,50 @@
 import { NODES } from "./catalog.js";
-import { birthStar, compareId, findConcept, liveEdges, liveStar, reinforce, semanticKey, starMetrics } from "./concept-graph.js";
+import { activeStar, liveStars, realCompanion, birthStar, compareId, connect, currentName, findConcept, liveEdges, liveStar, reinforce, semanticKey, starMetrics } from "./concept-graph.js";
 export const instrumentNames = {
     soundproof_carrier: '隔音手提罐',
     local_mist_seat: '局部微雾座',
     ether_tuning_fork: '以太稳频音叉',
 };
-const instrumentsByFact = {
-    dried_out: 'local_mist_seat',
-    outing_strain: 'soundproof_carrier',
-    cycle_7_decay: 'ether_tuning_fork',
-};
 export const newProfile = () => ({
     cabinet: [], researchFacts: [], wildArchive: [],
     canonArchive: { STILL_WATER: [], LETTING_GO: [], PRIVATE_GARDEN: [], NORLENS: [], FOG_SEA: [], REVERSAL: [] },
 });
-export function researchFor(profile) {
-    return { eligible: profile.researchFacts.map(fact => instrumentsByFact[fact]), claimed: [] };
+export function researchFor(_profile) {
+    return { eligible: [], claimed: [] };
 }
 export function recordResearch(state, fact) {
     if (state.profile.researchFacts.includes(fact))
         return state;
     return { ...state, profile: { ...state.profile, researchFacts: [...state.profile.researchFacts, fact] } };
 }
-export function canClaimInstrument(run, id) {
-    return (run.phase === 'brief' || run.phase === 'choose') && run.research.eligible.includes(id) &&
-        !run.research.claimed.includes(id);
-}
-export function claimInstrument(state, id) {
-    const { run } = state;
-    if (!canClaimInstrument(run, id))
-        return state;
-    return { ...state, run: { ...run, research: { ...run.research, claimed: [...run.research.claimed, id] } } };
+export function claimInstrument(state, _id) {
+    return state;
 }
 const entryFor = (id) => NODES.find(entry => entry.id === id);
-export function branchAnchors(run, choice) {
-    const ids = choice.nodeId ? [choice.nodeId] : [];
+export function currentCore(core) {
+    const [a, b, c] = core.parentAnchors;
+    const parentAnchors = c === undefined
+        ? [currentName(a), currentName(b)] : [currentName(a), currentName(b), currentName(c)];
+    return { ...core, name: currentName(core.name), parentAnchors };
+}
+export function liveAnchors(web, core) {
+    const keys = new Set(core?.parentAnchors.map(currentName));
+    return Object.values(web.nodes).filter(node => activeStar(node) && keys.has(currentName(node.semanticKey)));
+}
+export function branchAnchors(run, choice, after) {
+    // A room fallback is enough to index a snapshot, but cannot on its own awaken a core.
+    const focus = after && run.turn?.settlement ? run.turn.settlement.nodeId : choice.nodeId;
+    const ids = focus ? [focus] : [];
+    if (after) {
+        for (const star of Object.values(after.nodes)) {
+            if (star.repeatCount > (run.web.nodes[star.id]?.repeatCount ?? 0))
+                ids.push(star.id);
+        }
+        for (const edge of liveEdges(after)) {
+            if (run.web.edges[edge.id]?.status !== 'live')
+                ids.push(...edge.ends);
+        }
+    }
     for (const effect of choice.effects ?? []) {
         if ('hostId' in effect)
             ids.push(effect.hostId);
@@ -43,10 +53,10 @@ export function branchAnchors(run, choice) {
     }
     const anchors = new Map();
     for (const id of ids) {
-        const node = liveStar(run.web, id);
+        const node = liveStar(after ?? run.web, id);
         const entry = entryFor(id);
-        if (node || entry)
-            anchors.set(node?.semanticKey ?? semanticKey(entry.zh), id);
+        if (node || (!after && entry))
+            anchors.set(currentName(node?.semanticKey ?? semanticKey(entry.zh)), id);
     }
     return anchors;
 }
@@ -66,7 +76,47 @@ function findAnchors(run, nodeId) {
             if (key !== node.semanticKey)
                 keys.add(key);
     }
+    if (keys.size < 2) {
+        const past = Object.values(run.web.edges).filter(e => e.status === 'broken' && e.ends.includes(nodeId))
+            .flatMap(e => e.ends).sort(compareId);
+        for (const id of past) {
+            const key = run.web.nodes[id]?.semanticKey;
+            if (key && key !== node.semanticKey)
+                keys.add(key);
+            if (keys.size >= 2)
+                break;
+        }
+    }
     return [...keys].slice(0, 3);
+}
+export function sealCandidates(run, at) {
+    const stars = liveStars(run.web);
+    const ordinary = stars.flatMap(n => {
+        const core = buildCore(run, n.id, at);
+        return core ? [{ id: n.id, core, echo: false }] : [];
+    });
+    if (ordinary.length || run.pendingEnding && run.pendingEnding.policyVersion !== 3)
+        return ordinary;
+    const bases = stars.filter(n => n.isInstinctBase);
+    const used = new Set();
+    return bases.sort((a, b) => compareId(a.id, b.id)).flatMap(n => {
+        const { spectrum, satellites } = starMetrics(run.web, n.id);
+        const score = (p) => p.p + p.k + p.m;
+        const material = satellites.filter(s => realCompanion(run.web, s) && !bases.some(b => b.semanticKey === s.semanticKey))
+            .sort((a, b) => score(b.contribution) - score(a.contribution) || (b.originSlice ?? 0) - (a.originSlice ?? 0) || compareId(a.id, b.id));
+        const best = material.find(s => !used.has(s.semanticKey));
+        if (best)
+            used.add(best.semanticKey);
+        const [a, b] = bases.filter(node => node !== n).map(node => node.semanticKey);
+        if (!a || !b || (!material.length && n.repeatCount < 3))
+            return [];
+        const id = 'echo-' + n.id, name = best?.name ?? n.name + '的余韵';
+        const memory = run.snapshots.find(m => m.slice === best?.originSlice) ?? [...run.snapshots].reverse().find(m => m.nodeId === n.id);
+        const core = { id: 'core-' + run.runIndex + '-' + id, runIndex: run.runIndex, name, isWild: false, isMind: false,
+            spectrum, soilGene: { ...n.soilGene }, parentAnchors: [a, b], createdAt: at,
+            snapshot: memory ? { quote: memory.quote, memoryId: memory.id, ...(memory.location && { location: memory.location }) } : { quote: name } };
+        return [{ id, core, echo: true }];
+    });
 }
 export function buildCore(run, nodeId, createdAt) {
     const node = liveStar(run.web, nodeId);
@@ -86,16 +136,16 @@ export function buildCore(run, nodeId, createdAt) {
         createdAt,
     };
 }
-export function prepareResonance(state, choice) {
+export function prepareResonance(state, choice, anchors = branchAnchors(state.run, choice)) {
     const { run, profile } = state;
     if (run.cycle >= 7 || run.turn?.special)
         return undefined;
-    const anchors = branchAnchors(run, choice);
     for (const slot of run.cradle) {
         if (slot.status === 'awakened')
             continue;
         const core = profile.cabinet.find(entry => entry.id === slot.coreId);
-        const anchor = core?.parentAnchors.find(key => anchors.has(key) && !slot.usedAnchors.includes(key) &&
+        const used = slot.usedAnchors.map(currentName);
+        const anchor = core?.parentAnchors.map(currentName).find(key => anchors.has(key) && !used.includes(key) &&
             liveStar(run.web, anchors.get(key)));
         if (core && anchor)
             return { coreId: core.id, anchor, nodeId: anchors.get(anchor) };
@@ -104,25 +154,27 @@ export function prepareResonance(state, choice) {
 function awakenCore(run, web, core, place) {
     const previous = findConcept(web, core.name);
     if (previous)
-        return previous.alive ? { web: reinforce(web, previous.id), nodeId: previous.id } : null;
-    const parents = Object.values(web.nodes).filter(node => node.alive && core.parentAnchors.includes(node.semanticKey)).map(node => node.id);
+        return activeStar(previous) ? { web: reinforce(web, previous.id), nodeId: previous.id } : null;
+    const parents = liveAnchors(web, core).map(node => node.id);
     const knowledge = parents.filter(id => {
         const { points } = starMetrics(web, id);
         return points.k > points.p;
     }).length;
     const points = core.isMind ? { p: 2, k: 6, m: 30 }
         : knowledge * 2 >= parents.length ? { p: 8, k: 25, m: 0 } : { p: 27, k: 6, m: 0 };
-    const next = birthStar(web, { name: core.name, points }, place, parents, run.slice, run.runIndex, { soilGene: core.soilGene });
+    let next = birthStar(web, { name: currentName(core.name), points }, place, parents, run.slice, run.runIndex, { soilGene: core.soilGene });
     const node = findConcept(next, core.name);
+    if (node)
+        for (const parent of parents)
+            next = connect(next, parent, node.id, undefined, undefined, run.slice);
     return node ? { web: next, nodeId: node.id } : null;
 }
-export function settleCradle(state, initial, choice, place, resonance = state.run.turn?.resonance) {
+export function settleCradle(state, initial, choice, place, resonance = state.run.turn?.resonance, anchors = branchAnchors(state.run, choice)) {
     const { run, profile } = state;
     let web = initial;
     const special = run.turn?.special;
     if (!run.cradle.length || (run.cycle >= 7 && special?.kind !== 'reunion'))
         return { web, cradle: run.cradle };
-    const anchors = branchAnchors(run, choice);
     const cradle = run.cradle.map((slot) => {
         if (slot.status === 'awakened')
             return slot;
@@ -131,14 +183,15 @@ export function settleCradle(state, initial, choice, place, resonance = state.ru
             return slot;
         const contacted = resonance?.coreId === core.id ? { ...slot, usedAnchors: [...slot.usedAnchors, resonance.anchor] } : slot;
         const reunion = special?.kind === 'reunion' && special.coreId === core.id && slot.status === 'ready_to_awaken';
-        if (reunion || (!special && !core.isMind && run.cycle >= 2 && core.parentAnchors.some(key => anchors.has(key)))) {
+        const touched = !special && core.parentAnchors.some(key => anchors.has(currentName(key)));
+        if (reunion || (touched && !core.isMind && run.cycle >= 2)) {
             const awakened = awakenCore(run, web, core, place);
             if (awakened) {
                 web = awakened.web;
                 return { ...contacted, status: 'awakened', awakenedNodeId: awakened.nodeId };
             }
         }
-        if (!special && core.isMind && run.cycle >= 4 && core.parentAnchors.some(key => anchors.has(key))) {
+        if (touched && core.isMind && run.cycle >= 4) {
             return { ...contacted, status: 'ready_to_awaken' };
         }
         return contacted;

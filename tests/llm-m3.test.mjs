@@ -17,7 +17,14 @@ function playTo(slice) {
 }
 const line = {speaker:'lutie', expression:'calm', text:'这次，我记得。'};
 const open = {id:'last', where:'窗边', beats:[{...line, choices:[{label:'留下',hint:''}]}]};
-const choice = {intent:'none', nodeIds:[]};
+const choice = {intent:'keep', nodeIds:[]};
+function lampSummary() {
+  const state=playTo(43);
+  const {web}=state.run;
+  web.nodes.home={...web.nodes.water,id:'home',name:'依恋',semanticKey:'依恋',isInstinctBase:false,role:'fruit'};
+  web.fruitMaturedAt.home=28;
+  return state;
+}
 const restored = s => parseGame(JSON.stringify(s));
 
 test('only newly grown surviving review satellites receive the requested name', () => {
@@ -45,9 +52,10 @@ test('only newly grown surviving review satellites receive the requested name', 
 });
 
 test('pending finale survives summary reload and clears exactly once on either opening', () => {
-  const state = playTo(43);
+  const state = lampSummary();
   const reserved = restored(E.reserveEnding(state,choice,321));
-  assert.deepEqual(reserved.run.pendingEnding,{choice,createdAt:321});
+  assert.deepEqual(reserved.run.pendingEnding,{choice,policyVersion:3,createdAt:321,allowLutieSpeech:true,
+    endingGenre:'dialogue',tier:E.previewEnding(state,choice).tier,location:{kind:'room',room:'wetdeck'}});
   const cached = restored(E.cacheEndingBrief(reserved,{tone:'轻'}));
   const theatre = restored(E.beginEndingScene(cached,choice,321,open));
   assert.equal(theatre.run.pendingEnding,undefined);
@@ -86,7 +94,7 @@ test('short words and ending note require their own nonempty blocks; growth cann
   assert.throws(()=>parseEndingArchiveNote('<scene_settle>{"gmNote":" "}</scene_settle>'),SyntaxError);
 });
 
-test('late shot is stable from prelude to replay, and lookback requires its local choice', async () => {
+test('late shot is stable from prelude to replay, and retired lookback cannot replace ordinary dialogue', async () => {
   const {sceneLocation}=await import('../src/game/scenes-v3.ts');
   const {compileRoomSceneContext}=await import('../src/llm/context.ts');
   const state=playTo(42);
@@ -111,9 +119,8 @@ test('late shot is stable from prelude to replay, and lookback requires its loca
   const narrated=E.applyChoice(scene,{kind:'custom',text:E.LOOKBACK_INTENT},response);
   assert.equal(narrated.run.caseRecalled,false);
   const recalled=E.applyLookbackChoice(scene,response);
-  assert.equal(recalled.run.caseRecalled,true);
-  assert.equal(E.applyLookbackChoice(recalled,response),recalled);
-  const sealed=E.settleSlice(recalled);
+  assert.equal(recalled,scene);
+  const sealed=E.settleSlice(narrated);
   assert.deepEqual(sealed.run.snapshots.at(-1).location,{kind:'window'});
   assert.equal(sealed.run.snapshots.at(-1).replay.decisions[0].label,E.LOOKBACK_INTENT);
   assert.equal(sealed.run.lastDecay.slice,42);
@@ -163,7 +170,7 @@ async function flowFor(initial, action='default') {
   return {game,flow,stage,failures,run:()=>game.select(s=>s.run)};
 }
 test('sealing reload skips cached GM, and each of the three default paths preserves its own progress',async t=>{
-  const summary=playTo(43), queue=[];
+  const summary=lampSummary(), queue=[];
   t.mock.method(globalThis,'fetch',async()=>{
     assert.ok(queue.length,'unexpected model request');
     const value=queue.shift(); return value ? reply(value) : new Response('',{status:503});
@@ -171,6 +178,12 @@ test('sealing reload skips cached GM, and each of the three default paths preser
   const a=await flowFor(summary);
   queue.push(briefText,null);
   await a.flow.beginEnding(choice,111);
+  assert.equal(a.run().turn.sceneBrief.localEnding,true);
+  a.game.update(s=>E.setBeat(s,s.run.turn.script.beats.length-1));
+  await a.flow.pick({kind:'close'});
+  const closing=a.run().turn.script;
+  a.game.update(s=>E.setBeat(s,closing.beats.length+closing.exitChoice.then.length-1));
+  a.game.update(E.settleSlice);
   assert.equal(a.run().ending.completedAt,111);
   assert.deepEqual(a.run().ending.beats,a.run().ending.stage.fallbackBeats);
   const cached=restored(E.cacheEndingBrief(E.reserveEnding(summary,choice,112),{tone:'静'}));
@@ -281,7 +294,7 @@ test('same-slice load, target loss and confirmed season end discard late star wo
 });
 
 test('offline or online finale reload waits for the last page and archives precisely once',async t=>{
-  const summary=playTo(43);
+  const summary=lampSummary();
   const scene=E.beginEndingScene(summary,choice,113,open,{tone:'静'});
   const closed=E.applyChoice(scene,0,{kind:'close',afterBeat:0,beats:[line],snapshotQuote:line.text,
     journal:{entry:'手边还有水声。'},settlement:null});
@@ -291,7 +304,7 @@ test('offline or online finale reload waits for the last page and archives preci
     const [system,user]=JSON.parse(init.body).messages;
     assert.ok(!system.content.includes('inspect_stars'));
     const input=JSON.parse(user.content);
-    assert.deepEqual(Object.keys(input).sort(),['对白','选择']);
+    assert.deepEqual(Object.keys(input).sort(),['对白','本局事实摘要','选择']);
     assert.equal(input.选择[0].label,'留下');
     return reply('<scene_settle>{"gmNote":"这次，她记得。","reinforce":["水"]}</scene_settle>');
   });

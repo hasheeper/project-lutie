@@ -1,8 +1,10 @@
+import {tideTray,tideTip} from './waning.js';
+import { outingNote, soloRoute } from './outing-panel.js';
 import { sceneArt as defaultArt } from './scene-backgrounds.js';
 import { AIR, ROOM_NAMES, ROOMS as ROOM_ACCESS, capOf } from './runtime/game/state.js';
 import { bindForecastIntent, forecastRows } from './forecast-display.js';
 import { AIRS, briefAtmosphere, stageOf } from './season-brief.js';
-import { canCarryItem, carrierUnlocked, DESTINATIONS, OUTING_MODES } from './runtime/game/outings.js';
+import { canCarryItem, hasUncollectedOutingItem, DESTINATIONS, OUTING_MODES } from './runtime/game/outings.js';
 
 /* LUTIE OS — Live MAP Wings Controller.
    Left Wing: Editorial Season Briefing (atmospheric thumb + lead copy + 3 telemetry rows) + 3 stacked horizontal Climate Capsules.
@@ -139,7 +141,7 @@ export function installConsoleMap(L, game, {
       footHtml = `<button type="button" class="cslot-brief-link" data-map-action="goto-web">${L.Icons.ui('cognition')}<span>本季调度已完成 · 前往概念网</span><i>›</i></button>`;
     } else if (drawnIn) {
       const warnText = nextDoorCloses
-        ? '下季起仅可独行'
+        ? ('runIndex' in run ? '本季是最后一次认物的机会' : '下季起舱门封锁')
         : nextClosed
           ? `下季封锁 ${nextClosed.where.split(' · ')[0]}`
           : openCodes.length === 1
@@ -206,6 +208,8 @@ export function installConsoleMap(L, game, {
   }
 
   function renderOutingView(run) {
+    const current = 'runIndex' in run;
+    if (current) outingDest = soloRoute(run,outingDest);
     const solo = checkOuting(run, 'solo');
     const carry = checkOuting(run, 'carry');
     if (outingMode === 'carry' && !carry.allowed) outingMode = 'solo';
@@ -231,10 +235,10 @@ export function installConsoleMap(L, game, {
                   <span class="cslot-climate-pill__dot" aria-hidden="true"></span>
                 </button>`).join('')}
             </div>
-            <div class="cslot-seg" role="group" aria-label="同行方式">
+            ${current ? '<div class="outing-terms" data-outing-mode="solo"><b>独行采买</b><span>每年最多两次 · 不占本季切面</span></div>' : `<div class="cslot-seg" role="group" aria-label="同行方式">
               ${Object.entries(OUTING_MODES).map(([id, label]) => `
                 <button type="button" class="cslot-seg__btn" data-outing-mode="${id}">${esc(label)}</button>`).join('')}
-            </div>
+            </div>`}
             <p class="cslot-outing-desc" aria-live="polite"></p>
             <div class="cslot-fbox" aria-label="归舱预估"></div>
           </div>
@@ -252,13 +256,16 @@ export function installConsoleMap(L, game, {
       button.setAttribute('aria-pressed', String(selected));
       if (mode === 'carry') {
         button.disabled = !carry.allowed;
-        button.hidden = 'runIndex' in run && !carrierUnlocked(run);
+      }
+      if (current && dest) {
+        button.disabled = !hasUncollectedOutingItem(dest,'solo',run.items);
+        button.title = button.disabled ? '此处小物已悉数带回' : '';
       }
       if (mode === 'solo') button.disabled = !solo.allowed;
     }
     const note = rightSlot.querySelector('.cslot-outing-desc');
-    note.classList.toggle('cslot-outing-warn', !currentGate.allowed || (outingMode === 'solo' && !carry.allowed));
-    note.textContent = !currentGate.allowed
+    note.classList.toggle('cslot-outing-warn', total.allowed === false || !currentGate.allowed || (!current && outingMode === 'solo' && !carry.allowed));
+    note.textContent = current ? total.reason || outingNote(run) : !currentGate.allowed
       ? (outingMode === 'solo' ? '暂不能独行 · ' + solo.reason : '暂不能提箱 · ' + carry.reason)
       : outingMode === 'solo'
         ? (!carry.allowed
@@ -291,6 +298,8 @@ export function installConsoleMap(L, game, {
     const roomItems = run.cycle >= 7 ? [] : run.items.filter(item => canCarryItem(item, roomKey));
     const selectedItemId = L.Rooms?.selectedItem?.() || null;
     const activeItem = roomItems.find((i) => i.id === selectedItemId) || null;
+    const waning=selecting && L.Waning?.get();
+    const target=waning && waning.targets.find(t=>t.id===L.Rooms.selectedTarget());
     const need = ROOM_ACCESS[roomKey]?.need ?? 0;
     const lockReason = !accessible
       ? (run.vitals.hydCap < need ? '她的容器已经收窄' : '凝润过低，请先回池休养')
@@ -301,7 +310,9 @@ export function installConsoleMap(L, game, {
     const activeCue = selecting && showEventCue() && run.activeEventCue ? run.activeEventCue : null;
     const roomCue = activeCue && (run.firstSolo === 'pending' || activeCue.room === roomKey) && accessible ? activeCue : null;
 
-    let ctaZh = activeItem ? `携「${activeItem.name}」进入` : '前往此处相处';
+    let ctaZh = '前往此处相处';
+    if (activeItem) ctaZh = [...activeItem.name].length > 9 ? '携所选信物进入' : `携「${activeItem.name}」进入`;
+    if (target) ctaZh=(target.knot?'直面':'携念')+' · '+target.name;
     if (lockReason) {
       ctaZh = lockReason;
     }
@@ -318,14 +329,15 @@ export function installConsoleMap(L, game, {
     const trayMeta = activeItem ? '已选 1 项' : `共 ${trayCount} 项`;
 
     const rightSig = [
-      'room', roomKey, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0,
-      selectedItemId || '', roomItems.map((i) => i.id).join(','), showLookback, activeCue ? activeCue.eventId + ':' + activeCue.room : '',
+      'room', roomKey, target?.id, waning?.guardUsed,run.review?.nodeId, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0,
+      selectedItemId || '', roomItems.map(i => [i.id,i.name,i.iconHint,i.templateVersion].join('/')).join(','), showLookback, activeCue ? activeCue.eventId + ':' + activeCue.room : '',
     ].join('|');
     if (rightSig === lastRightSig && rightSlot.childElementCount) return;
     lastRightSig = rightSig;
 
+    const scrolls=[...rightSlot.querySelectorAll('.tide-list')].map(e=>e.scrollTop);
     rightSlot.innerHTML =
-      '<div class="cslot-zone cslot-zone--right">' +
+      '<div class="cslot-zone cslot-zone--right'+(waning?' is-waning':'')+'">' +
         `<div class="cslot-section cslot-section--detail${trayCount ? ' has-tray' : ''}">` +
           (siblings.length > 1
             ? '<div class="cslot-index cslot-index--ctrl">' +
@@ -355,7 +367,7 @@ export function installConsoleMap(L, game, {
               : '') +
             (riskText ? `<p class="cslot-room-risk">${L.Icons.ui(risk === 'overload' ? 'pressure' : 'drop')}<span>${riskText}</span></p>` : '') +
           '</div>' +
-          (trayCount
+          (waning ? tideTray(waning,target,run.items,roomKey) : trayCount
             ? '<div class="cslot-tray" aria-label="室内事项与携行">' +
                 `<div class="cslot-tray__head"><span>${trayTitle}</span><em>${trayMeta}</em></div>` +
                 '<div class="cslot-tray__list">' +
@@ -371,7 +383,7 @@ export function installConsoleMap(L, game, {
                   roomItems.map((it) => {
                     const on = it.id === selectedItemId;
                     return `<button type="button" class="cslot-tray__item${on ? ' is-on' : ''}" data-relic-id="${esc(it.id)}"${selecting && accessible ? '' : ' disabled'}>` +
-                      `<span class="cslot-tray__ico">${L.Icons.sense(it.kind)}</span>` +
+                      `<span class="cslot-tray__ico">${L.Icons.forItem(it)}</span>` +
                       `<span class="cslot-tray__name">${esc(it.name)}</span>` +
                       `<span class="cslot-tray__tag">${on ? '携行' : ''}<i class="cslot-tray__dot" aria-hidden="true"></i></span>` +
                     '</button>';
@@ -397,6 +409,14 @@ export function installConsoleMap(L, game, {
               '</button>') +
         '</div>' +
       '</div>';
+    if (waning) {
+      const poem=rightSlot.querySelector('.cslot-room-poem');
+      if (target) poem.textContent=(target.knot || target.frozen ? tideTip(waning,target) : '完成本场后生效')+
+        (target.changes.length?'　护住后，'+target.changes.join('、')+'。':'');
+      rightSlot.querySelectorAll('.tide-list').forEach((el,i)=>el.scrollTop=scrolls[i]??0);
+    }
+    const selected = rightSlot.querySelector('.cslot-tray__item.is-on,.tide-line[aria-pressed="true"]');
+    if (selected) selected.scrollIntoView({block:'nearest', inline:'nearest'});
   }
 
   function animateSlot(el) {
@@ -449,6 +469,10 @@ export function installConsoleMap(L, game, {
     });
 
     rightSlot?.addEventListener('click', (e) => {
+      const guard=e.target.closest('[data-guard]');
+      if (guard) { void L.Waning.guard(guard.dataset.guard); return; }
+      const thought=e.target.closest('[data-thought]');
+      if (thought) { L.Rooms.selectThought(thought.dataset.thought); return; }
       const tool = e.target.closest('[data-instrument]');
       if (tool && !tool.disabled) { claimInstrument(tool.dataset.instrument); return; }
       const roomBtn = e.target.closest('[data-scene-room]');

@@ -1,6 +1,7 @@
 ---
 id: fixed-wild-gel-chorus
 kind: fixed
+scope: run
 title: 跟着水柱一起亮
 rooms: [support]
 cycleRange: [3, 5]

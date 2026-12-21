@@ -114,10 +114,12 @@ const roundTrip = game => restoreGame(serializeGame(game));
 
 test('S2 locks the post-GM graph before review and never retargets after scene growth', () => {
   const end = enterWebStep(settleSlice(ready(late(newWeb(),32)),[]));
-  const opening = advanceSlice(end,{reinforce:['glass']});
+  const fresh = advanceSlice(end,{reinforce:['glass']});
+  assert.deepEqual(fresh.run.tides,startTides(fresh.run.web));
+  const opening={...fresh,run:{...fresh.run,tides:startTides(fresh.run.web,2)}};
   const {web,tides} = opening.run;
-  assert.deepEqual(tides,startTides(web));
-  assert.notDeepEqual(tides,startTides(end.run.web));
+  assert.deepEqual(tides,startTides(web,2));
+  assert.notDeepEqual(tides,startTides(end.run.web,2));
   assert.deepEqual(Array.from({length:10},(_,i)=>decayBudget(33+i,{...tides,defense:235})),
     [12,17,21,26,29,31,33,33,31,24]);
   const pending = reserveLink(reserveLink(web,'name','water',33),'name','light',33);
@@ -158,15 +160,15 @@ test('S2 caps peripheral and direct losses together and charges one point for a 
     web=birthStar(web,{name:'潮痕'+i,points:{p:0,k:30,m:0}},'pool',['water'],32,1,{id:'learned-'+i});
     if(i) web=connect(web,'learned-'+(i-1),'learned-'+i);
   }
-  const plan=startTides(web);
+  const plan=startTides(web,2);
   const result=simulateDecay(web,40,null,plan);
   assert.equal(result.report.extinguishedNodeIds.length,3);
   assert.equal(liveStars(web).length-liveStars(result.web).length,3);
   web=connect({...newWeb(),edges:{}},'glass','name',{zh:'一同想起'},{source:'link',points:{p:0,k:0,m:25}});
   const sat=Object.values(web.satellites)[0];
-  assert.equal(startTides(web).defense,7);
+  assert.equal(startTides(web,2).defense,7);
   assert.equal(sat.shield,3);
-  const tide=simulateDecay(web,33,null,startTides(web));
+  const tide=simulateDecay(web,33,null,startTides(web,2));
   assert.deepEqual(tide.report.extinguishedSatelliteIds,[sat.id]);
   assert.equal(tide.report.extinguishedNodeIds.length,2);
   const old=patch(web,'glass',{bodyShield:57});
@@ -176,7 +178,7 @@ test('S2 caps peripheral and direct losses together and charges one point for a 
 test('two consecutive reviews grant only one automatic rescue across save, preview and retry', () => {
   const web=newWeb();
   let game=late(web);
-  game.run.tides=startTides(web);
+  game.run.tides=startTides(web,2);
   assert.equal(lingerReview(game,'water'),game);
   for (const slice of [33,34]) {
     game=roundTrip(lingerReview(game,'glass'));
@@ -210,7 +212,7 @@ test('review shields retain one point across tides and a damaged body is hit fir
   const web=reinforce({...newWeb(),edges:{}},'glass',3);
   web.nodes.glass={...web.nodes.glass,intrinsic:{p:0,k:0,m:30}};
   const game=late(addSatellite(web,'glass',{name:'涟漪',points:{p:0,k:0,m:14}},'event'));
-  game.run.tides=startTides(game.run.web);
+  game.run.tides=startTides(game.run.web,2);
   const reviewed=lingerReview(game,'glass');
   const [first,second]=reviewed.run.review.satelliteIds;
   assert.equal(reviewed.run.web.satellites[first].shield,2);

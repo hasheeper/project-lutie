@@ -19,12 +19,17 @@ function hostWeight(web, host, weights) {
     if (host.kind === 'star')
         return weights.get(host.starId) ?? 0;
     const edge = web.edges[host.edgeId];
-    if (edge?.status !== 'live')
+    if (edge?.status !== 'live' || !edge.ends.every(id => weights.has(id)))
         return 0;
     const [a, b] = edge.ends;
     return ((weights.get(a) ?? 0) + (weights.get(b) ?? 0)) / 2;
 }
-export function basePressure({ web, cycle, unresolvedLoads, vitals, turn }) {
+const knotRatio = .83;
+const reliefRatio = .82;
+export const reliefFactor = (run) => reliefRatio ** (run.waningReliefStacks ?? 0);
+const hasKnot = (run) => run.unresolvedLoads.some(load => load.source === 'waning_knot');
+export function basePressure(run) {
+    const { web, cycle, unresolvedLoads, vitals, turn } = run;
     const stable = new Set(scanLoops(web).filter(loop => readyLoop(loop, false)).flatMap(loop => loop.nodeIds));
     const weights = new Map();
     let total = unresolvedLoads.reduce((sum, load) => sum + load.weight, 0);
@@ -44,12 +49,14 @@ export function basePressure({ web, cycle, unresolvedLoads, vitals, turn }) {
         return Math.min(Math.round(.72 * vitals.pressCap), Math.round(total * (cycle === 7 ? .75 : .55)));
     }
     const limit = cycle >= 7 ? Math.floor(vitals.pressCap * (cycle === 7 ? .48 : .36)) : Math.round(.72 * vitals.pressCap);
-    return Math.min(limit, Math.round(total * baseFactor[cycle]));
+    const ordinary = Math.round(Math.min(limit, Math.round(total * baseFactor[cycle])) * reliefFactor(run));
+    return hasKnot(run) ? Math.max(ordinary, Math.ceil(vitals.pressCap * knotRatio)) : ordinary;
 }
-export const floating = (v) => Math.max(0, v.press - v.basePress);
+export const floating = (v) => v.knotFloat ?? Math.max(0, v.press - v.basePress);
 export function rebase(run, amount = floating(run.vitals)) {
     const basePress = basePressure(run);
-    return { ...run.vitals, basePress, press: clamp(basePress + amount, basePress, run.vitals.pressCap) };
+    const { knotFloat, ...vitals } = run.vitals;
+    return { ...vitals, ...(hasKnot(run) && { knotFloat: amount }), basePress, press: clamp(basePress + amount, basePress, run.vitals.pressCap) };
 }
 // Only pass mutations made by the interaction. Periodic growth and automatic
 // rewards run outside this interval. A birth's generated companions are free.
@@ -89,7 +96,8 @@ const climate = {
     mist: { multiplier: 1, digestion: .25 },
     tide: { multiplier: 1.5, digestion: 0 },
 };
-const keepsakes = new Set(['caramel-cup', 'lamp-prism', 'shell-chime', 'picture-leaf', 'ocean-shell']);
+const keepsakes = new Set(['caramel-cup', 'lamp-prism', 'shell-chime', 'picture-leaf', 'ocean-shell',
+    'music-box', 'moisture-blanket', 'sound-box']);
 const distance = { street: 24, shoal: 28, institute: 26 };
 export function recognizedNowForLoad(before, after) {
     return after.recognitions?.slice(before.recognitions?.length ?? 0).some(item => keepsakes.has(item.templateId));
@@ -103,6 +111,8 @@ export function gmReliefLimit(vitals) {
     return 10;
 }
 export function loadPlan(run, target, outing) {
+    if (target === 'bud_insight' || target === 'core_reunion')
+        target = 'pool';
     const air = climate[run.air];
     const fork = run.air === 'tide' && run.research.claimed.includes('ether_tuning_fork');
     const multiplier = (fork ? 1.2 : air.multiplier) * surgeFactor[run.cycle];
@@ -111,12 +121,12 @@ export function loadPlan(run, target, outing) {
     let digestion = 0;
     if (outing?.mode === 'solo') {
         const pudding = recognized.some(item => item.templateId === 'caramel-cup');
-        stimulus = (pudding ? 6 : 18) - (recognized.length - Number(pudding));
+        stimulus = Math.max(0, (pudding ? 6 : 18) - (new Set(recognized.map(r => r.templateId)).size - Number(pudding)));
     }
     else if (outing) {
         stimulus = distance[outing.dest] * (run.research.claimed.includes('soundproof_carrier') ? .72 : 1);
     }
-    else if (target !== 'outing' && target !== 'core_reunion' && target !== 'bud_insight') {
+    else if (target !== 'outing') {
         const room = roomLoad[target];
         const familiar = recognized.some(entry => run.items.some(item => item.id === entry.itemId && item.room === target));
         stimulus = room.stimulus;
@@ -127,6 +137,7 @@ export function loadPlan(run, target, outing) {
     const seasonal = outing?.mode === 'solo' ? 0 : run.seasonBrief.modifiers.pressDelta ?? 0;
     const reliefCap = gmReliefLimit(run.vitals);
     return { floating: floating(run.vitals), digestion, stimulus, multiplier, seasonal,
+        ...(run.waningReliefStacks && { reliefFactor: reliefFactor(run) }),
         ...(run.cycle >= 7 && { capacityScale: run.vitals.pressCap / 100 }), ...(reliefCap > 10 && { reliefCap }) };
 }
 export function remainingFloating(plan, choicePressure = 0, adjustment = 0, interaction = 0) {
@@ -138,7 +149,9 @@ export function remainingFloating(plan, choicePressure = 0, adjustment = 0, inte
     const cognition = plan.capacityScale === undefined ? interaction : interaction * .30;
     const surge = (plan.stimulus + choicePressure + cognition + Math.max(0, gm)) * plan.multiplier * c;
     const relief = Math.min(0, gm) * Math.max(.4, c);
-    return Math.max(0, Math.round(old + surge + plan.seasonal * c + relief));
+    const factor = plan.reliefFactor ?? 1;
+    const scaled = (value) => value > 0 ? value * factor : value;
+    return Math.max(0, Math.round(old + scaled(surge) + scaled(plan.seasonal * c) + relief));
 }
 const concerns = {
     first_solo: ['门外的空荡', 'pulse', 16, '说说离开时去了哪里，陪她认一认归来的脚步。'],

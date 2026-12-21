@@ -13,13 +13,17 @@ const gmLoreRefs = new Set(
 const validRooms = new Set(['pool', 'wetdeck', 'office', 'support', 'living', 'dining', 'bedroom']);
 const validAirs = new Set(['still', 'mist', 'tide']);
 const validTriggers = new Set(['first_solo']);
+const validScopes = new Set(['profile', 'run']);
 
 type RawCard = {
   id: string;
   kind: 'fixed' | 'incident';
+  scope?: 'profile' | 'run';
+  minRunIndex?: number;
   title: string;
   rooms: string[];
   cycleRange: [number, number];
+  sliceRange?: [number, number];
   requireStars?: string[];
   requireItemTemplate?: string;
   air?: string[];
@@ -67,10 +71,15 @@ function parseCard(file: string, expectedKind: 'fixed' | 'incident'): RawCard {
   }
   const id = meta.id?.trim();
   const kind = meta.kind?.trim() as 'fixed' | 'incident';
+  const rawScope = meta.scope?.trim();
+  const scope = rawScope && rawScope !== 'null' ? (rawScope.replace(/^['"]|['"]$/g, '') as 'profile' | 'run') : undefined;
+  const rawMinRun = meta.minRunIndex?.trim();
+  const minRunIndex = rawMinRun && rawMinRun !== 'null' ? Number(rawMinRun) : undefined;
   const title = meta.title?.trim();
   const teaser = meta.teaser?.trim();
   const rooms = parseList(meta.rooms ?? '');
   const range = parseList(meta.cycleRange ?? '').map(Number);
+  const rawSliceRange = parseList(meta.sliceRange ?? '').map(Number);
   const requireStars = parseList(meta.requireStars ?? '');
   const air = parseList(meta.air ?? '');
   const lore = parseList(meta.lore ?? '');
@@ -86,6 +95,22 @@ function parseCard(file: string, expectedKind: 'fixed' | 'incident'): RawCard {
   if (range.length !== 2 || !Number.isInteger(range[0]) || !Number.isInteger(range[1]) || range[0] < 1 || range[1] > 8 || range[0] > range[1]) {
     throw new Error(`Invalid cycleRange in ${file}`);
   }
+  if (rawSliceRange.length) {
+    if (
+      rawSliceRange.length !== 2 ||
+      !Number.isInteger(rawSliceRange[0]) ||
+      !Number.isInteger(rawSliceRange[1]) ||
+      rawSliceRange[0] < 1 ||
+      rawSliceRange[1] > 42 ||
+      rawSliceRange[0] > rawSliceRange[1]
+    ) {
+      throw new Error(`Invalid sliceRange in ${file}`);
+    }
+  }
+  if (scope && !validScopes.has(scope)) throw new Error(`Invalid scope "${scope}" in ${file}`);
+  if (minRunIndex !== undefined && (!Number.isInteger(minRunIndex) || minRunIndex < 1)) {
+    throw new Error(`Invalid minRunIndex "${rawMinRun}" in ${file}`);
+  }
   if (air.some((a) => !validAirs.has(a))) throw new Error(`Invalid air in ${file}`);
   if (trigger && !validTriggers.has(trigger)) throw new Error(`Invalid trigger "${trigger}" in ${file}`);
   for (const ref of lore) {
@@ -97,9 +122,12 @@ function parseCard(file: string, expectedKind: 'fixed' | 'incident'): RawCard {
   return {
     id,
     kind,
+    ...(scope && { scope }),
+    ...(minRunIndex !== undefined && { minRunIndex }),
     title,
     rooms,
     cycleRange: [range[0], range[1]],
+    ...(rawSliceRange.length === 2 && { sliceRange: [rawSliceRange[0], rawSliceRange[1]] as [number, number] }),
     ...(requireStars.length && { requireStars }),
     ...(requireItemTemplate && { requireItemTemplate }),
     ...(air.length && { air }),
@@ -132,9 +160,12 @@ import type { AirMode, RoomId } from './state.ts';
 export type EventCard = Readonly<{
   id: string;
   kind: 'fixed' | 'incident';
+  scope?: 'profile' | 'run';
+  minRunIndex?: number;
   title: string;
   rooms: readonly RoomId[];
   cycleRange: readonly [number, number];
+  sliceRange?: readonly [number, number];
   requireStars?: readonly string[];
   requireItemTemplate?: string;
   air?: readonly AirMode[];

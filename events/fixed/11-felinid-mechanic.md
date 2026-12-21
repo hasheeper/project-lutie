@@ -1,6 +1,7 @@
 ---
 id: fixed-felinid-mechanic
 kind: fixed
+scope: run
 title: 带摇铃的渔猫技工
 rooms: [wetdeck, support]
 cycleRange: [3, 5]

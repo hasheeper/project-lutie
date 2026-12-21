@@ -13,7 +13,7 @@
     "verify:package": "node --test tests/koma-standalone-pack.mjs",
     "build:persona": "node scripts/build-persona.ts",
     "prebuild:koma": "npm run build:persona",
-    "build:koma": "node scripts/build-events.ts && tsc -p tsconfig.runtime.json && vite build --mode static-panel && node scripts/build-koma.ts"
+    "build:koma": "node scripts/sync-relic-icons.mjs && node scripts/build-events.ts && tsc -p tsconfig.runtime.json && vite build --mode static-panel && node scripts/build-koma.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.5",

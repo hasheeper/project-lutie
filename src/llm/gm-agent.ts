@@ -1,7 +1,8 @@
 import type { Config } from '../browser/preferences.ts';
+import { compileRunFactSummary } from '../game/chronicle.ts';
 import type { EndingStageSheet, GameV3 } from '../game/core-types.ts';
 import { canProposePersona } from '../game/cognitive-tier.ts';
-import { sceneBeats } from '../game/scenes-v3.ts';
+import { sceneBeats, sceneSelection } from '../game/scenes-v3.ts';
 import { compileDirectorContext, sceneRecap } from './context.ts';
 import { guardSceneSettlement, guardSeasonSettlement } from './cognition-guard.ts';
 import { openingQuery, recallFor } from './recall.ts';
@@ -58,23 +59,23 @@ export function runSceneOpeningBrief(config:Config,state:GameV3,signal?:AbortSig
   return runGmLoop(config,state,direction,briefFormat,{...compileDirectorContext(state),旧事:recallFor(run,openingQuery(run),'opening').slice(0,2)},parseSceneBrief,signal,progress);
 }
 export async function runSceneSettlement(config:Config,state:GameV3,signal?:AbortSignal,progress?:Progress) {
-  const turn=state.run.turn!, script=turn.script!, picked=script.beats.at(-1)?.choices?.[turn.choice!];
+  const turn=state.run.turn!, script=turn.script!, picked=sceneSelection(script,turn.choice);
   const result=await runGmLoop(config,state,sceneDirection,settleFormat,{...compileDirectorContext(state,{settlement:true}),
     对白:sceneBeats(script,picked),选择:turn.decisions,留影:picked?.snapshotQuote,手记:script.journal}, parseSceneSettle,signal,progress);
   const {settlement,auditLog}=guardSceneSettlement(state.run,result.value);
   return {value:settlement,diagnostic:{...result.diagnostic,auditLog}};
 }
 export function runEndingOpeningBrief(config: Config, state: GameV3, stage: EndingStageSheet, signal?: AbortSignal, progress?: Progress) {
-  return runGmLoop(config,state,openingDirection+'\n'+endingDirection,briefFormat,
+  return runGmLoop(config,state,openingDirection+'\n'+endingDirection+'\n'+stage.toneGuardrail,briefFormat+(stage.isWild?' 在 scene_brief 加 wildStyle 字段，按演法填 A、B、C 或 D。':''),
     {...compileDirectorContext(state,{stage}),旧事:recallFor(state.run,openingQuery(state.run),'opening').slice(0,2)},parseSceneBrief,signal,progress);
 }
 export async function runEndingArchiveNote(config: Config, state: GameV3, stage: EndingStageSheet, signal?: AbortSignal, progress?: Progress) {
   const turn = state.run.turn!, script = turn.script!;
-  const branch = script.beats.at(-1)?.choices?.[turn.choice!];
-  const format = '最终结果必须且只能输出一个 <scene_settle>...</scene_settle> XML 区块，内部为严格合法的 JSON 对象，保留英文键名 gmNote，严禁输出 Markdown 或解释文字。示例：<scene_settle>{"gmNote":"本次尾声的一条归档批注"}</scene_settle>';
+  const branch = sceneSelection(script,turn.choice);
+  const format = '最终结果必须且只能输出一个 <scene_settle>...</scene_settle> XML 区块，内部为严格合法的 JSON 对象，保留英文键名 gmNote 及可选 runChronicle（含 headline 与 entries[{index,keywords,story}]，条数随本局实证自然沉淀），严禁输出 Markdown 或解释文字。示例：<scene_settle>{"gmNote":"本次尾声的一条归档批注","runChronicle":{"headline":"一句凝练总纲","entries":[{"index":1,"keywords":["词一","词二"],"story":"一句紧扣实演的小故事"}]}}</scene_settle>';
   progress?.('正在重读最后一页');
   const initial = await requestModel(config,'gm',{system:[archiveDirection,stage.toneGuardrail,format].join('\n'),
-    user:JSON.stringify({对白:sceneBeats(script,branch),选择:turn.decisions})},signal);
+    user:JSON.stringify({对白:sceneBeats(script,branch),选择:turn.decisions,本局事实摘要:compileRunFactSummary(state)})},signal);
   return runWithFormatRepair(config,initial,parseEndingArchiveNote,format,signal);
 }
 

@@ -1,6 +1,7 @@
 ---
 id: fixed-two-dinners
 kind: fixed
+scope: run
 title: 同桌的两份晚餐
 rooms: [dining]
 cycleRange: [2, 5]

@@ -36,7 +36,7 @@ function perform(s,action,payload={},place) {
     assert.ok(sent.includes(endingDirection) && sent.includes(context.语气))
     assert.ok(sent.includes('意向：'+context.意向))
     assert.ok(sent.includes('封存的星：'+(context.封存的星.join('、')||'空封')))
-    assert.equal(context.留影.length,3)
+    assert.equal(context.留影.length,context.体裁==='montage' ? 3 : 0)
     for (const card of context.留影) assert.ok(sent.includes(card.来源+' · '+card.文字))
     assert.doesNotMatch(sent,/原本打算去主水池|\[object Object\]/)
     const locations=habitat.filter(e=>e.folderPath[0]==='观察舱分区')
@@ -46,7 +46,10 @@ function perform(s,action,payload={},place) {
     assert.equal(context.隔窗,place==='window')
     if (place!=='window') assert.doesNotMatch(sent,/^  glass:/m)
   }
-  const {mutation}=assembly.decode(modelSamples.writer[request.mode])
+  const finale=s.game.run.pendingEnding ?? s.game.run.turn?.finale
+  const sample=modelSamples.writer[request.mode]
+  if (finale?.allowLutieSpeech===false) assert.throws(()=>assembly.decode(sample),/禁止输出/)
+  const {mutation}=assembly.decode(finale?.allowLutieSpeech===false ? sample.replaceAll('speaker="lutie"','speaker="inner"') : sample)
   return roundTrip(apply(s,action,payload,mutation.prepared).state)
 }
 
@@ -66,17 +69,17 @@ test('seal validates eligibility, number, identity, carry trip and mature fruit 
   assert.throws(()=>reserve(pending,'keep',['home']))
   assert.throws(()=>reserve(pending,'release',[]))
   assert.throws(()=>apply(pending,'finishSceneNotesLocally',{decisionId:'wrong'}))
-  assert.equal(app.projectView(pending).chamber.pendingEnding.location.room,'living')
+  assert.equal(app.projectView(pending).chamber.pendingEnding.location.room,'wetdeck')
   assert.equal(pending.game.profile.cabinet.length,0)
 })
 
 for (const [sample,intent,ids,stage,place,first] of [
   ['finale-still','none',[],'STILL_WATER','window',true],
   ['finale','farewell',[],'LETTING_GO','window',false],
-  ['finale','keep',['ember','echo','tideline'],'PRIVATE_GARDEN','living',true],
+  ['finale','keep',['ember','echo','tideline'],'PRIVATE_GARDEN','wetdeck',true],
   ['finale','release',['echo','ember'],'FOG_SEA','shoal',false],
-  ['finale','reverse',['home'],'REVERSAL','window',true],
-  ['finale-wild','none',['twilight'],'UNCLASSIFIED','office',false],
+  ['finale-wild','farewell',['twilight'],'LETTING_GO','window',true],
+  ['finale-wild','none',['twilight'],'UNCLASSIFIED','window',false],
 ]) test('Hosted '+stage+' projects one real location and archives once, player first: '+first,()=>{
   const initial=seed(sample)
   const pending=reserve(initial,intent,ids)
@@ -86,16 +89,22 @@ for (const [sample,intent,ids,stage,place,first] of [
   assert.equal(start.game.run.pendingEnding,undefined)
   assert.deepEqual(app.projectView(start).hud.scene.location,shot)
   const second=perform(start,'respondScene',{pick:0},place)
-  const close=perform(second,'respondScene',closing,place)
+  const dialogue=intent==='keep'
+  if (!dialogue) {
+    assert.throws(()=>perform(start,'respondScene',closing))
+    assert.throws(()=>perform(start,'respondScene',{pick:{kind:'custom',text:'还在吗'}}))
+    assert.throws(()=>perform(start,'respondScene',{pick:2}))
+  }
+  const close=dialogue ? perform(second,'respondScene',closing,place) : second
   assert.equal(close.game.run.turn.settlement,null)
-  assert.ok(close.game.run.turn.script.exitChoice)
+  assert.equal(!!close.game.run.turn.script.exitChoice,dialogue)
   assert.deepEqual(app.agent.pending(close),{action:submit,...decision})
   const event={action:submit,payload:decision}
   const policy=app.agent.dispatch(close,event)
   assert.ok(policy.task.includes(archiveDirection))
-  assert.equal(app.agent.projectContext(close,event).本场.轮次.length,3)
+  assert.equal(app.agent.projectContext(close,event).本场.轮次.length,dialogue ? 3 : 2)
   const tool=app.agent.tools[submit]
-  assert.deepEqual(Object.keys(tool.taskSchema(close).shape),['gmNote'])
+  assert.deepEqual(Object.keys(tool.taskSchema(close).shape),['gmNote','runChronicle'])
   for (const invalid of [{},{gmNote:' '},{...note,episodes:[]},{...note,pressureDelta:1}]) {
     assert.equal(tool.taskSchema(close).safeParse(invalid).success,false)
     assert.throws(()=>tool.execute(close,invalid,event))
@@ -123,8 +132,8 @@ for (const [sample,intent,ids,stage,place,first] of [
     assert.equal(early.result.awaitingConfirmation,true)
     assert.equal(late.result.settlementFloorId,'floor')
   }
-  assert.equal(run.ending.decisions.length,2)
-  assert.equal(replayBeats(run.ending).length,run.ending.beats.length+2)
+  assert.equal(run.ending.decisions.length,dialogue ? 2 : 1)
+  assert.equal(replayBeats(run.ending).length,run.ending.beats.length+run.ending.decisions.length)
   assert.equal(endingCamera(run.ending,{get:()=>app.projectView(archived).hud}),place==='window'?'pool':place)
   assert.equal(app.projectView(archived).hud.finale.ending.stage.stageId,stage)
   for(const [state,phase] of [[initial,'待凝晶'],[pending,'尾声已预约'],[start,'尾声进行中'],[archived,'已归档']]) {
@@ -187,7 +196,8 @@ test('nextRun seats zero to three cabinet IDs and a restart rebuilds only this o
     for(const bad of [{id:'constructor'},{id:'local_mist_seat'},{...payload,free:true}]) {
       assert.throws(()=>apply(opening,'claimInstrument',bad))
     }
-    const claimed=roundTrip(apply(opening,'claimInstrument',payload).state)
+    const claimed=roundTrip(opening)
+    assert.deepEqual(claimed.game.run.research,{eligible:[],claimed:[]})
     assert.throws(()=>apply(claimed,'claimInstrument',payload))
     const restart=apply(claimed,'newObservation')
     assert.equal(restart.kind,'reset')
@@ -199,12 +209,45 @@ test('nextRun seats zero to three cabinet IDs and a restart rebuilds only this o
   old.game.profile=structuredClone(sealed.game.profile)
   const repaired=apply(roundTrip(old),'newObservation').state.game
   assert.equal(repaired.run.runIndex,8)
-  assert.deepEqual(repaired.run.research.eligible,['ether_tuning_fork'])
+  assert.deepEqual(repaired.run.research.eligible,[])
   const current=seed('submerged')
   current.game.profile.researchFacts.push('dried_out')
   const reset=apply(current,'newObservation').state.game
-  assert.deepEqual(reset.run.research.eligible,['ether_tuning_fork'])
+  assert.deepEqual(reset.run.research.eligible,[])
   assert.deepEqual(reset.profile,current.game.profile)
+})
+
+test('empty Writer effects use only accepted touches for both the snapshot and the cradle',()=>{
+  const sealed=seed('cradle')
+  const coreId=sealed.game.profile.cabinet[0].id
+  const start=roundTrip(apply(sealed,'nextRun',{coreIds:[coreId]}).state)
+  const opened=perform(roundTrip(apply(start,'enterScene',{room:'pool'}).state),'openScene')
+  const close=perform(opened,'respondScene',closing)
+  const base=modelSamples.gm[submit].input
+  const episode=base.episodes[0]
+  for (const [changes,valid] of [
+    [{reinforce:['玻璃','glass']},true],
+    [{links:[{from:'light',to:'glass',bridgeZh:'窗上的光'}]},true],
+    [{links:[{from:'glass',to:'missing',bridgeZh:'窗上的光'}]},false],
+    [{},false],
+  ]) {
+    const prepared={...base,episodes:[{...episode,...changes}]}
+    for (const first of [submit,'completeScene']) {
+      const second=first===submit?'completeScene':submit
+      const half=roundTrip(apply(close,first,decision,first===submit?prepared:undefined).state)
+      assert.deepEqual(half.game.run.cradle,start.game.run.cradle)
+      const final=roundTrip(apply(half,second,decision,second===submit?prepared:undefined).state)
+      const {run}=final.game
+      assert.equal(run.cradle[0].status,valid?'awakened':'submerged')
+      assert.deepEqual(run.cradle[0].usedAnchors,valid?['玻璃']:[])
+      assert.equal(run.snapshots.at(-1).anchorKeys.includes('玻璃'),valid)
+      assert.equal(run.turn.resonance?.nodeId,valid?'glass':undefined)
+      if (valid) {
+        const star=run.web.nodes[run.cradle[0].awakenedNodeId]
+        assert.ok(Object.values(run.web.edges).some(edge=>edge.ends.includes(star.id) && edge.ends.includes('glass')))
+      }
+    }
+  }
 })
 
 for(const playerFirst of [false,true]) test('final GM focus consumes one ordinary anchor after both receipts, player first: '+playerFirst,()=>{
@@ -226,7 +269,7 @@ for(const playerFirst of [false,true]) test('final GM focus consumes one ordinar
   assert.deepEqual(run.cradle[0].usedAnchors,['玻璃'])
   assert.equal(run.cradle[0].status,'awakened')
   assert.equal(run.history.at(-1).nodeId,'glass')
-  assert.equal(Object.values(run.web.satellites).filter(s=>s.source==='old_dream').length,1)
+  assert.equal(Object.values(run.web.satellites).filter(s=>s.source==='old_dream').length,0)
   const events=diffViewAnimations(app.projectView(half).hud,app.projectView(final).hud)
   assert.deepEqual(events.filter(e=>e.type==='core_resonance').map(e=>e.kind),['deja_vu','awakened'])
   assert.throws(()=>confirm(final))

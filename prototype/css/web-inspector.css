@@ -299,6 +299,21 @@
 .insight__film::after { inset: auto 0 0 auto; border-width: 0 1px 1px 0; }
 .insight__film > .ico { width: 17px; height: 17px; opacity: .72; }
 .insight__film img { width: 100%; height: 100%; object-fit: cover; }
+.insight__sat-register .insight__memory {
+  margin: 8px 0 14px;
+  padding: 12px 3px 0;
+  border-top: 1px solid rgba(160, 211, 228, .16);
+}
+.insight__sat-register .insight__stamp { white-space: pre-line; font-size: 18px; line-height: 1.5; color: #c0dfe7; }
+.insight__sat-register .insight__memory .insight__section-title,
+.insight__sat-register .insight__sat-name { font-size: 20px; }
+.insight__sat-register .insight__memory > .insight__quote {
+  grid-column: 1 / -1; margin-top: 6px; color: #e0f2f4; font-size: 22px; line-height: 1.55;
+}
+.console-frame .insight__sat-register .insight__memory > button {
+  color: #a0e5ec; font-size: 19px; min-height: 42px; text-underline-offset: 5px;
+}
+.console-frame .insight__sat-register .insight__memory > button:is(:hover,:focus-visible) { text-decoration: underline; }
 .insight__memory .insight__section-title { font-size: 13.5px; }
 .insight__memory-copy .insight__stamp { margin-top: 3px; }
 .insight__quote, .insight__older, .insight__memory > button { grid-column: 1 / -1; }
@@ -379,3 +394,16 @@
 }
 .insight__thread[aria-pressed="true"] span { color: #fff1d1; }
 .insight__thread + .insight__memory { margin-block: 12px 20px; }
+
+.insight__concerns { margin: 12px 14px 2px 28px; color: #f6d6a1; font: 15px/1.6 var(--font-label); }
+.insight__concerns summary { cursor: pointer; }
+.insight__concerns p { color: #c6dfe8; }
+.insight__tide { flex-wrap: wrap; justify-content: flex-end; margin-left: 18px; }
+.insight__tide p { width: 100%; color: #d0e7eb; font: 16px/1.6 var(--font-label); }
+.insight__tide .insight__control { margin-right: auto; }
+.console-frame .insight__tide .insight__guard {
+  color: #bbeee7; padding-inline: 12px; border: 1px solid #adf6ef66;
+  border-radius: 7px; font-size: 16px; background: #7fc6cb12;
+}
+.console-frame .insight__tide .insight__guard:hover { background: #95f5ed26; }
+.console-frame .insight__tide .insight__guard:disabled { opacity: .56; }

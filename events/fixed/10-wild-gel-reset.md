@@ -1,6 +1,7 @@
 ---
 id: fixed-wild-gel-reset
 kind: fixed
+scope: run
 title: 缩回柱底的小光球
 rooms: [support]
 cycleRange: [4, 6]

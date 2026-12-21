@@ -1,9 +1,20 @@
+import { anchorFor } from "./waning.js";
+import { simulateDecay } from "./decay-v3.js";
 import { afterDepletion, basePressure, loadPlan, remainingFloating, roomLoad } from "./cognitive-load.js";
 import { outingBase } from "./outing-load.js";
 import { DESTINATIONS, canCarryItem, checkOuting, hasUncollectedOutingItem } from "./outings.js";
 import { changeReading, hydBand, pressBand } from "./readings.js";
 import { AIR, ROOMS, clamp } from "./state.js";
 export const actionPhase = (phase) => phase === 'brief' || phase === 'choose';
+export function entryAnchor(run, action) {
+    if (run.tides?.version !== 3 || (!action.itemId && !action.anchorNodeId))
+        return;
+    const forecast = action.itemId ? simulateDecay(run.web, run.slice, run.review, run.tides).report : null;
+    const anchor = anchorFor(run, action, forecast);
+    if (anchor?.indirect && action.confirmedNodeId !== anchor.nodeId)
+        return;
+    return anchor;
+}
 export function actionProblem(run, action) {
     if (!actionPhase(run.phase))
         return '本季行动已选';
@@ -23,6 +34,11 @@ export function actionProblem(run, action) {
     const room = ROOMS[action.room];
     if (run.vitals.hydCap < room.need || (room.shore && run.vitals.hyd <= 20))
         return '凝润不足';
+    if (run.tides?.version === 3 && (action.itemId || action.anchorNodeId || action.confirmedNodeId)) {
+        return entryAnchor(run, action) ? undefined : '牵挂已经变了，请重新选取；已立锚的念头可在场外续护';
+    }
+    if (action.anchorNodeId || action.confirmedNodeId)
+        return '还无法携念入场';
     if (action.itemId && !run.items.some(item => item.id === action.itemId && canCarryItem(item, action.room)))
         return '信物不在此处';
 }
@@ -45,9 +61,10 @@ export function legacyClimateDelta(run, target) {
 }
 export function applyVitalDelta(vitals, delta) {
     const hyd = clamp(vitals.hyd + (delta.hyd ?? 0), 0, vitals.hydCap);
-    const press = clamp(vitals.press + (delta.press ?? 0), vitals.basePress, vitals.pressCap);
+    const knotFloat = vitals.knotFloat === undefined ? undefined : Math.max(0, vitals.knotFloat + (delta.press ?? 0));
+    const press = clamp(knotFloat === undefined ? vitals.press + (delta.press ?? 0) : vitals.basePress + knotFloat, vitals.basePress, vitals.pressCap);
     return {
-        ...vitals, hyd, press,
+        ...vitals, hyd, press, ...(knotFloat !== undefined && { knotFloat }),
         zeroHydTriggered: vitals.zeroHydTriggered || (hyd === 0 && vitals.hyd > 0),
         overloadTriggered: vitals.overloadTriggered || press === vitals.pressCap,
     };
@@ -78,6 +95,6 @@ export function forecastAction({ run }, action, rules) {
     if (action.kind === 'room' && entered.hyd === 0 && run.vitals.hyd > 0) {
         basePress = run.dryBase ?? basePressure(afterDepletion(run, action.room));
     }
-    const settled = applyVitalDelta({ ...entered, basePress, press: basePress }, { press: remainingFloating(plan) });
+    const settled = applyVitalDelta({ ...entered, basePress, press: basePress, knotFloat: undefined }, { press: remainingFloating(plan) });
     return { allowed: true, impact: readImpact(run.vitals, entered, settled) };
 }

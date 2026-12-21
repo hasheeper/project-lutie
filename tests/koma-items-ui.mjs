@@ -57,7 +57,7 @@ test('published game selects the carried instance in the dining tray and sends t
   assert.match(gm,/caramel-cup/);assert.match(gm,/pudding/);assert.match(gm,/首次/);
   const writer=calls.filter(c=>c.model==='writer');
   assert.equal(writer.length,2);
-  assert.match(JSON.stringify(writer[0].messages),/Yuma 递到面前的东西：[^"]*琥珀色/);
+  assert.match(JSON.stringify(writer[0].messages),/Yuma 递到面前的东西：[^"]*琥珀晕/);
   assert.doesNotMatch(JSON.stringify(writer[0].messages),/布丁|pudding|caramel-cup/);
   assert.doesNotMatch(JSON.stringify(writer[1].messages.slice(0,-1)),/布丁|pudding|caramel-cup/);
   assert.match(writer[1].messages.at(-1).content,/这个叫布丁。/);

@@ -30,7 +30,7 @@ export function outingArrival(run, trip, item, narrative) {
     }
     const catalyst = !narrative && run.cycle < 7 && itemSeed(item);
     if (catalyst)
-        web = seedCompanion(web, catalyst.hostId, catalyst.nodeId);
+        web = seedCompanion(web, catalyst.hostId, catalyst.nodeId, run.slice);
     return { ...next, web, items: [...run.items, item] };
 }
 export function outingBase(run, trip, narrative) {

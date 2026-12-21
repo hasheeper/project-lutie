@@ -1,6 +1,7 @@
 ---
 id: fixed-doorframe-pencil-marks
 kind: fixed
+scope: run
 title: 门框边的浅铅笔杠
 rooms: [living, bedroom]
 cycleRange: [3, 5]

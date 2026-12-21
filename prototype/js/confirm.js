@@ -189,8 +189,8 @@ function choose({
   stampEl.textContent = resolvedStamp;
   stampEl.hidden = !resolvedStamp;
 
-  const hasPreview = onWing && renderPreview(artKey, badge);
-  if (!onWing) { previewBox.replaceChildren(); previewBox.hidden = true; }
+  const hasPreview = (onWing || stage.dataset.mode === 'web') && renderPreview(artKey, badge);
+  if (!hasPreview) { previewBox.replaceChildren(); previewBox.hidden = true; }
   sheet.dataset.preview = hasPreview ? 'on' : 'off';
 
   layer.querySelector('h2').textContent = title;

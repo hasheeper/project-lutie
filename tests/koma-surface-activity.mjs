@@ -109,7 +109,17 @@ function createMockProvider() {
           presetId: 'opening',
           mode: 'opening',
           decision: 'opening',
-          brief: { focus: '光', relatedStars: ['光'], direction: '在屋里安静相处', tone: '轻声' },
+          brief: {
+            writersRoom: {
+              rejectedDraft: '平庸初稿：屋里静坐。毙掉。',
+              privateHook: '从屋里的一束窗光切入两人互动。',
+              twoSides: '露缇顺着光斑试探；Yuma 停手回应。',
+            },
+            focus: '光',
+            relatedStars: ['光'],
+            direction: '在屋里安静相处',
+            tone: '轻声',
+          },
         }));
       }
 

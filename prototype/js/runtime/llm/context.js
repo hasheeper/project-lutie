@@ -1,15 +1,24 @@
+import { activeStar, activeSatellite } from "../game/concept-graph.js";
+import { compileRunFactSummary } from "../game/chronicle.js";
+import { currentKnot, knotCandidates } from "../game/waning.js";
+import { sceneItemBudget } from "../game/scene-items.js";
+import { liveAnchors, sealCandidates } from "../game/profile-v3.js";
+import { currentName, liveStars } from "../game/concept-graph.js";
+import { previewNextDecay } from "../game/decay-v3.js";
+import { sliceTimeline } from "../game/season-v3.js";
 import { hasObservationGlass, sceneBeats, sceneLocation, scenePlace, sceneSelection } from "../game/scenes-v3.js";
 import { endingLocation } from "../game/endings.js";
 import { readStar } from "../game/view-v3.js";
 import { eventById, eventPremise } from "../game/event-director.js";
 import { DESTINATIONS, OUTING_MODES } from "../game/outings.js";
 import { gmReliefLimit } from "../game/cognitive-load.js";
+import { fruitDirection, fruitName, fruitTheme } from "../game/fruits.js";
 import { budCadenceStatus } from "../game/loops.js";
 import { pressBand, pressLabels } from "../game/readings.js";
 import { isRoom, ROOM_NAMES as rooms } from "../game/state.js";
 import { sceneVoice } from "../game/cognitive-tier.js";
 import { performanceMatrixFor } from "./prompts.js";
-import { writerFields } from "./perception.js";
+import { priorRunFilter, reunionFilter, writerFields } from "./perception.js";
 import { readMemory } from "./state-vfs.js";
 export { lostWords, writerText, sceneDialogueText, presentedUnrecognizedItem, loreTextFilter, compilePhysiologyCue, compileItemSensory } from "./perception.js";
 function publicBrief(brief) {
@@ -17,6 +26,24 @@ function publicBrief(brief) {
         return;
     return { focus: typeof brief.focus === 'string' ? brief.focus : undefined, direction: typeof brief.direction === 'string' ? brief.direction : undefined,
         tone: typeof brief.tone === 'string' ? brief.tone : undefined, relatedStars: Array.isArray(brief.relatedStars) ? brief.relatedStars.filter(s => typeof s === 'string') : [] };
+}
+const gestures = [
+    ['贴掌', /贴掌|叠掌|(?:手掌|掌心|手心).{0,6}(?:贴|叠|按)|(?:贴|叠|按).{0,6}(?:手掌|掌心|手心)/u],
+    ['敲玻璃', /(?:敲|叩).{0,6}(?:玻璃|窗)|(?:玻璃|窗).{0,6}(?:敲|叩)/u],
+    ['呵雾画圈', /呵.{0,5}(?:气|雾)|(?:雾|玻璃|窗).{0,8}画.{0,3}圈|画圈/u],
+    ['隔窗拉钩', /拉[钩勾]|勾.{0,3}小指/u],
+];
+export function glassReminder(run, input = '') {
+    if (!run.turn || run.turn.finale || !hasObservationGlass(run))
+        return '';
+    const scenes = run.snapshots.filter(m => m.location ? m.location.kind === 'window' : m.room === 'pool').slice(-2);
+    const lines = scenes.map(m => [...m.replay?.beats.map(b => b.text) ?? [m.quote],
+        ...m.replay?.decisions?.map(d => d.label) ?? []].join('\n'));
+    const current = run.turn.decisions?.map(d => d.label).join('\n') ?? '';
+    const repeated = gestures.filter(([, pattern]) => !pattern.test(input) &&
+        (pattern.test(current) || lines.length === 2 && lines.every(line => pattern.test(line))));
+    const avoid = repeated.slice(0, 2).map(([word]) => word);
+    return avoid.length ? '刚用过' + avoid.join('、') + '，这次换个切口。玩家主动要求重复动作优先。' : '';
 }
 export function scenePerformance(run) {
     const matrix = performanceMatrixFor(run.turn?.voice ?? sceneVoice(run));
@@ -35,18 +62,21 @@ export function sceneSetting(run) {
         ...(shot?.kind === 'outing' && { 舱外: true }),
         隔窗: acrossGlass, 同室: !acrossGlass && shot?.kind === 'room',
         ...(target && target !== place && target !== 'pool' && !turn.finale && Object.hasOwn(rooms, target) && { 原本想去: rooms[target] }),
-        ...(bud && { 顿悟: { 念头: bud.concept.name, 主题: bud.theme, 亲星: bud.parentIds.flatMap(id => run.web.nodes[id]?.alive ? [run.web.nodes[id].name] : []) } }),
-        ...(run.slice === 42 && shot?.kind === 'window' && { 池边水箱: run.caseRecalled ? 'Yuma 已在池边提起水箱回望。' : '水箱还搁在亲水台边。' }),
+        ...(turn?.anchor && { 牵挂: run.web.nodes[turn.anchor.nodeId]?.frozenSlice
+                ? '只剩触感与停顿，词已模糊，不能说出原名。' : starLabel(run, turn.anchor.nodeId),
+            ...(currentKnot(run)?.nodeId === turn.anchor.nodeId && { 直面: '明明还想留住，身体却越来越装不下。保留玩家最终取舍。' }) }),
+        ...(bud && { 顿悟: { 念头: bud.fruitId ? fruitName(bud.fruitId) : bud.concept.name, 主题: bud.fruitId ? fruitTheme(bud.fruitId) : bud.theme, 亲星: bud.parentIds.flatMap(id => activeStar(run.web.nodes[id]) ? [starLabel(run, id)] : []) } }),
     };
 }
 function endingSetting(run, stage) {
     const choice = run.pendingEnding?.choice ?? run.turn?.finale?.choice;
+    const cores = choice?.nodeIds.length ? sealCandidates(run, 0) : [];
     const shot = run.turn?.finale?.location ?? endingLocation(stage);
-    return writerFields(run, { 标题: stage.title, 副题: stage.subtitleNode?.name, 氛围: stage.visualTheme, 语气: stage.toneGuardrail,
+    return writerFields(run, { 标题: stage.title, 体裁: stage.endingGenre, 发言: stage.allowLutieSpeech, 演法: stage.wildStyle, 副题: stage.subtitleNode?.name, 氛围: stage.visualTheme, 语气: stage.toneGuardrail,
         地点: shot.kind === 'outing' ? DESTINATIONS[shot.dest] : shot.kind === 'room' ? rooms[shot.room] : '观察窗',
         隔窗: shot.kind === 'window', 同室: shot.kind === 'room', 舱外: shot.kind === 'outing',
         留影: stage.keySnapshots.map(s => ({ 文字: s.quote, 来源: s.source === 'fallback' ? '舞台意象' : '共同经历' })),
-        封存的星: choice?.nodeIds.map(id => run.web.nodes[id]?.name), 意向: choice?.intent,
+        封存的星: stage.stageId === 'STILL_WATER' ? [] : choice?.nodeIds.map(id => cores.find(c => c.id === id)?.core.name ?? starLabel(run, id)), 意向: choice?.intent,
         起手: publicBrief(run.pendingEnding?.sceneBrief ?? run.turn?.sceneBrief) });
 }
 export const memoryUsage = Symbol('memoryUsage');
@@ -63,14 +93,32 @@ export function compileWhisperContext(run, place, input, recent, coveredScenePat
 }
 export function compileEndingContext({ run }, stage, input = '', recent, lens, coveredScenePaths) {
     const memory = readMemory(run, { stage, input, recent, lens, coveredScenePaths }, 'writer');
-    return { ...endingSetting(run, stage), ...writerMemory(memory) };
+    const context = { ...endingSetting(run, stage), ...writerMemory(memory) };
+    if (stage.stageId !== 'STILL_WATER' || !stage.endingGenre)
+        return context;
+    return { ...context, 共同经历: [], 想起的词: [], 前景: [], 重逢: [], 这一季说过的话: [], 身边的东西: [] };
 }
-export function compileRoomSceneContext(run, input = '', recent, lens, coveredScenePaths) {
-    const memory = readMemory(run, { input, recent, lens, coveredScenePaths }, 'writer');
-    const brief = publicBrief(run.turn?.sceneBrief);
-    // A reunion brief can contain private cabinet evidence. Only current live words cross over.
-    const writerBrief = run.turn?.special?.kind === 'reunion' && brief
-        ? { relatedStars: memory.stars.filter(s => brief.relatedStars.includes(s.名称)).map(s => s.名称) } : brief;
+export function writerSceneBrief(run, value, profile, drafts) {
+    const brief = publicBrief(value);
+    if (!brief)
+        return;
+    if (run.turn?.special?.kind !== 'reunion') {
+        const clean = profile ? priorRunFilter(run, profile, drafts) : (s) => s;
+        return {
+            focus: clean(brief.focus ?? ''), direction: clean(brief.direction ?? ''), tone: clean(brief.tone ?? ''), relatedStars: brief.relatedStars,
+        };
+    }
+    const live = liveStars(run.web).map(star => currentName(star.name));
+    const clean = profile ? reunionFilter(run, profile, drafts) : () => '';
+    return {
+        focus: clean(brief.focus ?? ''), tone: clean(brief.tone ?? ''),
+        direction: clean(brief.direction ?? '') || '一个熟悉的触感又靠近了。',
+        relatedStars: brief.relatedStars.filter(name => live.includes(name)),
+    };
+}
+export function compileRoomSceneContext(run, input = '', recent, lens, coveredScenePaths, profile) {
+    const memory = readMemory(run, { input, recent, lens, coveredScenePaths, profile }, 'writer');
+    const writerBrief = writerSceneBrief(run, run.turn?.sceneBrief, profile);
     const premise = eventPremise(run);
     return { ...writerFields(run, { ...sceneSetting(run), 起手: writerBrief, ...(premise && { 现场: premise }) }), ...writerMemory(memory) };
 }
@@ -78,7 +126,7 @@ export function compileWordContext(run, ids) {
     const memory = readMemory(run, { review: ids.slice(0, 1) }, 'writer');
     const stars = ids.map((id, index) => {
         const view = index === 0 ? memory : readMemory(run, { review: [id] }, 'writer');
-        return { 名称: run.web.nodes[id].name, 印象: view.common.相连的印象 };
+        return { 名称: starLabel(run, id), 印象: view.common.相连的印象 };
     });
     return { 星: writerFields(run, stars), 共同经历: memory.experiences, 已经想不起的词: memory.common.已经想不起的词 };
 }
@@ -104,9 +152,70 @@ export function sceneRecap(turn) {
         手记: turn.script.journal,
     };
 }
+function starLabel(run, id) {
+    return currentName(run.web.nodes[id]?.name ?? id);
+}
+function satelliteLabel(run, id) {
+    const sat = run.web.satellites[id];
+    if (!sat)
+        return id;
+    if (sat.attachment.kind === 'star') {
+        const host = starLabel(run, sat.attachment.starId);
+        return host ? `${host} · ${sat.name}` : sat.name;
+    }
+    const edge = run.web.edges[sat.attachment.edgeId];
+    const ends = edge?.ends.map(end => starLabel(run, end)).join(' — ');
+    return ends ? `${ends}：${sat.name}` : sat.name;
+}
+function describeDecay(run, report) {
+    const extinguished = new Set(report.extinguishedNodeIds);
+    const survived = report.hitNodeIds.filter(id => !extinguished.has(id)).map(id => starLabel(run, id));
+    return {
+        切面: report.slice,
+        熄灭主星: report.extinguishedNodeIds.map(id => starLabel(run, id)),
+        消散伴星: report.extinguishedSatelliteIds.map(id => satelliteLabel(run, id)),
+        受损未灭: survived,
+        断裂星线数: report.brokenEdgeIds.length,
+        ...(report.blockedId && { 护住的星: starLabel(run, report.blockedId) }),
+    };
+}
+function compileTideSituation(game, timeline) {
+    const { run } = game;
+    if (run.cycle < 7)
+        return undefined;
+    const settledThisSlice = run.lastDecay?.slice === run.slice;
+    const learnedNow = liveStars(run.web).filter(node => !node.isInstinctBase).length;
+    const review = run.review?.slice === run.slice ? run.review : undefined;
+    const reviewKind = review?.kind === 'guard' ? '续护 · 本潮安全' : review?.kind === 'block_lethal' ? '挡下本潮熄灭'
+        : review?.kind === 'repair_body' ? '修补星体护盾'
+            : '重温加固伴星护盾';
+    const forecast = previewNextDecay(game);
+    return {
+        ...(run.tides?.version === 3 && {
+            已立锚: run.waningAnchors?.map(a => a.nodeId) ?? [], 待唤醒: Object.values(run.web.nodes).filter(n => n.frozenSlice).map(n => [n.id, n.name]),
+            本场携念: run.turn?.anchor, 心结: currentKnot(run), 释怀层数: run.waningReliefStacks ?? 0,
+        }),
+        潮次: `第 ${timeline.tideIndex}/${timeline.totalTides} 潮`,
+        本季潮水: settledThisSlice ? '本季已落潮结算' : '本季潮水尚未落下（将在本场结算时冲刷）',
+        留存概况: run.tides?.learned ? `后天活星 ${learnedNow}/${run.tides.learned} 颗` : `后天活星 ${learnedNow} 颗`,
+        ...(review && { 本季玩家温习: `「${starLabel(run, review.nodeId)}」（${reviewKind}）` }),
+        ...(forecast && {
+            下潮预报: {
+                目标切面: forecast.slice,
+                受冲刷: forecast.hitNodeIds.map(id => starLabel(run, id)),
+                将结霜: forecast.frozenNodeIds?.map(id => starLabel(run, id)),
+                可能熄灭: forecast.extinguishedNodeIds.map(id => starLabel(run, id)),
+                ...(forecast.blockedId && { 护星生效: starLabel(run, forecast.blockedId) }),
+            },
+        }),
+        ...(settledThisSlice && run.lastDecay && { 本季潮损: describeDecay(run, run.lastDecay) }),
+    };
+}
 export function compileDirectorContext({ run, profile }, scope = {}) {
+    const game = { version: 3, run, profile };
     const memory = readMemory(run, { ...scope, profile }, 'gm');
     const special = run.turn?.special;
+    const fruit = special?.kind === 'bud' && run.web.buds.find(b => b.id === special.budId)?.fruitId;
     const core = special?.kind === 'reunion' ? memory.cores.find(c => c.id === special.coreId) : undefined;
     const scene = scope.stage ? endingSetting(run, scope.stage) : { ...sceneSetting(run), 起手: publicBrief(run.turn?.sceneBrief) };
     const soloThisSlice = run.items.find(i => i.mode === 'solo' && i.slice === run.slice);
@@ -114,22 +223,34 @@ export function compileDirectorContext({ run, profile }, scope = {}) {
     const pBand = pressBand(run.vitals);
     const reliefCap = run.turn?.loadPlan?.reliefCap ?? gmReliefLimit(run.vitals);
     const pressureStatus = `${pressLabels[pBand]}（${run.vitals.press}/${run.vitals.pressCap}，底压 ${run.vitals.basePress} + 浮压 ${run.vitals.press - run.vitals.basePress}${pBand === 'strained' || pBand === 'overload' ? `；高压显著安抚上限 -${reliefCap}` : ''}）`;
+    const timeline = sliceTimeline(run.slice);
+    const tideSituation = compileTideSituation(game, timeline);
     return {
+        周目: run.runIndex,
+        ...(memory.lineage && { 周目档案: memory.lineage }),
         ...(run.promises?.length && { 未了事项: run.promises
                 .filter(row => row.status === 'open' || row.status === 'echoed')
                 .map(({ id, kind, summary, status }) => ({ id, kind, summary, status })) }),
-        年: run.cycle, 切面: run.slice, 活星: memory.stars, 信物: memory.items, 经历: memory.experiences,
+        年: run.cycle, 切面: run.slice,
+        时序: { 进度: timeline.progressLabel, 阶段: timeline.stageLabel, ...(timeline.nextTransition && { 跨季跃迁: timeline.nextTransition }) },
+        ...(run.phase === 'web_step' && run.slice >= 32 && run.slice < 42 && { 下季心结候选: knotCandidates(run).map(k => ({
+                ID: k.nodeId, 念头: starLabel(run, k.nodeId), ...(k.special && { 叩问: '明明还想留住，身体却越来越装不下。' })
+            })) }),
+        ...(tideSituation && { 退潮局势: tideSituation }),
+        活星: memory.stars, 信物: memory.items, 经历: memory.experiences,
+        ...(scope.settlement && scope.stage && { 本局事实摘要: compileRunFactSummary(game) }),
+        ...(scope.settlement && !scope.stage && !special && !run.turn?.outing && { 场内留念: sceneItemBudget(run) }),
         ...(memory.settled.length && { 已沉淀的默契: memory.settled }),
         已有星线: memory.pairs, 待印证: memory.pending, 近期焦点: run.snapshots.slice(-3).map(s => s.nodeId),
         场景: { ...scene, ...memory.common, ...(!scope.season && { 这一季说过的话: memory.whispers }) },
-        ...(core && { 晶核: core, 当下活锚点: Object.values(run.web.nodes)
-                .filter(n => n.alive && core.parentAnchors.includes(n.semanticKey)).map(n => n.name) }),
+        ...(fruit && !scope.season && !scope.settlement && { 顿悟导演参考: fruitDirection(fruit, scenePlace(run)) }),
+        ...(core && { 晶核: core, 当下活锚点: liveAnchors(run.web, core).map(n => currentName(n.name)) }),
         本季: {
             入场认知阶位: memory.tier, 气质: memory.persona,
             未消化心事: memory.loads, 压力状态: pressureStatus, 底压: run.vitals.basePress, 浮压: run.vitals.press - run.vitals.basePress,
             初次独行重逢: run.firstSolo,
             ...(run.turn?.loadPlan && !scope.season && { 本场负荷预期: run.turn.loadPlan }),
-            备忘: memory.memo, 酝酿池: memory.brewing, 星蕾: memory.buds,
+            备忘: memory.memo, ...(memory.directorSeeds?.length && { 戏剧种子: memory.directorSeeds }), 酝酿池: memory.brewing, 星蕾: memory.buds,
             ...(soloThisSlice?.dest && !scope.season && { 本季独行: { 目的地: DESTINATIONS[soloThisSlice.dest], 带回: soloThisSlice.name, 存放: rooms[soloThisSlice.room] } }),
             ...(activeEvent && { 本场事件: { id: activeEvent.id, 类型: activeEvent.kind === 'fixed' ? '作者固定事件（世界观切片）' : '轻度突发事件', 标题: activeEvent.title, 预告: activeEvent.teaser, 导演参考: activeEvent.brief } }),
             摇篮: memory.slots.map(slot => ({ ...slot, 晶核: memory.cores.find(c => c.id === slot.coreId && c !== core) })),
@@ -151,7 +272,7 @@ export function compileSeasonIncrement(run, whispers = run.whispersThisSlice ?? 
         if (s.status !== 'attached' || s.attachment.kind !== 'star')
             return false;
         const host = run.web.nodes[s.attachment.starId];
-        if (!host?.alive)
+        if (!host || !activeStar(host))
             return false;
         if (s.source === 'review')
             return run.review?.slice === run.slice && run.review.nodeId === host.id && s.name === host.name.slice(0, 110) + '的重温';
@@ -161,6 +282,8 @@ export function compileSeasonIncrement(run, whispers = run.whispersThisSlice ?? 
     const freshSatellites = new Set();
     const settlement = run.turn?.settlement;
     if (settlement) {
+        for (const child of settlement.insightCompanions ?? [])
+            freshSatellites.add(child.name);
         for (const sat of settlement.satellites ?? [])
             freshSatellites.add(sat.concept.name);
         for (const ep of settlement.episodes ?? []) {
@@ -168,12 +291,12 @@ export function compileSeasonIncrement(run, whispers = run.whispersThisSlice ?? 
                 freshSatellites.add(sat.concept.name);
         }
     }
-    const promotedLastSlice = Object.values(run.web.nodes).some(n => n.alive && n.role === 'dynamic' && n.bornSlice === run.slice - 1);
+    const promotedLastSlice = Object.values(run.web.nodes).some(n => activeStar(n) && n.role === 'dynamic' && n.bornSlice === run.slice - 1);
     const recentFocus = new Set(run.snapshots.slice(-3).map(s => s.nodeId));
     const scoredCandidates = [];
     if (run.cycle < 7 && !alreadyPromoted) {
         for (const sat of Object.values(run.web.satellites)) {
-            if (sat.status !== 'attached' || sat.catalyst || sat.source === 'distillation')
+            if (!activeSatellite(run.web, sat) || sat.catalyst || sat.source === 'distillation')
                 continue;
             const pts = sat.contribution.p + sat.contribution.k + sat.contribution.m;
             if (sat.attachment.kind === 'edge') {
@@ -181,17 +304,17 @@ export function compileSeasonIncrement(run, whispers = run.whispersThisSlice ?? 
                 if (!edge || edge.status !== 'live' || edge.bornSlice === undefined || edge.bornSlice >= run.slice)
                     continue;
                 const [a, b] = edge.ends.map(id => run.web.nodes[id]);
-                if (!a?.alive || !b?.alive)
+                if (!a || !b || !activeStar(a) || !activeStar(b))
                     continue;
                 const focusBonus = recentFocus.has(a.id) || recentFocus.has(b.id) ? 6 : 0;
                 scoredCandidates.push({
                     score: pts + sat.shield * 3 + 4 + focusBonus,
-                    entry: { id: sat.id, 名称: sat.name, 宿主: a.name + ' — ' + b.name },
+                    entry: { id: sat.id, 名称: sat.name, 宿主: currentName(a.name) + ' — ' + currentName(b.name) },
                 });
             }
             else {
                 const host = run.web.nodes[sat.attachment.starId];
-                if (!host?.alive || freshSatellites.has(sat.name))
+                if (!host || !activeStar(host) || host.bornSlice === run.slice && sat.source === 'emergence' || freshSatellites.has(sat.name))
                     continue;
                 const view = readStar(run.web, host);
                 if (view.fullness.kind === 'hollow' || view.satelliteIds.length < 2)
@@ -199,7 +322,7 @@ export function compileSeasonIncrement(run, whispers = run.whispersThisSlice ?? 
                 const focusBonus = recentFocus.has(host.id) ? 6 : 0;
                 scoredCandidates.push({
                     score: pts + sat.shield * 3 + focusBonus,
-                    entry: { id: sat.id, 名称: sat.name, 宿主: host.name },
+                    entry: { id: sat.id, 名称: sat.name, 宿主: currentName(host.name) },
                 });
             }
         }
@@ -222,10 +345,12 @@ export function compileSeasonIncrement(run, whispers = run.whispersThisSlice ?? 
         : budStatus === 'cooling'
             ? '距上次星蕾不足 4 季仍在沉淀冷却中，本季留空'
             : '仅当跨场不同经历碰撞出新层次念头时偶发凝出 1 颗，平时留空';
-    return { 切面: run.slice, 新连线: Object.values(run.web.edges).filter(e => e.bornSlice === run.slice),
+    const timeline = sliceTimeline(run.slice);
+    return { 切面: run.slice, 阶段节点: timeline.nextTransition ?? timeline.stageLabel,
+        新连线: Object.values(run.web.edges).filter(e => e.bornSlice === run.slice),
         ...(outing && { 外出: outing }),
         ...(trip && soloItem?.dest && { 本季独行: { 目的地: DESTINATIONS[soloItem.dest], 带回: soloItem.name, 存放: rooms[soloItem.room] } }),
         低语: whispers, 待点化: placeholders.map(s => ({ id: s.id, name: s.name, attachment: s.attachment, source: s.source })),
         可升职候选: promotionCandidates, 升职节奏: cadence, 星蕾节奏: budCadence,
-        退化: run.lastDecay?.slice === run.slice ? run.lastDecay : null };
+        退化: run.lastDecay?.slice === run.slice ? describeDecay(run, run.lastDecay) : null };
 }

@@ -20,7 +20,7 @@ export function readyBud(web) {
 /** A room can nurture a waiting seed. A selected item must match its own catalyst tags. */
 export function matchingSeeds(web, scene) {
     const { room, item } = scene;
-    if (room && item && room !== item.room)
+    if (item?.source === 'scene' || (room && item && room !== item.room))
         return [];
     const tags = new Set(item ? [item.id, item.kind, ...item.tags] : []);
     return web.seedSats.filter((seed) => {

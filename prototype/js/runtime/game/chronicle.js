@@ -1,0 +1,313 @@
+import { activeStar, currentName, liveStars } from "./concept-graph.js";
+import { DESTINATIONS } from "./outings.js";
+import { cycleOfV3 } from "./season-v3.js";
+import { isRoom, ROOM_NAMES } from "./state.js";
+export function personaLabelOf(run) {
+    if (run.persona.archetype === 'candid')
+        return '清澈直言';
+    if (run.persona.archetype === 'clingy')
+        return '黏近依赖';
+    return '均衡沉静';
+}
+export function endingRecordId(record) {
+    return `ending-${record.runIndex}-${record.stage.stageId}-${record.completedAt}`;
+}
+export function allEndingRecords(profile) {
+    const all = [
+        ...Object.values(profile.canonArchive).flat(),
+        ...profile.wildArchive,
+    ];
+    return all.sort((a, b) => a.runIndex - b.runIndex ||
+        a.completedAt - b.completedAt ||
+        (a.stage.stageId < b.stage.stageId ? -1 : a.stage.stageId > b.stage.stageId ? 1 : 0));
+}
+export function findEndingRecord(profile, id) {
+    return allEndingRecords(profile).find(rec => endingRecordId(rec) === id);
+}
+export function summarizeEndingRecord(record) {
+    const { stage, runChronicle } = record;
+    const thumbLocation = stage.location ?? stage.keySnapshots.find(c => c.location)?.location;
+    return {
+        id: endingRecordId(record),
+        replaySummary: true,
+        runIndex: record.runIndex,
+        completedAt: record.completedAt,
+        coreIds: record.coreIds,
+        ...(record.snapshotQuote && { snapshotQuote: record.snapshotQuote }),
+        ...(record.gmNote && { gmNote: record.gmNote }),
+        ...(runChronicle && {
+            runChronicle: {
+                runIndex: runChronicle.runIndex,
+                endingTitle: runChronicle.endingTitle,
+                personaLabel: runChronicle.personaLabel,
+                headline: runChronicle.headline,
+                entries: [],
+            },
+        }),
+        stage: {
+            stageId: stage.stageId,
+            isWild: stage.isWild,
+            title: stage.title,
+            subtitleNode: stage.subtitleNode,
+            visualTheme: stage.visualTheme,
+            toneGuardrail: '',
+            ...(stage.caption && { caption: stage.caption }),
+            ...(thumbLocation && { location: thumbLocation }),
+            ...(stage.wildStyle && { wildStyle: stage.wildStyle }),
+            ...(stage.endingGenre && { endingGenre: stage.endingGenre }),
+            ...(stage.allowLutieSpeech !== undefined && { allowLutieSpeech: stage.allowLutieSpeech }),
+            ...(stage.tier !== undefined && { tier: stage.tier }),
+            keySnapshots: [],
+            fallbackBeats: [],
+        },
+        beats: [],
+    };
+}
+const cleanLine = (value, max) => {
+    if (typeof value !== 'string')
+        return undefined;
+    const trimmed = value.replace(/\s+/g, ' ').trim();
+    if (!trimmed)
+        return undefined;
+    return [...trimmed].slice(0, max).join('');
+};
+export function validateChronicleProposal(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+        return undefined;
+    const obj = raw;
+    const headline = cleanLine(obj.headline, 140);
+    if (!headline || !Array.isArray(obj.entries))
+        return undefined;
+    const entries = [];
+    for (const item of obj.entries) {
+        if (!item || typeof item !== 'object' || Array.isArray(item))
+            continue;
+        const row = item;
+        const story = cleanLine(row.story, 260);
+        if (!story)
+            continue;
+        const keywords = Array.isArray(row.keywords)
+            ? [...new Set(row.keywords.map(k => cleanLine(k, 16)).filter((k) => !!k))].slice(0, 5)
+            : [];
+        if (!keywords.length)
+            continue;
+        entries.push({ index: entries.length + 1, keywords, story });
+        if (entries.length >= 12)
+            break;
+    }
+    return { headline, entries };
+}
+export function validRunChronicle(value, expectedRunIndex) {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+        return false;
+    const c = value;
+    if (!Number.isInteger(c.runIndex) || c.runIndex < 1 ||
+        (expectedRunIndex !== undefined && c.runIndex !== expectedRunIndex) ||
+        typeof c.endingTitle !== 'string' || !c.endingTitle.trim() ||
+        typeof c.personaLabel !== 'string' || !c.personaLabel.trim() ||
+        typeof c.headline !== 'string' || !c.headline.trim() ||
+        !Array.isArray(c.entries) || c.entries.length > 12)
+        return false;
+    return c.entries.every((entry, idx) => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+            return false;
+        const row = entry;
+        return (row.index === idx + 1 &&
+            typeof row.story === 'string' && !!row.story.trim() &&
+            Array.isArray(row.keywords) && row.keywords.length >= 1 && row.keywords.length <= 5 &&
+            row.keywords.every(k => typeof k === 'string' && !!k.trim()));
+    });
+}
+export function validChronicleProposal(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+        return false;
+    const c = value;
+    if (typeof c.headline !== 'string' || !c.headline.trim() || !Array.isArray(c.entries) || c.entries.length > 12)
+        return false;
+    return c.entries.every(entry => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+            return false;
+        const row = entry;
+        return (Number.isInteger(row.index) && row.index >= 1 &&
+            typeof row.story === 'string' && !!row.story.trim() &&
+            Array.isArray(row.keywords) && row.keywords.length >= 1 && row.keywords.length <= 5 &&
+            row.keywords.every(k => typeof k === 'string' && !!k.trim()));
+    });
+}
+// Grounded fallback built strictly from real observations, recognized items, and archived notes.
+// Never pulls template fallback beats, unfulfilled character wishes, or invented quotes.
+export function fallbackChronicle(run, stage, gmNote, snapshotQuote) {
+    const personaLabel = personaLabelOf(run);
+    const endingTitle = stage.title;
+    const headline = gmNote?.trim()
+        ? `第 ${run.runIndex} 次观察（${personaLabel} · 《${endingTitle}》）：${cleanLine(gmNote, 96)}`
+        : `第 ${run.runIndex} 次观察 · ${personaLabel} · 落幕于《${endingTitle}》`;
+    const entries = [];
+    const push = (keywords, story) => {
+        const kw = [...new Set(keywords.map(k => cleanLine(k, 16)).filter((k) => !!k))].slice(0, 4);
+        const body = cleanLine(story, 220);
+        if (kw.length && body)
+            entries.push({ index: entries.length + 1, keywords: kw, story: body });
+    };
+    const realSnapshots = run.snapshots.filter(s => s.quote && s.quote.trim());
+    const picks = [
+        realSnapshots[0],
+        realSnapshots.length > 2 ? realSnapshots[Math.floor(realSnapshots.length / 2)] : undefined,
+        realSnapshots.length > 1 ? realSnapshots.at(-1) : undefined,
+    ].filter((m, i, arr) => !!m && arr.findIndex(x => x?.id === m.id) === i);
+    for (const snap of picks) {
+        const place = snap.outing
+            ? DESTINATIONS[snap.outing.dest]
+            : isRoom(snap.room)
+                ? ROOM_NAMES[snap.room]
+                : '观察窗';
+        const star = run.web.nodes[snap.nodeId];
+        const kw = [star ? currentName(star.name) : place, `第${cycleOfV3(snap.slice)}年`];
+        push(kw, `第 ${cycleOfV3(snap.slice)} 年在${place}留下的实录：「${snap.quote.trim()}」`);
+    }
+    const recognizedItems = run.items.filter(item => item.source === 'scene' || run.recognitions?.some(r => r.itemId === item.id));
+    if (recognizedItems.length) {
+        const names = recognizedItems.slice(0, 4).map(i => i.name);
+        push(names.slice(0, 3), `这一世她亲手认下或留存的物件有：${names.join('、')}。`);
+    }
+    if (snapshotQuote && snapshotQuote.trim() && !picks.some(p => p.quote === snapshotQuote.trim())) {
+        push([endingTitle, '尾声'], `终局实录：「${snapshotQuote.trim()}」`);
+    }
+    return {
+        runIndex: run.runIndex,
+        endingTitle,
+        personaLabel,
+        headline,
+        entries,
+    };
+}
+export function buildRunChronicle(run, stage, proposal, gmNote, snapshotQuote) {
+    const valid = validateChronicleProposal(proposal);
+    if (valid) {
+        return {
+            runIndex: run.runIndex,
+            endingTitle: stage.title,
+            personaLabel: personaLabelOf(run),
+            headline: valid.headline,
+            entries: valid.entries,
+        };
+    }
+    return fallbackChronicle(run, stage, gmNote, snapshotQuote);
+}
+// Read-only chronicle view for legacy archived endings that predate RunChronicle.
+export function chronicleOfRecord(record) {
+    if (record.runChronicle)
+        return record.runChronicle;
+    const entries = [];
+    const realCards = record.stage.keySnapshots.filter(s => s.source === 'observation' && s.quote.trim());
+    for (const card of realCards) {
+        entries.push({
+            index: entries.length + 1,
+            keywords: [record.stage.title, '留影'],
+            story: `「${card.quote.trim()}」`,
+        });
+    }
+    if (record.snapshotQuote && record.snapshotQuote.trim() && !realCards.some(c => c.quote === record.snapshotQuote)) {
+        entries.push({
+            index: entries.length + 1,
+            keywords: [record.stage.title, '尾声'],
+            story: `「${record.snapshotQuote.trim()}」`,
+        });
+    }
+    const headline = record.gmNote?.trim()
+        ? `第 ${record.runIndex} 次观察（《${record.stage.title}》）：${cleanLine(record.gmNote, 96)}`
+        : `第 ${record.runIndex} 次观察 · 落幕于《${record.stage.title}》`;
+    return {
+        runIndex: record.runIndex,
+        endingTitle: record.stage.title,
+        personaLabel: '历史归档',
+        headline,
+        entries,
+    };
+}
+export function compileRunFactSummary(state) {
+    const { run } = state;
+    const snapshots = run.snapshots
+        .filter(s => s.quote?.trim())
+        .slice(-16)
+        .map(s => ({
+        切面: s.slice,
+        年: cycleOfV3(s.slice),
+        地点: s.outing ? DESTINATIONS[s.outing.dest] : isRoom(s.room) ? ROOM_NAMES[s.room] : '观察窗',
+        星: run.web.nodes[s.nodeId] ? currentName(run.web.nodes[s.nodeId].name) : s.nodeId,
+        原句: s.quote,
+    }));
+    const items = run.items
+        .filter(item => item.source === 'scene' || run.recognitions?.some(r => r.itemId === item.id))
+        .map(item => ({
+        名称: item.name,
+        来源: item.originLabel || (item.dest ? DESTINATIONS[item.dest] : '舱内留念'),
+        切面: item.slice,
+    }));
+    const promises = (run.promises ?? [])
+        .filter(p => p.kind === 'promise' || p.status === 'fulfilled')
+        .map(p => ({ 类型: p.kind === 'promise' ? '玩家约定' : '已实现心愿', 状态: p.status, 摘要: p.summary }));
+    const survivingStars = liveStars(run.web)
+        .filter(n => !n.isInstinctBase)
+        .map(n => currentName(n.name));
+    const anchored = (run.waningAnchors ?? [])
+        .map(a => run.web.nodes[a.nodeId])
+        .filter(Boolean)
+        .map(n => currentName(n.name));
+    const released = (run.knots ?? [])
+        .filter(k => k.outcome === 'release')
+        .map(k => run.web.nodes[k.nodeId])
+        .filter(Boolean)
+        .map(n => currentName(n.name));
+    const finaleDecisions = (run.turn?.decisions ?? []).map(d => d.label);
+    const sealedIds = run.turn?.finale?.choice.nodeIds ?? run.pendingEnding?.choice.nodeIds ?? [];
+    return {
+        周目: run.runIndex,
+        气质: personaLabelOf(run),
+        幸存后天星: survivingStars,
+        退潮立锚: anchored,
+        主动释怀: released,
+        已封存晶核数: sealedIds.length,
+        已识或留存信物: items,
+        约定与兑现: promises,
+        尾声玩家选择: finaleDecisions,
+        本局实录留影: snapshots,
+    };
+}
+// Shared gm_only projection for compileDirectorContext, projectAnchor, and State VFS.
+export function compileLineage(run, profile) {
+    const records = profile ? allEndingRecords(profile) : [];
+    if (run.runIndex <= 1 && !records.length)
+        return undefined;
+    const past = records.filter(r => r.runIndex < run.runIndex || (run.runIndex === 1 && !run.ending));
+    const index = past.map(rec => {
+        const ch = chronicleOfRecord(rec);
+        return {
+            runIndex: rec.runIndex,
+            id: endingRecordId(rec),
+            标题: rec.stage.title,
+            阶段: rec.stage.stageId,
+            ...(rec.stage.isWild && { 未归档: true }),
+            总纲: ch.headline,
+            封存晶核数: rec.coreIds.length,
+        };
+    });
+    const latest = past.at(-1);
+    const earlierPaths = [...new Set(past.filter(r => r !== latest).map(r => `/profile/chronicles/${r.runIndex}`))];
+    return {
+        周目: run.runIndex,
+        历世结局: index,
+        ...(latest && { 上一世纪事: chronicleOfRecord(latest) }),
+        更早卷宗路径: earlierPaths,
+    };
+}
+export function activeRunKeywords(run) {
+    const active = new Set();
+    for (const node of Object.values(run.web.nodes)) {
+        if (activeStar(node)) {
+            active.add(node.name);
+            active.add(currentName(node.name));
+        }
+    }
+    return active;
+}

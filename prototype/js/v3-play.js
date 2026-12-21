@@ -31,6 +31,7 @@ import { createTopology } from './web-topology.js';
 import { spectrumInk } from './spectrum-ink.js';
 import { spectrumProjection } from './spectrum-projection.js';
 import './confirm.js';
+import {showExposure} from './ending-exhibit.js';
 import { installFinale } from './finale-folio.js';
 import { installOpening } from './opening.js';
 import { installMusicGel } from './music-gel.js';
@@ -49,12 +50,14 @@ import { sceneLocation } from './runtime/game/scenes-v3.js';
 import { setSeasonCalendar } from './season-brief.js';
 import { NODES } from './runtime/game/catalog.js';
 import { canVisit, ROOM_NAMES } from './runtime/game/state.js';
-import { checkOuting, OUTING_MODES } from './runtime/game/outings.js';
+import { checkOuting, itemTarget, OUTING_MODES } from './runtime/game/outings.js';
 import { beads } from './forecast-display.js';
 
 export async function mountChamber(L, { stage, params, game, runPort, sample, preview, showcase, presenceDemo, errorGate }) {
+  setSeasonCalendar(E.cycleOfV3);
   if (stage.dataset.title === 'leaving' && !L.reducedMotion) await L.Glass.prepare(stage);
-  const flow = game.hosted || preview || showcase || presenceDemo ? null : createSeasonFlow(L,game,errorGate,stage);
+  const localFinale=preview && game.get().phase==='summary' && !sample.endingOpening;
+  const flow = game.hosted || (preview && !localFinale) || showcase || presenceDemo ? null : createSeasonFlow(L,game,errorGate,stage);
   const hostedFlow = game.hosted ? createHostedFlow(L,game) : null;
   const words = flow && createStarWords(game,errorGate);
   const chart=spectrumProjection(game);
@@ -75,7 +78,9 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     game.update(s => E.claimInstrument(s,id));
   }
   function estimate(run,action) {
-    const result = E.forecastAction({run},action,game.config?.mode === 'online' ? 'narrative' : undefined);
+    // Hosted chamber omits the full graph. Candidate identity is validated again on entry.
+    const cost=game.hosted && game.get().waning && action.kind==='room' ? roomAction(action.room) : action;
+    const result = E.forecastAction({run},cost,game.config?.mode === 'online' ? 'narrative' : undefined);
     if (!result.allowed) return result;
     const {impact}=result;
     return {...result,hydAt:impact.hydrationFill*run.vitals.hydCap,pressAt:impact.pressureFill*run.vitals.pressCap};
@@ -120,11 +125,14 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     if (L.Passage.busy()) return;
     const run=getRun(), est=estimate(run,action);
     if (!est.allowed) return;
-    const trip=action.kind==='outing', solo=trip && action.mode==='solo', {impact}=est;
+    const trip=action.kind==='outing', {impact}=est;
     const artKey = trip ? action.dest : action.room;
     const roomCode = ROOM_CODES[action.room] || '01';
     const carried = !trip && action.itemId ? run.items.find(i => i.id === action.itemId) : null;
+    const waning=game.get().waning;
+    const target=waning?.targets.find(t=>t.id===action.confirmedNodeId);
     const chips = [];
+    if (target) chips.push({icon:'shield',label:(target.knot?'直面':'立锚')+' · '+target.name,accent:true});
     if (carried) chips.push({ icon: 'sense-' + carried.kind, label: '携带 · ' + carried.name, accent: true });
     if (AIR_LABELS[run.air]) chips.push({ icon: run.air, label: '工况 · ' + AIR_LABELS[run.air] });
 
@@ -133,7 +141,7 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
       : impact.risk === 'critical'
         ? (est.hydAt <= 0 ? '按当前工况，本季结束后她的凝润将会见底。' : '按当前工况，本季结束后凝润将近干涸。')
         : impact.risk === 'overload'
-          ? (solo ? '预计归来后心绪将濒临过载。' : '按当前工况，本季结束后心绪将濒临过载。')
+          ? (trip ? '预计归来后心绪将濒临过载。' : '按当前工况，本季结束后心绪将濒临过载。')
           : '';
 
     const epoch = game.sessionEpoch;
@@ -141,15 +149,14 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
       title: placeNames[artKey],
       caption: trip ? OUTING_MODES[action.mode] : '区域相处',
       stamp: `${trip ? 'FIELD' : roomCode} · CYCLE ${pad2(run.cycle)}`,
-      en: solo ? 'QUICK ERRAND' : trip ? 'FIELD DEPARTURE' : 'HABITAT ENTRY',
+      en: trip ? 'QUICK ERRAND' : 'HABITAT ENTRY',
       icon: trip ? 'door' : 'enter',
       artKey,
-      badge: trip ? `OUTING · ${action.mode === 'carry' ? 'CARRY' : 'SOLO'}` : `HABITAT · ${roomCode}`,
-      note: solo
-        ? '顺路采买一件新信物，不占本季切面；归来后可立即携物相处。'
-        : trip
-          ? '带上水箱，和她同行。'
-          : '留在这里，和她度过这一季的切面。',
+      badge: trip ? 'OUTING · SOLO' : `HABITAT · ${roomCode}`,
+      note: trip
+        ? run.cycle >= 7 ? '顺路采买一件新信物，仅供收藏。' : '顺路采买一件新信物，不占本季切面。归来后可立即携物相处。'
+        : target ? (target.knot?'直面心结，场内选择挽留或释怀。':'完成本场后生效，护住「'+target.name+'」。')+
+          (target.changes.length?'护住后，'+target.changes.join('、')+'。':'') : '留在这里，和她度过这一季的切面。',
       rows: [
         {
           label: '凝润', icon: 'drop',
@@ -166,13 +173,13 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
       ],
       chips,
       alert: riskNote,
-      accept: solo ? '顺路采买' : trip ? '确认出发' : '在此相处',
+      accept: trip ? '顺路采买' : '在此相处',
       cancel: '重新选择',
       warning: !!impact.risk,
     });
     const stillCurrent = () => game.sessionEpoch === epoch && getRun().slice === run.slice && getRun().phase === run.phase;
     if (!ok || !stillCurrent() || L.store.get('mode')!=='map') return;
-    if (solo) {
+    if (trip) {
       const beforeCount = run.items.length;
       let item = null;
       if (game.hosted) {
@@ -193,31 +200,14 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
       if (item) {
         L.Rooms.setRoom(run.cycle >= 7 ? 'pool' : item.room);
         if (run.cycle < 7) L.Rooms.selectItem(item.id);
-        L.Feedback.banner('map', item.kind ? 'sense-' + item.kind : 'archive', `带回「${item.name}」· ${run.firstSolo === 'unseen' ? '她在等你，进房看看她' : '已放于' + ROOM_NAMES[item.room]}`);
+        L.Feedback.banner('map', item.kind ? 'sense-' + item.kind : 'archive', `带回「${item.name}」· ${run.cycle >= 7 ? '已收藏' : run.firstSolo === 'unseen' ? '她在等你，进房看看她' : '已放于' + ROOM_NAMES[item.room]}`);
       }
       return;
     }
     if (game.hosted) {
-      const room = trip ? (action.mode === 'carry' ? action.dest : 'pool')
-        : cameraKey(sceneLocation({target:action.room}, run.cycle));
-      const payload = trip ? {dest:action.dest, mode:action.mode}
-        : {room:action.room, ...(action.itemId && {itemId:action.itemId})};
-      if (!trip) return hostedFlow.enterScene(payload, room, origin);
-      await hostedFlow.run('departOuting',payload, async send => {
-        let receipt, failure;
-        const ready=L.Shore.prepare(room).then(async () => {
-          if (L.Passage.busy() && stillCurrent() && L.store.get('mode')==='map') receipt=await send();
-        }).catch(error=>{failure=error;});
-        await L.Passage.cross('map',()=>{
-          if (receipt && game.sessionEpoch===epoch) {
-            L.Map.close();
-            L.Shore.restore(cameraKey(game.get().scene.location));
-          }
-        },{origin,room,ready});
-        if (failure) throw failure;
-        return receipt;
-      });
-      return;
+      const room = cameraKey(sceneLocation({target:action.room}, run.cycle));
+      const {kind,...payload}=action;
+      return hostedFlow.enterScene(payload, room, origin);
     }
     const current = game.select(s => s);
     const rules = game.config?.mode === 'online' ? 'narrative' : undefined;
@@ -232,11 +222,17 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
       game.update(s => s === current ? prelude : E.commitAction(s,action,rules));
     }, { origin, room: scene.room, ready: scene.load });
   }
-  async function enterFromWeb(reserve, title, payload) {
-    if (game.hosted) return hostedFlow.enterScene(payload, 'pool');
+  function insightPreview(location) {
+    const artKey = cameraKey(location);
+    const place = location.kind === 'window' ? '观察窗' : placeNames[artKey];
+    return { artKey, badge:place };
+  }
+  async function enterFromWeb(reserve, title, payload, location) {
+    const room = cameraKey(location);
+    if (game.hosted) return hostedFlow.enterScene(payload, room);
     if (showcaseFlow) {
       const before=game.select(s=>s);
-      return showcaseFlow.enterScene(before, reserve(before), {title, room:'pool'});
+      return showcaseFlow.enterScene(before, reserve(before), {title, room});
     }
     L.Console.close(); game.update(reserve);
   }
@@ -246,12 +242,38 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     if (!bud) return;
     const note = bud.fruitId ? '退潮前，花一季陪露缇说完这个念头，果实才会成熟。'
       : '似乎有新的念头正在成形。倾听它，将用去本季的切面。';
-    const ok=await L.Confirm.ask({title:bud.title,en:'EMERGENCE',caption:bud.fruitId ? '心智果实 · 酝酿中' : '正在成形的念头',
+    const ok=await L.Confirm.ask({...insightPreview(bud.location),title:bud.title,en:'EMERGENCE',caption:bud.fruitId ? '心智果实 · 酝酿中' : '正在成形的念头',
       icon:'cognition',note,accept:'倾听此刻',cancel:'留在星图'});
     if (!ok || game.sessionEpoch!==epoch || L.store.get('mode')!=='web' || !game.get().buds.some(b=>b.id===id&&b.available)) return;
-    return enterFromWeb(s=>E.reserveBud(s,id), '正在感应成形的念头',{budId:id});
+    return enterFromWeb(s=>E.reserveBud(s,id), '正在感应成形的念头',{budId:id},bud.location);
   }
+  let guarding=false;
+  async function guard(id) {
+    if (guarding || !game.get().waning?.canAct || !game.get().reviewAvailable) return;
+    const epoch=game.sessionEpoch;
+    guarding=true;
+    const banner=text=>L.Feedback.banner(L.store.get('mode'),'shield',text);
+    try {
+      if (game.hosted) await hostedFlow.run('lingerReview',{nodeId:id});
+      else game.update(s=>E.lingerReview(s,id),true);
+      if (epoch!==game.sessionEpoch) return;
+      if (getRun().review?.nodeId!==id) return banner('续护未写入 · 请再试一次');
+      L.Web.showReview(id);
+      banner('本潮已护住 · '+nodeName(id));
+      if (!game.get().waning?.silent) void L.requestProactiveWhisper?.('anchor_guard');
+    } catch {
+      if (game.sessionEpoch===epoch) banner('续护未写入 · 请再试一次');
+    } finally {
+      guarding=false;
+    }
+  }
+  L.Waning={get:()=>game.get().waning,guard,
+    carry(id) {
+      L.Console.open('map');
+      requestAnimationFrame(()=>L.Rooms.selectThought(id,true));
+    }};
   async function review(id) {
+    if (game.get().waning) return guard(id);
     const before=game.get();
     if (!before.reviewAvailable || !before.decay?.hitNodeIds.includes(id)) return;
     const online = !!words && game.config.mode === 'online';
@@ -269,9 +291,9 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     const epoch=game.sessionEpoch;
     const slot=game.get().cradle.find(c=>c.coreId===id && c.reunionAvailable);
     if(!slot) return;
-    const ok=await L.Confirm.ask({title:slot.name,en:'REUNION',icon:'cognition',note:'循着熟悉的星线，与她重逢。将用去本季切面。',accept:'循光重逢',cancel:'留在星图'});
+    const ok=await L.Confirm.ask({...insightPreview(slot.location),caption:'晶核重逢',title:slot.name,en:'REUNION',icon:'cognition',note:'循着熟悉的星线，与她重逢。将用去本季切面。',accept:'循光重逢',cancel:'留在星图'});
     if(!ok || game.sessionEpoch!==epoch || L.store.get('mode')!=='web' || !game.get().cradle.some(c=>c.coreId===id&&c.reunionAvailable)) return;
-    return enterFromWeb(s=>E.reserveReunion(s,id), '正在循光重逢',{coreId:id});
+    return enterFromWeb(s=>E.reserveReunion(s,id), '正在循光重逢',{coreId:id},slot.location);
   }
   const actions={words,season:getRun, inspirationCapacity:run=>Math.max(run.inspiration, E.inspirationSupply(run), E.carryLimit(run)),listen,reunite,
     canConnect:()=>game.get().inspiration>0 && !getRun().seasonEndRequested && !getRun().turn?.seasonEndRequested &&
@@ -306,7 +328,8 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     const born=seasonEvents.filter(e=>e.type==='graph_changed').flatMap(e=>e.bornSatelliteIds);
     add('伴星凝结','satellites',game.get().satellites.filter(s=>born.includes(s.id)&&s.status==='attached').map(s=>s.name));
     if(entry.itemId) add('带回','archive',run.items.filter(i=>i.id===entry.itemId).map(i=>i.name));
-    add('观测记录','archive',entry.changes.filter(s=>!s.startsWith('带回')));
+    add('留念','archive',entry.changes.filter(s=>s.startsWith('留念 · ')).map(s=>s.slice(5)));
+    add('观测记录','archive',entry.changes.filter(s=>!s.startsWith('带回') && !s.startsWith('留念 · ')));
     return result;
   }
   const showcaseFlow = showcase ? (await import('./v3-showcase.js')).showcaseTransitions(L, game, preparePrelude) : null;
@@ -321,7 +344,8 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     lookbackAvailable:()=>false, instruments:()=>game.get().instruments, claimInstrument};
   installConsoleMap(L,runPort,mapPorts);
   installRooms(L,runPort,{canVisit,forecast,chooseAction:E.chooseAction,depart,outingEstimate:outingForecast,showEventCue});
-  const matchingSeeds = (_, { item }) => Object.values(getRun().web.satellites).filter(sat =>
+  const matchingSeeds = (_, { item }) => item.source === 'scene' ? [] : Object.values(getRun().web.satellites).filter(sat =>
+    sat.catalyst?.targetId === itemTarget(item) &&
     sat.status === 'attached' && sat.catalyst?.itemTags?.some(tag => item.tags?.includes(tag)))
     .map(sat => ({ targetKnowledgeId: sat.catalyst.targetId, name: sat.name }));
   installConsoleArchive(L,{get:()=>({...getRun(),web:chart.get().web}),subscribe:game.subscribe},{
@@ -337,6 +361,10 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
       : game.hosted || flow?.shouldOpen(run) ? cameraKey(sceneLocation(run.turn, run.cycle)) : game.select(preparePrelude).room,
     sceneText, gains, prepareScene:()=>game.select(preparePrelude),
     previewChoice:(_,k)=>game.hosted ? getRun() : game.select(s=>E.applyChoice(s,k).run),
+    exposeEnding:moment=>{
+      const view=game.get();
+      if (view.scene?.ending) showExposure({stage:view.scene.ending,runIndex:view.runIndex},game,moment);
+    },
     choiceImpact(host,k) {
       const scene=game.get().scene, c=scene?.choices[k];
       if (!c) {host.replaceChildren();return;}
@@ -375,12 +403,24 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
   },notices);
   L.Vitals.init(stage); L.Shore.init(stage); L.Theatre.init(stage); L.Rooms.init(stage);
   const readingPort={get:()=>{const v=game.get(); return {...getRun(),web:chart.get().web,
-    liveStars:v.nodes.filter(n=>n.alive).map(n=>({id:n.id,name:n.name})),
-    extinguishedStars:v.nodes.filter(n=>!n.alive).map(n=>({id:n.id,name:n.name}))};},subscribe:runPort.subscribe,
+    liveStars:v.nodes.filter(n=>n.alive && !n.frozenSlice).map(n=>({id:n.id,name:n.name})),
+    extinguishedStars:v.nodes.filter(n=>!n.alive || n.frozenSlice).map(n=>({id:n.id,name:n.name}))};},subscribe:runPort.subscribe,
     recordWhisper(input,reply) { if (!game.hosted) game.update(s=>E.recordWhisper(s,input,reply)); }};
   installWhisper(readingPort, undefined, {
     enabled: () => game.hosted || game.config.mode === 'online',
     epoch: () => game.sessionEpoch, onReset: game.onSessionReset, gate: errorGate,
+    prepareGuard() {
+      const run=getRun();
+      return async signal=>{
+        const {requestGuardReply}=await import('./runtime/llm/writer-fast.js');
+        signal.throwIfAborted();
+        const {value}=await requestGuardReply(game.config,run,signal);
+        return {reply:value};
+      };
+    },
+    commitGuard(text) {
+      if (!game.hosted) game.update(s=>E.recordProactiveWhisper(s,'anchor_guard',text),true);
+    },
     ...(game.hosted && {
       async recover(error,signal) {
         const result=await hostedFlow.recover(error,signal,'声音没有传回来',{label:'退回输入'});
@@ -391,7 +431,8 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
         return async (signal,fresh) => (await send(signal,fresh)).result;
       },
       prepareProactive(reason) {
-        const send=game.prepareCommand('greetWhisper',{reason});
+        const {runIndex,slice,review}=getRun();
+        const send=game.prepareCommand('greetWhisper',{reason,...(reason==='anchor_guard' && {runIndex,slice,nodeId:review?.nodeId})});
         return async (signal) => (await send(signal)).result;
       },
       onExternalReply(fn) {

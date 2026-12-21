@@ -5,14 +5,14 @@ import habitat from './habitat.generated.json' with { type: 'json' };
 export { waningDirection } from "./persona-tiers.js";
 const { writer } = profile;
 export const hydCues = {
-    brim: '水分充盈，手臂伸出去时水也跟着走。', steady: '身体舒展，注意力可以留给眼前的人。',
-    parched: '膜面有些发紧，偶尔想把手浸回去。', critical: '维持形状已经吃力，声音和动作都可能断下来。',
+    brim: '水分充足，伸手时水膜贴着动。', steady: '状态正常，动作自然。',
+    parched: '体表有些发干，过一阵就想把手浸回水里。', critical: '维持人形有些吃力，说话和动作容易断下来。',
 };
 export const pressureCues = {
-    calm: '水面安静，一点细小的变化也听得清。',
-    lively: '身上的微光容易跟着声音动起来。',
-    strained: '负荷已经偏重：动静一密或光声贴得太近时，膜面会发紧、微光发颤、答话慢半拍，下意识想先把节奏放缓或回安静处缓口气。',
-    overload: '感官与心绪已达过载红线：太多光和声同时涌过来，她会明显缩肩发怔、光晕不稳，眼下只能接住极轻极慢的一点回应，需要把动静彻底放轻。',
+    calm: '状态放松，周围的小动静都能留意到。',
+    lively: '注意力活跃，对周围的声光反应快。',
+    strained: '精神有点绷着，不太耐烦太吵的动静。',
+    overload: '感官吃得太满，注意力很难集中，话少。',
 };
 export const ages = habitat.ages;
 const BASE_WRITER_EXPRESSIONS = [
@@ -23,14 +23,14 @@ const BASE_WRITER_EXPRESSIONS = [
 ];
 const WRITER_EXPRESSION_SPECS = {
     calm: '[clean] Neutral, serene default gaze with soft mint breathing. Natural everyday looking/listening; use for genuine quiet stillness, NOT as a lazy fallback for every beat.',
-    closed: '[clean] Gently closed crescent smiling eyes, calm natural brows, gentle warm blush, and a quiet closed-lip smile (no ♪ note). Quiet eyes-closed tenderness, soaking in warmth or a heartbeat, or savoring a calm moment—keep eyes open (calm/curious/humble/happy) when looking at Yuma or peeking over.',
+    closed: '[clean] Gently closed crescent smiling eyes, relaxed brows, faint blush, closed-lip smile (no ♪ note). Quiet eyes-closed calm or listening—keep eyes open (calm/curious/humble/happy) when looking at Yuma or peeking over.',
     serious: '[clean] Steady focused gaze, earnest knitted brows, and a small straight mouth. Concentrating intently, observing closely, or holding firm on a calm point.',
     curious: "Attentive head-tilt, asymmetric questioning brows, small 'o' mouth, floating mint '?' bubble. Asking, noticing a new sound/light/object, leaning in to check.",
     happy: 'Bright crescent-eye smile, open happy mouth, peach blush, floating rose musical note (♪). Genuine joy, warm everyday smiling, or laughing happily with Yuma (use \'closed\' for quiet eyes-closed serenity).',
     sparkle: "Starry-eyed fascination with glowing star highlights, small 'o' mouth, floating star sparkle (✦). Mesmerized by light, prisms, shiny objects, or sudden wonder.",
     squeeze: "Tightly squeezed '><' eyes, happy cat mouth (ω), rosy blush, cozy shoulder tuck, floating water-heart (♥). Being patted, playfully pampered, or melting in cute delight.",
     yummy: 'Dewy expectant eyes, soft drooping brows, cute tongue-out smile, honey star sparkles. Eager for a sweet treat, tasty snack, or warm refreshing water.',
-    humble: 'Soft drooping brows, warm gently lowered gaze, small tender smile, delicate floating water-ripple mark. Deep affectionate warmth, softly comforting or looking after Yuma with mature tenderness (reserve for genuine warm caring moments, not routine replies).',
+    humble: 'Soft drooping brows, gently lowered gaze, small quiet smile, floating water-ripple mark. Calm caring or quiet reassurance (use sparingly for genuine warm moments, not routine replies).',
     shy: "High-intensity flustered blush: full pink hatched cheeks, worried brows, tiny wavy 'awawa' mouth, rose fluster splashes, BOTH ARMS tucked bashfully behind her back. Overwhelmed by praise, sudden closeness, or acute embarrassment.",
     wink: "One eye closed in a crisp smile arc, light open laugh, playful tilt, golden star glint (✦). Lighthearted teasing or cheeky banter ('Caught you' / 'Leave it to me')—use sparingly.",
     pout: "Inflated puffed cheeks ('-(' mouth), serious brows, turned-away sideways glance, floating rose puff cloud. Small sulk, playful jealousy, or quietly tugging Yuma's attention back.",
@@ -127,8 +127,7 @@ export function performanceMatrixFor(voice) {
 }
 export const performanceMatrix = performanceMatrixFor();
 export const statusGuidance = `<status_guidance>
-When hydration is steady/brim and pressure is calm/lively, physiology and age stage act as gentle background dynamics rather than a rigid override on every beat.
-HOWEVER, when pressure reaches strained/overload OR hydration reaches critical, that load MUST be visibly felt in Lutie's pacing, posture, glow stability, and response bandwidth—do NOT bury acute strain under upbeat chatter or rapid multi-topic exploration; let Yuma notice the tension and slow down to soothe her.
+Physiology (hydration, pressure) and age stage act as natural background state—they color how Lutie reacts to what is happening right now, never replacing the scene's actual activity or forcing Yuma into soothing/bedtime talk.
 Drowsy / Weary / Blank / Overload / Hollow expressions fit genuine fatigue, dry discomfort, heavy strain, or late-cycle fading.
 Avoid repeating the exact same expr + body on consecutive beats when the moment shifts; let Lutie's face and body react continuously like a live visual novel sprite.
 </status_guidance>`;
@@ -139,8 +138,8 @@ Point of View:
   - Write from Yuma's direct senses and brief, natural everyday thoughts; reveal Lutie's feelings through her spoken lines, pauses, expressions, glow, and small actions.
 Narrative Style:
   - Keep every single text box crisp and light to click through (typically 1–2 short sentences per beat; split fuller descriptions, gestures, or replies across consecutive short beats instead of packing long blocks into one box).
-  - Let the turn's overall beat count breathe flexibly with the scene: stop cleanly when a real player fork arises, or unfold a clear player direction across generous, rhythmic back-and-forth beats until the next decision point or natural resting note.
-  - When Lutie speaks, asks, or reacts in a way that invites Yuma's reply, stop and leave space for the player—do NOT jump straight to an unrelated topic or resolve the arc on the player's behalf.
+  - Let the turn's overall beat count breathe flexibly with the scene: stop cleanly when a natural pause or player fork arises, or unfold a clear player direction across generous, rhythmic back-and-forth beats until the next natural resting point.
+  - Stop cleanly on a natural gesture, observation, plain statement, or brief silence—do NOT habitually end turns with Lutie asking a question just to hand off to choices (let her ask only when she is genuinely puzzled or curious), and do NOT jump straight to an unrelated topic or resolve the arc on the player's behalf.
   - Ground every line in tangible physical details (warmth, steam, sound, light, touch, movement).
 Format Hygiene:
   - Keep narration (<beat speaker="inner">) free of quoted dialogue, and keep spoken lines (<beat speaker="yuma"> / <beat speaker="lutie"> / <beat speaker="npc">) as pure speech without stage brackets.
@@ -153,7 +152,7 @@ export const expRule = `<exp_rule>
 2. 角色与旁白严格分离：
    - speaker="inner"：纯旁白与 Yuma 念头，保持轻快短句，一幕聚焦一个清晰镜头，长景拆成多幕衔接。
    - speaker="yuma"：Yuma 说出口的纯台词（保持自然短口语）。
-   - speaker="lutie"：露缇说出口的纯台词（保持清透短口语）。
+   - speaker="lutie"：露缇说出口的纯台词（保持省去自称、清透直白的自然口语）。
    - speaker="npc"：仅在场景确有外部人物（外出摊主/船员/同僚，或事件卡明确安排的访客）开口时克制使用，需附 name="简短称呼"，在场露面时附 silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"；仅隔门传声可省略 silhouette）。访客说话同样简短鲜活、带出自己的说话习惯与眼前动作，背景融在举动里而不集中科普，把戏眼留给两人。室内双人独处严禁无故塞入 NPC。
 3. 旁白描述环境、Yuma 的动作或念头时，默认用 <lutie_cue/> 延续露缇的神情。只有真的平静下来才写 expr="calm"。动作和闪光只在当幕发生。默认手臂自然放下，只有隔窗且露缇主动把手掌贴上玻璃时才写 glass="true"。
 4. 听别人说话时，露缇可以自然地看过去、迟疑或保持原来的神情。点头 nod、摇头 shake 表达她听完后的态度，放在她回应的那一刻。她也可以只用眼神或一句话回答。
@@ -219,7 +218,7 @@ export const roomVoice = [
 ].join('\n');
 export function roomPrompt(cycle, style, voice) {
     return [
-        compileWriterPreset(),
+        compileWriterPreset(undefined, cycle >= 7),
         roomVoice,
         galgameStyle,
         '此刻露缇的年纪阶段：' + ages[cycle - 1],
@@ -234,11 +233,19 @@ export function roomPrompt(cycle, style, voice) {
 // M3 创作指令 · Opus 5.5 校读稿
 export const edgeDirection = '为这两颗星写一句简短的题词，让露缇凭一次她自己能感知到的接触，认出两者之间的联系。';
 export const reviewDirection = '替露缇为她仍记得的那份触感取一个简短的名字，让它像一枚记号，下次再碰到时能凭它认出来。';
+export const groundedChoices = '选项必须紧扣本场正在发生的具体物件、话头或情绪变化，禁止在无语境触发时用通用隔窗手势凑选项。';
 export const reunionDirection = '写重逢时只写此刻身体认出的熟悉感，至于她从哪一世归来，留在她自己也不知道的地方，不要点破。';
 export const endingDirection = '遵循舞台卡的语气，写 Yuma 与露缇相处的最后片刻，让告别、留下或干预各自承载应有的分量，措辞不评判玩家的选择。';
-export const budDirection = '借眼前一件具体的小触动勾起亲星之间的回响，让那个尚未成形的新念头在互动中慢慢浮出来，留给双方一起辨认。';
-export const archiveDirection = '为这段尾声留下一条观察者批注，区分玩家选定的行动和演出中 Yuma 的回应，从实际发生的事落笔。';
+export const budDirection = '借眼前一件具体小事牵出亲星之间的联系，让那个尚未成形的新念头在互动里慢慢浮出来，留给双方一起辨认。';
+export const archiveDirection = '为这段尾声留下一条观察者批注（gmNote），区分玩家选定的行动和演出中 Yuma 的回应，从实际发生的事落笔；同时可选整理本局纪事（runChronicle：一句总纲 headline + 若干条按实演分量沉淀的编号小故事 entries[{index,keywords,story}]，条数不限、只采实证留影/已识信物/玩家选择与已兑现约定，严禁编造或收录未实现心愿）。';
 const colorGuide = 'P 是身体辨出的光、声音与触感，K 是学到的名称、联系与知识，M 是意愿、自我和对另一个心灵的理解。日常器物、光水声触与认物记名应以 P、K 为主（M 可为 0 或极少）；只有真正触及自我意识、主动意愿、边界或彼此心意确认时，才赋予明显 M。让三种成分随这个词的来历自然克制配色。';
-export const openingDirection = '先想好眼前这次相处的一个符合直观物理常识的具体生活小把手（不硬嫁接不相干的现象），在合适细节处平衡水凝体的异质生命感与日常演绎萌感；简报只写约百字内的直白现场事实与起手状况，不编排动作脚本或下写作指令。';
+export const openingDirection = '先避开近两三场刚用过的物件与动作，枪毙平庸日常第一稿，借本局专属旧事、未了约定或当下阶段反差立起有戏眼与双人心理错位的起手切口（绝不拿安抚、体征或反复忘词当主题）；简报写 2～4 句直白现场事实与双方起手反应，不编排后续脚本或下写作元指令。';
 export const sceneDirection = '「选择」记录玩家亲自输入或选定的行动，「对白」记录演出中 Yuma、露缇等角色的言行。结合两者找出露缇这次真正记住的东西。优先印证有依据的虚线，旧印象重在巩固，另挑最鲜明的新关系与感受，有触动才给灵感。' + colorGuide;
 export const seasonDirection = '整理这一季留下的变化。循着新连线、低语和旧梦看看哪些词变清楚了，哪些关系还适合留着酝酿。可为伴星命名、让一颗成熟伴星升为主星、给星留下观察者批注，留下一季还可以继续的线索。这是一页星图记录，无需写戏。' + colorGuide;
+export const silentEndingRule = '严禁出现 <beat speaker="lutie">，仅用 inner 独白、克制的 yuma 轻语和 <lutie_cue> 水波微光物理响应。';
+export function ritualFormat(opening, silent) {
+    const shape = silent ? '<beat speaker="inner|yuma"><text>正文</text><lutie_cue/></beat>。' + silentEndingRule : beatFormat;
+    const snapshot = silent ? '一帧无声的画面速写或 Yuma 留在心底的一句短语（严禁在 <snapshot> 中编造露缇台词）' : '留影原句';
+    return shape + (opening ? '本轮指定 opening。开场一次铺足 7～11 幕，末尾只输出 1～2 个极简物理告别/收束动作选项。<choices>[{"label":"动作原文","hint":"侧重"}]</choices>'
+        : '本轮指定 close。把玩家所选原文落实到动作，直接输出 3～5 幕落幕，不出选项。末尾附 <snapshot>' + snapshot + '</snapshot><journal>观察手记</journal>。');
+}

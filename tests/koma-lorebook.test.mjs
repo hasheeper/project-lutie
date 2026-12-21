@@ -7,7 +7,9 @@ import {extension as app} from '../dist-koma/lutie.koma-app/server/index.mjs'
 import {writerAssembly} from '../src/koma-app/text-pipeline.ts'
 import {ROOM_NAMES} from '../src/game/state.ts'
 import * as E from '../src/game/engine-v3.ts'
-import {ages} from '../src/llm/prompts.ts'
+import {addSatellite} from '../src/game/concept-graph.ts'
+import {writerText} from '../src/llm/perception.ts'
+import {ages,groundedChoices} from '../src/llm/prompts.ts'
 import {lutieState,readMemory} from '../src/llm/state-vfs.ts'
 import {projectState} from '@koma/protocol/state-vfs'
 import {compileRoomSceneContext} from '../src/llm/context.ts'
@@ -121,6 +123,12 @@ test('pending links settle in place and expired or superseded hooks stay in LOD 
   }
 })
 
+const testWritersRoom = {
+  rejectedDraft: '平庸初稿：隔窗发呆。无戏，毙掉。',
+  privateHook: '用眼前光线变化带出具体互动反差。',
+  twoSides: '露缇顺着光斑试探；Yuma 停手观察她的反应。',
+}
+
 test('Lens applies only to masked facts and never drops the loss boundary, including in late cycles',()=>{
   for(const cycle of [7,8]) {
     const state=structuredClone(initial()),run=state.game.run
@@ -129,7 +137,7 @@ test('Lens applies only to masked facts and never drops the loss boundary, inclu
     run.web.nodes.bell={...run.web.nodes.water,id:'bell',alive:false,name:'银铃'}
     run.items=[{id:'cup',name:'焦糖布丁',kind:'taste',templateId:'caramel-cup',room:'dining'}]
     const recent=[{episodeId:'old',digest:'一场旧事',quote:'银铃旁的焦糖布丁。'}]
-    const call={mode:'opening',decision:'opening',presetId:'opening',brief:{focus:'光',relatedStars:['光'],tone:'轻声',direction:'看杯子'}}
+    const call={mode:'opening',decision:'opening',presetId:'opening',brief:{writersRoom:testWritersRoom,focus:'光',relatedStars:['光'],tone:'轻声',direction:'看杯子'}}
     const project=lens=>app.agent.projectWriter({...state,zone:{...state.zone,lens}},opening,call,books,recent)
     const target={target:'episode',id:'old'}
     const focus=project([{...target,mode:'emphasize',hint:'再看银铃与焦糖布丁'}])
@@ -151,6 +159,58 @@ test('Lens applies only to masked facts and never drops the loss boundary, inclu
   }
 })
 
+test('the actual Writer frame budgets old losses and impressions across the foreground and books',()=>{
+  const s=initial(), run=s.game.run
+  run.cycle=7
+  run.slice=34
+  for (const id of ['water','glass','light','touch']) {
+    for (let i=0;i<9;i++) {
+      run.web=addSatellite(run.web,id,{name:'微澜'+id+i,points:{p:12,k:0,m:0}},'event')
+    }
+  }
+  const focus=Object.values(run.web.satellites).find(s=>s.name==='微澜glass0')
+  s.zone.lens=[{target:'path',id:'/graph/satellites/'+focus.id,mode:'emphasize'}]
+  const ids=[]
+  for (let i=0;i<30;i++) {
+    const id='lost-'+i
+    run.web.satellites[id]={...focus,id,status:'lost',name:'雾滴'+String(i).padStart(2,'0')}
+    ids.push(id)
+  }
+  run.web.nodes.bell={...run.web.nodes.glass,id:'bell',alive:false,name:'银铃'}
+  run.lastDecay={slice:33,extinguishedNodeIds:[],extinguishedSatelliteIds:ids}
+  const brief={writersRoom:testWritersRoom,focus:'水',relatedStars:['光','触碰','玻璃'],direction:'看水纹',tone:'轻声'}
+  const assembly=writer(s,opening,{presetId:'opening',mode:'opening',decision:'opening',brief})
+  const sent=compileWriterPreset(assembly).messages.map(m=>m.content).join('\n')
+  const lost=get(assembly,'memory','lost').content
+  assert.ok(lost.includes('银铃') && !lost.includes('雾滴29'))
+  assert.equal(lost.match(/雾滴\d+/g).length,17)
+  assert.doesNotMatch(writerText(run,'雾滴29'),/雾滴29/)
+  const seen=sent.match(/微澜[a-z]+\d/g)
+  assert.ok(seen.includes(focus.name))
+  assert.equal(seen.length,15)
+  assert.equal(new Set(seen).size,seen.length)
+  for(const id of ['water','glass','light','touch']) assert.ok(seen.filter(w=>w.includes(id)).length<=5)
+  assert.equal(readMemory(run,{},'gm').common.已经想不起的词.length,31)
+})
+
+test('glass repetition stays in the last user frame and yields to the player',()=>{
+  const {run}=E.commitAction(E.startNewRun(),{kind:'room',room:'pool'})
+  run.snapshots=[1,2].map(slice=>({slice,id:'m'+slice,room:'pool',quote:'她敲了两下玻璃。'}))
+  const assemble=(mode,input)=>writerAssembly(mode,run,compileRoomSceneContext(run),[],input,undefined,books)
+  for(const mode of ['opening','continue']) {
+    const plan=assemble(mode,'听一听')
+    assert.ok(plan.format.includes(groundedChoices))
+    const messages=compileWriterPreset(plan).messages
+    assert.equal(messages.at(-1).role,'user')
+    assert.match(messages.at(-1).content,/刚用过敲玻璃/)
+    assert.ok(!messages.slice(0,-1).some(m=>m.content.includes('刚用过敲玻璃')))
+  }
+  const text=plan=>compileWriterPreset(plan).messages.map(m=>m.content).join('\n')
+  assert.doesNotMatch(text(assemble('continue','再敲一下玻璃')),/刚用过敲玻璃/)
+  run.turn.target='living'
+  assert.doesNotMatch(text(assemble('opening','听一听')),/刚用过敲玻璃/)
+})
+
 test('the full directory survives six-node scene framing and uses the same qualitative grades on both sides',()=>{
   const state=structuredClone(initial()), run=state.game.run
   const nodes=run.web.nodes
@@ -169,7 +229,7 @@ test('the full directory survives six-node scene framing and uses the same quali
 
 test('installed work sends complete current-room facts once and omits empty memories and objects',()=>{
   const s=initial(),run=s.game.run
-  const assembly=writer(s,opening,{presetId:'opening',mode:'opening',decision:'opening',brief:{focus:'光',relatedStars:['光'],direction:'轻叩两下',tone:'轻声'}})
+  const assembly=writer(s,opening,{presetId:'opening',mode:'opening',decision:'opening',brief:{writersRoom:testWritersRoom,focus:'光',relatedStars:['光'],direction:'轻叩两下',tone:'轻声'}})
   assert.deepEqual(assembly.loreBooks.map(b=>b.bookId),['habitat','norrens','nova','memory'])
   assert.deepEqual(assembly.loreBooks.map(b=>b.scope),['primary','auxiliary','auxiliary','auxiliary'])
   const {entries,messages}=compileWriterPreset(assembly)
@@ -205,7 +265,7 @@ test('items expose sensory evidence until recognized and lost words only enter t
   const item={id:'cup-1',kind:'taste',templateId:'caramel-cup',name:'焦糖布丁',tags:[],room:'dining',at:[0,0,0]}
   const run={...base,items:[item],turn:{...base.turn,presentedItemId:item.id}}
   const objects=get(room(run),'norrens','objects')
-  assert.ok(objects.active);assert.match(objects.content,/递到面前.*琥珀色/)
+  assert.ok(objects.active);assert.match(objects.content,/递到面前.*琥珀晕/)
   assert.doesNotMatch(objects.content,/布丁|cup-1|caramel-cup/)
   const known={...run,recognitions:[{templateId:item.templateId,itemId:item.id,memoryId:'m',floorId:'f'}]}
   assert.match(get(room(known),'norrens','objects').content,/焦糖布丁/)
@@ -224,13 +284,13 @@ test('only declared GM entries can be lit, once per zone and before the same Wri
   const next=app.apply(state,m.action,m.payload,undefined,m.prepared).state
   assert.equal(tool.execute(next,ref,opening,books).mutation,undefined)
   assert.deepEqual(app.state.parse(next).zone.activeLore,[{...ref,turn:1}])
-  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{focus:'光',relatedStars:['光'],direction:'谈谈海路',tone:'轻声'}}
+  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{writersRoom:testWritersRoom,focus:'光',relatedStars:['光'],direction:'谈谈海路',tone:'轻声'}}
   assert.ok(!get(writer(state,opening,args),'norrens','mist-sea').active)
   assert.ok(get(writer(next,opening,args),'norrens','mist-sea').active)
 })
 
 test('each room has one physical habitat note, one age note and the matching camera and channel mask',()=>{
-  const brief={focus:'光',relatedStars:['光'],direction:'看光',tone:'轻声'}
+  const brief={writersRoom:testWritersRoom,focus:'光',relatedStars:['光'],direction:'看光',tone:'轻声'}
   const call={presetId:'opening',mode:'opening',decision:'opening',brief}
   const raw='<beat speaker="lutie" glass="true">光。</beat><choices>[{"label":"伸手","hint":"触碰"}]</choices>'
   for(const [key,name] of Object.entries(ROOM_NAMES)) {
@@ -282,7 +342,7 @@ test('active event cards auto-light declared lore entries and surface Writer-vis
       },
     },
   }
-  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{focus:'光',relatedStars:['光'],direction:'听远处的低鸣',tone:'轻声'}}
+  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{writersRoom:testWritersRoom,focus:'光',relatedStars:['光'],direction:'听远处的低鸣',tone:'轻声'}}
   const assembly=writer(state,opening,args)
   assert.equal(get(assembly,'norrens','mist-sea').active,true)
   const premise=assembly.slots.character_and_scene.find(item=>item.id==='event-premise')
@@ -295,7 +355,7 @@ test('active event cards auto-light declared lore entries and surface Writer-vis
 
 test('nova macro-world book stays dormant by default and activates selectively via GM tool',()=>{
   const state=initial(), tool=app.agent.tools.activate_lore_entry
-  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{focus:'水',relatedStars:['水'],direction:'聊起港口访客',tone:'轻声'}}
+  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{writersRoom:testWritersRoom,focus:'水',relatedStars:['水'],direction:'聊起港口访客',tone:'轻声'}}
   const baseline=writer(state,opening,args)
   const nova=baseline.loreBooks.find(b=>b.bookId==='nova')
   assert.ok(nova && nova.entries.length >= 8)
@@ -311,7 +371,7 @@ test('nova macro-world book stays dormant by default and activates selectively v
 
 test('habitat/early-years stays dormant by default and auto-lights for cohabitation event cards',()=>{
   const base=initial()
-  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{focus:'触碰',relatedStars:['触碰'],direction:'在门框边量身高',tone:'轻快'}}
+  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{writersRoom:testWritersRoom,focus:'触碰',relatedStars:['触碰'],direction:'在门框边量身高',tone:'轻快'}}
   const baseline=writer(base,opening,args)
   assert.equal(get(baseline,'habitat','early-years').active,false)
 
@@ -337,7 +397,7 @@ test('habitat/early-years stays dormant by default and auto-lights for cohabitat
 
 test('habitat/diet-taste and norrens/faye-sweets stay dormant by default and auto-light on dining routine events',()=>{
   const base=initial()
-  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{focus:'水',relatedStars:['水'],direction:'一起吃晚餐',tone:'轻声'}}
+  const args={presetId:'opening',mode:'opening',decision:'opening',brief:{writersRoom:testWritersRoom,focus:'水',relatedStars:['水'],direction:'一起吃晚餐',tone:'轻声'}}
   const baseline=writer(base,opening,args)
   assert.equal(get(baseline,'habitat','diet-taste').active,false)
   assert.equal(get(baseline,'norrens','faye-sweets').active,false)

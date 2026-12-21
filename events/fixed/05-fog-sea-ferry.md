@@ -1,6 +1,7 @@
 ---
 id: fixed-fog-sea-ferry
 kind: fixed
+scope: run
 title: 雾海彼岸的列车低鸣
 rooms: [living, bedroom]
 cycleRange: [3, 6]

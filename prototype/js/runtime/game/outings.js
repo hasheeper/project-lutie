@@ -9,10 +9,6 @@ export const SENSE_GLYPHS = { touch: '◆', light: '○', taste: '△', sound: '
 export const CARRY_MIN = 60;
 export const SOLO_PER_YEAR = 2;
 export const DISTANT_WORD = { street: 'crowd', shoal: 'sea', institute: 'sky' };
-export function carrierUnlocked(state) {
-    return state.cycle >= 3 && state.cycle < 7 && state.firstSolo === 'completed' &&
-        !!state.recognitions?.some(entry => state.items?.some(item => item.mode && item.id === entry.itemId));
-}
 export function checkOuting(s, mode) {
     const current = 'runIndex' in s;
     const yearOf = current ? cycleOfV3 : cycleOf;
@@ -23,11 +19,8 @@ export function checkOuting(s, mode) {
         reason = '本季行动已选';
     else if (!current && s.vitals.hydCap < 100)
         reason = '体力上限收缩，舱门已封';
-    else if (current && mode === 'carry' && s.cycle >= 7)
-        reason = '退潮期只宜独行采买';
-    else if (current && mode === 'carry' && !carrierUnlocked(s)) {
-        reason = '便携黄铜水箱需进入第 3 年、完成初次独行重逢并在房内认出一件外带信物';
-    }
+    else if (current && mode === 'carry')
+        reason = '当前仅支持独行采买';
     else if (mode === 'solo') {
         const band = pressBand(s.vitals);
         const soloSlices = new Set();
@@ -74,7 +67,7 @@ export function outingForecast(s, dest, mode) {
     return { hyd: hydAt - s.vitals.hyd, press: pressAt - s.vitals.press, hydAt, pressAt };
 }
 const stock = (templateId, name, kind, room, hostId, target, ...tags) => ({ templateId, name, kind, room, hostId, target, tags: [target, ...tags] });
-const STOCK = {
+const legacyStock = {
     street: {
         solo: [
             stock('caramel-cup', '法叶街的焦糖布丁', 'taste', 'dining', 'water', 'pudding'),
@@ -132,14 +125,58 @@ const itemAliases = {
     'tide-mirror': ['水镜'], 'ether-sand': ['以太砂'], 'ocean-shell': ['深湾螺'], 'mimic-sample': ['拟态样片'],
     'clock-key': ['黄铜钥匙'], 'sample-slide': ['样本玻片'], 'twin-sample': ['双生样本'], 'field-scope': ['观天镜片'],
 };
-const templates = new Map(Object.values(STOCK).flatMap(modes => [...modes.solo, ...modes.carry]).map(t => [t.templateId, t]));
-export function itemTemplate(id) {
-    const template = id && templates.get(id);
-    return template ? { ...template, sensory: sensory[template.templateId], aliases: itemAliases[template.templateId] ?? [] } : undefined;
+function keepsake(templateId, name, kind, room, hostId, target, aliases, note, lutieSense) {
+    return { ...stock(templateId, name, kind, room, hostId, target), aliases, note, lutieSense };
+}
+// Fixed catalogue and both voices from the approved content inventory §1.6.
+export const soloStock = {
+    street: [
+        keepsake('caramel-cup', '法叶街的焦糖布丁', 'taste', 'dining', 'water', 'pudding', ['焦糖布丁'], '牛皮纸袋里揣回来的小瓷杯，还留着一点炉温。还没碰上去，琥珀色的面就先晃起来了。', '未入口就浮着暖香，融进去时，胸口的蓝绿微光会跟着泛开一小团琥珀晕。'),
+        keepsake('silver-spoon', '亮面长柄银茶勺', 'touch', 'dining', 'touch', 'spoon', ['银勺', '小勺', '银茶勺', '长柄银茶勺'], '擦得发亮的长柄银茶勺，刚碰上去冰凉凉的。凑近勺窝一瞧，映出的脸会整个倒过来。', '刚碰着冰凉，捂一会儿就沾暖；勺窝里藏着一个倒过来的发光小影子。'),
+        keepsake('lamp-prism', '橱窗的切面小棱镜', 'light', 'living', 'light', 'prism', ['切面小棱镜', '小棱镜', '七色小棱镜', '棱镜'], '不过拇指大小的透明切面玻璃，平日看着毫不起眼。迎着窗光轻轻一转，墙角就会游出彩虹来。', '静着几乎看不见；一转起来，墙上便游出一团团带着冷暖的小光晕。'),
+        keepsake('picture-leaf', '街边画家的折页绘本', 'touch', 'living', 'name', 'book', ['折页绘本', '绘本'], '巴掌大的水彩折页本，边角有点被海风吹翘了。一页页拉展开，全是没亲眼见过的大雪与远方。', '指尖贴上去微涩吸水，一页页展开，尽是大片没见过的白与蓝。'),
+        keepsake('music-box', '木壳发条八音盒', 'sound', 'office', 'pulse', 'clock', ['发条八音盒', '八音盒'], '旧货摊里淘来的巴掌大木壳八音盒，上紧发条能转半分钟，尾音总拖得慢悠悠的。', '贴在桌沿时，一阵细细酥酥的震动顺着指尖钻进来，一拍接一拍，最后慢慢停住。'),
+        keepsake('moisture-blanket', '细织保水小薄毯', 'touch', 'bedroom', 'touch', 'warmth', ['保水小薄毯', '小薄毯', '薄毯'], '街角布铺挑回来的细密小薄毯，摸着凉滑柔软，沾点水气也不会沉甸甸地往下坠。', '贴在膜面上居然不吸水，裹严实了，床边的干空气就钻不进来了。'),
+    ],
+    shoal: [
+        keepsake('ocean-shell', '留着潮声的深湾螺', 'sound', 'pool', 'water', 'shell', ['深湾螺', '海螺'], '退潮时在礁石缝里捡到的旋纹海螺。把开口贴近耳边，好像真把一小截远海留在了里面。', '贴近伞缘时，壳里传来很远很慢的低沉震动，像收不回去的潮拍。'),
+        keepsake('ether-sand', '封着海水的潮光星砂瓶', 'ether', 'support', 'water', 'salt', ['星砂瓶', '潮光星砂瓶'], '软木塞小玻璃瓶里封着一小汪外海海水和细碎星砂，轻轻一摇，冷青微光便慢悠悠飘散开。', '一靠近，体内的光就忍不住跟着明灭；沾一滴瓶里的水，沉甸甸带着熟人似的远海气。'),
+        keepsake('glass-float', '套着旧麻绳的玻璃浮球', 'touch', 'pool', 'water', 'float', ['玻璃浮球', '浮球'], '礁石边捡到的淡绿玻璃浮球，外面还套着一圈被海盐泡发白的旧麻绳，摇起来里头空荡荡的。', '按进水底一松手，它就急匆匆顶回水面晃个不停，像团怎么也不肯沉下去的透明泡泡。'),
+        keepsake('drift-bottle', '封着蜡塞的雾海漂流瓶', 'touch', 'office', 'light', 'sea', ['雾海漂流瓶', '漂流瓶'], '搁在湿沙上的厚底漂流瓶，木塞还封着半截暗红旧蜡，隔着发雾的瓶壁能看见一小卷晕开墨痕的纸。', '瓶身被海浪磨得毛茸茸的，抱在怀里凉沉沉，像替谁攥着没说完的远方话。'),
+        keepsake('nacre-shell', '泛着冷光的天然母贝壳', 'light', 'wetdeck', 'glass', 'mirror', ['母贝壳', '天然母贝壳'], '礁石缝里撬出来的厚实母贝壳，外皮灰扑扑不起眼，翻过来内壁却流着一层青蓝冷光。', '壳里泛着的光色竟跟自己的发梢很像；盛一汪清水进去，便能映出晃晃悠悠的影子。'),
+    ],
+    institute: [
+        keepsake('field-scope', '前辈退役的单筒望远镜', 'light', 'living', 'light', 'sky', ['单筒望远镜', '望远镜'], '研究所屋顶退下来的旧黄铜单筒望远镜，镜筒磨得发亮，抽开时带着轻微的阻尼声。', '凑近镜口那一刻，雾海远处一直糊成光斑的灯火，忽然长出了清晰的边。'),
+        keepsake('storm-glass', '会随晴雨落雪的气象风暴瓶', 'ether', 'office', 'water', 'wind', ['气象风暴瓶', '风暴瓶'], '前辈桌角转赠的旧气象风暴瓶，天晴时里头澄澈如水，海面一旦起风降温便会悄然落雪。', '透明瓶子里无声浮起一片片羽状白影，慢悠悠往下沉，像把外头的海风困进了水里。'),
+        keepsake('sound-box', '采集海岸声响的便携旧录声匣', 'sound', 'office', 'pulse', 'echo', ['旧录声匣', '录声匣'], '前辈跑海岸采声时退下来的袖珍黄铜录声匣，拨开铜扣，里头还留着一段低沉的远海雾笛。', '把掌心贴在微震的木壳上，那些早已散进海风里的低响，居然还安安静静留在盒子里。'),
+        keepsake('thermo-card', '随体温变色的以太热敏卡', 'touch', 'support', 'kin', 'mimic', ['以太热敏卡', '热敏卡'], '研究所测温用的旧热敏显色卡，平日漆黑一片，温热手掌贴上去就会晕开一团流转的蓝金光印。', 'Yuma 一按就亮成一片，可自己凉凉的掌心贴上去，只肯慢吞吞浮出一圈极淡的青边。'),
+        keepsake('herbarium-press', '压着山花与海藻的旧标本夹', 'touch', 'living', 'name', 'years', ['标本夹', '旧标本夹'], '用麻绳系着的旧腊纸标本夹，翻开来，几枚多年前的山花与细海藻依然平平整整留着淡色。', '干透的叶脉脆得像一碰就会碎，却安安静静留住了离开水之前当年的样子。'),
+        keepsake('magnifying-glass', '黄铜圆柄放大镜', 'light', 'office', 'light', 'glint', ['圆柄放大镜', '放大镜'], '旧木抽屉里翻出来的黄铜柄放大镜，镜片厚实澄亮，凑近纸页，细小的笔触与纹理便一下铺展开。', '平时糊成细线的小字忽然清清楚楚浮了出来；对着灯一晃，桌面还会聚出一颗滚烫似的小亮斑。'),
+    ],
+};
+const templates = new Map(Object.values(soloStock).flat().map(t => [t.templateId, t]));
+const retired = new Map(Object.values(legacyStock).flatMap(modes => [...modes.solo, ...modes.carry]).map(t => [t.templateId, t]));
+// Same IDs on the original sand sample and field lens refer to different stars.
+export function itemTemplate(ref) {
+    const id = typeof ref === 'string' ? ref : ref?.templateId;
+    if (!id)
+        return;
+    const current = templates.get(id);
+    const old = retired.get(id);
+    if (current && (typeof ref === 'string' || ref?.templateVersion === 2 || !old || current.target === old.target)) {
+        return { ...current, sensory: current.lutieSense };
+    }
+    if (old)
+        return { ...old, note: '', lutieSense: sensory[id], sensory: sensory[id], aliases: itemAliases[id] ?? [] };
+}
+export function itemTarget(item) {
+    return itemTemplate(item)?.target ?? item.linkedNodeId;
 }
 const extraDestinations = {
-    wetdeck: ['shell-chime', 'ocean-shell', 'tide-mirror'],
-    bedroom: ['lamp-prism', 'picture-leaf', 'field-scope'],
+    wetdeck: ['shell-chime', 'ocean-shell', 'tide-mirror', 'glass-float', 'ether-sand', 'sound-box'],
+    pool: ['ether-sand', 'sound-box'],
+    bedroom: ['lamp-prism', 'picture-leaf', 'field-scope', 'herbarium-press'],
+    living: ['drift-bottle', 'storm-glass', 'magnifying-glass'],
 };
 export function canCarryItem(item, room) {
     if (!item || typeof room !== 'string')
@@ -186,16 +223,17 @@ export function placement(room, index) {
 }
 export function hasUncollectedOutingItem(dest, mode, heldItems) {
     const held = new Set(heldItems.map((item) => item.templateId));
-    return STOCK[dest][mode].some((entry) => !held.has(entry.templateId));
+    return (mode === 'solo' ? soloStock[dest] : legacyStock[dest][mode]).some((entry) => !held.has(entry.templateId));
 }
 export function drawOutingItem(dest, mode, ctx) {
-    const pool = STOCK[dest][mode];
+    const pool = mode === 'solo' ? soloStock[dest] : legacyStock[dest][mode];
     const count = (key) => ctx.heldItems.filter((i) => i.templateId === key).length;
     const template = pool.reduce((a, b) => (count(a.templateId) <= count(b.templateId) ? a : b));
     const { templateId, name, kind, room, tags } = template;
     const id = dest + '-' + mode + '-' + ctx.slice + '-' + (ctx.heldItems.length + 1);
     return {
         id,
+        ...(mode === 'solo' && { source: 'outing', templateVersion: 2 }),
         templateId,
         name,
         kind,
@@ -208,7 +246,7 @@ export function drawOutingItem(dest, mode, ctx) {
     };
 }
 export function itemSeed(item) {
-    const template = item.dest && item.mode && STOCK[item.dest][item.mode].find((t) => t.templateId === item.templateId);
+    const template = itemTemplate(item);
     return template ? { hostId: template.hostId, nodeId: template.target } : null;
 }
 export function catalystFor(s, room, id) {

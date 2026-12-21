@@ -10,6 +10,11 @@ const opening = {
     mode: 'opening',
     decision: 'opening',
     brief: {
+      writersRoom: {
+        rejectedDraft: '平庸初稿：隔窗静看反光发呆。太淡无互动抓手，毙掉。',
+        privateHook: '用掌心带动窗外反光移动，让露缇主动追光试探。',
+        twoSides: '露缇好奇亮点为何跟着手走；Yuma 顺势偏转手腕看她反应。',
+      },
       focus: '光',
       relatedStars: ['光', '水'],
       direction: '从手边的反光开始。',

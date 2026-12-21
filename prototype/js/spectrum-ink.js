@@ -39,7 +39,10 @@ export function spectrumInk(source) {
     tone(id, settled = false) {
       return spectrumColour(current(id, settled));
     },
-    caption(id) {return source.get().readings.get(id)?.texture.label;},
+    caption(id) {
+      const star=source.get().readings.get(id);
+      return star?.frozenSlice ? '已霜封' : star?.texture.label;
+    },
     orbit(ctx,id,x,y,r,alpha,settled = false) {
       const s=current(id, settled); if (!s) return;
       const arcs=axes.filter(k => s[k] > 0), full=s.empty <= 1e-6;

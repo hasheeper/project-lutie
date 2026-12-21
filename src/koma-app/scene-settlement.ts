@@ -43,8 +43,19 @@ export const sceneProposal = z.strictObject({
   title: nonempty,
   overview: nonempty.optional(),
   focusStar: nonempty.optional(),
+  newItem: z.strictObject({
+    name:nonempty, kind:z.enum(['touch','light','taste','sound','ether']), room:z.string().optional(),
+    sensory:z.string().describe('15～30 字可直接感知的质地'), originLabel:z.string().describe('一句短来历'),
+    linkedStar:nonempty.describe('本场实际触及的关联活星 ID 或名称'),
+    iconHint:z.unknown().optional().describe('2～4 字的实物原型词，如海螺、纸船、玻璃瓶'),
+    evidenceTurn:z.int(),
+  }).optional().describe('仅收当面赠予、共同手作留念、特殊契机明确收藏。按 1 起算的 evidenceTurn 核对同一件物品与留下它的动作。'),
+  insightCompanions: z.array(concept.extend({ evidenceTurn:z.int().positive() }).strict()).max(2).optional()
+    .describe('仅星蕾顿悟或心智果实成熟场次，依据本场真实对白与触感，为新诞生的主星补挂 1～2 颗关联伴星。短词取自该轮原话或实选，玩家决定计入下一轮。'),
   pressureDelta: z.number().optional().describe('整场一次，常规陪伴 −4～−10，刺激 +4～+12；紧绷/过载入场且明显安抚缓和时可达 −12～−18 / −22'),
   hydDelta: z.number().optional().describe('仅限实际补水或失水，±10 以内'),
+  knotDecision:z.strictObject({choice:z.enum(['keep','release']),turn:z.number().int().min(2),quote:z.string().min(1)})
+    .optional().describe('直面心结时，仅按玩家明确自由输入原句佐证。挽留 keep，释怀 release，含糊时省略。'),
   resolveLoadIds: z.array(nonempty).optional().describe('只填本场确有安抚实证的未消化心事 ID'),
   flagAcuteLoad: z.strictObject({eventId:nonempty, evidenceTurn:z.int().positive(), unsettled:z.literal(true)})
     .optional().describe('仅限获准的突发惊吓仍未安抚，现有卡均未授权，省略'),
@@ -78,7 +89,7 @@ export function guardSceneDelivery(run: RunV3, raw: unknown) {
   const decisions = turn.decisions ?? []
   const turns = decisions.length+1
   proposal.episodes = partitionEpisodes(proposal.episodes,turns)
-  const {settlement, auditLog} = guardSceneSettlement(run,proposal)
+  const auditLog: string[] = []
   const context = sceneGuardContext(run,proposal.episodes.length)
   const episodes: SceneEpisode[] = []
   for (const part of proposal.episodes) {
@@ -112,6 +123,9 @@ export function guardSceneDelivery(run: RunV3, raw: unknown) {
     })
     if (part.highlight) part.highlight = quote
   }
-  const accepted: SceneSettlement = {...settlement,episodes}
+  // The last receipt shares the scene-wide quota with all accepted episodes.
+  const checked = guardSceneSettlement(run,proposal,{...context, episode:false, multiPart:false})
+  auditLog.push(...checked.auditLog)
+  const accepted: SceneSettlement = {...checked.settlement,episodes}
   return {settlement:accepted,auditLog,recap:recap.parse(proposal)}
 }

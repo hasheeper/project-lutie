@@ -30,6 +30,7 @@ export interface Vitals {
   hydCap: number;
   press: number;
   pressCap: number;
+  knotFloat?: number;
   basePress: number;
   zeroHydTriggered: boolean;
   overloadTriggered: boolean;
@@ -88,6 +89,14 @@ export interface WebState {
   mindLimit: number;
 }
 export interface PlacedItem {
+  source?: 'outing' | 'scene';
+  templateVersion?: 2;
+  sensory?: string;
+  originLabel?: string;
+  linkedNodeId?: string;
+  iconHint?: string;
+  memoryId?: string;
+  evidenceTurn?: number;
   templateId?: string;
   dest?: Destination;
   mode?: OutingMode;
@@ -624,7 +633,7 @@ export function contextFor(s: RunState, focusId?: string): SliceContext {
   const links = s.web.links.filter((e) => !e.broken && nodes.includes(e.from) && nodes.includes(e.to));
   return {
     actionTarget,
-    caseRecalled: s.caseRecalled,
+    legacyLookback: true, caseRecalled: s.caseRecalled,
     outing: s.turn?.outing ?? null,
     catalyst: actionTarget === 'outing' ? null : catalystFor(s, actionTarget, s.turn?.itemId),
     slice: s.slice,

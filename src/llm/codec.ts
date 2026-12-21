@@ -1,4 +1,5 @@
 import type { RegexRule } from '../browser/preferences.ts';
+import { validateChronicleProposal } from '../game/chronicle.ts';
 import { BODY_CUES, EXPRESSIONS, GUEST_SILHOUETTE_STATES, isSceneExitChoice, MAX_SCENE_CHOICES, THINK_MODES, type Beat } from '../game/providers.ts';
 import { nodeWord, validName } from '../game/concept-graph.ts';
 import type { WhisperReply } from '../game/whisper.ts';
@@ -160,17 +161,31 @@ export function parseSceneBrief(text: string) {
     : focus ? [focus] : [];
   if (!focus || !direction || !tone || !relatedStars.length)
     throw new SyntaxError('起手单缺少焦点、关联星、方向或基调');
-  return { focus, relatedStars, direction, tone };
+  return { focus, relatedStars, direction, tone, ...(typeof brief.wildStyle==='string' && /^[ABCD]$/.test(brief.wildStyle) && {wildStyle:brief.wildStyle}) };
 }
-export const parseSceneSettle = (text: string) => objectJson(extractXmlBlock(text, 'scene_settle'));
+export function parseSceneSettle(text: string) {
+  const result = objectJson(extractXmlBlock(text, 'scene_settle'));
+  const item = result.newItem;
+  if (item === undefined) return result;
+  const fields = ['name','kind','sensory','originLabel','linkedStar'];
+  const allowed = [...fields,'room','evidenceTurn','iconHint'];
+  if (!isObject(item) || Object.keys(item).some(key => !allowed.includes(key)) ||
+      fields.some(key => typeof item[key] !== 'string') || !Number.isSafeInteger(item.evidenceTurn) ||
+      (item.room !== undefined && typeof item.room !== 'string') ||
+      !['touch','light','taste','sound','ether'].includes(String(item.kind))) {
+    throw new SyntaxError('newItem 需按信物提案格式提交单件物品');
+  }
+  return result;
+}
 export function parseEndingArchiveNote(text: string) {
-  const { gmNote } = parseSceneSettle(text);
+  const { gmNote, runChronicle } = parseSceneSettle(text);
   if (typeof gmNote !== 'string' || !gmNote.trim()) throw new SyntaxError('缺少归档批注');
-  return { gmNote: gmNote.trim() };
+  const validated = runChronicle !== undefined ? validateChronicleProposal(runChronicle) : undefined;
+  return { gmNote: gmNote.trim(), ...(validated && { runChronicle: validated }) };
 }
 export const parseSeasonSettlement = (text: string) => objectJson(extractXmlBlock(text, 'season_settlement'));
 
-export function parseWriterTurn(text: string, opening = false, hosted = false, allowGlass = true) {
+export function parseWriterTurn(text: string, opening = false, hosted = false, allowGlass = true, allowLutieSpeech = true, ritual = false) {
   const source = text
     .replace(/<planning\b[^>]*>[\s\S]*?<\/planning\s*>/gi, '')
     .replace(/<scene_plan\b[^>]*>[\s\S]*?<\/scene_plan\s*>/gi, '');
@@ -194,19 +209,22 @@ export function parseWriterTurn(text: string, opening = false, hosted = false, a
     if (!allowGlass) attrs.glass = 'false';
     return normalizeBeat(attrs, lineText);
   });
+  if (!allowLutieSpeech && beats.some(b=>b.speaker==='lutie')) throw new SyntaxError('当前终局体裁露缇已无言语，禁止输出 speaker="lutie"');
   if (extractXmlBlocks(source, 'choices').length) {
+    if (ritual && !opening) throw new SyntaxError('收束动作已选，必须直接落幕');
     if (extractXmlBlocks(source, 'snapshot').length || extractXmlBlocks(source, 'journal').length) throw new SyntaxError('续演与收尾同时出现');
     const data = parseLooseJson(extractXmlBlock(source, 'choices'));
     if (!Array.isArray(data) || !data.length) throw new SyntaxError('缺少可选回应');
     const choices = [];
     for (const c of data) {
-      if (hosted && c?.intent === 'close') continue;
+      if (!ritual && hosted && c?.intent === 'close') continue;
       if (!isObject(c) || typeof c.label !== 'string' || !c.label.trim() || typeof c.hint !== 'string') throw new SyntaxError('选项缺少正文或提示');
       const tendency = member(['gentle','guide','bold'] as const, c.tendency);
       const think = member(THINK_MODES, c.think);
       const choice = {label:c.label.trim(), hint:c.hint, ...(tendency && {tendency}), ...(think && {think}), ...(c.intent==='close' && {intent:'close' as const})};
-      if (hosted && isSceneExitChoice(choice)) continue;
+      if (!ritual && hosted && isSceneExitChoice(choice)) continue;
       choices.push(choice);
+      if (ritual && choices.length===2) break;
       if (hosted && choices.length === MAX_SCENE_CHOICES) break;
     }
     if (!choices.length) throw new SyntaxError('缺少推进当前互动的选项');
@@ -214,5 +232,7 @@ export function parseWriterTurn(text: string, opening = false, hosted = false, a
     return {kind:'continue' as const, beats:[...beats.slice(0,-1), {...beats.at(-1)!, choices}], ...(suggestClose && {suggestClose})};
   }
   if (opening) throw new SyntaxError('开场缺少选项');
-  return {kind:'close' as const, beats, settlement:null, snapshotQuote:extractXmlBlock(source,'snapshot'), journal:{entry:extractXmlBlock(source,'journal')}};
+  const snapshotQuote=allowLutieSpeech ? extractXmlBlock(source,'snapshot')
+    : extractXmlBlocks(source,'snapshot')[0]?.trim() || [...beats].reverse().find(b=>b.speaker==='inner')?.text || beats.at(-1)!.text;
+  return {kind:'close' as const, beats, settlement:null, snapshotQuote, journal:{entry:extractXmlBlock(source,'journal')}};
 }

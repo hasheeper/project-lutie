@@ -1,13 +1,15 @@
+import { knotChoice, knotCandidates } from "../game/waning.js";
+import { assessSceneItem } from "../game/scene-items.js";
 import { settlePromises } from "../game/promises.js";
 import { sceneBeats, sceneSelection } from "../game/scenes-v3.js";
 import { gmReliefLimit, incidentLoad } from "../game/cognitive-load.js";
 import { clamp } from "../game/state.js";
 import { canProposePersona, isPersonaSignal } from "../game/cognitive-tier.js";
-import { connect, findConcept, lightSeed, liveStar, nodeWord, linkPoints, occupied, reinforce, validRatio, semanticKey, validName } from "../game/concept-graph.js";
+import { companionLine, connect, currentName, findConcept, lightSeed, liveStar, nodeWord, linkPoints, occupied, reinforce, validRatio, semanticKey, validName } from "../game/concept-graph.js";
 import { itemTemplate } from "../game/outings.js";
 import { recognizableSceneItem } from "../game/event-director.js";
 import { applyGrowth, placeOf, resolveLive } from "../game/growth.js";
-import { addBud, budCadenceStatus } from "../game/loops.js";
+import { addBud, budCadenceStatus, companionOrigin } from "../game/loops.js";
 import { isFruitName } from "../game/fruits.js";
 import { clampPoints, totalPoints, validPoints } from "../game/spectrum.js";
 import { validBrewingEntry } from "../game/save-v3.js";
@@ -31,6 +33,27 @@ function concept(entry, low, high, fallback) {
     if (!label || isJargonConcept(label) || !validPoints(entry) || totalPoints(entry) === 0)
         return;
     return { name: label, points: clampPoints(entry, low, high) };
+}
+function companions(value, parent, field, audit) {
+    const result = [];
+    const names = new Set([semanticKey(parent.name)]);
+    if (value !== undefined && !Array.isArray(value))
+        audit(field, '需要列表');
+    if (Array.isArray(value))
+        for (const item of value) {
+            if (result.length === 2) {
+                audit(field, '新主星最多伴生两颗伴星');
+                break;
+            }
+            const child = isObject(item) && concept(item, 10, 15);
+            if (!child || names.has(semanticKey(child.name))) {
+                audit(field, '无效或重复伴星');
+                continue;
+            }
+            names.add(semanticKey(child.name));
+            result.push(child);
+        }
+    return result;
 }
 function satellite(web, ref, host) {
     if (isObject(ref))
@@ -60,7 +83,7 @@ export function sceneGuardContext(run, episodeCount = 1) {
     const turns = (run.turn?.decisions?.length ?? 0) + 1;
     return {
         web: run.web, quota: { ...(run.turn?.growthQuota ?? { added: 0, promoted: false }) },
-        directEnds: new Set(), multiPart: episodeCount > 1, episodeTurns: turns,
+        directEnds: new Set(), episode: true, multiPart: episodeCount > 1, episodeTurns: turns,
         reinforced: new Set(), recognized: new Set(run.recognitions?.map(r => r.templateId)),
     };
 }
@@ -68,8 +91,8 @@ function guard(run, raw, game, scene) {
     const auditLog = [];
     const audit = (field, why) => auditLog.push(field + ' · ' + why);
     const allowed = ['reinforce', 'satellites', 'links', 'newLinks', 'inspirationDelta', ...(game
-            ? ['promote', 'rename', 'notes', 'brewingPool', 'bud', 'reunion', 'nextSeasonMemo', 'personaSignal']
-            : ['focusStar', 'pressureDelta', 'hydDelta', 'resolveLoadIds', 'flagAcuteLoad', 'gmNote', 'recognizedItemId', 'title', 'overview', 'episodes'])];
+            ? ['waningKnot', 'promote', 'rename', 'notes', 'brewingPool', 'bud', 'reunion', 'nextSeasonMemo', 'directorSeeds', 'personaSignal']
+            : ['knotDecision', 'focusStar', 'pressureDelta', 'hydDelta', 'resolveLoadIds', 'flagAcuteLoad', 'gmNote', 'recognizedItemId', 'newItem', 'insightCompanions', 'promises', 'title', 'overview', 'episodes'])];
     for (const field of Object.keys(raw))
         if (!allowed.includes(field))
             audit(field, '此阶段不接收此字段');
@@ -154,22 +177,10 @@ function guard(run, raw, game, scene) {
                 return false;
             if (isFruitName(c.name) && !findConcept(web, c.name))
                 return '心智果实须经专属倾听事件成熟';
-            const companions = [];
-            if (Array.isArray(v.companions))
-                for (const item of v.companions) {
-                    if (companions.length >= 2) {
-                        audit('promote.companions', '新主星最多伴生两颗伴星');
-                        break;
-                    }
-                    const child = isObject(item) && concept(item, 10, 15);
-                    if (child)
-                        companions.push(child);
-                    else
-                        audit('promote.companions', '无效伴星');
-                }
+            const children = companions(v.companions, c, 'promote.companions', audit);
             const bridge = nodeWord(v.bridgeZh);
             const proposal = { kind: 'promote', satelliteId: sat.id, concept: c,
-                ...(Array.isArray(v.companions) && { companions }), ...(bridge && !isJargonConcept(bridge) && { bridgeZh: bridge }) };
+                ...(children.length && { companions: children }), ...(bridge && !isJargonConcept(bridge) && { bridgeZh: bridge }) };
             if (!apply(proposal))
                 return false;
             growth.push(proposal);
@@ -226,7 +237,7 @@ function guard(run, raw, game, scene) {
     return { web, resolve, auditLog, audit, list, common, growth };
 }
 export function guardSceneSettlement(run, raw, scene) {
-    const { common, resolve, audit, auditLog } = guard(run, raw, undefined, scene);
+    const { common, resolve, audit, auditLog, list, web } = guard(run, raw, undefined, scene);
     const nodeId = resolve(raw.focusStar);
     if (raw.focusStar !== undefined && !nodeId)
         audit('focusStar', '焦点未点亮');
@@ -235,7 +246,7 @@ export function guardSceneSettlement(run, raw, scene) {
     if (raw.hydDelta !== undefined && !Number.isFinite(raw.hydDelta))
         audit('hydDelta', '需要有限数');
     const ids = new Set(Array.isArray(raw.resolveLoadIds) ? raw.resolveLoadIds : []);
-    const resolveLoadIds = run.unresolvedLoads.filter(load => ids.has(load.id)).map(load => load.id);
+    const resolveLoadIds = run.unresolvedLoads.filter(load => load.source !== 'waning_knot' && ids.has(load.id)).map(load => load.id);
     if (raw.resolveLoadIds !== undefined && (!Array.isArray(raw.resolveLoadIds) || ids.size !== resolveLoadIds.length)) {
         audit('resolveLoadIds', '仅可化解已有心事');
     }
@@ -248,25 +259,72 @@ export function guardSceneSettlement(run, raw, scene) {
     const selected = run.turn?.rules === 'narrative' && typeof raw.recognizedItemId === 'string'
         ? recognizableSceneItem(run, raw.recognizedItemId)
         : undefined;
-    const shown = itemTemplate(selected?.templateId);
-    const recognizedItemId = selected && shown && !scene?.recognized.has(shown.templateId) ? selected.id : undefined;
+    let recognizedWeb = web;
+    const shown = itemTemplate(selected);
+    const recognizedItemId = selected && shown && !run.recognitions?.some(r => r.templateId === shown.templateId) && !scene?.recognized.has(shown.templateId) ? selected.id : undefined;
     if (shown && recognizedItemId) {
         scene?.recognized.add(shown.templateId);
-        if (scene && run.cycle < 7) {
-            const grown = lightSeed(scene.web, shown.target, run.slice, placeOf(run.turn?.target));
-            scene.web = grown !== scene.web
+        if (run.cycle < 7) {
+            const grown = lightSeed(web, shown.target, run.slice, placeOf(run.turn?.target));
+            recognizedWeb = grown !== web
                 ? (liveStar(grown, shown.hostId) ? connect(grown, shown.hostId, shown.target, undefined, undefined, run.slice) : grown)
-                : (liveStar(scene.web, shown.target) ? reinforce(scene.web, shown.target) : scene.web);
+                : (liveStar(web, shown.target) ? reinforce(web, shown.target) : web);
+            if (scene)
+                scene.web = recognizedWeb;
         }
     }
     if (raw.recognizedItemId !== undefined && !recognizedItemId)
         audit('recognizedItemId', shown ? '此信物已经认识' : '本场未展示此信物');
     const maxRelief = run.turn?.loadPlan?.reliefCap ?? gmReliefLimit(run.vitals);
     const turn = run.turn;
-    const promises = raw.promises && turn?.script && !scene && !turn.finale ? settlePromises(run, {
+    const promises = !scene?.episode && raw.promises && turn?.script && !turn.finale ? settlePromises(run, {
         beats: sceneBeats(turn.script, sceneSelection(turn.script, turn.choice)), decisions: turn.decisions,
     }, raw.promises, auditLog).accepted : [];
-    const settlement = { ...common, ...(promises.length && { promises }), ...(recognizedItemId && { recognizedItemId }), ...(nodeId && { nodeId }),
+    const insightCompanions = [];
+    const special = turn?.special;
+    const bud = special?.kind === 'bud' && run.web.buds.find(b => b.id === special.budId && b.status === 'reserved');
+    if (!scene?.episode && raw.insightCompanions !== undefined) {
+        const beats = turn?.script && sceneBeats(turn.script, sceneSelection(turn.script, turn.choice));
+        const picks = turn?.decisions ?? [];
+        const used = (scene?.quota.added ?? turn?.growthQuota?.added ?? 0) + (scene ? 0 : common.satellites?.length ?? 0);
+        const limit = picks.length + 1 > ordinaryTurns ? 3 : 2;
+        const names = new Set(bud ? [bud.concept, ...bud.companions ?? []].map(c => semanticKey(c.name)) : []);
+        list('insightCompanions', item => {
+            if (!bud || !turn?.script || turn.script.id !== bud.eventId || !beats || turn.choice === null)
+                return '仅限本场预留星蕾的顿悟';
+            if (!isObject(item))
+                return false;
+            const child = concept(item, 10, 15);
+            const n = item.evidenceTurn;
+            if (!child || names.has(semanticKey(child.name)) || findConcept(run.web, child.name))
+                return '无效、已点亮或重复的短词';
+            if (names.size >= 3 || used + insightCompanions.length >= limit)
+                return '新主星或本场伴星已满';
+            if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > picks.length + 1)
+                return '证据轮次无效';
+            if (!companionLine(child.name, beats, picks, n))
+                return '短词未出现在该轮实演或实选中';
+            names.add(semanticKey(child.name));
+            insightCompanions.push({ ...child, evidenceTurn: n });
+            return true;
+        });
+    }
+    const gift = raw.newItem !== undefined && !scene?.episode && turn?.script &&
+        assessSceneItem(run, recognizedWeb, { beats: sceneBeats(turn.script, sceneSelection(turn.script, turn.choice)),
+            decisions: turn.decisions }, raw.newItem, nodeId);
+    if (typeof gift === 'string')
+        audit('newItem', gift);
+    const request = raw.knotDecision;
+    let knotDecision;
+    if (isObject(request) && (request.choice === 'release' || request.choice === 'keep') &&
+        typeof request.quote === 'string' && typeof request.turn === 'number' && Number.isInteger(request.turn)) {
+        const proposal = { choice: request.choice, quote: request.quote, turn: request.turn };
+        if (knotChoice(run, proposal) === proposal.choice)
+            knotDecision = proposal;
+    }
+    if (request !== undefined && !knotDecision)
+        audit('knotDecision', '缺少玩家明确选择或原句');
+    const settlement = { ...common, ...(knotDecision && { knotDecision }), ...(gift && typeof gift !== 'string' && { newItem: gift }), ...(insightCompanions.length && { insightCompanions }), ...(promises.length && { promises }), ...(recognizedItemId && { recognizedItemId }), ...(nodeId && { nodeId }),
         ...(Number.isFinite(raw.pressureDelta) && { pressureDelta: clamp(Number(raw.pressureDelta), -maxRelief, 12) }),
         ...(Number.isFinite(raw.hydDelta) && { hydDelta: clamp(Number(raw.hydDelta), -10, 10) }),
         ...(resolveLoadIds.length && { resolveLoadIds }), ...(incident && { flagAcuteLoad: flag }),
@@ -329,7 +387,13 @@ export function guardSeasonSettlement(game, raw) {
             if (isObject(v)) {
                 const parentIds = parents(v.parents ?? v.parentIds), c = concept(isObject(v.concept) ? v.concept : v, 25, 40);
                 if (parentIds && c && validName(v.theme)) {
-                    const candidate = { parentIds, concept: c, theme: v.theme };
+                    const children = companions(v.companions, c, 'bud.companions', audit).filter(child => {
+                        if (companionOrigin(run, child) && !findConcept(web, child.name))
+                            return true;
+                        audit('bud.companions', '短词已点亮或未见于本局实演');
+                        return false;
+                    });
+                    const candidate = { parentIds, concept: c, theme: v.theme, ...(children.length && { companions: children }) };
                     const preview = { ...game, run: { ...run, web } };
                     if (addBud(preview, candidate) !== preview)
                         bud = candidate;
@@ -342,7 +406,7 @@ export function guardSeasonSettlement(game, raw) {
     let reunion;
     if (raw.reunion != null) {
         const v = raw.reunion;
-        const cores = isObject(v) ? profile.cabinet.filter(c => (c.id === (v.core ?? v.coreId) || c.name === (v.core ?? v.coreId)) && c.isMind &&
+        const cores = isObject(v) ? profile.cabinet.filter(c => (c.id === (v.core ?? v.coreId) || currentName(c.name) === (v.core ?? v.coreId) || c.name === (v.core ?? v.coreId)) && c.isMind &&
             run.cradle.some(s => s.coreId === c.id && s.status !== 'awakened')) : [];
         if (isObject(v) && typeof v.ready === 'boolean' && run.cycle >= 4 && cores.length === 1)
             reunion = { coreId: cores[0].id, ready: v.ready };
@@ -351,11 +415,30 @@ export function guardSeasonSettlement(game, raw) {
     }
     if (raw.nextSeasonMemo !== undefined && (typeof raw.nextSeasonMemo !== 'string' || !raw.nextSeasonMemo.trim()))
         audit('nextSeasonMemo', '需要非空文字');
+    let directorSeeds;
+    if (raw.directorSeeds !== undefined) {
+        if (!Array.isArray(raw.directorSeeds))
+            audit('directorSeeds', '需要非空短句数组');
+        else {
+            const cleaned = raw.directorSeeds
+                .filter((s) => typeof s === 'string' && !!s.trim())
+                .map(s => s.trim());
+            if (cleaned.length !== raw.directorSeeds.length)
+                audit('directorSeeds', '包含空项或非文本项');
+            if (cleaned.length > 3)
+                audit('directorSeeds', '超出至多 3 条上限，已截断');
+            directorSeeds = cleaned.slice(0, 3);
+        }
+    }
     const personaSignal = canProposePersona(run) && isPersonaSignal(raw.personaSignal) ? raw.personaSignal : undefined;
     if (raw.personaSignal !== undefined && !personaSignal)
         audit('personaSignal', '倾向无效或本季不适用');
-    const settlement = { ...common, ...(personaSignal && { personaSignal }), ...(growth.length && { growth }), ...(rename.length && { rename }), ...(notes.length && { notes }),
+    const waningKnot = knotCandidates({ ...run, web }).find(k => k.nodeId === raw.waningKnot)?.nodeId;
+    if (raw.waningKnot !== undefined && !waningKnot)
+        audit('waningKnot', '不在下一季合格集合中');
+    const settlement = { ...common, ...(waningKnot && { waningKnot }), ...(personaSignal && { personaSignal }), ...(growth.length && { growth }), ...(rename.length && { rename }), ...(notes.length && { notes }),
         ...(Array.isArray(raw.brewingPool) && (pool.length || raw.brewingPool.length === 0) && { brewingPool: pool }),
-        ...(bud && { bud }), ...(reunion && { reunion }), ...(typeof raw.nextSeasonMemo === 'string' && raw.nextSeasonMemo.trim() && { nextSeasonMemo: raw.nextSeasonMemo.trim() }) };
+        ...(bud && { bud }), ...(reunion && { reunion }), ...(typeof raw.nextSeasonMemo === 'string' && raw.nextSeasonMemo.trim() && { nextSeasonMemo: raw.nextSeasonMemo.trim() }),
+        ...(directorSeeds !== undefined && { directorSeeds }) };
     return { settlement, auditLog };
 }

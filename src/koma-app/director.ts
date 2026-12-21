@@ -1,3 +1,5 @@
+import { guardPrompt, priorRunFilter } from '../llm/perception.ts'
+import {twoBeat,directedStage} from '../game/endings.ts'
 import {suggestClose as maySuggestClose} from '@koma/protocol/zone'
 /// <reference types="node" />
 import {
@@ -9,7 +11,7 @@ import {
   type TaskEvent,
   type WriterCall,
 } from '@koma/protocol'
-import skill from './SKILL.md'
+import handbook from './SKILL.md'
 import {
   memoryUsage,
   compileDirectorContext,
@@ -19,7 +21,7 @@ import {
   sceneRecap,
   sceneSetting,
   compileWhisperContext,
-  sceneDialogueText,
+  sceneDialogueText, writerSceneBrief,
   writerText,
 } from '../llm/context.ts'
 import { lutieState } from '../llm/state-vfs.ts'
@@ -30,14 +32,15 @@ import { sceneStageGuidance } from '../llm/preset.ts'
 import { personaSignalGuide } from '../llm/gm-formats.ts'
 import { guardSeasonSettlement, reviewWord } from '../llm/cognition-guard.ts'
 import { parseReviewWord } from '../llm/codec.ts'
-import { canProactiveGreet, canRecallAtWindow, endingTurn, LOOKBACK_INTENT, type ProactiveGreetReason } from '../game/engine-v3.ts'
+import { canProactiveGreet, endingTurn, type ProactiveGreetReason } from '../game/engine-v3.ts'
+import { sliceTimeline } from '../game/season-v3.ts'
 import { isRoom, ROOM_NAMES } from '../game/state.ts'
 import { DESTINATIONS } from '../game/outings.ts'
 import { endingSheet } from '../game/endings.ts'
 import { archiveDirection, endingDirection, openingDirection } from '../llm/prompts.ts'
 import { hasObservationGlass } from '../game/scenes-v3.ts'
 import { sceneChoiceIndices } from '../game/providers.ts'
-import { sceneAction, closeSceneLabel, room, decision, endingNote, invalid, pickSchema, inputSchema, greetReasonSchema, reviewTarget, type WorkState } from './game-actions.ts'
+import { sceneAction, closeSceneLabel, room, decision, endingNote, runChronicleSchema, invalid, pickSchema, inputSchema, greetReasonSchema, checkedGreeting, reviewTarget, type WorkState } from './game-actions.ts'
 import { spectrum, conceptName, bridgeWord, concept, growthFields, sceneProposal, guardSceneDelivery } from './scene-settlement.ts'
 import {
   decodeWhisper,
@@ -55,11 +58,30 @@ import {openingQuery, recallFor, searchHistory} from '../llm/recall.ts'
 import {loreRef, gmLoreCandidates, type LoreCatalog} from '@koma/protocol'
 const wire = (value: unknown): Json => JSON.parse(JSON.stringify(value))
 const nonempty = z.string().trim().min(1)
+const writersRoom = z.strictObject({
+  rejectedDraft: nonempty.describe(
+    '先写出针对当前房间最容易滑过去的平庸第一稿（例如又演“想不起 XXX 词”、无痛科普/透明玩水小游戏、纯氛围发呆或老妈子叮嘱），并一针见血指出它为什么平庸无戏、明确枪毙',
+  ),
+  privateHook: nonempty.describe(
+    '本局专属戏眼或私密刀子：从 directorSeeds、经历、未了事项、酝酿池或刚熄灭的特定旧忆里抓 1 个只属于这一局的真实锚点，撞上当前房间与阶段，说清为什么这场戏非发生在这一局的此刻不可',
+  ),
+  twoSides: nonempty.describe(
+    '双视角心理错位（缺一不可）：①露缇表面在做什么、心底实际藏着什么小主意/执拗或不舍；②Yuma 看到这一幕心里的真实反应、职业习惯或压下去的停顿（严禁把 Yuma 写成冷淡木头摄像头）',
+  ),
+})
 const brief = z.strictObject({
-  focus: nonempty.describe('此刻正在发生的具体生活小事或现场把手（1 句直白事实）'),
+  wildStyle:z.enum(['A','B','C','D']).optional().describe('仅野生尾声，按导演舞台卡四选一'),
+  writersRoom: writersRoom.describe(
+    '开场必填的编剧室自拷打槽（仅 GM 内部与回放审计可见，系统会自动剥离绝不发给 Writer）。必须按顺序先毙掉平庸初稿、再立本局私密刀子与双人错位，最后填写下方正式简报',
+  ),
+  focus: nonempty.describe('此刻正在发生、自带反差或情感暗流的具体起手戏眼（1 句直白事实）'),
   relatedStars: z.array(nonempty).min(1).describe('与本场直接相关的 1～3 颗活星名'),
-  direction: nonempty.describe('2～3 句客观现场事实（约百字内）：只写两人站位、眼下符合直观物理的小状况与露缇起手状态；不编排后续动作脚本，不下写作指令'),
-  tone: nonempty.describe('用一两个直白短词标出此刻气氛（如轻快、清爽、微凉、专注、犯困、较真），随场景自然变化'),
+  direction: nonempty.describe(
+    '2～4 句直白现场事实（约 100～150 字）：交代两人站位、眼前正在发生的具体状况、露缇起手神态里藏不住的异样或小执拗，以及 Yuma 看见那一瞬的真实反应或停顿；不编排后续多轮脚本，不下写作元指令',
+  ),
+  tone: nonempty.describe(
+    '用两三个直白短词标出此刻气氛与暗流（成长期如：轻快、较真、暗自得意、微凉；退潮期如：安静微沉、强装平常、悄悄发紧、克制不舍、温柔发涩），随阶段真实变化',
+  ),
   gmSuggestClose: z.boolean().optional().describe('仅在本轮互动已抵达自然的停顿点、适合向玩家亮起收束提示时为 true'),
 })
 const mode = z.enum(['opening', 'continue', 'close', 'whisper'])
@@ -83,27 +105,24 @@ function sceneTask(s:WorkState, goal:string) {
   return policy
 }
 function response({ game }: WorkState, event: TaskEvent): {
-  text: string; mode: 'continue' | 'close'; freeText?: boolean; lookback?: boolean; fullSerial?: boolean
+  text: string; mode: 'continue' | 'close'; freeText?: boolean; fullSerial?: boolean
 } {
   const t = room(game, 'theatre')
   const options = t.script?.beats.at(-1)?.choices
   if (t.choice !== null || !options || t.beat !== t.script!.beats.length - 1) return invalid()
   const { pick, fullSerial } = pickSchema.parse(event.payload)
   const serial = fullSerial === true
-  if (typeof pick !== 'number' && pick.kind === 'lookback') {
-    if (!canRecallAtWindow(game.run)) return invalid()
-    return { text:LOOKBACK_INTENT, mode:'continue' as const, lookback:true, ...(serial && { fullSerial:true }) }
-  }
+  if (twoBeat(t.finale) && typeof pick!=='number') return invalid()
   if (typeof pick !== 'number') return pick.kind === 'close'
     ? { text:closeSceneLabel, mode:'close' as const, ...(serial && { fullSerial:true }) }
     : { text:pick.text, mode:'continue' as const, freeText:true, ...(serial && { fullSerial:true }) }
   const choice = options[pick]
   if (!choice) return invalid()
   // Old receipts may reference the former explicit exit at its saved index.
-  if (choice.intent !== 'close' && !sceneChoiceIndices(options).includes(pick)) return invalid()
+  if (choice.intent !== 'close' && !sceneChoiceIndices(options,twoBeat(t.finale)).includes(pick)) return invalid()
   return {
     text: choice.label,
-    mode: choice.intent === 'close' ? ('close' as const) : ('continue' as const),
+    mode: twoBeat(t.finale) || choice.intent === 'close' ? ('close' as const) : ('continue' as const),
     ...(serial && { fullSerial:true }),
   }
 }
@@ -119,6 +138,7 @@ const satellite = z.union([nonempty, z.object({ name: nonempty, host: nonempty }
 const proposalFields = {
   scene: sceneProposal,
   season: z.strictObject({
+    waningKnot:z.string().optional().describe('仅从下季心结候选中择机提议一颗，填 ID。目标 2～3 次，无合格星允许少发。'),
     ...growthFields,
     inspirationDelta: z.int().nonnegative().optional().describe('可选；仅当整季出现显著阶段性转折时给 1，平时省略'),
     promote: z
@@ -138,19 +158,29 @@ const proposalFields = {
       .array(z.object({ id: nonempty, nodeIds: z.array(nonempty), note: nonempty }))
       .optional(),
     bud: concept
-      .extend({ parents: z.array(nonempty), theme: nonempty })
+      .extend({ parents: z.array(nonempty), theme: nonempty,
+        companions: z.array(concept).max(2).optional().describe('1～2 颗与亲星及本局经历直接关联的短词伴星') })
       .nullable()
       .optional()
       .describe('可选；仅当跨越不同场次与经历的 2～3 颗活星碰撞出新层次念头且冷却已过时凝出 1 颗，theme 只写一句共鸣方向留待日后借新契机浮现，平时留 null'),
     reunion: z.object({ core: nonempty, ready: z.boolean() }).nullable().optional(),
     personaSignal: z.enum(personaSignals).optional().describe(personaSignalGuide),
-    nextSeasonMemo: nonempty.optional(),
+    nextSeasonMemo: nonempty.optional().describe(
+      '面向玩家展示的「季末总结」。用 1～2 句克制平实的文字收束本季发生的事与阶段变化；不写后台避重清单、不剧透下季编排、不复读体征数值；切面 42 只写八年收束，勿写“下一季/切面 43”',
+    ),
+    directorSeeds: z
+      .array(nonempty)
+      .max(3)
+      .optional()
+      .describe(
+        '仅下一季导演可见的「私密戏剧种子」（1～3 条，绝不展示给玩家；切面 42 省略）。趁热把本季高光、未了约定、旧物变化或刚在退潮中熄灭的特定词，加工成可供下季撞出反差或私密刀子的具体引子（含“旧事/旧物锚点 + 双人反差或情感落差”），严禁写成“下季演她忘了某词”或“继续温柔陪伴”',
+      ),
   }),
 }
 function settlement(kind: 'scene' | 'season'): GameTool<WorkState> {
   return {
     description:
-      kind === 'scene' ? '按轮次提交 episodes。巩固、伴星、连线、信物认识及高光路径在对应幕提交，deltas 仅作展示。焦点、压力和灵感在整场提交一次。' : '提交季末裁定，含酝酿、星蕾与备忘',
+      kind === 'scene' ? '按轮次提交 episodes。巩固、伴星、连线、信物认识及高光路径在对应幕提交，deltas 仅作展示。焦点、压力和灵感在整场提交一次。无物可留就省略 newItem。' : '提交季末裁定，含酝酿、星蕾与备忘',
     schema: proposalFields[kind],
     execute: ({ game }, input, event) => {
       const action = kind === 'scene' ? 'commit_scene_settlement' : 'finishSceneSeason'
@@ -166,19 +196,20 @@ function settlement(kind: 'scene' | 'season'): GameTool<WorkState> {
 
 const ordinarySettlement = settlement('scene')
 const archive: GameTool<WorkState> = {
-  description:ordinarySettlement.description + ' 尾声仅提交 gmNote。',
-  schema:sceneProposal.partial({title:true,episodes:true}),
+  description:ordinarySettlement.description + ' 尾声提交 gmNote 与可选 runChronicle（本局总纲与编号关键词小故事）。',
+  schema:sceneProposal.partial({title:true,episodes:true}).extend({runChronicle:runChronicleSchema.optional()}),
   taskSchema:({game})=>game.run.turn?.finale ? endingNote : sceneProposal,
   execute(state, input, event) {
     if (!state.game.run.turn?.finale) return ordinarySettlement.execute(state,input,event)
     if (event.action !== 'commit_scene_settlement') return invalid()
     const note = endingNote.parse(input)
-    return {value:note, mutation:{action:event.action,payload:event.payload,prepared:note}}
+    return {value:wire(note), mutation:{action:event.action,payload:event.payload,prepared:wire(note)}}
   },
 }
 const canWhisperPhase = (run: WorkState['game']['run']) =>
   ['brief', 'choose', 'web_step'].includes(run.phase) && !run.turn?.seasonEndRequested
 function proactivePrompt(run: WorkState['game']['run'], reason: ProactiveGreetReason) {
+  if (reason==='anchor_guard') return guardPrompt(run)
   if (reason === 'hover_glass') {
     return '[现场情境] 观察窗前，Yuma 把手静静停在了玻璃外侧。随此刻状态与心情简短搭一小句即可（<lutie_cue> 保留 glass="true"）。'
   }
@@ -243,6 +274,42 @@ function habitat(run: WorkState['game']['run'], catalog: LoreCatalog, whisper=fa
     .flatMap(book=>book.entries.flatMap(entry=>entry.active && entry.content ? [entry.content] : []))
 }
 
+function openingArcHint(run: WorkState['game']['run']) {
+  const tl = sliceTimeline(run.slice)
+  const parts = [`当前位于${tl.progressLabel}（${tl.stageLabel}）。`]
+  if (tl.nextTransition) {
+    parts.push(tl.nextTransition + '请自行把握关键节点的叙事力度、逻辑尺度与自然过渡。')
+  }
+  if (run.cycle >= 7 && run.review?.slice === run.slice) {
+    const name = run.web.nodes[run.review.nodeId]?.name ?? run.review.nodeId
+    parts.push(`玩家本季已在星图上主动温习了「${name}」，可结合退潮局势自行判断是否自然呼应。`)
+  }
+  return parts.join('')
+}
+
+function seasonTaskGoal(run: WorkState['game']['run']) {
+  const tl = sliceTimeline(run.slice)
+  if (tl.transition === 'enter_finale') {
+    return `当前为${tl.progressLabel}（${tl.stageLabel}），${tl.nextTransition}按实提交终潮巩固与连线（退潮期间伴星不升职）；nextSeasonMemo 写给玩家看，用 1～2 句凝练收束八年时光与当下留存，省略 directorSeeds，勿写“下一季/切面 43”。`
+  }
+  if (tl.transition === 'enter_waning') {
+    return `当前为${tl.progressLabel}（${tl.stageLabel}），${tl.nextTransition}这是成长期最后一次成长与升职窗口；请按实落盘本季增量，并公私分家写好 nextSeasonMemo（给玩家看的 1～2 句季末手记，不写后台避重或过时放缓指令）与 directorSeeds（仅下季导演可见的 1～3 颗私密戏剧种子，把本局最具分量的旧物、约定或默契准备成跨入退潮期的对照引子）。`
+  }
+  if (tl.transition === 'enter_final_year') {
+    return `当前为${tl.progressLabel}（${tl.stageLabel}），${tl.nextTransition}按实提交潮后巩固与连线（退潮期间伴星不升职）；nextSeasonMemo 写给玩家看（1～2 句克制手记），directorSeeds 仅留给下季导演（1～3 颗趁热把刚经历的潮损、温习护星或本局未了旧账炼成的“露缇克制不舍 × Yuma 真实反应”私密种子，严禁写成下季再演忘词）。`
+  }
+  if (run.cycle >= 7) {
+    return `当前位于${tl.progressLabel}（${tl.stageLabel}）。按实提交潮后巩固与连线（退潮期间伴星不升职）；nextSeasonMemo 写给玩家看（1～2 句克制手记，不剧透、不写体征数值），directorSeeds 仅留给下季导演（1～3 颗趁热把本季潮损、温习护住的星或未了旧账炼成的具体私密刀子种子，严禁写成“下季再演忘词”或“继续轻缓陪伴”）。`
+  }
+  if (tl.transition === 'next_year') {
+    return `当前位于${tl.progressLabel}（${tl.stageLabel}），${tl.nextTransition}按实提交成长；nextSeasonMemo 写给玩家看（1～2 句凝练手记），directorSeeds 留给下季导演（1～2 颗借本局新梗、旧物或性格苗头可继续发芽的具体种子）。`
+  }
+  return `当前位于${tl.progressLabel}（${tl.stageLabel}）。按实提交成长；nextSeasonMemo 写给玩家看（1～2 句凝练手记），directorSeeds 留给下季导演（1～2 颗借本局新梗、未了约定或性格苗头可继续发芽的具体种子）。`
+}
+
+// Stage's shared GM prefix covers all tasks. The keepsake instruction belongs to the final receipt only.
+const [skill, keepsakeGuide] = handbook.split('<!-- scene-settlement-only -->')
+
 export const director: AgentExtension<WorkState> = {
   skill,
   writerSchema,
@@ -265,7 +332,8 @@ export const director: AgentExtension<WorkState> = {
       schema:z.strictObject({text:nonempty}),
       execute(s,input,event) {
         if (!s.zone || !['openScene','openEnding','respondScene'].includes(sceneAction(event.action))) return invalid()
-        const text = sceneDialogueText(s.game.run, nonempty.parse(input.text))
+        const text = priorRunFilter(s.game.run, s.game.profile)(sceneDialogueText(s.game.run, nonempty.parse(input.text)))
+        if (!text) return invalid('场记须只写本世此刻可感知的现场事实')
         return {value:{turn:s.zone.zoneTurn+1,text},mutation:{action:'appendZoneNote',payload:null,prepared:text}}
       },
     },
@@ -287,22 +355,29 @@ export const director: AgentExtension<WorkState> = {
     switch (sceneAction(event.action)) {
       case 'lingerReview':
         return reviewTarget(s.game,event.payload).kind === 'grow_shield' ? fast('review') : {lane:'reducer'}
-      case 'openEnding':
+      case 'openEnding': {
         z.strictObject({}).parse(event.payload)
-        if (!s.game.run.pendingEnding || !endingSheet(s.game)) return invalid()
-        return sceneTask(s,endingDirection+'\n'+openingDirection+'\nrun_writer({presetId:"opening", mode:"opening", decision:"opening", brief:{focus,relatedStars,direction,tone}})')
+        const stage=endingSheet(s.game)
+        if (!s.game.run.pendingEnding || !stage) return invalid()
+        const style=stage.isWild ? '野生舞台只选一项演法，将 A/B/C/D 记在 brief.wildStyle。\n' : ''
+        return sceneTask(s,stage.toneGuardrail+'\n'+style+endingDirection+'\n'+openingDirection+'\nrun_writer({presetId:"opening", mode:"opening", decision:"opening", brief:{writersRoom:{rejectedDraft,privateHook,twoSides},focus,relatedStars,direction,tone}})')
+      }
       case 'openScene': {
         z.strictObject({}).parse(event.payload)
         room(s.game, 'prelude')
         const voice = s.game.run.turn?.voice ?? sceneVoice(s.game.run)
         const stageCue = sceneStageGuidance({ tier: voice.tier, cycle: s.game.run.cycle, waning: voice.waning })
-        return sceneTask(s,'玩家选定本场互动，Yuma 和露缇此刻在'+sceneSetting(s.game.run).地点+'。'+stageCue+'。先核对本场事件、在场或递出信物与可点亮的世界书词条，按需调用工具；构思符合直观物理常识的具体生活把手，平衡水凝体的异质生命感与日常萌感，简报只写精炼直白的现场事实与起手状况，再调用 run_writer。')
+        const arcHint = openingArcHint(s.game.run)
+        const roomPromptLead = s.game.run.cycle >= 7
+          ? '进入终盘编剧室模式：词语消失只是退潮引子与被动边界，严禁拿“又想不起 XXX 词”或“把变透明/变小当成清润好奇小游戏”敷衍交卷！若有本场固定事件卡，以其现实冲突为骨并结合本局私人史落地；若是自由场，先翻「本季.戏剧种子」、近期经历、未了事项与刚熄灭的特定旧忆（需要把某条仍活着的旧诺推入 Writer 前景或查某场旧细节时，可先调 curate_scene_context 或 read_episode）。调用 run_writer 时必须先填 writersRoom：亲手枪毙掉“忘词复读 / 躺平小游戏”第一稿，磨出一把扎进「露缇克制不舍 × Yuma 真实心沉与反应」的本局私密刀子，再交付简报。'
+          : '进入编剧室模式：先扫近两三场已用过的物件与动作避免复读，核对本场事件、在场或递出信物与可点亮的世界书词条；自由场优先从「本季.戏剧种子」、未了事项与近期具体经历里抓 1 个本局专属锚点（需要查旧细节或推入 Writer 前景时，可先调 read_episode 或 curate_scene_context）。调用 run_writer 时必须先填 writersRoom：亲手枪毙平庸白开水初稿，再立起带生活反差、水凝体异质感、ACGN 灵动萌感与双人互动火花的起手戏眼，绝不把 Yuma 写成冷淡摄像头。'
+        return sceneTask(s,'玩家选定本场互动，Yuma 和露缇此刻在'+sceneSetting(s.game.run).地点+'。'+arcHint+stageCue+'。'+roomPromptLead)
       }
       case 'respondScene': {
         const { mode, freeText, fullSerial } = response(s, event)
         if (!freeText && !fullSerial) return fast(mode)
         if (mode === 'close') return {
-          ...task('玩家已明确要求结束本场，直接调用 run_writer({presetId: "close", mode: "close", decision: "close", brief: null}) 交付自然收束。','run_writer'),
+          ...task('玩家已明确要求结束本场，直接调用 run_writer({presetId: "close", mode: "close", decision: "close", brief: null}) 交付利落收尾。','run_writer'),
           sampleId: 'closeScene',
           tools: ['run_writer'],
         }
@@ -314,7 +389,7 @@ export const director: AgentExtension<WorkState> = {
         if (!canWhisperPhase(s.game.run)) return invalid()
         return fast('whisper')
       case 'greetWhisper': {
-        const { reason } = greetReasonSchema.parse(event.payload)
+        const reason=checkedGreeting(s.game,event.payload)
         if (!canProactiveGreet(s.game.run, reason)) return invalid()
         return fast('whisper')
       }
@@ -325,15 +400,13 @@ export const director: AgentExtension<WorkState> = {
           turn.settlement !== null
         )
           return invalid()
-        if (turn.finale) return task(endingDirection+'\n'+archiveDirection+'\ncommit_scene_settlement({gmNote})', 'commit_scene_settlement')
-        return task('分清玩家输入或选定的行动与演出中 Yuma 的言行，核对本场真实对白、递出信物与星图变化，按实证分幕提交 commit_scene_settlement。', 'commit_scene_settlement')
+        if (turn.finale) return task(endingDirection+'\n'+archiveDirection+'\ncommit_scene_settlement({gmNote, runChronicle})', 'commit_scene_settlement')
+        return task('分清玩家输入或选定的行动与演出中 Yuma 的言行，核对本场真实对白、递出信物与星图变化，按实证分幕提交 commit_scene_settlement。' + keepsakeGuide, 'commit_scene_settlement')
       }
       case 'finishSceneSeason':
         z.strictObject({}).parse(event.payload)
         if (s.game.run.phase !== 'web_step') return invalid()
-        return task(s.game.run.cycle >= 7
-          ? '查阅潮后留存与刚失去的词，按实提交巩固、连线与备忘。退潮期间伴星不升职。'
-          : '查阅本季增量，提交下一季的成长与备忘。', 'advance_season')
+        return task(seasonTaskGoal(s.game.run), 'advance_season')
       default:
         return { lane: 'reducer' }
     }
@@ -344,7 +417,10 @@ export const director: AgentExtension<WorkState> = {
     if (!event) return lutieState(state.game.run,{profile:state.game.profile})
     const {run,scope} = projection(state,event)
     const plan = call?.mode==='opening' ? brief.safeParse(call.brief) : undefined
-    const projected = plan?.success && run.turn ? {...run,turn:{...run.turn,sceneBrief:plan.data}} : run
+    const publicPlan = plan?.success
+      ? writerSceneBrief(run,plan.data,state.game.profile,Object.values(plan.data.writersRoom))
+      : undefined
+    const projected = publicPlan && run.turn ? {...run,turn:{...run.turn,sceneBrief:publicPlan}} : run
     return lutieState(projected,{...scope, input:call && !scope.whisper ? '' : scope.input, lens:call && sceneLens(state,event)})
   },
   searchMemory(state,event,archive,catalog,question) {
@@ -354,12 +430,12 @@ export const director: AgentExtension<WorkState> = {
     const input=scope.input || openingQuery(run)
     const lens=sceneLens(state,event)
     if (!question) {
-      if (action!=='respondScene') return recallFor(run,input,action==='whisper' ? 'free' : 'opening',archive,lens,catalog)
-      const {mode,freeText,lookback}=response(state,event)
-      return mode==='close' ? [] : recallFor(run,input,freeText || lookback ? 'free' : 'choice',archive,lens,catalog)
+      if (action!=='respondScene') return recallFor(run,input,action==='whisper' ? 'free' : 'opening',archive,lens,catalog,state.game.profile)
+      const {mode,freeText}=response(state,event)
+      return mode==='close' ? [] : recallFor(run,input,freeText ? 'free' : 'choice',archive,lens,catalog,state.game.profile)
     }
     const topic=action==='whisper' ? run.whispersThisSlice?.at(-1)?.reply : run.turn?.script?.beats.at(-1)?.text
-    return searchHistory(run,[question,input,topic].filter(Boolean).join('\n'),archive,lens,catalog,true)
+    return searchHistory(run,[question,input,topic].filter(Boolean).join('\n'),archive,lens,catalog,true,false,state.game.profile)
   },
   projectReceipt(name,value) {
     if ((name==='advance_season' || name==='commit_scene_settlement') && value && typeof value==='object' &&
@@ -374,8 +450,8 @@ export const director: AgentExtension<WorkState> = {
     return reply?.text ? (reply.followUp ? `${reply.text}\n${reply.followUp}` : reply.text) : value
   },
   projectAnchor({game,zone},catalog) {
-    const {年,切面,活星,已有星线,待印证,本季,场景} = compileDirectorContext(game)
-    return wire({年,切面,活星,已有星线,待印证,本季,世界书:habitat(game.run,catalog),
+    const {周目,周目档案,年,切面,时序,退潮局势,活星,已有星线,待印证,本季,场景} = compileDirectorContext(game)
+    return wire({周目,...(周目档案 && {周目档案}),年,切面,时序,...(退潮局势 && {退潮局势}),活星,已有星线,待印证,本季,世界书:habitat(game.run,catalog),
       场景:{身体:场景.身体,工况:场景.工况,风物:场景.风物,已经想不起的词:场景.已经想不起的词,
         已认识的信物:场景.已认识的信物}, 现场:zone ?? undefined})
   },
@@ -414,8 +490,10 @@ export const director: AgentExtension<WorkState> = {
     const call = writerSchema.parse(request),
       { mode, brief: plan } = call,
       run = s.game.run
-    const { gmSuggestClose, ...direction } = plan ?? {}
-    const sceneBrief = 'focus' in direction ? direction : undefined
+    const gmSuggestClose = plan?.gmSuggestClose
+    const sceneBrief = plan && 'focus' in plan
+      ? {...writerSceneBrief(run,plan,s.game.profile,Object.values(plan.writersRoom)),...(event.action==='openEnding' && plan.wildStyle && {wildStyle:plan.wildStyle})}
+      : undefined
     if (call.presetId !== mode || call.decision !== mode) return invalid('Writer 的预设、演出模式和导演决定必须一致')
     if (event.action === 'whisper' && mode === 'whisper') {
       const { input } = inputSchema.parse(event.payload)
@@ -436,16 +514,17 @@ export const director: AgentExtension<WorkState> = {
       }
     }
     if (event.action === 'greetWhisper' && mode === 'whisper') {
-      const { reason } = greetReasonSchema.parse(event.payload)
+      const reason=checkedGreeting(s.game,event.payload)
       if (!canProactiveGreet(run, reason)) return invalid()
       const input = proactivePrompt(run, reason)
       const context = { ...compileWhisperContext(run, 'pool', input, recent, coveredScenePaths), 这一季说过的话: [] }
-      const demoRaw = reason === 'hover_glass'
+      const demoRaw = reason==='anchor_guard' ? '<lutie>……暖。</lutie><lutie_cue expr="calm" glow="steady"/>'
+        : reason === 'hover_glass'
         ? '<lutie>……温温的。你的手，一直在外面。</lutie><lutie_cue>{"expr":"happy","body":"open","glow":"pulse","water":"ripple","glass":"true"}</lutie_cue>'
         : reason === 'outing_return'
           ? '<lutie>刚才门响了一下，你带了什么回来吗？</lutie><lutie>水面上好像飘过来一点不一样的味道。</lutie><lutie_cue>{"expr":"curious","body":"peek","glow":"pulse","water":"ripple","glass":"false"}</lutie_cue>'
           : reason === 'after_scene'
-            ? '<lutie>刚才那会儿，水里的光一直跟着在晃。</lutie><lutie_cue>{"expr":"calm","body":"sway","glow":"steady","water":"warm","glass":"false"}</lutie_cue>'
+            ? '<lutie>刚才那阵，水里的光一直跟着在晃。</lutie><lutie_cue>{"expr":"calm","body":"sway","glow":"steady","water":"warm","glass":"false"}</lutie_cue>'
             : '<lutie>Yuma，水里今天很安静，你来了。</lutie><lutie_cue>{"expr":"happy","body":"peek","glow":"steady","water":"ripple","glass":"false"}</lutie_cue>'
       return {
         memoryUsage:context[memoryUsage],
@@ -461,9 +540,9 @@ export const director: AgentExtension<WorkState> = {
       }
     }
     let text: string
-    let lookback = false
     const lane = director.dispatch(s,event).lane
-    const stage = endingSheet(s.game)
+    const sheet=endingSheet(s.game)
+    const stage=sheet && (event.action==='openEnding' ? directedStage(sheet,sceneBrief) : sheet)
     const pending = run.pendingEnding
     if (event.action === 'openEnding' && mode === 'opening' && pending && stage && sceneBrief) {
       text = writerText(run,stage.title)
@@ -476,13 +555,12 @@ export const director: AgentExtension<WorkState> = {
         ? '玩家已要求收束，导演需要委派 close 落幕'
         : '玩家仍在互动，导演只能委派 continue 并给出休止建议')
       text = choice.freeText ? choice.text : sceneDialogueText(run,choice.text)
-      lookback = choice.lookback === true
     } else return invalid()
     const turn = pending && stage ? endingTurn(run,stage,pending.choice,pending.createdAt) : run.turn
-    const projected = lookback ? {...run,caseRecalled:true} : mode==='opening' && sceneBrief && turn ? { ...run, turn: { ...turn, sceneBrief } } : run
+    const projected = mode==='opening' && sceneBrief && turn ? { ...run, turn: { ...turn, sceneBrief } } : run
     const lens = sceneLens(s,event)
     const context = stage ? compileEndingContext({...s.game,run:projected},stage,'',recent,lens,coveredScenePaths)
-      : compileRoomSceneContext(projected,'',recent,lens,coveredScenePaths)
+      : compileRoomSceneContext(projected,'',recent,lens,coveredScenePaths,s.game.profile)
     return {
       memoryUsage:context[memoryUsage],
       publication: {scope:'scene', format:'json'},
@@ -494,10 +572,11 @@ export const director: AgentExtension<WorkState> = {
         context,
         serializeHistoryTurn(run),
         text, s.zone, catalog, mode==='opening' ? undefined : sceneBrief,
+        s.game.profile,
       ),
 
       decode(raw) {
-        const reply = parsePresentation(raw, mode, hasObservationGlass(projected))
+        const reply = parsePresentation(raw, mode, hasObservationGlass(projected),stage)
         const suggestClose = reply.kind === 'continue' && maySuggestClose(lane,reply.suggestClose,gmSuggestClose)
         const data =
           mode === 'opening'

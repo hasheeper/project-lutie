@@ -1,6 +1,19 @@
 import { bindForecastIntent, forecastRows } from './forecast-display.js';
 import { yearStamp } from './season-brief.js';
-import { carrierUnlocked, DESTINATIONS, OUTING_MODES, checkOuting, outingForecast } from './runtime/game/outings.js';
+import { hasUncollectedOutingItem, DESTINATIONS, OUTING_MODES, checkOuting, outingForecast } from './runtime/game/outings.js';
+
+export function outingNote(run) {
+  if (run.cycle >= 7) return '新带回的信物仅供收藏。她认得的旧物，仍能护持关联星。';
+  const deadline = run.slice === 32 ? '本季结束前' : '第 32 切面结束前';
+  const ready = run.items.some(item=>item.mode === 'solo' && item.dest === 'shoal' && run.recognitions?.some(r=>r.itemId === item.id));
+  const start = ready ? '她已认出浅滩信物。' : deadline + '，和她一起认出浅滩信物。';
+  return start + '「远方」或「边界」成熟并留到最后，才可选择《放归》。';
+}
+
+export function soloRoute(run, dest) {
+  const available = id => hasUncollectedOutingItem(id,'solo',run.items);
+  return available(dest) ? dest : Object.keys(DESTINATIONS).find(available) ?? dest;
+}
 
 const selecting = state => state.phase === 'brief' || state.phase === 'choose';
 
@@ -47,25 +60,29 @@ export function createOutingPanel(rim, door, read, depart, estimate = outingFore
     for (const button of pane.querySelectorAll('[data-travel-mode]')) {
       const key = button.dataset.travelMode;
       const gate = key === 'carry' ? carry : solo;
-      button.hidden = key === 'carry' && 'runIndex' in state && !carrierUnlocked(state);
+      button.hidden = key === 'carry' && 'runIndex' in state;
       button.disabled = !gate.allowed;
       button.title = gate.reason;
       button.setAttribute('aria-pressed', String(key === mode));
     }
-    for (const button of pane.querySelectorAll('[data-dest]'))
+    const current = 'runIndex' in state;
+    if (current) dest = soloRoute(state,dest);
+    for (const button of pane.querySelectorAll('[data-dest]')) {
+      button.disabled = current && !hasUncollectedOutingItem(button.dataset.dest,'solo',state.items);
       button.setAttribute('aria-pressed', String(button.dataset.dest === dest));
-    pane.querySelector('.outing-panel__description').textContent = mode === 'solo'
+    }
+    pane.querySelector('.outing-panel__description').textContent = current ? '每年最多两次，不占本季切面。' + outingNote(state) : mode === 'solo'
       ? '由 Yuma 顺路独自采买，不占本季切面；带回后可当季携物相处。' : '露缇藏进便携水箱，一起去看看舱门以外的世界。';
     const gate = pane.querySelector('.outing-panel__gate');
-    const gateLine = !carry.allowed && !solo.allowed ? `独行采买 · ${solo.reason}；提箱同行 · ${carry.reason}`
+    const total = estimate(state,dest,mode);
+    const gateLine = current ? total.reason : !carry.allowed && !solo.allowed ? `独行采买 · ${solo.reason}；提箱同行 · ${carry.reason}`
       : !carry.allowed ? `提箱同行 · ${carry.reason}`
       : !solo.allowed ? `独行采买 · ${solo.reason}` : '';
     gate.textContent = gateLine;
     gate.hidden = !gateLine;
-    const total = estimate(state,dest,mode);
     pane.querySelector('.outing-panel__cost').innerHTML = forecastRows(state.vitals,total);
     window.Lutie.Vitals.paintPreview();
-    pane.querySelector('.outing-panel__depart').disabled = !(mode === 'solo' ? solo : carry).allowed;
+    pane.querySelector('.outing-panel__depart').disabled = total.allowed === false || !(mode === 'solo' ? solo : carry).allowed;
   }
   door.addEventListener('click', () => {
     if (!pane.hidden) return close(true);
@@ -109,7 +126,7 @@ export function createItemLedger(head) {
     ledger.hidden = !state.items.length;
     const lines = [];
     for (const item of [...state.items].reverse()) {
-      const origin = [item.slice && yearStamp(item.slice), DESTINATIONS[item.dest]].filter(Boolean).join(' · ');
+      const origin = [item.slice && yearStamp(item.slice), item.originLabel || DESTINATIONS[item.dest] || '舱内留念'].filter(Boolean).join(' · ');
       lines.push([origin, item.name].filter(Boolean).join('　'));
     }
     entries.replaceChildren(...lines.map(text => {

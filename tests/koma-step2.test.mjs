@@ -1,4 +1,4 @@
-import { withCarrier } from './carrier-fixture.mjs';
+import { withCarrier, paidCarry } from './carrier-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, access, readdir } from 'node:fs/promises';
@@ -18,7 +18,7 @@ import { compileWhisperContext, compileRoomSceneContext, compileEndingContext, c
 import { parseWhisper } from '../src/llm/codec.ts';
 const start=()=>E.selectAir(E.startNewRun(),'tide');
 const next=s=>E.advanceSlice(E.enterWebStep(s),{});
-const local=(s,action,rules)=>E.settleSlice(E.applyChoice(E.playScene(E.commitAction(s,action,rules)),0));
+const local=(s,action,rules)=>E.settleSlice(E.applyChoice(E.playScene(action.mode === 'carry' ? paidCarry(s,action.dest,rules) : E.commitAction(s,action,rules)),0));
 const pool={kind:'room',room:'pool'};
 const pair={from:'light',to:'glass',bridgeZh:'隔窗暖。'};
 function closing(s, action, engine=E) {
@@ -128,8 +128,8 @@ test('inventory, presentation and first recognition use distinct evidence, per i
   assert.equal(gmItemContext(empty.run)[0].本场展示,false);
   assert.equal(settle(empty,{recognizedItemId:item.id}).run.recognitions,undefined);
   const first=closing(s,action);
-  assert.equal(gmItemContext(first.run)[0].展示经历,'首次');
-  assert.match(compileRoomSceneContext(first.run).身边的东西[0],/^Yuma 递到面前的东西：.*琥珀色/);
+  assert.equal(gmItemContext(first.run).find(i=>i.id===item.id).展示经历,'首次');
+  assert.match(compileRoomSceneContext(first.run).身边的东西[0],/^Yuma 递到面前的东西：.*琥珀晕/);
   assert.doesNotMatch(compileRoomSceneContext(empty.run).身边的东西[0],/递到面前/);
   assert.equal(guard(first.run,{recognizedItemId:'wrong'}).settlement.recognizedItemId,undefined);
   const done=settle(first,{recognizedItemId:item.id,satellites:[{host:'光',name:'甜晃',p:1,k:0,m:0}]},'floor-1');
@@ -167,7 +167,7 @@ test('inventory, presentation and first recognition use distinct evidence, per i
   const views=[compileRoomSceneContext(secret),compileWordContext(secret,['water']),compileWhisperContext(secret,'dining','布丁'),
     compileEndingContext({run:secret},{title:'回望布丁',keySnapshots:[{quote:item.name}],toneGuardrail:'布丁',visualTheme:'海'})];
   for(const view of views) assert.doesNotMatch(JSON.stringify(view),/布丁|pudding|caramel-cup|secret/);
-  assert.match(JSON.stringify(views[0]),/琥珀色/);
+  assert.match(JSON.stringify(views[0]),/琥珀晕/);
   assert.match(JSON.stringify(compileRoomSceneContext(again.run)),/布丁/);
   const lost={...again.run,cycle:7,web:{...again.run.web,nodes:{...again.run.web.nodes,pudding:{alive:false,name:'布丁'}}}};
   const {已经想不起的词,...positive}=compileRoomSceneContext(lost);
@@ -289,22 +289,22 @@ test('cross-room presentation preserves the original shelf, save, replay and rec
   const items=[];
   for (const dest of ['shoal','street','institute']) for (const mode of ['solo','carry']) {
     for (;;) {
-      const item=drawOutingItem(dest,mode,{slice:4,heldItems:items});
+      const item=drawOutingItem(dest,mode,{slice:5,heldItems:items});
       if (items.some(i=>i.templateId===item.templateId)) break;
       items.push(item);
     }
   }
-  assert.equal(items.length,15);
+  assert.equal(items.length,19);
   for (const [room,ids,at] of [
-    ['wetdeck',['shell-chime','ocean-shell','tide-mirror'],[-2.30,0.73,0.175]],
-    ['bedroom',['lamp-prism','picture-leaf','field-scope'],[5.82,0.60,2.66]],
+    ['wetdeck',['ocean-shell','glass-float','ether-sand','sound-box','nacre-shell'],[-2.30,0.73,0.175]],
+    ['bedroom',['lamp-prism','picture-leaf','field-scope','herbarium-press','moisture-blanket'],[5.82,0.60,2.66]],
   ]) {
     assert.deepEqual(placement(room,0),at);
     const state=structuredClone(start());
     state.run.items=structuredClone(items);
     for (const item of items) {
       const action={kind:'room',room,itemId:item.id};
-      assert.equal(canCarryItem({...item,templateId:undefined},room),false);
+      assert.equal(canCarryItem({...item,templateId:undefined},room),item.room===room);
       assert.equal(canCarryItem(item,item.room),true);
       assert.equal(E.forecastAction(state,action).allowed,ids.includes(item.templateId));
       if (!ids.includes(item.templateId)) {
@@ -313,9 +313,9 @@ test('cross-room presentation preserves the original shelf, save, replay and rec
       }
       const first=saved(closing(state,action));
       assert.equal(first.run.turn.presentedItemId,item.id);
-      const [object]=compileRoomSceneContext(first.run).身边的东西;
+      const object=compileRoomSceneContext(first.run).身边的东西.find(s=>s.includes('递到面前'));
       assert.ok(object && !object.includes(item.name));
-      assert.equal(gmItemContext(first.run)[0].展示经历,'首次');
+      assert.equal(gmItemContext(first.run).find(i=>i.id===item.id).展示经历,'首次');
       const done=saved(settle(first,{recognizedItemId:item.id},'proof'));
       assert.deepEqual(done.run.items,items);
       assert.equal(done.run.history.at(-1).presentedItemId,item.id);

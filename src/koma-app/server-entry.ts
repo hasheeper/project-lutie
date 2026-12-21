@@ -9,6 +9,7 @@ import { outingBase } from '../game/outing-load.ts'
 import { actionPhase } from '../game/action-cost.ts'
 import { sceneSelection } from '../game/scenes-v3.ts'
 import { endingLocation, endingSheet } from '../game/endings.ts'
+import { findEndingRecord } from '../game/chronicle.ts'
 import { ROOM_NAMES, isRoom } from '../game/state.ts'
 import { DESTINATIONS, OUTING_MODES } from '../game/outings.ts'
 import { actionPolicies, settlement, decision, greetReasonSchema, invalid, materialize, sceneAction, specialTitle, whisperCombinedText, whisperReplySchema } from './game-actions.ts'
@@ -64,7 +65,6 @@ function project(state: State) {
       outingBases: actionPhase(phase) ? Object.fromEntries(
         (Object.keys(DESTINATIONS) as (keyof typeof DESTINATIONS)[]).map(dest => [dest, {
           solo: outingBase(run, {mode:'solo', dest}, true),
-          carry: outingBase(run, {mode:'carry', dest}, true),
         }])
       ) : {},
       slice,
@@ -82,7 +82,7 @@ function project(state: State) {
       inspiration,
       inspirationSpent:run.inspirationSpent, inspirationBonus:run.inspirationBonus, inspirationCarried:run.inspirationCarried,
       seasonEndRequested:!!run.turn?.seasonEndRequested,
-      review,
+      review, waningReliefStacks:run.waningReliefStacks,
       lastDecay: run.lastDecay,
       activeEventCue,
       canRecallAtWindow:canRecallAtWindow(run),
@@ -93,8 +93,9 @@ function project(state: State) {
       pendingEnding: pending && {...run.pendingEnding, title:pending.title, visualTheme:pending.visualTheme,
         location:endingLocation(pending), decisionId:localEndingId(state)},
       turn: run.turn ? {
-        finale:run.turn.finale,
+        finale:run.turn.finale, anchor:run.turn.anchor,
         special:run.turn.special,
+        specialLocation:run.turn.specialLocation,
         outing:run.turn.outing,
         eventId:run.turn.eventId,
         target:run.turn.target, before:run.turn.before, script:run.turn.script, beat:run.turn.beat, choice:run.turn.choice,
@@ -135,7 +136,12 @@ export const extension = defineKomaApp<State>({
   state,
   initial: () => ({ game: startNewRun(), prologueSeen: false }),
   projectView: (s) => JSON.parse(JSON.stringify(project(s))),
-  projectReplay: (s, id) => s.game.run.snapshots.find(memory => memory.id === id)?.replay,
+  projectReplay: (s, id) => {
+    const memory = s.game.run.snapshots.find(m => m.id === id)
+    if (memory?.replay) return memory.replay
+    const ending = findEndingRecord(s.game.profile, id)
+    return ending ? JSON.parse(JSON.stringify(ending)) : undefined
+  },
   sceneFactsVersion: 1,
   activeZone: s => s.zone ? zoneRef.parse(s.zone) : null,
   agent: director,
@@ -177,7 +183,7 @@ export const extension = defineKomaApp<State>({
       if(next===s.game) return invalid()
       const turn=next.run.turn
       if (action === 'claimInstrument') return {state:{...s,game:next},result:null,display:{label:'申领科研仪器'}}
-      if (action === 'lingerReview') return {state:{...s,game:next},result:null,display:{label:'驻留温习'}}
+      if (action === 'lingerReview') return {state:{...s,game:next},result:null,display:{label:next.run.review?.kind==='guard'?'续护':'驻留温习'}}
       if (action === 'departOuting' || action === 'chooseOuting' || action === 'completeOuting') {
         if (action === 'departOuting' && !turn) {
           const item = next.run.items.at(-1)
@@ -212,6 +218,7 @@ export const extension = defineKomaApp<State>({
       const localClose=action==='respondSceneLocally'
       const responseTurn=action==='respondScene' || localClose
       const greetDisplayTexts: Record<ProactiveGreetReason, string> = {
+        anchor_guard:'护住念头，露缇在水边回应',
         season: '新季初醒，露缇隔窗打招呼',
         hover_glass: '在玻璃前静停，露缇贴窗开口',
         outing_return: '独行带回新信物，露缇游近窗边开口',

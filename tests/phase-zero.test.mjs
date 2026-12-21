@@ -1,4 +1,4 @@
-import { withCarrier } from './carrier-fixture.mjs';
+import { withCarrier, paidCarry } from './carrier-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as E from '../src/game/engine-v3.ts';
@@ -100,12 +100,12 @@ test('new player links retain their birth slice through retitling, saves and the
 
 test('external scenes use local protected cameras through replay and place souvenirs at the destination room slot', () => {
   const fresh = E.startNewRun();
-  // The first fixed shoal purchase lives in the office. Use it to occupy the first slot.
-  const resident = drawOutingItem('shoal', 'solo', {slice:1, heldItems:[]});
+  // Reserve the first pool slot with a conch.
+  const resident = drawOutingItem('shoal', 'solo', {slice:6, heldItems:[]});
   const unlocked = withCarrier(fresh);
   const state = {...unlocked, run:{...unlocked.run, items:[resident,...unlocked.run.items]}};
   const action = {kind:'outing', dest:'street', mode:'carry'};
-  const prelude = E.commitAction(state, action);
+  const prelude = paidCarry(state,action.dest);
   const local = E.playScene(prelude);
   const base = local.run.turn.script.outingItem;
   const external = roundTrip(E.playScene(prelude, fork));
@@ -217,7 +217,7 @@ test('promotion clamps intrinsic weight and uses its requested bridge and compan
   const settled=roundTrip(E.advanceSlice(web,{growth:[grow,grow]}));
   const star=Object.values(settled.run.web.nodes).find(n=>n.name==='晚潮');
   assert.equal(total(star.intrinsic),25);assert.ok(Object.values(settled.run.web.edges).some(e=>e.bridgeZh===grow.bridgeZh));
-  assert.deepEqual(Object.values(settled.run.web.satellites).filter(s=>s.attachment.starId===star.id).map(s=>s.name),['潮边','晚潮的第一眼']);
+  assert.deepEqual(Object.values(settled.run.web.satellites).filter(s=>s.attachment.starId===star.id).map(s=>s.name),['潮边']);
   const duplicateProposal = {...grow,concept:{...grow.concept,name:'（水的）'}};
   const duplicate=E.advanceSlice(web,{growth:[duplicateProposal]});
   assert.equal(duplicate.run.web.nodes.water.repeatCount,web.run.web.nodes.water.repeatCount+1);
@@ -367,7 +367,7 @@ test('late insight still grants its milestone while satellite promotion is close
   let state = waningWithDurableStar(36);
   for (let i = 0; i < 3; i++) {
     const end = after(E.applyChoice(playRoom(state), 0));
-    const incoming = {...bud, parentIds:['water','light','touch'], concept:{name:'新蕾'+i,points:{p:12,k:12,m:1}}};
+    const incoming = {...bud, companions:[{name:'熟悉的节奏',points:{p:10,k:0,m:0}}], parentIds:['water','light','touch'], concept:{name:'新蕾'+i,points:{p:12,k:12,m:1}}};
     state = roundTrip(E.advanceSlice(end, {bud:incoming}));
     assert.equal(state.run.web.buds.length, i+1);
     assert.ok(E.readGame(state).buds.every(bud=>bud.available));
@@ -477,6 +477,8 @@ test('interactive finale resumes both halves in the theatre and archives one tra
     state = E.advanceSlice(after(E.applyChoice(scene, 0)));
   }
   const selection = { intent:'none', nodeIds:[] };
+  // A saved multi-turn finale keeps its original interaction contract.
+  state.run.pendingEnding={choice:selection,policyVersion:2,createdAt:123};
   const brief = {intention:'仍在窗边', detail:{voices:['露缇','尤玛']}};
   const active = roundTrip(E.beginEndingScene(state, selection, 123, opening, brief));
   assert.deepEqual(active.run.turn.sceneBrief, brief);
@@ -508,7 +510,8 @@ test('interactive finale resumes both halves in the theatre and archives one tra
   assert.equal(E.supplySceneSettlement(waiting, deferred.run.turn, {gmNote:'过时'}), waiting);
   const result = {gmNote:'她在最后一幕留了一盏灯。', inspirationDelta:7, satellites:[sat('不入星图')]};
   const finished = roundTrip(E.supplySceneSettlement(waiting, waiting.run.turn, result));
-  assert.deepEqual(finished.run.ending, {...record, gmNote:result.gmNote});
+  assert.deepEqual(finished.run.ending, {...record, gmNote:result.gmNote, runChronicle:finished.run.ending.runChronicle});
+  assert.ok(finished.run.ending.runChronicle?.headline.includes(result.gmNote));
   assert.deepEqual(finished.run.web, end.run.web);
   assert.equal(finished.run.inspiration, end.run.inspiration);
   assert.deepEqual(finished.profile.canonArchive[record.stage.stageId], [finished.run.ending]);
@@ -517,7 +520,7 @@ test('interactive finale resumes both halves in the theatre and archives one tra
   assert.deepEqual(E.settleSlice(E.setBeat(early, 4)).profile, finished.profile);
   for (const size of [1, 12]) {
     const film = Array.from({length:size}, () => line('余音'));
-    assert.deepEqual(roundTrip(E.finalizeRun(state, selection, 125, film)).run.ending.beats, film);
+    assert.deepEqual(roundTrip(E.finalizeRun(state, selection, 123, film)).run.ending.beats, film);
   }
   const archived = structuredClone(end);
   const old = {...record, stage:{...record.stage, stageId:'NORLENS', title:'献给诺伦斯'}};
@@ -529,7 +532,7 @@ test('interactive finale resumes both halves in the theatre and archives one tra
 
 test('old V3 single-choice memories and a paused retired visit survive loading', async () => {
   const { replayBeats } = await import('../prototype/js/memory-record.js');
-  const old = E.playScene(E.commitAction(withCarrier(), {kind:'outing', dest:'institute', mode:'carry'}));
+  const old = E.playScene(paidCarry(withCarrier(),'institute'));
   const paid = old.run.vitals;
   const stored = structuredClone(old);
   stored.run.institute = {reports:{3:'report',5:null,7:null}, supportLevel:1, scrutiny:1};

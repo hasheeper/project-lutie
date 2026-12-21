@@ -67,9 +67,9 @@ function populateArchiveRun(opening) {
     { kind: 'outing', dest: 'institute', mode: 'solo' },
     { kind: 'room', room: 'dining' },
     { kind: 'room', room: 'pool' },
-    { kind: 'outing', dest: 'street', mode: 'carry' },
+    { kind: 'outing', dest: 'street', mode: 'solo' },
     { kind: 'room', room: 'pool' },
-    { kind: 'outing', dest: 'shoal', mode: 'carry' },
+    { kind: 'outing', dest: 'shoal', mode: 'solo' },
     { kind: 'room', room: 'support' },
   ];
   let s = opening;
@@ -90,7 +90,7 @@ function populateArchiveRun(opening) {
 }
 function archiveSample(scenario) {
   let previous;
-  const spells=[['none',[]],['farewell',[]],['keep',['ember','echo','tideline']],['farewell',['home']],['release',[]],['reverse',[]],['none',['twilight']]];
+  const spells=[['none',[]],['farewell',[]],['keep',['ember','echo','tideline']],['farewell',['home']],['release',[]],['none',[]],['none',['twilight']]];
   for(const [i,[intent,nodeIds]] of spells.entries()) {
     const opening=previous ? E.startNextRun(previous,[]) : E.startNewRun();
     const ticket=lastSeason(i===0?'still':i===spells.length-1?'wild':'canon', opening);
@@ -128,9 +128,17 @@ export function playSample(scenario) {
   }
   if (scenario==='decay-buds') {
     // Reflection must survive the forecast for the Fast lane to name new shields.
-    const web=reinforce(twoLoops(false).run.web,'reflection',3);
+    let web=reinforce(twoLoops(false).run.web,'reflection',3);
+    // Two performed pool scenes in this sample supply the impressions that take the first hit.
+    for (const [originSlice,name] of [[5,'小影子'],[5,'两张脸'],[6,'浅台下'],[6,'伸手']]) {
+      web=addSatellite(web,'reflection',{name,originSlice,points:{p:12,k:0,m:0}},'event');
+    }
     const initial=withWeb(atSlice(33),web);
-    return {initial:{...initial,run:{...initial.run,tides:startTides(web)}},tab:'web'};
+    // This fixture exercises the original v2 review-word flow on a restored game.
+    const {knots, ...run}=initial.run;
+    run.unresolvedLoads=run.unresolvedLoads.filter(l=>l.source!=='waning_knot');
+    run.vitals={...run.vitals,knotFloat:undefined};
+    return {initial:{...initial,run:{...run,tides:startTides(web,2)}},tab:'web'};
   }
   if (scenario==='decay' || scenario==='instinct') {
     // A small surviving colony at a real late-season boundary.
@@ -141,20 +149,25 @@ export function playSample(scenario) {
       web=reinforce(web,'water',2);
       web=addSatellite(web,'water',{name:'水里的名字',points:{p:0,k:12,m:0}},'event');
     }
-    return {initial:withWeb(s,web),tab:'web'};
+    // Preserve the old direct-lethal / instinct-reset examples.
+    const initial=withWeb(s,web);
+    const {knots, ...run}=initial.run;
+    run.unresolvedLoads=run.unresolvedLoads.filter(l=>l.source!=='waning_knot');
+    run.vitals={...run.vitals,knotFloat:undefined};
+    return {initial:{...initial,run:{...run,tides:startTides(web,2)}},tab:'web'};
   }
   if (scenario==='tools') {
     const prior=E.finalizeRun(lastSeason('still'),{intent:'none',nodeIds:[]},1);
     const profile={...prior.profile,researchFacts:['outing_strain','dried_out','cycle_7_decay']};
     let s=atSlice(13,carrierSample(E.startNextRun({...prior,profile},[])));
-    s=E.advanceSlice(close(play(s,{kind:'outing',dest:'institute',mode:'carry'})));
+    s=E.soloOuting(s,'institute');
     return {initial:s,tab:'map'};
   }
   const s=E.startNewRun();
   if (['office','street','shoal','institute','solo'].includes(scenario)) {
     const action=scenario==='office' ? {kind:'room',room:'office'}
-      : {kind:'outing',dest:scenario==='solo'?'street':scenario,mode:scenario==='solo'?'solo':'carry'};
-    return {initial:play(action.mode === 'carry' ? carrierSample() : s,action)};
+      : {kind:'outing',dest:scenario==='solo'?'street':scenario,mode:'solo'};
+    return {initial:play(s,action)};
   }
   return {initial:s,tab:'map'};
 }

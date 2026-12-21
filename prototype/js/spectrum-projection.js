@@ -1,12 +1,16 @@
 // Presentation inputs for the existing WEB. The V3 store owns the run and the projection has no commands.
 import * as catalogue from './runtime/game/catalog.js';
+import { fruitTheme, isFruitId } from './runtime/game/fruits.js';
+import { sliceTimeline } from './runtime/game/season-v3.js';
+import { companionLine } from './runtime/game/concept-graph.js';
 
 import { sceneArt, cameraKey } from './scene-backgrounds.js';
 
 
 export function spectrumProjection(game) {
   const first = game.get();
-  const definitions = [...catalogue.NODES];
+  const definitions = catalogue.NODES.map(node => isFruitId(node.id)
+    ? {...node, traces:[], latent:[], yumaHint:fruitTheme(node.id)} : node);
   const known = new Set(definitions.map(n => n.id));
   function register(view) {
     const fresh = view.nodes.filter(n => !known.has(n.id));
@@ -44,7 +48,7 @@ export function spectrumProjection(game) {
       const [from,to] = e.ends, bead = attached.get(e.satelliteId);
       if (bead) {
         for (const [id,other] of [[from,to],[to,from]]) {
-          bridges.get(id).push({id:bead.id,zh:bead.name,peer:'与「'+readings.get(other).name+'」之间'});
+          bridges.get(id).push({id:bead.id,zh:bead.name,bornSlice:e.bornSlice,peer:'与「'+readings.get(other).name+'」之间'});
         }
       }
       return {id:e.id,from,to,bornSlice:e.bornSlice,memoryId:memoryBySlice.get(e.bornSlice),bridgeZh:e.bridgeZh,bridgeEn:e.bridgeEn,bridgeBeads:bead ? [bead] : []};
@@ -85,7 +89,7 @@ export function spectrumProjection(game) {
       web:{litNodes:view.nodes.filter(n => n.alive).map(n => n.id),
         extinguishedNodes:view.nodes.filter(n => !n.alive).map(n => n.id),
         ambientSats:[...attached.values()].filter(s => s.attachment.kind === 'star')
-          .map(s => ({id:s.id,hostId:s.attachment.starId,en:'',zh:s.name})),
+          .map(s => ({id:s.id,hostId:s.attachment.starId,en:'',zh:s.name,bornSlice:s.originSlice,evidenceTurn:s.evidenceTurn})),
         seedSats:[],pendingReveal:[],starBuds,links,
         pendingLinks:view.edges.filter(e=>e.status==='pending').map(e=>({id:e.id,from:e.ends[0],to:e.ends[1],createdSlice:e.createdSlice}))},
     };
@@ -111,6 +115,14 @@ export function spectrumProjection(game) {
     const old=screen; screen=project(game.get());
     for (const fn of listeners) fn(screen,old,[]);
   });
-  return {catalog:{...catalogue,NODES:definitions}, get:() => screen,
+  function stamp(slice) {
+    const {cycle,yearSlice} = sliceTimeline(slice);
+    return '第 ' + cycle + ' 年 · 第 ' + yearSlice + ' 季';
+  }
+  async function evidence(memory, sat) {
+    const replay = memory.replay ?? await game.readReplay(memory.id);
+    if (replay) return companionLine(sat.name, replay.beats, replay.decisions, sat.evidenceTurn);
+  }
+  return {catalog:{...catalogue,NODES:definitions}, get:() => screen, stamp, evidence,
     subscribe(fn) {listeners.add(fn); return () => listeners.delete(fn);}};
 }

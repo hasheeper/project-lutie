@@ -803,6 +803,7 @@ button.cradle-seat:hover .cradle-well {
   font: 400 19.5px/1.35 var(--console-serif);
   letter-spacing: 0.05em;
   color: #eaf2ee;
+  overflow-wrap: anywhere;
 }
 .wild-card__meta small {
   font: 400 14px/1.45 var(--font-journal);
@@ -873,6 +874,7 @@ button.cradle-seat:hover .cradle-well {
   font: 400 28px/1.35 var(--console-serif);
   letter-spacing: 0.05em;
   color: #edf6f4;
+  overflow-wrap: anywhere;
 }
 
 /* Ending Detail Header & Volume Pager */
@@ -957,6 +959,96 @@ button.cradle-seat:hover .cradle-well {
   margin: 0;
   font: 15.5px/1.6 var(--console-serif);
   color: rgba(168, 202, 208, 0.8);
+  overflow-wrap: anywhere;
+}
+
+/* Run Chronicle (numbered keyword stories in archive & finale folio) */
+.shelf-chronicle {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 2px 6px 0;
+  padding: 12px 4px 2px;
+  border-top: 1px solid rgba(196, 236, 248, 0.14);
+}
+.shelf-chronicle__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.shelf-chronicle__kicker {
+  font: 400 14px/1.3 var(--console-sans);
+  letter-spacing: 0.08em;
+  color: rgba(162, 204, 214, 0.84);
+}
+.shelf-chronicle__persona {
+  font: 400 13.5px/1.3 var(--console-sans);
+  letter-spacing: 0.05em;
+  color: rgba(178, 214, 224, 0.78);
+}
+.shelf-chronicle__headline {
+  margin: 0;
+  font: 400 16.5px/1.6 var(--console-serif);
+  color: #e6f4f6;
+  overflow-wrap: anywhere;
+}
+.shelf-chronicle__list {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shelf-chronicle__item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(186, 228, 240, 0.09);
+}
+.shelf-chronicle__item:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+.shelf-chronicle__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.shelf-chronicle__idx {
+  font: 500 13px/1.2 var(--console-latin);
+  letter-spacing: 0.04em;
+  color: rgba(160, 224, 236, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+.shelf-chronicle__tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.shelf-chronicle__tags em {
+  font-style: normal;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(176, 222, 236, 0.22);
+  background: rgba(12, 42, 58, 0.42);
+  font: 400 13px/1.4 var(--console-sans);
+  color: rgba(208, 234, 242, 0.88);
+  overflow-wrap: anywhere;
+}
+.shelf-chronicle__story {
+  margin: 0;
+  font: 400 15px/1.62 var(--console-serif);
+  color: rgba(208, 228, 234, 0.9);
+  overflow-wrap: anywhere;
+}
+.shelf-chronicle__status {
+  margin: 0;
+  font: 400 14px/1.5 var(--console-sans);
+  color: rgba(166, 202, 212, 0.78);
 }
 
 /* ── 6. Cohesive Polaroid Ending Prints (de-boxed, larger crisp type) ──── */
@@ -1114,4 +1206,35 @@ button.cradle-seat:hover .cradle-well {
 @media (prefers-reduced-motion: no-preference) {
   .ending-exposure:not([hidden]) .ending-print { animation: paper-surface 0.58s ease-out both; }
   @keyframes paper-surface { from { opacity: 0.16; } to { opacity: 1; } }
+}
+
+.folio-intent { align-items: baseline; padding: 14px 16px; font-size: 17px; }
+.folio-intent small, .ending-caption {
+  display:block;
+  margin: 5px 0 0;
+  color:#aeced4;
+  font: 14px/1.6 var(--font-journal);
+  text-wrap:pretty;
+}
+.folio-intent[aria-pressed="true"] small { color:#e1edea; }
+.ending-caption { font-size:17px; margin-bottom:16px; }
+.ending-prints:empty { display:none; }
+.ending-glimmer {
+  position:absolute; inset:0; pointer-events:none; z-index:160;
+  background:#00151e center/cover no-repeat;
+}
+.stage[data-ending-theme="lamplight"] .world--human { filter:sepia(.18) saturate(1.12); }
+.stage[data-ending-theme="fog-sea"] .world--human { filter:brightness(1.08) saturate(.87); }
+
+/* The chamber stays in view. Only the original speck of light remains in the water. */
+.stage[data-ending-theme="still-water"] .chamber-camera .lutie { visibility: hidden; }
+.stage[data-ending-theme="still-water"] .chamber-camera::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 46%, transparent 5%, #00162077 72%),
+    url('../../references/game-hud/opening/opening-infant.webp') 52% 50% / 73% auto no-repeat;
+  mask-image: radial-gradient(ellipse 119px 115px at 49% 41%, #000 69%, transparent);
+  mix-blend-mode: screen;
 }

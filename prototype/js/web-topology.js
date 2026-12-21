@@ -1,4 +1,5 @@
-import { frostPrint } from './web-frost.js';
+import { tideStatus } from './waning.js';
+import { frostPrint, starFinish } from './web-frost.js';
 
 // Additions to the existing chart. All positions are in the original painter's world space.
 const ice = [163, 214, 228], pearl = [213, 204, 243], warm = [244, 209, 153];
@@ -150,12 +151,16 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
       printEl.append(el); buttons.set(bud.id,el);
     }
     hitStars = new Set(forecast?.hitNodeIds);
-    atRisk = new Set(forecast?.extinguishedNodeIds);
+    atRisk = new Set([...(forecast?.extinguishedNodeIds ?? []),...(forecast?.frozenNodeIds ?? [])]);
     hitBeads = new Set([...(forecast?.hitSatelliteIds ?? []), ...(forecast?.extinguishedSatelliteIds ?? [])]);
     lostBeads = new Set(forecast?.extinguishedSatelliteIds);
     for (const n of Object.values(byId)) {
       n.el.toggleAttribute('data-frost',hitStars.has(n.id));
-      if (hitStars.has(n.id)) n.el.setAttribute('aria-description','结霜预告');
+      n.tide=view.waning?.targets.find(target=>target.id===n.id);
+      n.concern=view.unresolvedLoads?.some(load=>load.anchorNodeId===n.id);
+      const status=tideStatus(view.waning,n.tide) || (forecast?.resetInstinctIds.includes(n.id)?'潮至回幼':hitStars.has(n.id)?'结霜预告':'');
+      const description=[status,n.concern?'心事未解':'',n.tide?.knot?'可直面':''].filter(Boolean).join('，');
+      if (description) n.el.setAttribute('aria-description',description);
       else n.el.removeAttribute('aria-description');
     }
   }
@@ -302,13 +307,18 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
     }
   }
   function surface(id,x,y,r,on=ctx) {
-    if (!hitStars.has(id)) return;
-    on.save();
-    if (byId[id]?.tier==='mind') {
-      on.beginPath();on.moveTo(x,y-r);on.lineTo(x+r*.64,y);on.lineTo(x,y+r);on.lineTo(x-r*.64,y);on.closePath();on.clip();
+    const n=byId[id], diamond=n?.tier==='mind';
+    if (hitStars.has(id) && !n?.tide?.frozen) {
+      on.save();
+      if (diamond) {
+        on.translate(x,y);
+        on.transform(.32,.5,-.32,.5,0,0);
+        on.beginPath();on.rect(-r,-r,2*r,2*r);on.clip();
+        frostPrint(on,id,0,0,r*1.34,atRisk.has(id));
+      } else frostPrint(on,id,x,y,r,atRisk.has(id),.92+.06*Math.sin(now*.85));
+      on.restore();
     }
-    frostPrint(on,id,x,y,r,atRisk.has(id),.92+.06*Math.sin(now*.85));
-    on.restore();
+    starFinish(on,x,y,r,diamond,n?.tide,n?.concern);
   }
   function foreground() {
     for (const id of dreams) {
@@ -339,10 +349,10 @@ export function createTopology({ctx, printEl, byId, links, satellites, toScreen,
         el.hidden=p.y+16>dock.limitAt(p.x);
       }
     }
+    for (const n of Object.values(byId)) {
+      if (n.lit) surface(n.id,n.x,n.y,radiusOf(n));
+    }
     if (forecast) {
-      for (const id of hitStars) {
-        const n=byId[id]; if(n?.lit) surface(id,n.x,n.y,radiusOf(n));
-      }
       for(const id of hitBeads) {
         const p=beadAt(id), bead=positions.get(id);
         if(p) frostPrint(ctx,id,p.x,p.y,Math.max(3,bead?.r ?? 5),lostBeads.has(id));

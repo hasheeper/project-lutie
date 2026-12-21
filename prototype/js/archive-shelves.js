@@ -1,4 +1,4 @@
-import { esc, stamp, stageNames, endingCamera, titleOf, tube, coreCanvas, printCard, printCores, playEnding, spectrumSummary } from './ending-exhibit.js';
+import { esc, stamp, stageNames, captionFor, endingCamera, titleOf, tube, coreCanvas, printCard, printCores, playEnding, renderChronicle, spectrumSummary } from './ending-exhibit.js';
 import { spectrumColour } from './spectrum-ink.js';
 import { cameraKey, placeNames } from './scene-backgrounds.js';
 
@@ -12,7 +12,70 @@ const pad2 = n => String(n ?? 0).padStart(2, '0');
 
 export function archiveShelves(game) {
   let left, right, refresh, archiveTab, page = 0, index = 0, volume = 0, section, signature = '';
-  const stagesFor = view => Object.keys(stageNames).filter(id => id !== 'NORLENS' || view.canonArchive[id]?.length);
+  let lastEpoch = game.sessionEpoch, lastHead = game.checkpointId ?? '';
+  const detailCache = new Map();
+  const inFlight = new Map();
+  const failedKeys = new Set();
+
+  function clearDetails() {
+    detailCache.clear();
+    inFlight.clear();
+    failedKeys.clear();
+    signature = '';
+  }
+  function syncSession() {
+    const epoch = game.sessionEpoch, head = game.checkpointId ?? '';
+    if (epoch !== lastEpoch || head !== lastHead) {
+      lastEpoch = epoch;
+      lastHead = head;
+      clearDetails();
+    }
+  }
+  if (typeof game.onSessionReset === 'function') {
+    game.onSessionReset(() => {
+      lastEpoch = game.sessionEpoch;
+      lastHead = game.checkpointId ?? '';
+      clearDetails();
+    });
+  }
+  const cacheKeyFor = record => `${game.sessionEpoch}:${game.checkpointId ?? ''}:${record?.id ?? ''}`;
+  const isSummary = record => Boolean(record?.replaySummary && record.id && typeof game.readReplay === 'function');
+  function fetchDetail(record) {
+    if (!isSummary(record)) return Promise.resolve(record);
+    syncSession();
+    const key = cacheKeyFor(record);
+    if (detailCache.has(key)) return Promise.resolve(detailCache.get(key));
+    if (inFlight.has(key)) return inFlight.get(key);
+    const epoch = game.sessionEpoch, head = game.checkpointId ?? '';
+    const req = Promise.resolve(game.readReplay(record.id))
+      .then(full => {
+        if (game.sessionEpoch !== epoch || (game.checkpointId ?? '') !== head) return null;
+        if (full && full.stage) {
+          detailCache.set(key, full);
+          failedKeys.delete(key);
+          signature = '';
+          refresh?.();
+          return full;
+        }
+        failedKeys.add(key);
+        signature = '';
+        refresh?.();
+        return null;
+      })
+      .catch(() => {
+        if (game.sessionEpoch === epoch && (game.checkpointId ?? '') === head) {
+          failedKeys.add(key);
+          signature = '';
+          refresh?.();
+        }
+        return null;
+      })
+      .finally(() => { inFlight.delete(key); });
+    inFlight.set(key, req);
+    return req;
+  }
+
+  const stagesFor = view => Object.keys(stageNames).filter(id => !['NORLENS','REVERSAL'].includes(id) || view.canonArchive[id]?.length);
   const pageSize = tab => tab === 'cabinet' ? 4 : 5;
   const unlocked = () => game.get().metaUnlocked;
 
@@ -40,6 +103,7 @@ export function archiveShelves(game) {
   }
 
   function render(tab, head) {
+    syncSession();
     if (section !== tab) { section = tab; page = index = volume = 0; signature = ''; }
     if (!unlocked() || !SHELF_IDS.has(tab)) return false;
 
@@ -52,14 +116,29 @@ export function archiveShelves(game) {
     page = Math.min(page, maxPage);
     index = Math.min(index, Math.max(0, entries.length - 1));
 
-    const key = [v.runIndex, tab, page, index, volume, entries.length, v.snapshotCount].join('/');
+    const core = tab === 'cabinet' && entries[index];
+    const records = tab === 'canon' ? (v.canonArchive[stages[index]] ?? []) : [];
+    volume = Math.max(0, Math.min(volume, Math.max(0, records.length - 1)));
+    const rawRecord = core
+      ? [...Object.values(v.canonArchive).flat(), ...v.wildArchive]
+          .find(r => r.runIndex === core.runIndex && r.coreIds.includes(core.id))
+      : tab === 'wild' ? entries[index] : records[volume];
+    const detailKey = rawRecord ? cacheKeyFor(rawRecord) : '';
+    const cachedDetail = rawRecord && isSummary(rawRecord) ? detailCache.get(detailKey) : null;
+    const record = cachedDetail ?? rawRecord;
+    const loadingDetail = Boolean(!core && rawRecord && isSummary(rawRecord) && !cachedDetail && !failedKeys.has(detailKey));
+    const failedDetail = Boolean(!core && rawRecord && isSummary(rawRecord) && !cachedDetail && failedKeys.has(detailKey));
+    if (loadingDetail) void fetchDetail(rawRecord);
+
+    const detailState = cachedDetail ? 'full' : failedDetail ? 'err' : loadingDetail ? 'loading' : 'local';
+    const key = [game.sessionEpoch, game.checkpointId ?? '', v.runIndex, tab, page, index, volume, entries.length, v.snapshotCount, detailState].join('/');
     if (signature === key && left.querySelector('.shelf-display')) return true;
     signature = key;
 
     const pick = (i, cls, body) =>
       `<button type="button" class="${cls}" data-shelf-index="${i}" aria-pressed="${index === i}">${body}</button>`;
     const offset = page * size;
-    const still = record => L.ConsoleMap.roomPhoto(endingCamera(record, game))?.outerHTML ?? '';
+    const still = rec => L.ConsoleMap.roomPhoto(endingCamera(rec, game))?.outerHTML ?? '';
 
     let exhibits = '';
     if (tab === 'canon') {
@@ -135,14 +214,6 @@ export function archiveShelves(game) {
 
     // ── Right Detail Sheet ────────────────────────────────────────────────
     let action = '';
-    const core = tab === 'cabinet' && entries[index];
-    const records = tab === 'canon' ? (v.canonArchive[stages[index]] ?? []) : [];
-    volume = Math.max(0, Math.min(volume, Math.max(0, records.length - 1)));
-    const record = core
-      ? [...Object.values(v.canonArchive).flat(), ...v.wildArchive]
-          .find(r => r.runIndex === core.runIndex && r.coreIds.includes(core.id))
-      : tab === 'wild' ? entries[index] : records[volume];
-
     if (record) {
       action =
         '<div class="archive-cta-cradle"><button class="cslot-cta relic-file__action" type="button" data-ending-play>' +
@@ -194,16 +265,19 @@ export function archiveShelves(game) {
           '</div>'
         : '';
       const metaText = record.stage.isWild
-        ? `${stamp(record.runIndex)}　·　未归档样本`
+        ? `${stamp(record.runIndex)}　·　未归档`
         : stamp(record.runIndex);
+      const printsHtml = record.stage.keySnapshots.length
+        ? '<div class="ending-prints">' + record.stage.keySnapshots.map(c => printCard(c, record, game)).join('') + '</div>'
+        : '';
+      const chronicleHtml = renderChronicle(record.runChronicle, { loading: loadingDetail, failed: failedDetail });
       const body =
         '<header class="shelf-detail-head">' +
           `<div class="shelf-detail-head__meta"><small>${metaText}</small>${volPager}</div>` +
-          `<h2>${esc(titleOf(record))}</h2>` +
+          '<h2>'+esc(titleOf(record))+'</h2><p class="ending-caption">'+esc(captionFor(record.stage.stageId))+'</p>' +
         '</header>' +
-        '<div class="ending-prints">' +
-          record.stage.keySnapshots.map(c => printCard(c, record, game)).join('') +
-        '</div>' +
+        printsHtml +
+        chronicleHtml +
         sealedRow + (record.gmNote ? '<p class="shelf-provenance">'+esc(record.gmNote)+'</p>' : '');
       right.innerHTML = `<article class="archive-sheet shelf-detail shelf-detail--ending" data-detail="${tab}"><div class="archive-sheet__body">${body}</div>${action}</article>`;
     } else {
@@ -222,10 +296,21 @@ export function archiveShelves(game) {
     printCores(right, v.cabinet);
 
     const trigger = right.querySelector('[data-ending-play]');
-    trigger?.addEventListener('click', () => playEnding(record, game, trigger, () => {
-      L.Console.open('archive');
-      right.querySelector('[data-ending-play]')?.focus({ preventScroll: true });
-    }, '返回档案'));
+    trigger?.addEventListener('click', async () => {
+      if (trigger.disabled) return;
+      const epoch = game.sessionEpoch, checkpoint = game.checkpointId ?? '';
+      let target = record;
+      if (isSummary(target)) {
+        trigger.disabled = true;
+        try { target = await fetchDetail(target); }
+        finally { trigger.disabled = false; }
+        if (!target || game.sessionEpoch !== epoch || (game.checkpointId ?? '') !== checkpoint) return;
+      }
+      playEnding(target, game, trigger, () => {
+        L.Console.open('archive');
+        right.querySelector('[data-ending-play]')?.focus({ preventScroll: true });
+      }, '返回档案');
+    });
     return true;
   }
 

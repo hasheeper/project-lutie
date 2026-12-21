@@ -1,4 +1,4 @@
-import { birthStar, compareId, connect, findConcept, liveEdges, liveStar, liveStars, reinforce, semanticKey, starMetrics, validName } from "./concept-graph.js";
+import { addSatellite, birthStar, companionLine, compareId, connect, findConcept, liveEdges, liveStar, liveStars, nodeWord, reinforce, semanticKey, starMetrics, validName } from "./concept-graph.js";
 import { inheritSoil } from "./soil.js";
 import { isFruitName, ripenFruit } from "./fruits.js";
 import { clampPoints, dimensionCount, dominantAxis, effectiveMask, EPS, validPoints } from "./spectrum.js";
@@ -128,15 +128,28 @@ export function crystallizeBud(state, id) {
     const bud = run.web.buds.find(entry => entry.id === id && entry.status === 'reserved');
     if (!bud)
         return run.web;
+    const companions = [...bud.companions ?? [], ...run.turn?.settlement?.insightCompanions ?? []];
+    const seen = new Set([semanticKey(bud.concept.name)]);
+    const unique = companions.filter(child => {
+        const key = semanticKey(child.name);
+        if (seen.has(key))
+            return false;
+        seen.add(key);
+        return true;
+    }).slice(0, 2);
     if (bud.fruitId)
-        return ripenFruit(run, bud);
+        return ripenFruit(run, bud, unique);
     const existing = findConcept(run.web, bud.concept.name);
     if (existing && !existing.alive)
         return run.web;
-    let web = existing ? reinforce(run.web, existing.id) : birthStar(run.web, bud.concept, bud.place, bud.parentIds, run.slice, run.runIndex, { soilGene: bud.soilGene });
+    let web = existing ? reinforce(run.web, existing.id) : birthStar(run.web, bud.concept, bud.place, bud.parentIds, run.slice, run.runIndex, { soilGene: bud.soilGene, companions: unique });
     const node = findConcept(web, bud.concept.name);
     if (!node)
         return run.web;
+    if (existing)
+        for (const child of unique) {
+            web = addSatellite(web, existing.id, { originSlice: run.slice, ...child }, 'emergence');
+        }
     for (const parent of bud.parentIds) {
         if (liveStar(web, parent))
             web = connect(web, parent, node.id, { zh: '一同想起' }, undefined, run.slice);
@@ -156,17 +169,40 @@ export function budCadenceStatus(run) {
     const lastBudAt = Math.max(run.lastLoopReviewSlice ?? -99, lastBudInsight);
     return run.slice - lastBudAt < BUD_COOLDOWN_SLICES ? 'cooling' : 'ready';
 }
+export function companionOrigin(run, child) {
+    for (let i = run.snapshots.length - 1; i >= 0; i--) {
+        const { slice: originSlice, replay, quote } = run.snapshots[i];
+        if (!replay) {
+            if (semanticKey(quote).includes(semanticKey(child.name)))
+                return { originSlice };
+            continue;
+        }
+        const turns = (replay.decisions?.length ?? 0) + 1;
+        for (let turn = turns; turn > 0; turn--) {
+            if (companionLine(child.name, replay.beats, replay.decisions, turn))
+                return { originSlice, evidenceTurn: turn };
+        }
+    }
+}
 export function addBud(state, bud) {
     const { run } = state, { web } = run;
     if (run.phase !== 'web_step' || run.lastLoopReviewSlice === run.slice ||
         !validName(bud?.concept?.name) || isFruitName(bud.concept.name) || !validPoints(bud.concept.points) || !validName(bud.theme) ||
+        (bud.companions !== undefined && (!Array.isArray(bud.companions) ||
+            bud.companions.length > 2 || !bud.companions.every(c => nodeWord(c?.name) && validPoints(c.points)) ||
+            new Set([bud.concept, ...bud.companions].map(c => semanticKey(c.name))).size !== bud.companions.length + 1)) ||
         !Array.isArray(bud.parentIds) || bud.parentIds.length < 2 || new Set(bud.parentIds).size !== bud.parentIds.length ||
         !bud.parentIds.every(id => liveStar(web, id)) || findConcept(web, bud.concept.name) ||
         web.buds.some(b => semanticKey(b.concept.name) === semanticKey(bud.concept.name)))
         return state;
     const place = web.nodes[bud.parentIds[0]].place, id = 'bud-' + web.nextId;
+    const companions = (bud.companions ?? []).flatMap(child => {
+        const origin = companionOrigin(run, child);
+        return origin ? [{ name: child.name.trim(), points: clampPoints(child.points, 10, 15), ...origin }] : [];
+    });
     const entry = { id, loopKey: 'pool-' + id, parentIds: [...bud.parentIds], eventId: 'insight-' + id,
         status: 'pending', place, soilGene: inheritSoil(place, bud.parentIds.map(i => web.nodes[i])),
+        ...(companions.length && { companions }),
         concept: { name: bud.concept.name.trim(), points: clampPoints(bud.concept.points, 25, 40) }, theme: bud.theme.trim() };
     return { ...state, run: { ...run, lastLoopReviewSlice: run.slice, web: { ...web, nextId: web.nextId + 1, buds: [...web.buds, entry] } } };
 }

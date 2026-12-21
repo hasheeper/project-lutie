@@ -11,6 +11,29 @@ export const placeOf = (target: string | undefined): Place =>
     target === 'office' || target === 'support' || target === 'outing' ? target : 'pool';
 export const eventPoints = (web: WebV3, id: Id) => ({ ...ZERO, [dominantAxis(starMetrics(web, id).points)]: 12 });
 
+// Concrete details from scripts.ts and studies.ts. A candidate only counts
+// if it occurred on the performed branch, including the player's own choice.
+const sceneDetails: Record<string, readonly string[]> = {
+  water: ['掌间','桌腿','肩膀','歇着','玻璃水杯','凉意','水光','脚踝','石阶缝','白泡','海盐','涟漪'],
+  light: ['床头灯','灯丝','枕边','彩带','纸页边缘','小亮点','细纸条'],
+  touch: ['指尖','手背','食指','手腕','温凉的湿巾','发凉','气阀','手温'],
+  name: ['小小的声音','应了一声','一个音'],
+  glass: ['弧窗','并肩的影子','两只手','白雾','透亮','水汽','银面','空心铜管'],
+  pulse: ['敲两下','轻颤','第三下','空拍','滴答','轻响'],
+  glint: ['一缕水光','碎开'], float: ['托起','松手'], sway: ['来回摆动','第三道水纹'],
+  cold: ['石阶缝','两股水'], foam: ['白泡','小白点'], salt: ['一小撮','化开'],
+  waterPressure: ['第三层','更用力'], shell: ['凹面','涟漪','壳纹'],
+  reflection: ['小影子','两张脸','浅台下','伸手'],
+  window: ['水汽','擦亮'], shadow: ['第二圈伞缘','跟我走'], echo: ['空心铜管','回来得晚'],
+  clock: ['滴答','下一拍'], years: ['同一天','温度记录'], door: ['轻响','关门'],
+  mirror: ['银面','歪向左边'], wind: ['通风叶片','细纸条'],
+  kin: ['培育柱','发蓝光','循环水','轮廓'], mimic: ['两张轮廓','自己的节奏'], breath: ['气阀','一开一合'],
+  prism: ['七彩光带','屏住呼吸','两条彩带','彩虹'], book: ['跨页','浪花','纸页边缘','下一页'],
+  lamp: ['灯钮','小亮点'], pudding: ['舌尖','化开','餐碟','晃了一下'],
+  spoon: ['打滑','缩了缩肩膀','瓷碟','勺柄'], kettle: ['壶嘴','白汽'], sweet: ['糖水','甜甜的'],
+  warmth: ['温热的小圆','手温'],
+};
+
 export function localGrowth(context: GrowthContext): readonly GrowthProposal[] {
   const choice = context.script.beats.at(-1)?.choices?.[context.branch];
   if (!choice) return [];
@@ -30,7 +53,10 @@ export function localGrowth(context: GrowthContext): readonly GrowthProposal[] {
     }
   }
   const catalogWords = catalog.get(focus.id)?.ambientPool.map(word => word.zh) ?? [];
-  const words = [...catalogWords, focus.name + '的回声', focus.name + '的影子', focus.name + '的轮廓'];
+  const performed = [...context.script.beats, ...(choice.then ?? []), ...(context.script.close ?? [])]
+    .map(beat => beat.text).concat(choice.label);
+  const candidates = [...sceneDetails[focus.id] ?? [], ...catalogWords];
+  const words = candidates.filter(word => performed.some(line => line.includes(word)));
   const used = new Set(context.satellites.filter(sat => sat.attachment.kind === 'star' && sat.attachment.starId === focus.id)
     .map(sat => sat.name));
   const axis = dominantAxis(focus.spectrum);
@@ -40,12 +66,12 @@ export function localGrowth(context: GrowthContext): readonly GrowthProposal[] {
   return proposals;
 }
 
-export function seedCompanion(web: WebV3, hostId: Id, targetId: Id): WebV3 {
+export function seedCompanion(web: WebV3, hostId: Id, targetId: Id, originSlice?: number): WebV3 {
   const target = catalog.get(targetId);
   const parent = catalog.get(hostId);
   if (!target || !liveStar(web, hostId) || Object.hasOwn(web.nodes, targetId)) return web;
   const definition = parent?.seedDefs.find(seed => seed.targetKnowledgeId === targetId);
-  return addSatellite(web, hostId, { name: target.zh, points: { p: 0, k: 12, m: 0 } }, 'event', {
+  return addSatellite(web, hostId, { name: target.zh, originSlice, points: { p: 0, k: 12, m: 0 } }, 'event', {
     targetId,
     rooms: (definition?.triggerRooms ?? []) as readonly import('./state.ts').RoomId[],
     itemTags: definition?.triggerItems ?? [],
@@ -56,7 +82,7 @@ export function resolveLive(web: WebV3, value: Id | undefined) {
   if (!validName(value)) return undefined;
   const id = value.trim().replace(/^[（(]|[）)]$/gu,'').trim();
   const node = liveStar(web,id) ?? findConcept(web,id);
-  return node?.alive ? node.id : undefined;
+  return node?.alive && !node.frozenSlice ? node.id : undefined;
 }
 
 export function validSatelliteProposal(value: unknown): value is SatelliteProposal {
@@ -104,7 +130,7 @@ export function applyGrowth(state: Pick<GameV3, 'run'>, web: WebV3, place: Place
       if (source === 'external' && existing?.alive) {
         next = reinforce(web, existing.id);
       } else if (source === 'external' || quota.added < 2) {
-        next = addSatellite(web, nodeId, {...proposal.concept,name:label}, 'event');
+        next = addSatellite(web, nodeId, {...proposal.concept,name:label,originSlice:state.run.slice}, 'event');
         if (next !== web) quota.added++;
       }
     } else if (proposal.kind === 'add_link' && validLinkProposal(proposal)) {

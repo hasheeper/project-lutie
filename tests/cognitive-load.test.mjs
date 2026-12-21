@@ -9,7 +9,7 @@ import { briefOf, capOf, ROOMS } from '../src/game/state.ts'
 import { pressBand } from '../src/game/readings.ts'
 import { guardSceneSettlement } from '../src/llm/cognition-guard.ts'
 import { readMemory, lutieState } from '../src/llm/state-vfs.ts'
-import { withCarrier } from './carrier-fixture.mjs'
+import { withCarrier, paidCarry } from './carrier-fixture.mjs'
 
 const pool = {kind:'room',room:'pool'}
 const solo = {kind:'outing',mode:'solo',dest:'street'}
@@ -62,8 +62,8 @@ test('C4 eligibility costs nothing and the fruit raises the floor only after its
     const bud = offered.run.web.buds.find(b=>b.fruitId==='home')
     const event = E.playScene(E.reserveBud(advance(offered),bud.id))
     const {run} = reopen(E.settleSlice(E.applyChoice(event,0)))
-    assert.deepEqual([liveStars(run.web).length,Object.keys(run.web.satellites).length,liveEdges(run.web).length],[9,20,10])
-    assert.deepEqual([run.vitals.basePress,run.vitals.press],[18,18])
+    assert.deepEqual([liveStars(run.web).length,Object.keys(run.web.satellites).length,liveEdges(run.web).length],[9,17,13])
+    assert.deepEqual([run.vitals.basePress,run.vitals.press],[17,17])
     assert.equal(run.turn.voice.tier,2)
     assert.equal(E.commitAction(advance({...state,run}),pool).run.turn.voice.tier,3)
   }
@@ -175,7 +175,7 @@ test('comfort and in-room recognition are separate evidence, with benefits from 
     assert.equal(loadPlan(next.run,'outing',solo).stimulus,recognize ? 6 : 18)
     assert.equal(loadPlan(next.run,'dining').digestion,.55*.6+(recognize ? .15 : 0))
     assert.equal(E.forecastAction(next,carry).allowed,false)
-    assert.equal(E.forecastAction(at(10,next),carry).allowed,recognize)
+    assert.equal(E.forecastAction(at(10,next),carry).allowed,false)
     const projected = E.forecastAction(next,solo,'narrative').impact
     const second = E.soloOuting(next,'street','narrative')
     assert.equal(second.run.vitals.press,Math.round(projected.pressureFill*100))
@@ -190,7 +190,7 @@ test('comfort and in-room recognition are separate evidence, with benefits from 
   assert.deepEqual(settlement,{pressureDelta:12,hydDelta:-10,resolveLoadIds:['first_solo']})
 })
 
-test('the brass carrier checks all three conditions and keeps its water even at low hydration',()=>{
+test('new carry is retired and a restored trip keeps its water even at low hydration',()=>{
   const ready = reopen(withCarrier())
   assert.equal(ready.run.cycle,3)
   assert.equal(ready.run.recognitions.length,1)
@@ -199,7 +199,8 @@ test('the brass carrier checks all three conditions and keeps its water even at 
     assert.equal(E.commitAction(state,carry),state)
   }
   ready.run.vitals.hyd = 1
-  const trip = E.commitAction(ready,carry,'narrative')
+  assert.equal(E.commitAction(ready,carry,'narrative'),ready)
+  const trip = paidCarry(ready,carry.dest,'narrative')
   assert.deepEqual(trip.run.vitals,ready.run.vitals)
   const chosen = E.applyChoice(E.playScene(trip),0)
   assert.deepEqual(chosen.run.vitals,ready.run.vitals)
@@ -240,7 +241,10 @@ test('three 38-slice routes keep pressure bounded, recover in quiet water and pr
           action = {kind:'room',room:'dining',itemId:game.run.items[0].id}
         }
         const dest = {10:'street',15:'shoal',21:'institute',27:'shoal'}[slice]
-        if (dest) action = {...carry,dest}
+        if (dest) {
+          game = E.soloOuting(game,dest)
+          if (game.run.items.at(-1)?.slice===slice) trips++
+        }
       }
       game = E.selectAir(game,action.room==='pool' ? 'still' : 'mist')
       const scene = E.playScene(E.commitAction(game,action))
@@ -248,10 +252,10 @@ test('three 38-slice routes keep pressure bounded, recover in quiet water and pr
       const {run} = settled
       assert.equal(run.phase,'settle')
       assert.equal(run.vitals.basePress,basePressure(run))
-      assert.ok(run.vitals.basePress <= Math.round(run.vitals.pressCap*.72))
+      if (run.unresolvedLoads.some(l=>l.source==='waning_knot')) assert.equal(run.vitals.basePress,Math.ceil(run.vitals.pressCap*.83))
+      else assert.ok(run.vitals.basePress <= Math.round(run.vitals.pressCap*.72))
       assert.ok(run.vitals.press>=run.vitals.basePress && run.vitals.press<=run.vitals.pressCap)
       if (pressBand(run.vitals)==='overload') overloads++
-      if (run.turn.outing?.mode==='carry') trips++
       game = advance(settled)
     }
     assert.equal(game.run.phase,'summary')

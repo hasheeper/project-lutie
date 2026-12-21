@@ -1,19 +1,45 @@
-import { liveEdges, liveStar, liveStars, starMetrics } from './concept-graph.ts';
-import type { EndingBeat, Frozen, GameV3, RunV3, SceneLocation, SceneTurn } from './core-types.ts';
+import { currentKnot, knotLabels } from './waning.ts';
+import { liveAnchors } from './profile-v3.ts';
+import { currentName, liveEdges, liveStar, liveStars, starMetrics } from './concept-graph.ts';
+import type { Bud, Core, EndingBeat, Frozen, GameV3, RunV3, SceneLocation, SceneTurn } from './core-types.ts';
 import { RETURN_EVENT } from './event-director.ts';
 import { activeCatalysts } from './growth.ts';
-import { fruitScene } from './fruits.ts';
-import { drawOutingItem } from './outings.ts';
+import { actionProblem } from './action-cost.ts';
+import { fruitScene, type InsightLocation } from './fruits.ts';
+import { drawOutingItem, itemTarget } from './outings.ts';
 import { itemScene, outingScene, withOutingFrame } from './outing-scenes.ts';
 import type { Choice, OpeningChoice, SliceContext, AuthoredScript, SliceScript } from './providers.ts';
 import { roomScript } from './scripts.ts';
-import { ROOMS, type SeedSat } from './state.ts';
+import { ROOM_NAMES, ROOMS, type RoomId, type SeedSat } from './state.ts';
 import { seasonalStudy } from './studies.ts';
 import { latePresentation, waningScript } from './waning-scenes.ts';
 
+// Preview and reservation must both use the hydration before the pool refill.
+export function insightLocation(run: RunV3, source?: Bud | Core): InsightLocation {
+  const special = run.turn?.special;
+  if (special && source?.id === (special.kind === 'bud' ? special.budId : special.coreId)) {
+    return run.turn?.specialLocation ?? {kind:'window'};
+  }
+  let room: Exclude<RoomId,'pool'> | undefined;
+  if (source && 'parentAnchors' in source) {
+    const anchors = liveAnchors(run.web,source);
+    const places = anchors.map(node=>node.place).filter(p=>p !== 'pool' && p !== 'outing');
+    room = places.find(p=>!actionProblem(run,{kind:'room',room:p})) ?? places[0];
+  } else if (source?.fruitId && source.fruitId !== 'boundary') {
+    room = source.fruitId === 'identity' ? 'support' : 'living';
+  }
+  if (room) {
+    if (!actionProblem(run,{ kind:'room', room })) return {kind:'room', room};
+    if (!actionProblem(run,{ kind:'room', room:'wetdeck' })) return {kind:'room',room:'wetdeck'};
+  }
+  return {kind:'window'};
+}
+
 export function sceneFocus(run: RunV3) {
   const turn = run.turn!;
-  const target = turn.target === 'bud_insight' || turn.target === 'core_reunion' ? 'pool' : turn.target;
+  const target = turn.target === 'bud_insight' || turn.target === 'core_reunion'
+    ? turn.specialLocation?.kind === 'room' ? turn.specialLocation.room : 'pool'
+    : turn.target;
   const preferred = target === 'outing' ? turn.outing?.mode === 'solo' ? 'pulse' : 'water' : ROOMS[target].focus;
   const focus = liveStar(run.web, preferred)?.id ?? liveStars(run.web)[0]?.id ?? '';
   return { target, focus };
@@ -34,8 +60,10 @@ export function sceneContext(run: RunV3): SliceContext {
   const selected = turn.itemId ? items.filter(item => item.id === turn.itemId)
     : turn.presentedItemId === null ? [] : items.filter(item => item.room === target);
   const [catalyst] = selected.flatMap(item => {
+    if (item.source === 'scene' || run.recognitions?.some(r=>r.itemId === item.id)) return [];
     const tags = [item.id, item.kind, ...item.tags];
-    const seed = seeds.find(entry => entry.triggerItems?.some(tag => tags.includes(tag)));
+    const targetId = itemTarget(item);
+    const seed = seeds.find(entry => (!targetId || entry.targetKnowledgeId === targetId) && entry.triggerItems?.some(tag => tags.includes(tag)));
     return seed ? [{ item, seed }] : [];
   });
   return {
@@ -57,6 +85,7 @@ export function sceneContext(run: RunV3): SliceContext {
 
 export function sceneLocation(turn: SceneTurn, cycle = 0): SceneLocation {
   if (turn.finale) return turn.finale.location;
+  if (turn.special && turn.specialLocation) return turn.specialLocation;
   const { script, target, outing } = turn;
   // A waning script can take the stage in place of the selected action.
   if (script?.id.startsWith('wane-') || (cycle >= 7 && script?.id === RETURN_EVENT)) return { kind: 'window' };
@@ -100,12 +129,13 @@ function specialScene(state: GameV3): AuthoredScript | null {
   if (!special) return null;
   const bud = special.kind === 'bud' ? run.web.buds.find(entry => entry.id === special.budId) : undefined;
   const core = special.kind === 'reunion' ? profile.cabinet.find(entry => entry.id === special.coreId) : undefined;
-  const name = bud?.concept.name ?? core?.name;
+  const name = bud?.concept.name ?? (core && currentName(core.name));
   if (!name) return null;
-  const live = liveStars(run.web);
+  const anchors = liveAnchors(run.web,core);
   const related = bud?.parentIds.find(id => liveStar(run.web, id)) ??
-    live.find(node => core?.parentAnchors.includes(node.semanticKey))?.id ?? 'water';
-  if (bud?.fruitId) return fruitScene(bud, bud.fruitId);
+    anchors[0]?.id ?? 'water';
+  const location = run.turn?.specialLocation ?? {kind:'window'};
+  if (bud?.fruitId) return fruitScene(bud, bud.fruitId, location, run.turn?.voice);
   if (bud) {
     const parents = bud.parentIds.map(id => liveStar(run.web, id)?.name).filter((v): v is string => !!v).slice(0, 3);
     const parentText = parents.length >= 2 ? `「${parents.join('」与「')}」` : parents[0] ? `「${parents[0]}」` : '几道微弱的光丝';
@@ -149,46 +179,39 @@ function specialScene(state: GameV3): AuthoredScript | null {
       journal: { entry: [opening, `她自己说出了「${name}」，那一瞬水里的光比平时更亮。`] },
     };
   }
-  const anchors = live.filter(node => core?.parentAnchors.includes(node.semanticKey)).map(node => node.name).slice(0, 2);
-  const anchorText = anchors.length ? `「${anchors.join('」「')}」` : '几颗熟悉的星点';
-  const opening = `池底忽然静了一拍。${anchorText}之间浮起一缕极轻的旧光，像某个尚未说出口的回声。`;
+  const names = anchors.slice(0,2).map(node=>currentName(node.name));
+  const anchorText = names.length ? `「${names.join('」「')}」` : '几颗熟悉的星点';
+  const place = location.kind === 'room' ? ROOM_NAMES[location.room] : '观察窗';
+  const opening = location.kind === 'room'
+    ? `在${place}，她忽然慢了半拍。说到${anchorText}的时候，我也下意识地停了下来。`
+    : `池底忽然静了一拍。${anchorText}之间浮起一缕极轻的旧光，像某个尚未说出口的回声。`;
   const choices: Choice[] = [
     {
-      label: '把手掌贴回她停住的位置',
-      nodeId: related,
-      hint: '用温度接住那点熟悉感',
-      snapshotQuote: `……${name}。以前，是不是也这样？`,
-      effects: [],
+      label: '等她把刚才的动作做完', nodeId: related, hint: '把下一步交给她',
+      snapshotQuote: '……嗯。这样就对了。', effects: [],
       then: [
-        { speaker: 'inner', text: '我隔着玻璃贴住她指尖落下的地方，水温顺着掌心微微回暖。', expression: 'curious', body: 'peek', glassTouch: { active: true, press: 0.88 } },
-        { speaker: 'lutie', text: `……${name}。以前，是不是也这样？`, expression: 'sparkle', body: 'nestle', pulse: true, glow: 'warm', glassTouch: { active: true, press: 0.94 } },
+        { speaker:'inner', text:'我没有催她。她慢慢抬起指尖，沿着那点光走完了剩下的半圈。' },
+        { speaker:'lutie', text:'……嗯。这样就对了。', expression:'happy', body:'nestle', glow:'warm' },
       ],
     },
     {
-      label: '轻声唤出那枚熟悉的词',
-      nodeId: related,
-      hint: '把旧日留影轻轻放回水里',
-      snapshotQuote: `……${name}。我好像，一直记得。`,
-      effects: [],
+      label: '轻声唤她的名字', nodeId: related, hint: '用声音接住那点熟悉感',
+      snapshotQuote: '你刚才……也停了一下。', effects: [],
       then: [
-        { speaker: 'yuma', text: `「${name}」——听起来耳熟吗？`, expression: 'puzzled', body: 'pause' },
-        { speaker: 'lutie', text: `……${name}。我好像，一直记得。`, expression: 'happy', body: 'nod', pulse: true, glow: 'bright' },
+        { speaker:'yuma', text:'露缇？' },
+        { speaker:'lutie', text:'你刚才……也停了一下。', expression:'gentle', body:'nod', glow:'bright' },
       ],
     },
   ];
   return {
-    id: 'reunion-' + core!.id,
-    where: '重逢',
+    id: 'reunion-' + core!.id, where: place + ' · 重逢',
     beats: [
-      { speaker: 'inner', text: opening, expression: 'curious', body: 'pause', glow: 'soft' },
-      { speaker: 'lutie', text: '……等等。刚才那一下，好像在哪里见过。', expression: 'puzzled', body: 'peek' },
-      { speaker: 'inner', text: '她没有退开，只是偏过头，安静地隔着玻璃端详我的手。', body: 'peek', choices },
+      { speaker:'inner', text:opening, expression:'curious', body:'pause', glow:'soft' },
+      { speaker:'lutie', text:'……等等。刚才那一下，好像在哪里见过。', expression:'puzzled', body:'peek' },
+      { speaker:'inner', text:'她微微偏过头，指尖那一点光还停在半空。', choices },
     ],
-    close: [
-      { speaker: 'inner', text: `那点跨越潮汐的微光重新落稳在她身边，像从来没有离开过。`, expression: 'happy', body: 'nestle', glow: 'warm' },
-      { speaker: 'inner', text: `我合上手记，把「${name}」重返水中的时刻留在了这一页。` },
-    ],
-    journal: { entry: [opening, `在重逢的片刻里，她重新认出了「${name}」。`] },
+    close: [{speaker:'inner',text:'那点熟悉的微光重新落稳在她身边。',expression:'happy',glow:'warm'}],
+    journal:{entry:[opening,`我在手记上写下「${name}」。`]},
   };
 }
 
@@ -198,6 +221,7 @@ function welcomeScene(run: RunV3, ctx: SliceContext): AuthoredScript {
   const sameDay = run.items.find(entry => entry.mode === 'solo')?.slice === run.slice;
   const opening = first
     ? (sameDay ? '门锁轻响。她朝着我的脚步靠过来，身上的光一闪一闪。' : '脚步声停下来。她朝我靠了靠，像上次等我回来时那样。')
+    : item?.source === 'scene' ? '我把那天留下的「' + item.name + '」取了出来。' + item.sensory
     : '我拿出了带回来的小物件。她转过头，等我把它挪近。';
   const nodeId = first && liveStar(run.web, 'pulse') ? 'pulse' : ctx.focus1HopSubgraph.focus || 'water';
   const options: Choice[] = [];
@@ -205,7 +229,9 @@ function welcomeScene(run: RunV3, ctx: SliceContext): AuthoredScript {
     options.push({ id, label, hint: '', nodeId, effects: [], snapshotQuote: text,
       then: [{ speaker: 'inner', text }] });
   }
-  if (item) {
+  if (item && (item.source === 'scene' || run.recognitions?.some(r=>r.itemId === item.id))) {
+    option('revisit', '和她再看看「' + item.name + '」', '她轻轻碰了碰「' + item.name + '」。' + (item.sensory ?? ''));
+  } else if (item) {
     const show = '陪她认一认「' + item.name + '」';
     const noticed = '我说出名字。她又辨认了一遍，轻轻点头。';
     if (first) option('welcome-both', '告诉她我会回来，再' + show, '等她的光稳下来，' + noticed);
@@ -213,10 +239,6 @@ function welcomeScene(run: RunV3, ctx: SliceContext): AuthoredScript {
   }
   if (first) option('welcome-soothe', '告诉她我回来了，陪她缓一缓', '我又走了两步。她跟着这两声轻响，慢慢松开了手。');
   option('wait', '先在一旁坐一会儿', '我坐在她看得见的地方，听水声一下一下响。');
-  if (run.slice === 42 && !run.caseRecalled) {
-    const recall = waningScript(ctx).beats.at(-1)?.choices?.find(c => c.effects.some(e => e.kind === 'lookback'));
-    if (recall) options.push(recall);
-  }
   return {
     id: first ? RETURN_EVENT : 'notice-keepsake', where: first ? '门重新打开的时候' : '信物观察',
     beats: [{ speaker: 'inner', expression: 'curious', text: opening },
@@ -241,8 +263,49 @@ export function localCare(run: RunV3) {
     resolveLoadIds: relief ? [relief] : [] };
 }
 
+function knotOptions(id:string): Choice[] {
+  const keep = '她把散开的微光收了回来，在我的指腹下停了很久。';
+  const release = '我松开手。那点光顺着水纹慢慢散开，她也舒展开了。';
+  return [
+    {id:'knot-keep', label:knotLabels.keep,hint:'解开心结，立锚并护住本潮',nodeId:id,
+      effects:[],snapshotQuote:keep,then:[{speaker:'inner',text:keep}]},
+    {id:'knot-release',label:knotLabels.release,hint:'解锚并永久放生，往后的重负轻一层',nodeId:id,
+      effects:[],snapshotQuote:release,then:[{speaker:'inner',text:release}]},
+  ];
+}
+
+export function withKnotChoices(run: RunV3, script:Frozen<SliceScript>, decisions=run.turn?.decisions):Frozen<SliceScript> {
+  const id=run.turn?.anchor?.nodeId;
+  if (!id || currentKnot(run)?.nodeId!==id) return script;
+  const last=script.beats.at(-1)!;
+  const decided=decisions?.some(d=>!d.custom && Object.values(knotLabels).includes(d.label));
+  const rest=last.choices?.filter(c=>!Object.values(knotLabels).includes(c.label)) ?? [];
+  const choices=decided ? rest : [...knotOptions(id),...rest.slice(0,1)];
+  if (!choices.length) choices.push({label:'陪她坐一会儿',hint:''});
+  return {...script,beats:[...script.beats.slice(0,-1),{...last,choices}]};
+}
+
+function anchorScene(run:RunV3):AuthoredScript {
+  const turn=run.turn!;
+  const {nodeId,itemId}=turn.anchor!;
+  const item=run.items.find(i=>i.id===itemId);
+  const node=run.web.nodes[nodeId];
+  const knot=currentKnot(run);
+  const facing=knot?.nodeId===nodeId;
+  const cue=item ? '我把'+item.name+'带到水边。' : '我在水边坐下，想起了「'+currentName(node.name)+'」。';
+  const notice=facing ? '明明还想留住，身体却越来越装不下。她一次次把散开的光拢到胸口。'
+    : node.frozenSlice ? '她像是摸到了一小片冰，指尖停在那里，没有叫出名字。' : '一点熟悉的亮色从水底浮上来。';
+  const rest='我陪着她，等那圈细小的水纹慢慢停下来。';
+  const wait:Choice={label:facing?'再陪她坐一会儿':'把掌心留在她身边',hint:facing?'暂不决定，本潮照常落下':'完成本场后生效',
+    nodeId,effects:[],snapshotQuote:rest,then:[{speaker:'inner',text:rest}]};
+  return {id:'anchor-'+nodeId,where:turn.target==='office'?'观察室':turn.target==='wetdeck'?'浅水台':'观察窗',
+    beats:[{speaker:'inner',text:cue},{speaker:'inner',text:notice,expression:'teary',choices:facing?[...knotOptions(nodeId),wait]:[wait]}],
+    close:[{speaker:'inner',text:'水面映着两个人的影子。'}],journal:{entry:cue+notice}};
+}
+
 export function prepareScene(state: GameV3): AuthoredScript | null {
   const ctx = sceneContext(state.run);
+  if (state.run.turn?.anchor) return anchorScene(state.run);
   if (state.run.turn?.special) {
     const scene = specialScene(state);
     if (!scene || state.run.turn.eventId !== RETURN_EVENT) return scene;
@@ -262,7 +325,7 @@ export function prepareScene(state: GameV3): AuthoredScript | null {
     : trip && item ? outingScene(trip, item)
     : seasonalStudy(ctx, roomScript(ctx), firstVisit);
   if (trip && item) script = withOutingFrame(script, trip, item);
-  const load = run.unresolvedLoads[0];
+  const load = run.unresolvedLoads.find(load=>load.source!=='waning_knot');
   if (!trip && !run.turn?.rules && load && !ctx.catalyst) {
     const last = script.beats.at(-1)!;
     const text = '我停下来陪她。' + load.reliefHint + '她的微光渐渐稳下来。';

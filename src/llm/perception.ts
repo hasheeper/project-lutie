@@ -1,4 +1,6 @@
-import type { RunV3 } from '../game/core-types.ts';
+import { allEndingRecords, chronicleOfRecord } from '../game/chronicle.ts';
+import type { Profile, RunV3 } from '../game/core-types.ts';
+import { activeEdge, activeSatellite, activeStar, currentName } from '../game/concept-graph.ts';
 import { NODES } from '../game/catalog.ts';
 import { eventBoundItem } from '../game/event-director.ts';
 import { itemTemplate } from '../game/outings.ts';
@@ -15,8 +17,8 @@ export const airLabels: Record<RunV3['air'], string> = {
 export function lostWords(run: RunV3) {
   if (run.cycle < 7) return [];
   const nodes = Object.values(run.web.nodes), satellites = Object.values(run.web.satellites);
-  const remembered = new Set([...nodes.filter(n => n.alive), ...satellites.filter(s => s.status === 'attached')].map(n => n.name));
-  return [...new Set([...nodes.filter(n => !n.alive), ...satellites.filter(s => s.status === 'lost')]
+  const remembered = new Set([...nodes.filter(activeStar), ...satellites.filter(s => activeSatellite(run.web,s))].map(n => n.name));
+  return [...new Set([...nodes.filter(n => !activeStar(n)), ...satellites.filter(s => s.status==='lost' || (s.status==='attached' && !activeSatellite(run.web,s)))]
     .map(n => n.name).filter(name => name && !remembered.has(name)))].sort((a, b) => b.length - a.length);
 }
 
@@ -25,13 +27,13 @@ export function lostWords(run: RunV3) {
 function fading(run:RunV3) {
   const nodes=Object.values(run.web.nodes), satellites=Object.values(run.web.satellites);
   const edges=Object.values(run.web.edges);
-  const live=[...nodes.filter(n=>n.alive).map(n=>n.name),
-    ...satellites.filter(s=>s.status==='attached').map(s=>s.name),
-    ...edges.filter(e=>e.status==='live' && (!e.satelliteId || run.web.satellites[e.satelliteId]?.status!=='lost'))
+  const live=[...nodes.filter(activeStar).map(n=>n.name),
+    ...satellites.filter(s=>activeSatellite(run.web,s)).map(s=>s.name),
+    ...edges.filter(e=>activeEdge(run.web,e) && (!e.satelliteId || run.web.satellites[e.satelliteId]?.status!=='lost'))
       .map(e=>e.bridgeZh),
     ...run.items.filter(item=>recognized(run,item)).map(item=>item.name)].filter(Boolean).join('\n');
   const fragments=new Map<string,string[]>();
-  const lost=[...lostWords(run),...edges.filter(e=>e.status==='broken' && e.bridgeZh).map(e=>e.bridgeZh!)];
+  const lost=[...lostWords(run),...edges.filter(e=>(e.status==='broken' || e.status==='live' && !activeEdge(run.web,e)) && e.bridgeZh).map(e=>e.bridgeZh!)];
   const shared=new Map<string,number>();
   for (const word of lost) for (const ch of new Set(word)) shared.set(ch,(shared.get(ch) ?? 0)+1);
   const scenes=run.snapshots.map(m=>[m.quote,...m.replay?.beats.map(b=>b.text) ?? []].join('\n'));
@@ -73,7 +75,7 @@ const senses: Record<PlacedItem['kind'], string> = {
 };
 type HeldItem = RunV3['items'][number];
 const conceptNames = new Map<string,string>(NODES.map(n => [n.id,n.zh]));
-export const recognized = (run: RunV3, item: HeldItem) => run.recognitions?.some(r=>r.templateId===item.templateId);
+export const recognized = (run: RunV3, item: HeldItem) => item.source === 'scene' || !!run.recognitions?.some(r=>r.templateId===item.templateId);
 export function presentedUnrecognizedItem(run: RunV3): HeldItem | undefined {
   if (run.cycle >= 7 || run.turn?.finale || !run.turn?.presentedItemId) return undefined;
   const item = run.items.find(entry => entry.id === run.turn!.presentedItemId);
@@ -82,9 +84,17 @@ export function presentedUnrecognizedItem(run: RunV3): HeldItem | undefined {
   if (lost.has(item.name)) return undefined;
   return item;
 }
+export function guardPrompt(run:RunV3) {
+  const id=run.review!.nodeId;
+  const anchor=run.waningAnchors?.find(a=>a.nodeId===id);
+  const item=run.items.find(i=>i.id===anchor?.itemId);
+  const cue=item ? compileItemSensory(item,run) : run.web.nodes[id].name;
+  return '[现场情境] Yuma 刚刚护住了「'+writerText(run,cue)+'」。依当下阶位与失词，轻轻回应一声即可。';
+}
+
 export function compileItemSensory(item: HeldItem, run: RunV3) {
-  const sensation = itemTemplate(item.templateId)?.sensory ?? senses[item.kind] ?? '一件陌生的东西';
-  return recognized(run,item) ? item.name + ' · ' + sensation : sensation;
+  const sensation = item.sensory ?? itemTemplate(item)?.sensory ?? senses[item.kind] ?? '一件陌生的东西';
+  return writerText(run, recognized(run,item) && !run.web.nodes[run.turn?.anchor?.nodeId ?? '']?.frozenSlice ? item.name + ' · ' + sensation : sensation);
 }
 
 // Director notes, replay lines and old whispers are input evidence. The current player's own words bypass this projection.
@@ -106,6 +116,65 @@ export function sceneDialogueText(run: RunV3, text: string) {
   if (!active) return writerText(run, text);
   return maskWriterWords(text, hiddenWords(run, active.id));
 }
+// A public direction may describe this room. The source of Yuma's déjà vu stays with the GM.
+function collectPriorLines(run: RunV3, profile?: Profile, includeCoreWords = false, drafts: readonly string[] = []) {
+  const known = new Set(Object.values(run.web.nodes).filter(activeStar).map(n=>currentName(n.name)));
+  const currentQuotes = new Set<string>();
+  for (const snap of run.snapshots) {
+    if (snap.quote) currentQuotes.add(snap.quote);
+    for (const beat of snap.replay?.beats ?? []) currentQuotes.add(beat.text);
+  }
+  const locked = new Set<string>(includeCoreWords ? run.cradle.map(slot=>slot.coreId) : []);
+  for (const core of profile?.cabinet ?? []) {
+    if (includeCoreWords) {
+      for (const word of [core.name, ...core.parentAnchors]) {
+        if (known.has(currentName(word))) continue;
+        locked.add(word);
+        locked.add(currentName(word));
+      }
+      locked.add(core.id);
+    }
+    if (core.snapshot.quote && !currentQuotes.has(core.snapshot.quote)) locked.add(core.snapshot.quote);
+  }
+  for (const entry of profile ? allEndingRecords(profile) : []) {
+    if (entry.runIndex >= run.runIndex && run.ending) continue;
+    if (entry.gmNote) locked.add(entry.gmNote);
+    if (entry.snapshotQuote && !currentQuotes.has(entry.snapshotQuote)) locked.add(entry.snapshotQuote);
+    const ch = entry.runChronicle ?? chronicleOfRecord(entry);
+    if (ch.headline) locked.add(ch.headline);
+    for (const item of ch.entries) if (item.story.length >= 5) locked.add(item.story);
+    for (const beat of entry.beats) if (beat.text.length >= 5 && !currentQuotes.has(beat.text)) locked.add(beat.text);
+  }
+  for (const draft of drafts) locked.add(draft);
+  return [...locked].flatMap(s => {
+    const sentences = s.split(/[。！？；\n]/u);
+    const clauses = s.split(/[。！？；，、：\n]/u).filter(part => part.length >= 6);
+    return [...new Set([...sentences, ...clauses])].filter(
+      part => part && (part === s || part.length >= 5) && !currentQuotes.has(part),
+    );
+  });
+}
+
+const privateMetaText = /前世|上辈子|上[一个]*周目|第?[二三四五六七八九十0-9]+周目|上一世|上次观察|前一局|前世纪事|轮回|晶核|摇篮|柜藏|编剧室|私密|旧对话|writersRoom|privateHook|rejectedDraft|twoSides/iu;
+
+export function reunionFilter(run: RunV3, profile?: Profile, drafts: readonly string[] = []) {
+  const protectedLines = collectPriorLines(run, profile, true, drafts);
+  const privateText = new RegExp(privateMetaText.source + '|档案', 'iu');
+  const clean = loreTextFilter(run);
+  return (text: string) => text.split(/(?<=[。！？；\n])/u).filter(line=>
+    !privateText.test(line) && !protectedLines.some(word=>line.includes(word))
+  ).map(line=>clean(line)).join('').trim();
+}
+
+export function priorRunFilter(run: RunV3, profile?: Profile, drafts: readonly string[] = []) {
+  const hasPast = !!profile && (allEndingRecords(profile).length > 0 || profile.cabinet.length > 0);
+  if (run.runIndex <= 1 && !hasPast) return (text: string) => text;
+  const protectedLines = collectPriorLines(run, profile, false, drafts);
+  return (text: string) => text.split(/(?<=[。！？；\n])/u).filter(line=>
+    !privateMetaText.test(line) && !protectedLines.some(word=>line.includes(word))
+  ).join('').trim();
+}
+
 export function loreTextFilter(run: RunV3) {
   const hidden=hiddenWords(run);
   const negative=hiddenWords(run,undefined,true);
@@ -114,14 +183,19 @@ export function loreTextFilter(run: RunV3) {
 function hiddenWords(run: RunV3, allowPresentedItemId?: string,negative=false) {
   const concealed = new Set(negative ? [] : lostWords(run));
   if (!negative && run.cycle>=7) for (const words of fading(run).values()) for (const word of words) concealed.add(word);
+  if (concealed.has('我是谁') && run.web.nodes.identity?.name === '我是谁') concealed.add('自我');
   const lost = new Set(concealed);
   for (const item of run.items) {
-    if (recognized(run,item)) continue;
-    const template = itemTemplate(item.templateId);
+    if (recognized(run,item)) {
+      if (run.cycle >= 7 && item.source === 'scene' && item.linkedNodeId && !activeStar(run.web.nodes[item.linkedNodeId]))
+        concealed.add(item.name);
+      continue;
+    }
+    const template = itemTemplate(item);
     const keepDisplayName = allowPresentedItemId !== undefined && item.id === allowPresentedItemId;
     if (keepDisplayName) {
       for (const internal of [item.templateId, item.id]) if (internal) concealed.add(internal);
-      if (template && !run.web.nodes[template.target]?.alive && !run.recognitions?.some(r=>itemTemplate(r.templateId)?.target===template.target)) {
+      if (template && !activeStar(run.web.nodes[template.target]) && !run.recognitions?.some(r=>itemTemplate(run.items.find(i=>i.id===r.itemId))?.target===template.target)) {
         concealed.add(template.target);
       }
       continue;
@@ -130,7 +204,7 @@ function hiddenWords(run: RunV3, allowPresentedItemId?: string,negative=false) {
     if (template) {
       for (const alias of template.aliases) concealed.add(alias);
       const concept = conceptNames.get(template.target);
-      if (!run.web.nodes[template.target]?.alive && !run.recognitions?.some(r=>itemTemplate(r.templateId)?.target===template.target)) {
+      if (!activeStar(run.web.nodes[template.target]) && !run.recognitions?.some(r=>itemTemplate(run.items.find(i=>i.id===r.itemId))?.target===template.target)) {
         concealed.add(template.target);
         if (concept && !lost.has(concept)) concealed.add(concept);
         else if (concept) concealed.add(concept);

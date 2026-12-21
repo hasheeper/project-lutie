@@ -161,6 +161,23 @@
   text-shadow: 0 1px 4px rgba(2, 12, 20, .88);
 }
 
+#stage[data-mode="web"] .confirm-sheet[data-preview="on"] { scale: 1.22; }
+#stage[data-mode="web"] .confirm-sheet[data-preview="on"] .confirm-key { font-size: 18px; }
+#stage[data-mode="web"] .confirm-sheet[data-preview="on"] .confirm-preview {
+  height: 168px;
+}
+#stage[data-mode="web"] .confirm-sheet[data-preview="on"] .confirm-preview__badge {
+  left: 18px;
+  bottom: 14px;
+  font: 500 18px/1.4 var(--font-label);
+  color: var(--ice);
+  letter-spacing: .06em;
+}
+#stage[data-mode="web"] .confirm-sheet[data-preview="on"] .confirm-title-row { gap: 0; }
+#stage[data-mode="web"] .confirm-sheet[data-preview="on"] #confirmNote {
+  font-size: 19px;
+  color: #d4e7ea;
+}
 .confirm-title-row { display: flex; align-items: flex-start; gap: 14px; margin-top: 18px; }
 .confirm-seal { flex: none; margin-top: 2px; }
 .confirm-seal:empty { display: none; }

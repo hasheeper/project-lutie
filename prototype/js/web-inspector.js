@@ -1,3 +1,4 @@
+import {tideStatus, tideTip} from './waning.js';
 import { seasonStamp } from './season-brief.js';
 import { chargeReading } from './runtime/game/readings.js';
 import { TIERS, QUADRANTS } from './runtime/game/catalog.js';
@@ -12,7 +13,7 @@ const nameOf = id => definitions.get(id)?.zh ?? id;
 const pad = n => String(n).padStart(2, '0');
 let currentId = null, selectedEdge = null;
 let mounted = false;
-let card, record, notice, dismiss, lastWeb, lastMemories;
+let card, record, notice, dismiss, lastWeb, lastMemories, lastTopology;
 const openPanels = new Set();
 let page = 'overview', guideFrom = 'overview', selectedSat = null;
 const scrollPositions = new Map();
@@ -71,7 +72,7 @@ function header(node, number, shield, ambient, seeds, reading) {
   return head;
 }
 
-function readings(shield, total, reading) {
+function readings(shield, total, reading, target) {
   const group = element('div', '', 'insight__readings');
   const companions = element('button', '', 'insight__control');
   companions.type = 'button';
@@ -80,10 +81,10 @@ function readings(shield, total, reading) {
   if (reading) {
     const stability = element('div', '', 'insight__meter');
     stability.innerHTML = L.Icons.ui('shield');
-    stability.append(element('span', reading.stability.label));
+    stability.append(element('span', target ? '护盾 '+target.shield : reading.stability.label));
     companions.classList.add('insight__meter');
     companions.innerHTML = L.Icons.ui('satellites');
-    companions.append(element('span', '查看伴星'));
+    companions.append(element('span',target?'伴星 '+target.attached:'查看伴星'));
     group.append(stability, companions);
     return group;
   }
@@ -252,6 +253,41 @@ function locateCompanion(list, row) {
   list.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
   row?.setAttribute('aria-pressed', 'true');
   selectedSat = row?.dataset.sat ?? null;
+  list.querySelector('.insight__memory')?.remove();
+  if (!selectedSat) return;
+  const state = game.get();
+  const sat = state.topology?.satellites.find(s => s.id === selectedSat);
+  const edge = sat?.attachment.kind === 'edge' && state.web.links.find(link => link.id === sat.attachment.edgeId);
+  const slice = sat?.originSlice ?? edge?.bornSlice;
+  const memory = slice && state.snapshots.find(m => m.slice === slice);
+  if (memory) {
+    const source = [game.stamp(slice), memory.source].filter(Boolean).join('\n');
+    const detail = memoryRecord([{...memory,source}],'当季留影');
+    if (sat.evidenceTurn && (memory.replay || memory.replaySummary)) {
+      const show = element('button', '查看第 ' + sat.evidenceTurn + ' 轮原话');
+      show.type = 'button';
+      show.addEventListener('click', async () => {
+        show.disabled = true;
+        try {
+          const line = await game.evidence(memory, sat);
+          if (!detail.isConnected || selectedSat !== sat.id || game.get() !== state) return;
+          if (line) {
+            detail.querySelector('.insight__quote').textContent = line;
+            detail.querySelector('.insight__section-title').textContent = '第 ' + sat.evidenceTurn + ' 轮原话';
+          }
+          show.remove();
+        } catch {
+          show.textContent = '重新读取原话';
+        } finally {
+          show.disabled = false;
+        }
+      });
+      detail.append(show);
+    }
+    const parent = row.closest('li') ?? row.closest('.insight__trace-index');
+    if (parent?.matches('li')) parent.append(detail);
+    else parent?.after(detail);
+  }
 }
 
 function companionGroup(group) {
@@ -286,7 +322,7 @@ function companionGroup(group) {
     button.append(names);
     if (kind === 'ambient' && !sharedSlice && Number.isFinite(sat.bornSlice)) {
       const time = element('span', '', 'insight__sat-meta');
-      time.textContent = seasonStamp(sat.bornSlice);
+      time.textContent = (game.stamp ?? seasonStamp)(sat.bornSlice);
       button.append(time);
     } else if (kind === 'bridge') {
       button.append(element('span',sat.peer,'insight__sat-meta'));
@@ -393,7 +429,21 @@ function overview(node, state, shield, total, previousWeb) {
 
   const log = element('div', '', 'insight__log');
   const lutie = document.querySelector('#stage').dataset.webPerspective === 'lutie';
-  log.append(element('p', lutie ? (state.readings?.get(node.id)?.texture.label ?? node.zh) : (state.readings?.get(node.id)?.yumaNote ?? node.yumaHint), 'insight__hint'), readings(shield, total, state.readings?.get(node.id)));
+  const view=state.topology?.waning;
+  const target=view?.targets.find(t=>t.id===node.id);
+  const loads=(state.topology?.unresolvedLoads ?? []).filter(l=>l.anchorNodeId===node.id);
+  const reading=state.readings?.get(node.id);
+  const hint=loads[0]?.reliefHint ?? (lutie ? reading?.texture.label ?? node.zh : reading?.yumaNote ?? node.yumaHint);
+  log.append(element('p',hint,'insight__hint'),readings(shield,total,reading,target));
+  if (loads.length) {
+    const details=element('details','','insight__concerns');
+    details.append(element('summary',loads.map(l=>l.label).join(' · ')));
+    for (const load of loads) {
+      const why=load.source==='waning_knot' ? '直面后挽留或释怀，心结的额外压力才会退去。' : '底压权重 '+load.weight;
+      details.append(element('p',why+(load===loads[0]?'':'　'+load.reliefHint)));
+    }
+    log.append(details);
+  }
   const evidence = element('div', '', 'insight__evidence');
   // One plate on the overview. Other observed circuits stay in the same instrument's guide.
   for (const theme of state.themes ? themes.slice(0, 1) : themes) evidence.append(loopRecord(theme, web, node, previousWeb));
@@ -405,11 +455,6 @@ function overview(node, state, shield, total, previousWeb) {
     linksSection.append(sectionTitle('相连概念', state.readings ? '' : String(related.length)),
       element('p', related.join(' · ') || '尚未连线', 'insight__clue'));
     evidence.append(linksSection);
-  }
-  for (const load of state.topology?.unresolvedLoads ?? []) {
-    if (load.anchorNodeId === node.id) {
-      log.append(element('p', load.label + ' · ' + load.reliefHint, 'insight__hint'));
-    }
   }
   const star = state.readings?.get(node.id);
   if (star?.role === 'fruit' && star.parentIds.length) {
@@ -473,7 +518,7 @@ function drawCard(state, switching = false) {
   }
   const previousId = card.dataset.node;
   const sameNode = previousId === node.id;
-  if (sameNode && !switching && lastWeb === web && lastMemories === state.snapshots) return;
+  if (sameNode && !switching && lastWeb === web && lastMemories === state.snapshots && lastTopology === state.topology) return;
   const active = document.activeElement;
   const focusKey = active?.dataset.toggle || active?.dataset.page;
   const focusSat = active?.dataset.sat;
@@ -486,6 +531,7 @@ function drawCard(state, switching = false) {
   const previousWeb = sameNode ? lastWeb : null;
   lastWeb = web;
   lastMemories = state.snapshots;
+  lastTopology = state.topology;
   card.dataset.node = node.id;
   card.dataset.tier = node.tier;
   card.dataset.page = page;
@@ -512,7 +558,35 @@ function drawCard(state, switching = false) {
   const tide = state.topology;
   const protectedHere = tide?.decay?.protectedId === node.id;
   const hit = tide?.decay?.hitNodeIds.includes(node.id);
-  if (reviewNode && (state.reviewed === node.id || protectedHere || hit) && page === 'overview') {
+  const view=tide?.waning;
+  const target=view?.targets.find(t=>t.id===node.id);
+  if (target && page==='overview') {
+    const status=tideStatus(view,target);
+    head.querySelector('.insight__index').textContent=target.knot && target.anchored ? '已立锚 · 心结未解' : status;
+    if (target.knot && target.anchored) head.querySelector('.insight__quadrant').textContent=status;
+    footer.classList.add('insight__tide');
+    footer.append(element('p',tideTip(view,target)));
+    footer.append(action);
+    if (view.canAct && target.anchored && !target.guarded) {
+      const stay=element('button',view.guardUsed?'本季已续护':target.frozen?'唤醒并护住':'续护 · 1/1','insight__guard');
+      stay.type='button';
+      stay.disabled=view.guardUsed;
+      stay.dataset.review=node.id;
+      stay.onclick=async()=>{
+        stay.disabled=true;
+        try { await L.Waning.guard(node.id); }
+        finally { stay.disabled=!!L.Waning.get()?.guardUsed; }
+      };
+      footer.append(stay);
+    }
+    if (view.canAct && (!target.anchored || target.knot)) {
+      const carry=element('button',target.knot?'直面':'带去水边','insight__guard');
+      carry.type='button';
+      carry.dataset.thought=node.id;
+      carry.onclick=()=>L.Waning.carry(node.id);
+      footer.append(carry);
+    }
+  } else if (!view && reviewNode && (state.reviewed === node.id || protectedHere || hit) && page === 'overview') {
     const threatened = state.reviewed === node.id ? '已温习 · 暖意留存' : tide.decay.extinguishedNodeIds.includes(node.id) ? '潮至将熄' :
       tide.decay.resetInstinctIds.includes(node.id) ? '潮至回幼' : '结霜预告';
     const protection = tide.decay?.automatic ? '空过将用保护' : '已蓄一次保护';

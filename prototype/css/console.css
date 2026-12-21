@@ -27,6 +27,10 @@
   overflow: visible;
 }
 
+.ico.ico--relic {
+  stroke-width: 1.35;
+}
+
 .ico__fill {
   fill: currentColor;
   stroke: none;
@@ -1524,6 +1528,18 @@
   color: rgba(210, 233, 239, 0.86);
 }
 
+.outing-terms {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid rgba(182,220,232,.14);
+  color: #bad6df;
+  font: 16px/1.45 var(--console-sans);
+}
+.outing-terms b { font: 400 20px/1.4 var(--console-serif); color: var(--ice); }
+.outing-terms + .cslot-outing-desc { text-align: left; font-size: 17px; line-height: 1.65; }
+.cslot-dest:disabled { opacity: .55; cursor: default; }
 .cslot-outing-warn {
   color: #edd5b0;
 }
@@ -2605,6 +2621,8 @@
   mask-image: linear-gradient(105deg, transparent 32%, #000 67%, transparent);
 }
 .relic-lens .console-reticle__core .ico { width: 62%; height: 62%; stroke-width: 1.25; filter: drop-shadow(0 0 4px rgba(var(--reticle-rgb),.45)); }
+.relic-lens .console-reticle__core .ico--relic,
+.cslot-row .ico--relic { stroke-width: 1.35; }
 .relic-lens__glass { position: absolute; pointer-events: none; }
 .relic-file[data-state="recorded"] .console-reticle__core {
   width: 72px; height: 72px;
@@ -2637,7 +2655,44 @@
   margin: 8px auto 0; max-width: 100%;
   color: var(--archive-reading); font: 400 18.5px/1.62 var(--console-serif);
 }
-.relic-file[data-state="recorded"] .relic-name p { color: var(--archive-quote); }
+.relic-file[data-state="recorded"] .relic-hero {
+  flex-direction: row;
+  padding: 12px 6px 4px;
+  gap: 15px;
+}
+.relic-file[data-state="recorded"] .relic-lens .console-reticle { width: 142px; height: 142px; }
+.relic-file[data-state="recorded"] .relic-name { text-align: left; padding: 0; }
+.relic-file[data-state="recorded"] .relic-name h3 { font-size: 24px; }
+.relic-file[data-state="recorded"] .relic-name p { color: var(--archive-quote); font-size: 20px; line-height: 1.5; }
+.relic-file .relic-voice { margin: 20px 10px 0; }
+.relic-voice header { display: flex; justify-content: space-between; font: 17px/1.45 var(--console-sans); color: #a6cbd4; }
+.relic-file .relic-voice p { margin-top: 6px; font: 21px/1.48 var(--console-serif); color: #b6cdd3; }
+.relic-voice.is-known p { color: #dfebe7; }
+.console-frame .relic-trace { color: #8ce8de; font: 16px/1.5 var(--console-sans); }
+.console-frame .relic-trace:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.console-frame .cslot-row:is([data-relic-pick], [data-snap-idx]) { min-height: 64px; height: auto; padding-block: 8px; }
+.cslot-row[data-relic-pick] .cslot-row__title { font-size: 20px; }
+.relic-file[data-state="recorded"] .relic-fields { margin-top: 12px; }
+.relic-file[data-state="recorded"] .relic-field { padding-block: 10px; }
+.relic-file[data-state="recorded"] .relic-field__sub { color: #aecbd5; font-size: 16px; }
+@media (max-width: 1450px) {
+  .relic-file[data-state="recorded"] .relic-name p, .relic-file .relic-voice p { font-size: 23px; }
+  .relic-file[data-state="recorded"] .relic-name h3 { font-size: 26px; }
+  .relic-file .relic-field dt, .relic-voice header, .console-frame .relic-trace { font-size: 19px; }
+  .relic-file .relic-field__val, .cslot-row[data-relic-pick] .cslot-row__title { font-size: 22px; }
+  .relic-file .cslot-cta .cslot-cta__zh { font-size: 22px; }
+  .console-frame #consoleMapRightSlot .cslot-cta__label { font-size: 20px; }
+  .console-frame #consoleMapRightSlot .cslot-cta--ghost .cslot-cta__label { font-size: 18px; }
+  .outing-terms + .cslot-outing-desc { font-size: 20px; line-height: 1.5; }
+  .console-frame .cslot-tray__list .cslot-tray__item[data-relic-id] { font-size: 19px; }
+}
+.cslot-row[data-relic-pick] .cslot-row__loc { font-size: 16px; }
+.console-frame .cslot-tray__item[data-relic-id] { font-size: 16px; line-height: 1.4; padding-block: 5px; }
+.cslot-tray__item[data-relic-id] .ico { width: 22px; height: 22px; }
+.cslot-tray__item[data-relic-id] .cslot-tray__tag { font-size: 14px; }
+.cslot-row:is([data-relic-pick], [data-snap-idx]) .cslot-row__title,
+.cslot-tray__item[data-relic-id] .cslot-tray__name { white-space: normal; overflow-wrap: anywhere; }
+
 .relic-file .relic-notes { flex: none; margin: 16px 6px 0; border-top: 1px solid rgba(192, 232, 244, 0.14); padding-top: 8px; }
 .relic-file .relic-fields {
   flex: none;
@@ -3255,3 +3310,35 @@
 @media (prefers-reduced-motion:reduce) { .forecast-beads .lit {animation:none;} }
 
 .archive-collection-count { margin: 2px 10px 0; color: var(--catalog-label); font: 400 13.5px var(--console-sans); letter-spacing: .08em; }
+
+/* Keep the entry control and the two independent tide actions in view. */
+.is-waning .cslot-section--detail { flex: 1; gap: 10px; }
+.is-waning .cslot-section--detail .cslot-thumb { height: 88px; flex: none; }
+.is-waning .cslot-room-editorial { gap: 7px; }
+.is-waning .cslot-room-poem { font-size: 15px; line-height: 1.45; }
+.is-waning .cslot-cta-stack { flex: none; }
+.tide-tray {
+  display: flex; flex-direction: column; min-height: 0; flex: 1;
+  color: #d9eff4; font: 16px/1.45 var(--font-label);
+}
+.tide-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  letter-spacing: .08em; padding: 9px 0; border-bottom: 1px solid #a5e6f442;
+}
+.tide-head span { color: #9ececf; font-size: 14px; }
+.tide-tray p { margin: 8px 0; font-size: 15px; color: #b9d2db; }
+.tide-list { min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #a4dad84d transparent; overscroll-behavior: contain; }
+.tide-list--guard { max-height: 35%; flex: none; }
+.console-frame .tide-line {
+  display: flex; align-items: center; width: 100%; gap: 10px; text-align: left;
+  padding: 7px 8px; color: #d9eff4; border-bottom: 1px solid #abd9e317; font: inherit;
+}
+.tide-line span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tide-line b { font-weight: 500; }
+.tide-line small { display: block; color: #b8d0dc; font-size: 14px; }
+.tide-line em { font-style: normal; color: #9ee3d5; }
+.tide-values { font-size: 14px; color: #b8d0dc; }
+.console-frame .tide-line[aria-pressed="true"] { background: #74e4d720; box-shadow: inset 2px 0 #99eada; }
+.console-frame .tide-line:not(:disabled):hover { background: #a4e8f018; }
+.console-frame .tide-line:disabled em { color: #a0bdc7; }
+.console-frame .tide-line:focus-visible { outline: 1px solid #b4faf2; outline-offset: -2px; }

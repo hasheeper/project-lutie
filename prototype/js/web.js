@@ -1498,6 +1498,8 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
   function link(l, alpha, upto, opts = {}) {
     const pa = l.a;
     const pb = l.b;
+    const sleeping = pa.tide?.frozen || pb.tide?.frozen;
+    if (sleeping) alpha *= .38;
     const kind = l.faint ? 'faint' : pa.tier === 'mind' || pb.tier === 'mind' ? 'mind' : 'plain';
     const dense = opts.dense || 0;
     const highlight = !!opts.highlight;
@@ -1536,13 +1538,13 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     const mindAtB = pb.tier === 'mind';
     const colourAt = (s2) => {
       const base = mix(ca, cb, s2);
-      if (kind !== 'mind') return base;
+      if (sleeping || kind !== 'mind') return base;
       const near = mindAtB ? s2 : 1 - s2;
       return mix(base, hsl((s2 * 220 + t * 24 + l.seed * 40) % 360, 0.8, 0.8), 0.15 + 0.45 * near);
     };
 
     // Its glow.
-    if (kind !== 'faint' && glowScale * distScale * alpha > 0.02) {
+    if (!sleeping && kind !== 'faint' && glowScale * distScale * alpha > 0.02) {
       trace(gtx, pts, upto);
       const g = gtx.createLinearGradient(pts[0].x, pts[0].y, pts[last].x, pts[last].y);
       const ga = (kind === 'mind' ? 0.4 : 0.38) * alpha * glowScale * L.lerp(1, 0.38, longK);
@@ -1601,14 +1603,14 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
 
     // A signal: a short spark every few seconds (more often into a mind); in dense panoramas reserve gentle sparks for mind spines and highlighted threads.
     const sparkAge = t - l.paidAt;
-    if (sparkAge >= 0 && sparkAge < .36 && !L.reducedMotion) {
+    if (!sleeping && sparkAge >= 0 && sparkAge < .36 && !L.reducedMotion) {
       const at = sparkAge / .36;
       const tip = pts[Math.min(n, Math.round(ease(at) * n))];
       halo(tip.x, tip.y, [181, 251, 235], 13 * zs, Math.sin(Math.PI * at) * alpha);
     }
     const struck = t - l.pulse < 1.3;
     const allowSpark = kind === 'mind' || highlight || struck || dense < 0.35;
-    if (upto >= 1 && !L.reducedMotion && kind !== 'faint' && allowSpark) {
+    if (!sleeping && upto >= 1 && !L.reducedMotion && kind !== 'faint' && allowSpark) {
       const rate = kind === 'mind' ? (calmMind ? 0.2 : 0.28) : 0.16;
       const at = struck ? (t - l.pulse) / 1.2 : ((t * rate + l.seed * 0.37) % 1.6) - 0.3;
       if (at > 0 && at < 1) {
@@ -3551,9 +3553,9 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     decayNote.setAttribute('role', 'status');
     const status = document.createElement('div');
     status.className = 'web__status';
-    const loadNote = document.createElement('div');
+    const loadNote = document.createElement('details');
     loadNote.className = 'web__loads';
-    loadNote.setAttribute('role', 'status');
+    loadNote.hidden = true;
     status.append(decayNote, loadNote);
     webEl.append(status);
     if (actions?.words) {
@@ -3599,20 +3601,42 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
         for (const node of nodes) {
           const concern = node.lit && loads.find(load => load.anchorNodeId === node.id);
           node.el.classList.toggle('has-concern', !!concern);
-          if (concern) node.el.title = '未消化 · ' + concern.label + '　' + concern.reliefHint;
-          else if (node.el.title.startsWith('未消化 · ')) node.el.removeAttribute('title');
         }
         if (next.phase === 'settle') {
           for (const load of prev?.topology.unresolvedLoads ?? []) {
             if (load.anchorNodeId && !loads.some(item => item.id === load.id)) released.add(load.anchorNodeId);
           }
         } else if (next.phase !== 'web_step') released.clear();
-        loadNote.replaceChildren(...loads.map(load => {
-          const row = document.createElement('p');
-          row.className = 'web__decay';
-          row.textContent = load.label + ' · 底压权重 ' + load.weight + '　' + load.reliefHint;
-          return row;
-        }));
+        const frozen = next.topology.waning?.targets.filter(t=>t.frozen) ?? [];
+        const entries = frozen.map(t=>({id:t.id, label:t.name+' · 已霜封', hint:next.topology.waning.canAct?
+          (next.topology.waning.slice===42?'最后唤醒机会':'本季可唤醒'):'下一季可唤醒'}));
+        for (const load of loads) {
+          const id=load.anchorNodeId;
+          const entry=id && entries.find(e=>e.id===id);
+          if (entry) entry.hint+='　'+load.label;
+          else entries.push({id,label:load.label,hint:load.reliefHint});
+        }
+        loadNote.hidden=!entries.length;
+        loadNote.replaceChildren();
+        if (entries.length) {
+          const summary=document.createElement('summary');
+          summary.textContent=entries[0].label+(entries.length>1?'　+'+(entries.length-1):'');
+          loadNote.append(summary);
+          const list=document.createElement('div');
+          for (const {id,label,hint} of entries) {
+            const host=byId[id];
+            const row=document.createElement(host?.lit?'button':'p');
+            if (host?.lit) {
+              row.type='button';
+              row.onclick=()=>{ loadNote.open=false; focusOn(host); };
+            }
+            const sub=document.createElement('small');
+            sub.textContent=hint;
+            row.append(label,sub);
+            list.append(row);
+          }
+          loadNote.append(list);
+        } else loadNote.open=false;
         const frost = next.topology.decay;
         const host = frost?.extinguishedNodeIds[0] ?? frost?.hitNodeIds[0] ?? memory?.nodeId;
         recentEl.hidden = !byId[host]?.lit;

@@ -1,5 +1,7 @@
 import { liveStar } from "./concept-graph.js";
 import { EVENT_CARDS } from "./event-catalog.js";
+import { canCarryItem } from "./outings.js";
+import { cycleEndSlice, cycleOfV3 } from "./season-v3.js";
 import { ROOMS } from "./state.js";
 export { EVENT_CARDS } from "./event-catalog.js";
 export const FIXED_EVENT_COOLDOWN = 1;
@@ -15,24 +17,55 @@ export function eventById(id) {
 }
 export function eventBoundItem(run) {
     const card = eventById(run.turn?.eventId);
-    if (!card?.requireItemTemplate)
-        return undefined;
-    const room = run.turn?.target;
-    return run.items.find((item) => item.templateId === card.requireItemTemplate && item.room === room)
-        ?? run.items.find((item) => item.templateId === card.requireItemTemplate);
+    if (!card?.requireItemTemplate || !card.rooms.some(room => room === run.turn?.target))
+        return;
+    return boundInstance(run, card.requireItemTemplate, run.turn.target, run.slice);
+}
+function boundInstance(run, template, room, slice) {
+    const eligible = run.items.filter(item => item.templateId === template && item.slice != null &&
+        item.slice <= slice && canCarryItem(item, room));
+    return eligible.find(item => item.room === room) ?? eligible[0];
 }
 export function recognizableSceneItem(run, itemId) {
     if (!itemId || run.cycle >= 7)
-        return undefined;
+        return;
+    const item = run.items.find(entry => entry.id === itemId);
+    if (!item?.templateId || (item.slice !== undefined && item.slice > run.slice))
+        return;
     if (run.turn?.presentedItemId === itemId)
-        return run.items.find((item) => item.id === itemId);
-    if (run.turn?.rules !== 'narrative')
-        return undefined;
-    const card = eventById(run.turn.eventId);
-    if (!card?.requireItemTemplate)
-        return undefined;
-    const item = run.items.find((entry) => entry.id === itemId);
-    return item?.templateId === card.requireItemTemplate ? item : undefined;
+        return item;
+    if (run.turn?.rules === 'narrative' && eventBoundItem(run)?.id === itemId)
+        return item;
+}
+const originalItemCards = new Set(['fixed-faye-street-amber', 'fixed-prism-light-play', 'fixed-painter-picture-leaf']);
+export const originalCard = (template) => EVENT_CARDS.find(c => originalItemCards.has(c.id) && c.requireItemTemplate === template);
+// Evaluate the evidence at the recorded slice. Current cooldowns and room access may have changed.
+export function recognitionEvidence({ run, profile }, r) {
+    const item = run.items.find(i => i.id === r.itemId);
+    const memory = run.snapshots.find(m => m.id === r.memoryId);
+    if (!item || item.templateId !== r.templateId || !memory || memory.slice > run.slice ||
+        (item.slice !== undefined && item.slice > memory.slice))
+        return false;
+    const row = run.history.find(h => h.slice === memory.slice && h.room === memory.room);
+    if (!row || (row.id !== undefined && row.id !== memory.id) || !canCarryItem(item, row.room))
+        return false;
+    if (row.presentedItemId === item.id)
+        return r.eventId === undefined;
+    if (!memory.replay || cycleOfV3(row.slice) >= 7 ||
+        boundInstance(run, r.templateId, row.room, row.slice)?.id !== item.id)
+        return false;
+    if (row.eventId !== undefined || row.focusedItemId !== undefined || r.eventId !== undefined) {
+        const card = eventById(row.eventId);
+        return !!card && r.eventId === card.id && row.focusedItemId === item.id &&
+            card.requireItemTemplate === r.templateId && card.rooms.some(room => room === row.room);
+    }
+    // Original saves kept the consumed card and the most recent fixed slice, but no instance link.
+    const card = originalCard(r.templateId);
+    if (!card || !profile.seenEventIds?.includes(card.id) || !card.rooms.some(room => room === row.room))
+        return false;
+    if (run.turn && run.slice === row.slice && run.turn.eventId !== card.id)
+        return false;
+    return run.lastEventSlice?.fixed === row.slice || memory.replay.sceneId === card.id;
 }
 function reachableRoom(run, room) {
     const def = ROOMS[room];
@@ -47,13 +80,29 @@ export function matchesEventCard(state, card, options) {
     const { run, profile } = state;
     if (card.trigger === 'first_solo')
         return false;
+    if (card.minRunIndex !== undefined && run.runIndex < card.minRunIndex)
+        return false;
     if (card.id === firstAirCards[run.air] && !run.airTransitions?.includes(run.air))
         return false;
-    if (card.kind === 'fixed' && profile.seenEventIds?.includes(card.id))
-        return false;
+    if (card.kind === 'fixed') {
+        if (card.scope === 'run') {
+            if (run.seenRunEventIds?.includes(card.id))
+                return false;
+            if (run.history.some((row) => row.eventId === card.id))
+                return false;
+            // Legacy pre-Batch-6 saves recorded formerly profile-scoped cards only in profile.seenEventIds.
+            if (profile.seenEventIds?.includes(card.id))
+                return false;
+        }
+        else if (profile.seenEventIds?.includes(card.id)) {
+            return false;
+        }
+    }
     if (card.kind === 'incident' && run.seenIncidentIds?.includes(card.id))
         return false;
     if (run.cycle < card.cycleRange[0] || run.cycle > card.cycleRange[1])
+        return false;
+    if (card.sliceRange && (run.slice < card.sliceRange[0] || run.slice > card.sliceRange[1]))
         return false;
     if (card.air?.length && !card.air.includes(run.air))
         return false;
@@ -112,6 +161,48 @@ export function airCue(state) {
     const room = pickCardRoom(state.run, card, state.run.slice);
     return room ? { eventId: card.id, room, kind: card.kind, teaser: card.teaser } : undefined;
 }
+function pickLateFixedCard(run, cards, seed) {
+    const minNeed = (card) => Math.min(...card.rooms.map((r) => ROOMS[r].need));
+    const ranked = [...cards].sort((a, b) => {
+        const sliceWindow = Number(Boolean(b.sliceRange)) - Number(Boolean(a.sliceRange));
+        if (sliceWindow !== 0)
+            return sliceWindow;
+        const roomLock = minNeed(b) - minNeed(a);
+        if (roomLock !== 0)
+            return roomLock;
+        const cycleEnd = a.cycleRange[1] - b.cycleRange[1];
+        if (cycleEnd !== 0)
+            return cycleEnd;
+        return a.id.localeCompare(b.id);
+    });
+    const top = ranked[0];
+    const tied = ranked.filter((card) => Boolean(card.sliceRange) === Boolean(top.sliceRange) &&
+        minNeed(card) === minNeed(top) &&
+        card.cycleRange[1] === top.cycleRange[1]);
+    return tied[seed % tied.length];
+}
+function cardEndSlice(card) {
+    return card.sliceRange?.[1] ?? cycleEndSlice(card.cycleRange[1]);
+}
+function isReincarnationCard(card) {
+    return (card.minRunIndex ?? 1) >= 2;
+}
+function pickGrowthFixedCard(run, cards, seed) {
+    const ordered = [...cards].sort((a, b) => a.id.localeCompare(b.id));
+    const weights = ordered.map((card) => {
+        if (!isReincarnationCard(card))
+            return 10;
+        return cardEndSlice(card) - run.slice <= 3 ? 25 : 15;
+    });
+    const total = weights.reduce((sum, w) => sum + w, 0);
+    let cursor = seed % total;
+    for (let i = 0; i < ordered.length; i++) {
+        if (cursor < weights[i])
+            return ordered[i];
+        cursor -= weights[i];
+    }
+    return ordered[ordered.length - 1];
+}
 export function rollSliceCue(state) {
     const { run, profile } = state;
     if (run.phase !== 'brief' && run.phase !== 'choose')
@@ -131,23 +222,38 @@ export function rollSliceCue(state) {
     const seed = seedHash(run.runIndex, run.slice, profile.seenEventIds?.length ?? 0, run.seenIncidentIds?.length ?? 0);
     const canFixed = lastFixed === undefined || run.slice - lastFixed > FIXED_EVENT_COOLDOWN;
     const canIncident = lastIncident === undefined || run.slice - lastIncident > INCIDENT_COOLDOWN;
-    const fixedEligible = canFixed
-        ? preferFreshCards(run, EVENT_CARDS.filter((card) => card.kind === 'fixed' && matchesEventCard(state, card)))
+    const rawFixed = canFixed
+        ? EVENT_CARDS.filter((card) => card.kind === 'fixed' && matchesEventCard(state, card))
         : [];
+    const fixedEligible = preferFreshCards(run, rawFixed);
     const incidentEligible = canIncident
         ? preferFreshCards(run, EVENT_CARDS.filter((card) => card.kind === 'incident' && matchesEventCard(state, card)))
+        : [];
+    // Urgency protection before room anti-repeat: if a Run-2+ reincarnation card is on
+    // its final ordinary event slot (with 1-slice gap, slice >= endSlice - 1), prioritize it.
+    const urgentReincarnation = run.cycle < 7
+        ? rawFixed
+            .filter((card) => isReincarnationCard(card) && cardEndSlice(card) - run.slice <= 1)
+            .sort((a, b) => cardEndSlice(a) - cardEndSlice(b) || a.id.localeCompare(b.id))
         : [];
     // Keep fixed/incident events and free daily scenes near a 5:5 cadence:
     // every event is followed by at least one free slice (lastAny <= 1), and
     // fixed cards share the pool fairly (unrecognized item cards no longer starve the rest).
     let chosen;
-    if (fixedEligible.length && incidentEligible.length) {
+    if (urgentReincarnation.length) {
+        chosen = urgentReincarnation[0];
+    }
+    else if (fixedEligible.length && incidentEligible.length) {
         chosen = seed % 4 === 0
             ? incidentEligible[seed % incidentEligible.length]
-            : fixedEligible[seed % fixedEligible.length];
+            : run.cycle >= 7
+                ? pickLateFixedCard(run, fixedEligible, seed)
+                : pickGrowthFixedCard(run, fixedEligible, seed);
     }
     else if (fixedEligible.length) {
-        chosen = fixedEligible[seed % fixedEligible.length];
+        chosen = run.cycle >= 7
+            ? pickLateFixedCard(run, fixedEligible, seed)
+            : pickGrowthFixedCard(run, fixedEligible, seed);
     }
     else if (incidentEligible.length) {
         chosen = incidentEligible[seed % incidentEligible.length];
@@ -197,6 +303,15 @@ export function recordConsumedEvent(state, eventId) {
     }
     const lastEventSlice = { ...run.lastEventSlice, [card.kind]: run.slice };
     if (card.kind === 'fixed') {
+        if (card.scope === 'run') {
+            const seenRunEventIds = run.seenRunEventIds?.includes(card.id)
+                ? run.seenRunEventIds
+                : [...(run.seenRunEventIds ?? []), card.id];
+            return {
+                ...state,
+                run: { ...run, seenRunEventIds, lastEventSlice, activeEventCue: undefined },
+            };
+        }
         const seenEventIds = profile.seenEventIds?.includes(card.id)
             ? profile.seenEventIds
             : [...(profile.seenEventIds ?? []), card.id];

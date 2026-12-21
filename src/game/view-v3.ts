@@ -1,14 +1,19 @@
+import { anchorFor, currentKnot, oldItem, riskRank } from './waning.ts';
+import { endingRecordId, summarizeEndingRecord } from './chronicle.ts';
+import { computeCognitiveTier } from './cognitive-tier.ts';
+import type { WaningView, DecayReport } from './core-types.ts';
+import { itemTarget } from './outings.ts';
 import { remainingFloating } from './cognitive-load.ts';
 import { applyVitalDelta, legacyClimateDelta, readImpact } from './action-cost.ts';
-import { findConcept, liveStars, starMetrics } from './concept-graph.ts';
+import { currentName, findConcept, starMetrics } from './concept-graph.ts';
 import type { AnimationEvent, GameV3, GrowthContext, RunView, Star, StarView, WebV3 } from './core-types.ts';
-import { previewNextDecay, reviewAvailable } from './decay-v3.ts';
-import { finaleOptions } from './endings.ts';
+import { bareCapacity, previewNextDecay, reviewAvailable, simulateDecay } from './decay-v3.ts';
+import { endingPolicy, endingSheet, finaleOptions } from './endings.ts';
 import { placeOf } from './growth.ts';
 import { canListen, isEmergenceCatalyzed, loopSleeping, scanLoops } from './loops.ts';
-import { canClaimInstrument, instrumentNames, prepareResonance } from './profile-v3.ts';
+import { currentCore, instrumentNames, liveAnchors, prepareResonance } from './profile-v3.ts';
 import { hydBand, hydLabels, pressBand, pressLabels, readFullness, readMembrane, readStability, readTexture, readSeasonNote } from './readings.ts';
-import { sceneBeats, sceneContext, sceneLocation, sceneSelection } from './scenes-v3.ts';
+import { insightLocation, sceneBeats, sceneContext, sceneLocation, sceneSelection } from './scenes-v3.ts';
 import { cycleOfV3 } from './season-v3.ts';
 import type { RoomId } from './state.ts';
 
@@ -17,8 +22,8 @@ export function readStar(web: WebV3, node: Star): StarView {
   const { spectrum, reinforcement, isMind, satellites } = starMetrics(web, id);
   const stability = readStability(reinforcement);
   return {
-    id, name: id === 'identity' && role === 'fruit' ? '我是谁' : name,
-    role, alive, isInstinctBase, ...(node.yumaNote ? {yumaNote:node.yumaNote} : {}), parentIds: [...parentIds], isMind, spectrum,
+    id, name: currentName(name),
+    role, alive, ...(node.frozenSlice && {frozenSlice:node.frozenSlice}), ...(node.bodyShield!==undefined && {bodyShield:node.bodyShield}), isInstinctBase, ...(node.yumaNote ? {yumaNote:node.yumaNote} : {}), parentIds: [...parentIds], isMind, spectrum,
     halo: stability.kind === 'rooted' ? 3 : stability.kind === 'steady' ? 2 : 1,
     satelliteIds: satellites.map(sat => sat.id), fullness: readFullness(spectrum),
     texture: readTexture(spectrum), stability,
@@ -32,7 +37,7 @@ export function contextForGrowth(state: GameV3, seasonFallback = false): GrowthC
   const ctx = sceneContext(run);
   const branchFocus = sceneSelection(turn.script, turn.choice)?.nodeId;
   const selected = seasonFallback ? run.snapshots.at(-1)?.nodeId ?? branchFocus : branchFocus;
-  const ids = [...new Set([selected, ...ctx.focus1HopSubgraph.nodes])].filter(id => id && run.web.nodes[id]?.alive).slice(0, 6);
+  const ids = [...new Set([selected, ...ctx.focus1HopSubgraph.nodes])].filter(id => id && run.web.nodes[id]?.alive && !run.web.nodes[id].frozenSlice).slice(0, 6);
   const focus = ids.map(id => readStar(run.web, run.web.nodes[id!]));
   const satelliteIds = new Set(focus.flatMap(node => node.satelliteIds));
   const satellites = Object.values(run.web.satellites).filter(sat => satelliteIds.has(sat.id));
@@ -46,7 +51,9 @@ function readScene(state: GameV3): RunView['scene'] {
   if (!turn?.script) return null;
   const options = turn.script.beats.at(-1)?.choices ?? [];
   const selected = sceneSelection(turn.script, turn.choice);
+  const stage=turn.finale && endingSheet(state);
   return {
+    ...(stage && {ending:{...endingPolicy(stage),keySnapshots:stage.keySnapshots}}),
     id: turn.script.id, where: turn.script.where, beat: turn.beat, choice: turn.choice,
     decisions: turn.decisions ?? (selected && turn.choice !== null
       ? [{ afterBeat: turn.script.beats.length - 1, index: turn.choice, label: selected.label }] : []),
@@ -57,7 +64,7 @@ function readScene(state: GameV3): RunView['scene'] {
       const press = hasResonance && (choice.press ?? 0) > 0 ? (choice.press ?? 0) / 2 : choice.press;
       const chosen = applyVitalDelta(run.vitals, { hyd: choice.hyd, press: turn.loadPlan ? 0 : press });
       const settled = turn.loadPlan
-        ? applyVitalDelta({ ...chosen, press: chosen.basePress }, { press: remainingFloating(turn.loadPlan, press) })
+        ? applyVitalDelta({ ...chosen, press: chosen.basePress,knotFloat:undefined }, { press: remainingFloating(turn.loadPlan, press) })
         : applyVitalDelta(chosen, legacyClimateDelta(run, turn.target));
       return {
         index, label: choice.label, ...(choice.tendency ? {tendency:choice.tendency} : {}), ...(choice.think ? {think:choice.think} : {}), hint: choice.hint.split('·').map(part => part.trim())
@@ -70,6 +77,44 @@ function readScene(state: GameV3): RunView['scene'] {
 
 function forecastFields({ slice: _slice, ...forecast }: NonNullable<RunView['lastDecay']>) {
   return forecast;
+}
+
+function waningView({run}:GameV3,forecast:DecayReport|null):WaningView {
+  const {web,slice,review,tides}=run;
+  const canAct=run.phase==='brief'||run.phase==='choose';
+  const items:WaningView['items'][number][]=[];
+  const seen=new Set<string>();
+  for (const item of run.items) {
+    if (!oldItem(run,item.id)) continue;
+    const key=item.source==='scene'?item.id:item.templateId ?? item.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const anchor=anchorFor(run,{kind:'room',room:'pool',itemId:item.id},forecast);
+    const id=itemTarget(item);
+    const existing=run.waningAnchors?.find(a=>a.itemId===item.id || a.nodeId===id);
+    items.push({itemId:item.id,...(anchor ? {nodeId:anchor.nodeId,indirect:anchor.indirect} :
+      {reason:existing?'已立锚 · 请续护'+currentName(web.nodes[existing.nodeId].name):'已无可顺延的念头'})});
+  }
+  const targets=Object.values(web.nodes).filter(n=>n.alive && !n.isInstinctBase).map(n=>{
+    const risk=riskRank(forecast,n.id);
+    const guarded=review?.nodeId===n.id;
+    const anchored=!!run.waningAnchors?.some(a=>a.nodeId===n.id);
+    const changes:string[]=[];
+    if (canAct && risk<3 && !guarded && (!anchored || !review)) {
+      const next=simulateDecay(web,slice,review,tides,{protect:n.id}).report;
+      for (const id of new Set([...next.hitNodeIds,...next.expiredNodeIds??[]])) {
+        if (riskRank(next,id)<riskRank(forecast,id)) {
+          const label=next.extinguishedNodeIds.includes(id)?'将熄':next.frozenNodeIds?.includes(id)?'将结霜':'将受潮';
+          changes.push(currentName(web.nodes[id].name)+label);
+        }
+      }
+    }
+    return {id:n.id,name:currentName(n.name),risk,shield:n.bodyShield??bareCapacity(n),
+      attached:starMetrics(web,n.id).satellites.length,willFade:!!forecast?.extinguishedNodeIds.includes(n.id),frozen:!!n.frozenSlice,anchored,guarded,
+      knot:currentKnot(run)?.nodeId===n.id,changes};
+  }).sort((a,b)=>Number(b.frozen)-Number(a.frozen) || a.risk-b.risk || Number(b.knot)-Number(a.knot));
+  return {slice,targets,items,canAct,guardUsed:!!review,stacks:run.waningReliefStacks??0,
+    silent:computeCognitiveTier(run)===0,...(run.turn?.anchor && !['settle','web_step'].includes(run.phase) && {pending:run.turn.anchor.nodeId})};
 }
 
 export function readGame(state: GameV3, summarizeMemories = false): RunView {
@@ -85,15 +130,17 @@ export function readGame(state: GameV3, summarizeMemories = false): RunView {
     brief: { title: run.seasonBrief.title, note: readSeasonNote(run.seasonBrief.id, run.seasonBrief.summary) },
     vitals: { hydration: { kind: hyd, label: hydLabels[hyd] }, pressure: { kind: press, label: pressLabels[press] },
       hydrationFill: vitals.hyd / vitals.hydCap, pressureFill: vitals.press / vitals.pressCap },
+    ...(run.tides?.version===3 && run.phase!=='summary' && {waning:waningView(state,decay)}),
     scene: readScene(state), nodes, unresolvedLoads: run.unresolvedLoads,
-    satellites: Object.values(web.satellites).map(({ id, name, status, source, attachment, promotedTo }) =>
-      ({ id, name, status, source, attachment, ...(promotedTo ? { promotedTo } : {}) })),
+    satellites: Object.values(web.satellites).map(({ id, name, status, source, attachment, promotedTo, originSlice, evidenceTurn }) =>
+      ({ id, name, status, source, attachment, ...(promotedTo ? { promotedTo } : {}), ...(originSlice && {originSlice}), ...(evidenceTurn && {evidenceTurn}) })),
     edges: Object.values(web.edges),
     ...(run.brewingPool ? {brewingPool:run.brewingPool} : {}),
     loops: scanLoops(web).map(loop => ({ key: loop.key, nodeIds: loop.nodeIds, membrane: readMembrane(loop, catalyzed),
       sleeping: loopSleeping(web, loop, catalyzed), budId: web.buds.find(bud => bud.loopKey === loop.key)?.id })),
     buds: web.buds.map(bud => ({
-      id: bud.id, parentIds: bud.parentIds, status: bud.status, title: bud.concept.name,
+      id: bud.id, parentIds: bud.parentIds, status: bud.status, title: currentName(bud.concept.name),
+      location:insightLocation(run,bud),
       ...(bud.fruitId && {fruitId:bud.fruitId}),
       available: canListen(run, bud),
     })),
@@ -109,19 +156,32 @@ export function readGame(state: GameV3, summarizeMemories = false): RunView {
     snapshotCount: run.snapshots.length, items: run.items,
     metaUnlocked: run.runIndex > 1 || !!run.ending || profile.cabinet.length > 0 ||
       profile.wildArchive.length > 0 || Object.values(profile.canonArchive).some(records => records.length > 0),
-    cabinet: profile.cabinet.map(({ id, name, runIndex, isMind, isWild, parentAnchors, spectrum, snapshot }) => ({ id, name, runIndex, isMind, isWild, parentAnchors, spectrum, snapshot })),
+    cabinet: profile.cabinet.map(core => {
+      const {id,name,runIndex,isMind,isWild,parentAnchors,spectrum,snapshot} = currentCore(core);
+      return {id,name,runIndex,isMind,isWild,parentAnchors,spectrum,snapshot};
+    }),
     cradle: run.cradle.map(({ coreId, status, awakenedNodeId, usedAnchors }) => {
       const core = profile.cabinet.find(entry => entry.id === coreId);
       return {
-        coreId, status, awakenedNodeId, name: core?.name ?? '', usedAnchorCount: usedAnchors.length,
-        litAnchorNodeIds: liveStars(web).filter(node => core?.parentAnchors.includes(node.semanticKey)).map(node => node.id),
+        coreId, status, awakenedNodeId, location:insightLocation(run,core), name: currentName(core?.name ?? ''), usedAnchorCount: usedAnchors.length,
+        litAnchorNodeIds: liveAnchors(web,core).map(node => node.id),
         reunionAvailable: actionOpen && run.cycle >= 4 && status === 'ready_to_awaken' &&
           findConcept(web, core?.name ?? '')?.alive !== false,
       };
     }),
-    canonArchive: profile.canonArchive, wildArchive: profile.wildArchive,
-    instruments: run.research.eligible.map(id => ({
-      id, name: instrumentNames[id], canClaim: canClaimInstrument(run, id), claimed: run.research.claimed.includes(id),
+    canonArchive: {
+      STILL_WATER: profile.canonArchive.STILL_WATER.map(r => summarizeMemories ? summarizeEndingRecord(r) : { ...r, id: endingRecordId(r) }),
+      LETTING_GO: profile.canonArchive.LETTING_GO.map(r => summarizeMemories ? summarizeEndingRecord(r) : { ...r, id: endingRecordId(r) }),
+      PRIVATE_GARDEN: profile.canonArchive.PRIVATE_GARDEN.map(r => summarizeMemories ? summarizeEndingRecord(r) : { ...r, id: endingRecordId(r) }),
+      NORLENS: profile.canonArchive.NORLENS.map(r => summarizeMemories ? summarizeEndingRecord(r) : { ...r, id: endingRecordId(r) }),
+      FOG_SEA: profile.canonArchive.FOG_SEA.map(r => summarizeMemories ? summarizeEndingRecord(r) : { ...r, id: endingRecordId(r) }),
+      REVERSAL: profile.canonArchive.REVERSAL.map(r => summarizeMemories ? summarizeEndingRecord(r) : { ...r, id: endingRecordId(r) }),
+    },
+    wildArchive: summarizeMemories
+      ? profile.wildArchive.map(summarizeEndingRecord)
+      : profile.wildArchive.map(r => ({ ...r, id: endingRecordId(r) })),
+    instruments: run.research.claimed.map(id => ({
+      id, name: instrumentNames[id], canClaim: false, claimed: true,
     })),
     finale: run.phase === 'summary' ? finaleOptions(state) : null,
   } satisfies RunView);

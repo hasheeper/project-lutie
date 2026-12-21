@@ -52,17 +52,25 @@ export function tideGain(run, hud) {
   function list(label, ids, names) {
     if (ids.length) details.push(label + ' · ' + ids.map(id => names.get(id) ?? id).join('、'));
   }
-  list('熄灭', lost, stars);
+  const {expiredNodeIds:expired=[],frozenNodeIds:frozen=[],guardedNodeIds:protectedIds=[],awakenedNodeIds:awake=[],releasedNodeIds:released=[]}=report;
+  list('霜封',frozen,stars);
+  list('到期',expired,stars);
+  list('释怀',released,stars);
+  list('熄灭', lost.filter(id=>!expired.includes(id) && !released.includes(id)), stars);
   list('断开', broken, links);
   list('消散', faded, satellites);
-  const totals = details.length ? `熄灭 ${lost.length} 颗 · 断开 ${broken.length} 条 · 消散 ${faded.length} 颗` : '';
+  const losses=lost.length || broken.length || faded.length;
+  const totals = losses ? `熄灭 ${lost.length} 颗 · 断开 ${broken.length} 条 · 消散 ${faded.length} 颗` : '';
+  list('唤醒',awake,stars);
+  list('护持',protectedIds.filter(id=>!awake.includes(id)),stars);
   const saved = blockedId && (report.automatic ? '保护已用 · ' : '温习守住 · ') + stars.get(blockedId);
   if (saved) details.push(saved);
   list('回幼', report.resetInstinctIds, stars);
-  const damaged = report.hitNodeIds.filter(id => !lost.includes(id) && id !== blockedId && !report.resetInstinctIds.includes(id));
+  const damaged = report.hitNodeIds.filter(id => !lost.includes(id) && !frozen.includes(id) && id !== blockedId && !report.resetInstinctIds.includes(id));
   list('受潮', damaged, stars);
   if (!details.length) return;
-  return { title: totals || saved || (damaged.length ? '受潮 ' + damaged.length + ' 颗' : '本能回幼'),
+  return { title: [frozen.length && '霜封 '+frozen.length+' 颗',totals].filter(Boolean).join(' · ') ||
+    (protectedIds.length && '护住 '+protectedIds.length+' 颗') || saved || (damaged.length ? '受潮 ' + damaged.length + ' 颗' : '本能回幼'),
     icon: 'cognition', names: details, tide: true, hasLoss: !!totals };
 }
 

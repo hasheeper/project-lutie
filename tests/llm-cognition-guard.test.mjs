@@ -125,7 +125,8 @@ test('reunion eligibility reads both cabinet and cradle; malformed pool entries 
 });
 test('default season grows an online room once, while local scenes keep their existing rhythm',()=>{
   const web=roomPhase('office'), local=E.advanceSlice(web);
-  assert.ok(Object.keys(local.run.web.satellites).length>Object.keys(web.run.web.satellites).length);
+  assert.deepEqual(local.run.web.satellites,web.run.web.satellites);
+  assert.equal(local.run.web.nodes.glass.repeatCount,web.run.web.nodes.glass.repeatCount+1);
   const localScene=E.playScene(E.commitAction(E.startNewRun(),{kind:'room',room:'office'}));
   const end=E.enterWebStep(E.settleSlice(E.applyChoice(localScene,0)));
   assert.deepEqual(E.advanceSlice(end).run.web.satellites,end.run.web.satellites);

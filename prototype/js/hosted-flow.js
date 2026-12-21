@@ -250,7 +250,7 @@ export function createHostedFlow(L, game) {
     const pending=game.chamber.pendingEnding;
     const exit = action==='openEnding' && pending ? {label:'播放尾声底本',run:signal=>game.command('finishSceneNotesLocally',{decisionId:pending.decisionId},signal)}
       : action==='openScene' ? {opening:true,label:'取消入场',run:signal=>game.command('returnBeforeEntry',{openingAction:action},signal)}
-      : dialogue && (payload.pick?.kind==='close' || choice?.intent==='close')
+      : dialogue && (payload.pick?.kind==='close' || choice?.intent==='close' || choice && ['monologue','montage'].includes(game.chamber.turn?.finale?.endingGenre))
         ? {label:game.chamber.turn?.finale ? '使用舞台底本收尾' : '使用本地默认继续',run:signal=>game.command('respondSceneLocally',payload,signal)}
       : action==='finishSceneSeason' ? {label:'使用本地默认继续',run:async signal=>{await game.command('finishSceneSeasonLocally',{},signal);L.Web.close();}}
       : ['departOuting','chooseOuting','completeOuting','claimInstrument'].includes(action) ? {local:true}

@@ -80,3 +80,77 @@ export function frostPrint(ctx,id,x,y,r,heavy,opacity=1) {
   ctx.drawImage(plate,x-r,y-r,2*r,2*r);
   ctx.restore();
 }
+
+// Unit-scale plates are shared by the chart and its magnifying lens.
+function icePlate(diamond) {
+  const key=diamond?'ice/diamond':'ice/round';
+  if (prints.has(key)) return prints.get(key);
+  const plate=document.createElement('canvas');
+  plate.width=plate.height=size;
+  const g=plate.getContext('2d');
+  g.translate(mid,mid);
+  g.scale(radius,radius);
+  const count=diamond?12:16;
+  const outline=(i,scale)=>{
+    const a=i*tau/count;
+    const x=Math.sin(a), y=-Math.cos(a);
+    const k=diamond?scale/(Math.abs(x)+Math.abs(y)):scale;
+    return [x*k*(diamond ? .66:1),y*k];
+  };
+  const polygon=(points,color)=>{
+    g.beginPath();
+    for (const p of points) g.lineTo(...p);
+    g.closePath();
+    g.fillStyle=color;
+    g.fill();
+  };
+  const corners=Array.from({length:count},(_,i)=>outline(i,1));
+  polygon(corners,'#0b3452aa');
+  g.lineWidth=.045;
+  g.strokeStyle='#dfffff';
+  g.stroke();
+  const colors=['#e9ffff','#abdbed','#80b4cf','#f3fdff','#9aceea'];
+  for (let i=0;i<count;i++) {
+    const a=corners[i], b=corners[(i+1)%count];
+    const inset=j=>outline(j,.56+.22*Math.abs(Math.sin(j*4)));
+    polygon([a,b,inset(i)],colors[i%5]);
+    polygon([inset(i),b,inset(i+1)],colors[(i+2)%5]+'94');
+    if(i%3===0) polygon([a,inset(i),outline(i-.6,.23)],'#b7e8ff66');
+  }
+  prints.set(key,plate);
+  return plate;
+}
+
+export function starFinish(ctx,x,y,r,diamond,target,concern) {
+  if (!target?.frozen && !target?.guarded && !concern) return;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(r,r);
+  if (target?.frozen) ctx.drawImage(icePlate(diamond),-1.06,-1.06,2.12,2.12);
+  ctx.lineCap='round';
+  if (target?.guarded) {
+    ctx.beginPath();
+    if (diamond) {ctx.moveTo(-.73,.02);ctx.lineTo(0,1.14);ctx.lineTo(.73,.02);}
+    else ctx.arc(0,0,1.1,.32,Math.PI-.32);
+    ctx.lineWidth=.094;
+    ctx.strokeStyle='#9afde6';
+    ctx.stroke();
+  }
+  if (concern) {
+    ctx.scale(diamond ? .72:1,diamond ? .91:1);
+    ctx.beginPath();
+    ctx.moveTo(-.63,-.38);
+    ctx.bezierCurveTo(-.58,.24,.49,.48,.47,.04);
+    ctx.bezierCurveTo(.42,-.4,-.45,.56,-.5,.1);
+    ctx.bezierCurveTo(-.53,-.31,.42,.08,.53,.43);
+    ctx.lineWidth=.19;
+    ctx.strokeStyle='#b45420';
+    ctx.stroke();
+    ctx.lineWidth=.09;
+    ctx.strokeStyle='#ffcf76';
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(.02,.13,.17,0,tau);
+    ctx.fillStyle='#fff4c1'; ctx.fill();
+  }
+  ctx.restore();
+}

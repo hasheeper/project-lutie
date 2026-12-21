@@ -27,7 +27,7 @@ export function readyBud(web: WebState): StarBud | null {
 /** A room can nurture a waiting seed. A selected item must match its own catalyst tags. */
 export function matchingSeeds(web: WebState, scene: { room?: RoomId; item?: PlacedItem }) {
   const { room, item } = scene;
-  if (room && item && room !== item.room) return [];
+  if (item?.source === 'scene' || (room && item && room !== item.room)) return [];
   const tags = new Set(item ? [item.id, item.kind, ...item.tags] : []);
   return web.seedSats.filter((seed) => {
     if (

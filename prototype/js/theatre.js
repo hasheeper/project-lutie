@@ -1,3 +1,6 @@
+import {twoBeat} from './runtime/game/endings.js';
+import {showExposure,glimmer} from './ending-exhibit.js';
+import {knotLabels} from './runtime/game/waning.js';
 import { choiceHint, bindForecastIntent, tendencyPreview } from './forecast-display.js';
 import { yearStamp, seasonStamp } from './season-brief.js';
 import { renderLedger, flyLedger, skipLedgerFlight } from './settle-ledger.js';
@@ -25,7 +28,7 @@ export function installTheatre(L, game, {
   applyChoice, attachScript, cacheScript, commitAction, commitOuting, contextFor, enterWebStep,
   finishWebStep, previewSlice, recallCase, setBeat, settleSlice, settleWithLedger, provider,
   startScene, prepareScene, prepareReply, seasonFlow, closeSeason, sceneRoom = run => run.turn.target, sceneText = formatBeatText, gains,
-  hosted, hostedFlow, choiceImpact, previewChoice = (run, k) => applyChoice(run, k),
+  hosted, hostedFlow, exposeEnding, choiceImpact, previewChoice = (run, k) => applyChoice(run, k),
 }) {
 
   async function hostedAction(action,payload={},recovery) {
@@ -613,6 +616,7 @@ export function installTheatre(L, game, {
 
   /* ── A live beat ──────────────────────────────────────── */
 
+  let clearGlimmer;
   function show(i, instant) {
     clear();
     typing += 1;
@@ -623,6 +627,12 @@ export function installTheatre(L, game, {
       return;
     }
 
+    const ending=game.get().turn?.finale;
+    if (ending && !replay) {
+      const moment=i===0?0:i===Math.max(1,Math.floor(fork/2))?1:picked>=0 && i===beats.length-1?2:-1;
+      exposeEnding?.(moment);
+      if (ending.wildStyle==='C' && moment===2) clearGlimmer=glimmer();
+    }
     presentBeat(beat, instant, () => arrive(beat));
   }
 
@@ -682,7 +692,7 @@ export function installTheatre(L, game, {
 
   function openChoices(list) {
     const writerScene = hosted && !game.get().turn?.outing;
-    visibleChoices = writerScene ? sceneChoiceIndices(list) : list.map((_, index) => index);
+    visibleChoices = writerScene ? sceneChoiceIndices(list,twoBeat(game.get().turn?.finale)) : list.map((_, index) => index);
     while (drops.length < visibleChoices.length) {
       const button = choiceTemplate.cloneNode(true);
       choicesEl.append(button);
@@ -705,7 +715,7 @@ export function installTheatre(L, game, {
     choicesEl.classList.remove('is-nudge');
     choicesEl.classList.add('is-open');
     syncSceneInput();
-    showSuggestion(writerScene && !replay && play.suggestClose === true);
+    showSuggestion(writerScene && !twoBeat(game.get().turn?.finale) && !replay && play.suggestClose === true);
   }
 
   const canLookback = run => hosted ? run.canRecallAtWindow : seasonFlow?.canLookback(run);
@@ -738,7 +748,8 @@ export function installTheatre(L, game, {
   }
 
   function canLeaveScene() {
-    if (!hosted || replay || (phase !== 'act' && phase !== 'choice')) return false;
+    const finale=game.get().turn?.finale;
+    if (twoBeat(finale) || (!hosted && !(finale && seasonFlow?.generated(game.get()))) || replay || (phase !== 'act' && phase !== 'choice')) return false;
     const run = game.get();
     return run.phase === 'theatre' && !run.turn?.outing && run.turn?.choice === null;
   }
@@ -760,6 +771,12 @@ export function installTheatre(L, game, {
   async function pick(k) {
     if (reply || L.Passage.busy() || phase !== 'choice' || picked >= 0 || !beats[fork]?.choices?.[k]) return;
     const run = game.get();
+    if (run.turn?.anchor && beats[fork].choices[k].label===knotLabels.release) {
+      const epoch=hosted?.sessionEpoch;
+      const yes=await L.Confirm.ask({title:'让这个念头随潮水离开',caption:'释怀',icon:'cognition',
+        note:'本场结束时解锚并永久放生，撤下本潮护持。留影仍在，往后的重负轻一层。',accept:'确认释怀',cancel:'再想一想'});
+      if (!yes || hosted?.sessionEpoch!==epoch || run.turn!==game.get().turn) return;
+    }
     if (hosted || seasonFlow?.generated(run)) return chooseOnline(k);
     const effects = beats[fork].choices[k].effects || [];
     const lookback = !run.caseRecalled && effects.some(e => e.kind === 'lookback');
@@ -981,7 +998,12 @@ export function installTheatre(L, game, {
     syncJournal(turn);
     if (!replay) {
       if (turn?.finale) stage.dataset.endingTheme = turn.finale.visualTheme;
-      else delete stage.dataset.endingTheme;
+      else {
+        delete stage.dataset.endingTheme;
+        showExposure(null);
+        clearGlimmer?.();
+        clearGlimmer=undefined;
+      }
     }
     const visibleScript = run.phase === 'prelude' ? null : turn?.script?.id;
     const cursor = [run.slice, run.phase, turn?.target, visibleScript, turn?.beat, turn?.choice, turn?.script];

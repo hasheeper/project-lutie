@@ -1,10 +1,14 @@
-import { endingLocation } from './runtime/game/endings.js';
+import { endingLocation, finaleCards } from './runtime/game/endings.js';
 import { replayBeats } from './memory-record.js';
-import { cameraKey, placeNames } from './scene-backgrounds.js';
+import { cameraKey, placeNames, openingArt } from './scene-backgrounds.js';
 import { spectrumColour } from './spectrum-ink.js';
 
-export const stageNames = { STILL_WATER:'静水归初', LETTING_GO:'释怀与余响', PRIVATE_GARDEN:'箱庭私藏',
-  NORLENS:'献给诺伦斯', FOG_SEA:'放归迷雾海', REVERSAL:'逆转之刹那' };
+export const stageNames = { STILL_WATER:'如初', LETTING_GO:'道别', PRIVATE_GARDEN:'留灯',
+  NORLENS:'托付', FOG_SEA:'放归', REVERSAL:'定格' };
+export const captionFor=id=>finaleCards[id]?.caption ?? ({
+  REVERSAL:'中途按停退潮与倒计时，把彼此留在永不结束的循环里',
+  NORLENS:'中途公开申报，将她的存在正式托付给诺伦斯研究所与更大的世界',
+})[id];
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 export const stamp = run => '第 ' + run + ' 次观察';
 export const coreCanvas = id => '<canvas width="128" height="128" aria-hidden="true" data-specimen="'+esc(id)+'"></canvas>';
@@ -393,6 +397,7 @@ export function spectrumBarHtml(s) {
 }
 export function titleOf(record) {
   const { title, subtitleNode } = record.stage;
+  if (record.stage.isWild) return subtitleNode?.name || title || '空白';
   return title + (subtitleNode ? ' · ' + subtitleNode.name : '');
 }
 function locationOf(card,record,game) {
@@ -401,7 +406,7 @@ function locationOf(card,record,game) {
 }
 export function endingCamera(record, game) {
   const theme = record.stage.visualTheme;
-  if (theme === 'wild-memory') {
+  if (!record.stage.location && theme === 'wild-memory') {
     const location = record.stage.keySnapshots.map(c => locationOf(c,record,game)).find(Boolean);
     if (location) return cameraKey(location);
   }
@@ -415,18 +420,68 @@ export function printCard(card,record,game) {
   return '<figure class="ending-print">' + frame +
     '<figcaption><small>'+esc(label)+'</small><blockquote>'+esc(card.quote)+'</blockquote></figcaption></figure>';
 }
+export function renderChronicle(chronicle, { loading = false, failed = false } = {}) {
+  if (!chronicle && !loading && !failed) return '';
+  const entries = chronicle?.entries ?? [];
+  const head = chronicle
+    ? '<header class="shelf-chronicle__head">' +
+        '<span class="shelf-chronicle__kicker">前世事记</span>' +
+        (chronicle.personaLabel ? '<small class="shelf-chronicle__persona">' + esc(chronicle.personaLabel) + '</small>' : '') +
+      '</header>' +
+      (chronicle.headline ? '<p class="shelf-chronicle__headline">' + esc(chronicle.headline) + '</p>' : '')
+    : '';
+  const list = entries.length
+    ? '<ol class="shelf-chronicle__list">' +
+        entries.map(entry =>
+          '<li class="shelf-chronicle__item">' +
+            '<div class="shelf-chronicle__meta">' +
+              '<span class="shelf-chronicle__idx">#' + esc(entry.index) + '</span>' +
+              '<span class="shelf-chronicle__tags">' +
+                (entry.keywords ?? []).map(kw => '<em>' + esc(kw) + '</em>').join('') +
+              '</span>' +
+            '</div>' +
+            '<p class="shelf-chronicle__story">' + esc(entry.story) + '</p>' +
+          '</li>'
+        ).join('') +
+      '</ol>'
+    : loading
+      ? '<p class="shelf-chronicle__status">正在展开此卷详情…</p>'
+      : failed
+        ? '<p class="shelf-chronicle__status">暂未能读取完整卷宗，可稍后重试。</p>'
+        : '';
+  return `<section class="shelf-chronicle" aria-label="前世事记">${head}${list}</section>`;
+}
+export function showExposure(record,game,moment) {
+  const photo=document.getElementById('endingExposure');
+  if (!photo) return;
+  const card=record?.stage.keySnapshots[moment];
+  photo.hidden=!card;
+  photo.replaceChildren();
+  if (card) photo.innerHTML=printCard(card,record,game);
+}
+export function glimmer() {
+  const veil=document.createElement('div');
+  veil.className='ending-glimmer';
+  veil.setAttribute('aria-hidden','true');
+  veil.style.backgroundImage='url("'+openingArt.infant+'")';
+  document.querySelector('#stage').append(veil);
+  const duration=window.Lutie.reducedMotion ? 320 : 2100;
+  const fade=veil.animate([{opacity:0},{opacity:1,offset:.22},{opacity:1,offset:.62},{opacity:0}],{duration});
+  const clear=()=>veil.remove();
+  fade.onfinish=fade.oncancel=clear;
+  return clear;
+}
 export function playEnding(record, game, origin, onExit, exitLabel) {
   const L = window.Lutie, room = endingCamera(record,game);
   const clips = record.beats.length ? replayBeats(record) : record.stage.fallbackBeats;
-  const positions = [1, Math.floor(clips.length/2), clips.length-1];
-  const photo = document.getElementById('endingExposure');
+  const fork=record.decisions?.[0]?.afterBeat;
+  const positions = [0, Math.max(1,Math.floor((fork??clips.length)/2)), clips.length-1];
+  let clear;
   const onBeat = index => {
-    const moment = positions.indexOf(index);
-    photo.hidden = moment < 0;
-    photo.replaceChildren();
-    if (!photo.hidden) photo.innerHTML = printCard(record.stage.keySnapshots[moment],record,game);
+    showExposure(record,game,positions.indexOf(index));
+    if (record.stage.wildStyle==='C' && index===clips.length-1) clear=glimmer();
   };
   return L.Theatre.replayMemory({ending:record.stage.visualTheme, room, title:stamp(record.runIndex)+' · 尾声',
     where:titleOf(record), beats:clips, onBeat, exitLabel, onExit,
-    onClear(){ photo.hidden = true; photo.replaceChildren(); }},origin);
+    onClear(){ clear?.(); showExposure(null,game); }},origin);
 }

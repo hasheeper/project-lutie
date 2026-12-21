@@ -84,19 +84,20 @@ test('all destinations rotate unused keepsake designs first, covering five sense
   for (const dest of ['street', 'shoal', 'institute'])
     for (const mode of ['solo', 'carry']) {
       const stock = [];
-      for (let turn = 1; turn <= 4; turn++) {
-        const item = drawOutingItem(dest, mode, { slice: turn, heldItems: held });
+      const size = mode === 'solo' ? (dest === 'shoal' ? 5 : 6) : 2;
+      for (let turn = 1; turn <= size+1; turn++) {
+        const item = drawOutingItem(dest, mode, { slice: turn, heldItems: held.filter(i=>i.mode===mode) });
         assert.equal(item.dest, dest);
         assert.equal(item.mode, mode);
         assert.ok(Object.hasOwn(SENSE_GLYPHS, item.kind));
         assert.ok(!held.some((i) => i.id === item.id));
-        assert.ok(!held.some((i) => i.room === item.room && String(i.at) === String(item.at)));
+        assert.ok(!held.some((i) => i.mode === mode && i.room === item.room && String(i.at) === String(item.at)));
         kinds.add(item.kind);
         held.push(item);
         stock.push(item.templateId);
       }
       assert.notEqual(stock[0], stock[1]);
-      assert.equal(new Set(stock).size, mode === 'solo' ? 3 : 2);
+      assert.equal(new Set(stock).size,size);
     }
   assert.equal(kinds.size, 5);
 });

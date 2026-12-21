@@ -1,6 +1,7 @@
-import { withCarrier } from './carrier-fixture.mjs';
+import { withCarrier, paidCarry } from './carrier-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { endingSheet } from '../src/game/endings.ts';
 import * as game from '../src/game/engine-v3.ts';
 import { connect, liveStars, semanticKey, starMetrics } from '../src/game/concept-graph.ts';
 import { briefOf, capOf } from '../src/game/state.ts';
@@ -36,7 +37,55 @@ function settleRoom(state, action = pool, choice = 0) {
   return game.settleSlice(game.applyChoice(game.playScene(game.commitAction(state, action)), choice));
 }
 
-test('five canon routes include any pair of surviving mature or high-order minds for Reversal', () => {
+test('release requires an actual shoal recognition through S32 or a restored carry journey', () => {
+  const advance = s => game.advanceSlice(game.enterWebStep(s),[]);
+  let base=game.startNewRun();
+  while (base.run.slice<32) base=advance(settleRoom(base));
+  for (const [slice,show] of [[32,true],[32,false],[33,true]]) {
+    const start=slice===32 ? base : advance(settleRoom(base));
+    const bought=game.soloOuting(start,'shoal','narrative');
+    const item=bought.run.items.at(-1);
+    assert.equal(item.slice,slice);
+    if (slice===33) assert.equal(game.commitAction(bought,{...pool,itemId:item.id}),bought);
+    const scene=game.playScene(game.commitAction(bought,{...pool,...(show && slice===32 && {itemId:item.id})},'narrative'));
+    const afterBeat=scene.run.turn.script.beats.length-1;
+    const chosen=game.applyChoice(game.setBeat(scene,afterBeat),0,{kind:'close',afterBeat,
+      beats:[{speaker:'lutie',text:'水声。'}],snapshotQuote:'水声。',journal:{entry:'她听到了。'},settlement:{recognizedItemId:item.id}});
+    let state=advance(game.settleSlice(chosen));
+    if (!show) assert.equal(game.commitAction(state,{...pool,itemId:item.id}),state);
+    const qualifies=show && slice===32;
+    assert.equal(!!state.run.recognitions?.length,qualifies);
+    while(state.run.phase!=='summary') state=advance(settleRoom(state));
+    const loaded=game.restoreGame(game.serializeGame(state));
+    assert.equal(loaded.run.phase,'summary');
+    assert.equal(game.readGame(loaded).finale.intents.includes('release'),false);
+    for (const [id,name] of [['freedom','远方'],['boundary','边界']]) {
+      const ending=addStar(loaded,id,name,{role:'fruit',m:60,repeatCount:3});
+      assert.equal(game.readGame(ending).finale.intents.includes('release'),qualifies);
+      if (qualifies) assert.equal(confirm(ending,'release').run.ending.stage.stageId,'FOG_SEA');
+    }
+  }
+});
+
+test('a reserved legacy release survives its opening, without granting release to a new selection', () => {
+  const base = addStar(summary(), 'identity', '自我', {role:'fruit', m:60});
+  const choice = {intent:'release', nodeIds:[]};
+  const history = [{outing:{mode:'carry',dest:'shoal'},slice:10}];
+  const old = {...base, run:{...base.run, history, pendingEnding:{choice,createdAt:123}}};
+  const current = {...old, run:{...old.run, pendingEnding:{...old.run.pendingEnding,policyVersion:2}}};
+  assert.equal(endingSheet(current), null);
+  assert.equal(endingSheet(old).stageId, 'FOG_SEA');
+  const opening = game.beginEndingScene(old, choice, 123, {id:'ending',where:'西北浅滩',
+    beats:[{speaker:'inner',text:'潮水已经到了脚边。',choices:[{label:'再等一会儿',hint:'停在水边'}]}]});
+  assert.equal(opening.run.phase, 'theatre');
+  assert.equal(opening.run.turn.finale.policyVersion, undefined);
+  assert.equal(endingSheet(opening).stageId, 'FOG_SEA');
+  const answer = game.applyChoice(opening,0,{kind:'close', afterBeat:0,
+    beats:[{speaker:'inner',text:'浪花在脚边散开。'}],snapshotQuote:'潮水。',journal:{entry:'到了水边。'}});
+  assert.equal(game.settleSlice(answer).run.ending.stage.stageId,'FOG_SEA');
+});
+
+test('Reversal is available only to restored reservations with two mature or high-order minds', () => {
   const base = summary();
   assert.equal(confirm(base).run.ending.stage.stageId, 'STILL_WATER');
   assert.equal(confirm(base, 'farewell').run.ending.stage.stageId, 'LETTING_GO');
@@ -44,16 +93,24 @@ test('five canon routes include any pair of surviving mature or high-order minds
   assert.equal(confirm(garden, 'keep').run.ending.stage.stageId, 'PRIVATE_GARDEN');
   assert.equal(confirm(garden, 'reverse'), garden);
   const pair = addStar(garden, 'freedom', '远方', { role: 'fruit', m: 60, repeatCount: 3 });
-  assert.equal(confirm(pair, 'reverse').run.ending.stage.stageId, 'REVERSAL');
+  assert.equal(confirm(pair, 'reverse'),pair);
+  assert.equal(confirm({...pair,run:{...pair.run,pendingEnding:{policyVersion:2,
+    choice:{intent:'reverse',nodeIds:[]},createdAt:123}}},'reverse').run.ending.stage.stageId,'REVERSAL');
   const mixed = addStar(garden, 'twilight', '暮色的余温', { m: 25 });
-  assert.equal(confirm(mixed, 'reverse').run.ending.stage.stageId, 'REVERSAL');
+  assert.equal(confirm(mixed, 'reverse'),mixed);
+  assert.equal(confirm({...mixed,run:{...mixed.run,pendingEnding:{policyVersion:2,
+    choice:{intent:'reverse',nodeIds:[]},createdAt:123}}},'reverse').run.ending.stage.stageId,'REVERSAL');
   const twoWild = addStar(addStar(base, 'wild-a', '潮声', { m: 35 }), 'wild-b', '余温', { m: 30 });
-  assert.equal(confirm(twoWild, 'reverse').run.ending.stage.stageId, 'REVERSAL');
+  assert.equal(confirm(twoWild, 'reverse'),twoWild);
+  assert.equal(confirm({...twoWild,run:{...twoWild.run,pendingEnding:{policyVersion:2,
+    choice:{intent:'reverse',nodeIds:[]},createdAt:123}}},'reverse').run.ending.stage.stageId,'REVERSAL');
   assert.equal(confirm(twoWild, 'none').run.ending.stage.stageId, 'UNCLASSIFIED');
   const outing = { mode: 'carry', dest: 'shoal' };
   assert.equal(confirm({ ...pair, run: { ...pair.run, history: [{ outing }] } }, 'release').run.ending.stage.stageId, 'FOG_SEA');
   const selfOnly = addStar(base, 'identity', '自我', { role: 'fruit', m: 60, repeatCount: 2 });
-  assert.equal(confirm({ ...selfOnly, run: { ...selfOnly.run, history: [{ outing }] } }, 'release').run.ending.stage.stageId, 'FOG_SEA');
+  const retired = { ...selfOnly, run: { ...selfOnly.run, history: [{ outing }] } };
+  assert.equal(confirm(retired, 'release'), retired);
+  assert.equal(confirm(retired, 'keep').run.ending.stage.stageId, 'PRIVATE_GARDEN');
   const { institute } = pair.run;
   const disclosed = { ...pair, run: { ...pair.run, institute: { ...institute, reports: { ...institute.reports, 3: 'report' } } } };
   assert.equal(confirm(disclosed, 'institute'), disclosed);
@@ -61,8 +118,8 @@ test('five canon routes include any pair of surviving mature or high-order minds
   const ending = confirm(disclosed, 'keep').run.ending;
   assert.equal(ending.stage.stageId, 'PRIVATE_GARDEN');
   assert.equal(ending.beats.length, 6);
-  assert.equal(ending.stage.keySnapshots.length, 3);
-  assert.match(ending.stage.toneGuardrail, /选择/);
+  assert.equal(ending.stage.keySnapshots.length, 0);
+  assert.match(ending.stage.toneGuardrail, /浅水台/);
   assert.equal(game.finalizeRun(disclosed, { intent: 'keep', nodeIds: [] }, 123, [{ text: '无效台词' }]), disclosed);
 });
 
@@ -137,24 +194,21 @@ test('cabinet remains append-only and cradle skill checks follow the growth year
   assert.equal(starMetrics(ordinarySettled.run.web, ordinarySettled.run.cradle[0].awakenedNodeId).isMind, false);
 });
 
-test('research unlocks from prior-run facts and only issued physical instruments change costs', () => {
+test('prior-run research facts grant no new claims, restored instruments retain their effects', () => {
   let previous = summary();
   previous = { ...previous, profile: { ...previous.profile, researchFacts: ['dried_out', 'outing_strain', 'cycle_7_decay'] } };
   const next = game.startNextRun(confirm(previous), []);
-  assert.deepEqual(next.run.research.eligible, ['local_mist_seat', 'soundproof_carrier', 'ether_tuning_fork']);
-  const active = game.commitAction(next, pool);
-  assert.equal(game.claimInstrument(active, 'local_mist_seat'), active);
-  let equipped = game.claimInstrument(next, 'local_mist_seat');
-  assert.deepEqual(equipped.run.research.claimed, ['local_mist_seat']);
-  assert.equal(game.claimInstrument(equipped, 'local_mist_seat'), equipped);
-  equipped = game.chooseAction(equipped);
-  for (const id of equipped.run.research.eligible) equipped = game.claimInstrument(equipped, id);
-  assert.equal(equipped.run.research.claimed.length, 3);
+  assert.deepEqual(next.run.research,{eligible:[],claimed:[]});
+  assert.equal(game.claimInstrument(next,'local_mist_seat'),next);
+  const issued = ['local_mist_seat','soundproof_carrier','ether_tuning_fork'];
+  const equipped = game.chooseAction(game.restoreGame(JSON.stringify({...next,run:{...next.run,
+    research:{eligible:issued,claimed:issued}}})));
+  assert.deepEqual(equipped.run.research.claimed,issued);
   const plain = game.chooseAction(next);
   const shore = room('living');
   assert.ok(game.forecastAction(equipped, shore).impact.hydrationFill > game.forecastAction(plain, shore).impact.hydrationFill);
-  const outing = { kind: 'outing', mode: 'carry', dest: 'street' };
-  assert.ok(game.forecastAction(withCarrier(equipped), outing).impact.pressureFill < game.forecastAction(withCarrier(plain), outing).impact.pressureFill);
+  const stimulus = state => paidCarry(withCarrier(state),'street').run.turn.loadPlan.stimulus;
+  assert.ok(stimulus(equipped) < stimulus(plain));
   const tide = state => game.forecastAction(game.selectAir(state, 'tide'), shore).impact.pressureFill;
   assert.ok(tide(equipped) < tide(plain));
 });
@@ -191,7 +245,7 @@ test('scene location separates the chosen action from the room used by the actua
     { state: atSeason(fresh, 33), action: room('office'), location: { kind: 'window' }, script: 'wane-familiar' },
   ];
   for (const { state, action, location, script } of cases) {
-    const theatre = game.playScene(game.commitAction(state, action));
+    const theatre = game.playScene(action.mode === 'carry' ? paidCarry(state, action.dest) : game.commitAction(state, action));
     const scene = game.readGame(theatre).scene;
     assert.equal(scene.target, action.kind === 'room' ? action.room : 'outing');
     assert.deepEqual(scene.location, location);
@@ -207,7 +261,7 @@ test('scene location separates the chosen action from the room used by the actua
 
 test('settlement saves the selected AVG branch for replay and older snapshots still load as excerpts', () => {
   const fresh = withCarrier();
-  const theatre = game.playScene(game.commitAction(fresh, { kind: 'outing', dest: 'street', mode: 'carry' }));
+  const theatre = game.playScene(paidCarry(fresh, 'street'));
   const selected = game.applyChoice(theatre, 1);
   const scene = game.readGame(selected).scene;
   const settled = game.settleSlice(selected);
@@ -248,12 +302,14 @@ function playRun() {
   for (let slice = game.DEMO_START_SLICE; slice <= 42; slice++) {
     assert.equal(state.run.slice, slice);
     const view = game.readGame(state);
-    if (view.reviewAvailable && view.decay?.extinguishedNodeIds.length) {
-      state = game.lingerReview(state, view.decay.extinguishedNodeIds[0]);
-    }
+    const target=view.nodes.find(n=>n.alive && n.role==='dynamic' && n.isMind);
+    const anchor=state.run.waningAnchors?.[0];
+    if (anchor) state=game.lingerReview(state,anchor.nodeId);
 
     const bud = game.readGame(state).buds.find(entry => entry.available);
-    if (bud) {
+    if (slice>=33 && target && !anchor) {
+      state=game.commitAction(state,{...pool,anchorNodeId:target.id});
+    } else if (bud) {
       state = game.reserveBud(state, bud.id);
     } else {
       const roomBySeason = ['pool', 'office', 'support', 'living', 'dining'];
@@ -389,7 +445,7 @@ test('sealed colours, scene keys and live cradle anchors survive reloads and old
   const location = {kind:'room',room:'office'};
   const memory = {id:'memory-1-18',slice:18,room:'office',nodeId:'amber',quote:'玻璃还暖。',anchorKeys:['玻璃','水'],location};
   const base = {...node,run:{...node.run,snapshots:[memory]}};
-  const first = confirm(base,'none',['amber']);
+  const first = confirm({...base,run:{...base.run,pendingEnding:{policyVersion:2,choice:{intent:'none',nodeIds:['amber']},createdAt:123}}},'none',['amber']);
   const core = first.profile.cabinet[0], card = first.run.ending.stage.keySnapshots[0];
   assert.deepEqual(core.spectrum,starMetrics(base.run.web,'amber').spectrum);
   assert.deepEqual([core.snapshot.location,card.location],[location,location]);
@@ -407,7 +463,7 @@ test('sealed colours, scene keys and live cradle anchors survive reloads and old
   const restored=game.restoreGame(JSON.stringify(older));
   assert.deepEqual(restored,saved);
   assert.match(game.forecastAction({...saved,run:{...saved.run,vitals:{...saved.run.vitals,hyd:40}}},
-    {kind:'outing',mode:'carry',dest:'street'}).reason,/便携黄铜水箱/);
+    {kind:'outing',mode:'carry',dest:'street'}).reason,/仅支持独行采买/);
 });
 
 test('DEMO first visit to each room plays its authored intro script before rotating seasonal studies', () => {

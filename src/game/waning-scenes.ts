@@ -129,7 +129,7 @@ function lossScene(ctx: SliceContext, id: string): Encounter {
   };
 }
 function topic(ctx: SliceContext) {
-  if (ctx.slice === 42 && ctx.caseRecalled) return 'case';
+  if (ctx.legacyLookback && ctx.slice === 42 && ctx.caseRecalled) return 'case';
   const keys = ['glass', 'pudding', 'name'];
   const latest = ctx.extinguishedThisSlice.find((id) => keys.includes(id));
   if (latest) return latest;
@@ -169,7 +169,7 @@ export function waningScript(ctx: SliceContext): SliceScript {
       },
     ],
   }));
-  if (ctx.slice === 42 && !ctx.caseRecalled) choices.push(lookbackChoice());
+  if (ctx.legacyLookback && ctx.slice === 42 && !ctx.caseRecalled) choices.push(lookbackChoice());
   return {
     id: 'wane-' + e.id,
     where: '水域观测 · 退潮期',
@@ -226,7 +226,7 @@ export function latePresentation(script: SliceScript, ctx: SliceContext): SliceS
     if (quote === '……') quote = then.find((b) => b.speaker !== 'lutie')?.text ?? quote;
     return { ...c, then, snapshotQuote: quote };
   });
-  if (ctx.slice === 42 && !ctx.caseRecalled && ctx.singularity && choices.length === 2) {
+  if (ctx.legacyLookback && ctx.slice === 42 && !ctx.caseRecalled && ctx.singularity && choices.length === 2) {
     const earlier = choices[0];
     // The insight still occurs if the player takes the
     // optional last look here instead of selecting the case on the map.
@@ -243,7 +243,7 @@ export function latePresentation(script: SliceScript, ctx: SliceContext): SliceS
       ],
     });
   }
-  if (ctx.slice === 42 && ctx.caseRecalled && script.id !== 'wane-case') {
+  if (ctx.legacyLookback && ctx.slice === 42 && ctx.caseRecalled && script.id !== 'wane-case') {
     beats[0] = { ...beats[0], text: caseLine + beats[0].text };
   }
   beats[beats.length - 1] = { ...beats.at(-1)!, choices };

@@ -472,7 +472,7 @@ export function contextFor(s, focusId) {
     const links = s.web.links.filter((e) => !e.broken && nodes.includes(e.from) && nodes.includes(e.to));
     return {
         actionTarget,
-        caseRecalled: s.caseRecalled,
+        legacyLookback: true, caseRecalled: s.caseRecalled,
         outing: s.turn?.outing ?? null,
         catalyst: actionTarget === 'outing' ? null : catalystFor(s, actionTarget, s.turn?.itemId),
         slice: s.slice,

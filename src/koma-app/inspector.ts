@@ -1,6 +1,5 @@
 import { type PlayerMessage, type TaskEvent } from '@koma/protocol'
 import { closeSceneLabel, entrySchema, greetReasonSchema, sceneAction, pickSchema, inputSchema, specialTitle, type WorkState } from './game-actions.ts'
-import { LOOKBACK_INTENT } from '../game/engine-v3.ts'
 import type { RunV3 } from '../game/core-types.ts'
 
 import { ROOM_NAMES } from '../game/state.ts'
@@ -12,7 +11,6 @@ export function describePlayer({game}: WorkState, {action, payload}: TaskEvent):
     const parsed = pickSchema.safeParse(payload)
     if (!parsed.success) return
     const pick = parsed.data.pick
-    if (typeof pick !== 'number' && pick.kind === 'lookback') return {text:LOOKBACK_INTENT,playerOrigin:{method:'action'}}
     if (typeof pick !== 'number') return pick.kind === 'close'
       ? {text:closeSceneLabel,playerOrigin:{method:'action'}}
       : {text:pick.text,playerOrigin:{method:'free_text',channel:roomChannel}}
@@ -101,6 +99,9 @@ export function settlementDeltas(before: RunV3, after: RunV3) {
   }
   for (const sat of Object.values(after.web.satellites))
     if (sat.status==='attached' && !before.web.satellites[sat.id]) lines.push({label:'伴星',value:sat.name})
+  for (const item of after.items)
+    if (item.source==='scene' && !before.items.some(old=>old.id===item.id))
+      lines.push({label:'场内留念',value:item.name+' · '+ROOM_NAMES[item.room]})
   for (const r of after.recognitions ?? [])
     if (!before.recognitions?.some((old) => old.templateId === r.templateId))
       lines.push({label:'认识信物',value:after.items.find((i) => i.id === r.itemId)?.name ?? r.templateId})

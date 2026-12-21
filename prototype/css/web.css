@@ -146,23 +146,25 @@
   content: ''; position: absolute; inset: -4px; border: 1px solid #e9ba7070; border-radius: 50%;
   pointer-events: none; mask-image: conic-gradient(transparent 12deg,#000 32deg 98deg,transparent 118deg 184deg,#000 205deg 283deg,transparent 304deg);
 }
-.web__node.has-concern {
-  outline: 2px dashed #f4ac78;
-  outline-offset: 7px;
-  border-radius: 50%;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .web__node.has-concern { animation: concern-pulse 2.8s ease-in-out infinite; }
-  @keyframes concern-pulse {
-    50% { outline-color: #ffb18488; outline-offset: 11px; }
-  }
-}
 .web__loads {
-  max-height: 180px;
-  overflow-y: auto;
+  margin: 5px 0 0 auto;
+  width: fit-content;
+  max-width: 320px;
   pointer-events: auto;
+  text-align: left;
+  font: 500 17px/1.55 var(--font-label);
+  color: #f5d9a8;
+  text-shadow: var(--ink-shadow);
 }
-.web__loads p { margin-top: 6px; }
+.web__loads[open] { width: 310px; background: #071f30f5; border-radius: 10px; }
+.web__loads summary { cursor: pointer; padding: 6px 12px; }
+.web__loads div { max-height: 320px; overflow: auto; padding: 0 14px; }
+.web__loads :is(button,p) {
+  padding: 10px 0; display: block; text-align: left; margin: 0;
+  color: #dcf7ff; font: inherit; width: 100%; border-top: 1px solid #bcf5ff25;
+}
+.web__loads button:hover { color: #ffe1ac; }
+.web__loads small { display: block; color: #b1cbd4; font-size: 15px; }
 .web__node:focus-visible { outline: 1px dashed var(--ice-2); outline-offset: 4px; }
 .web__node.is-focus {
   z-index: 2;

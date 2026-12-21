@@ -120,16 +120,16 @@ test('skipping a cued room keeps the fixed event unconsumed; completing it consu
 });
 
 test('carrying an unrecognized item yields unrelated cues, while item-bound fixed events fuse seamlessly without leaking item names', () => {
-  // Bring an item without a bound fixed event (shoal -> sand-glass in office).
-  let s = E.soloOuting(E.startNewRun(), 'shoal', 'narrative');
-  assert.equal(E.commitAction(s, {kind:'room', room:'office'}, 'narrative').run.turn.eventId, 'fixed-first-solo-return');
+  // Bring an item without a bound fixed event (institute -> field-scope in living).
+  let s = E.soloOuting(E.startNewRun(), 'institute', 'narrative');
+  assert.equal(E.commitAction(s, {kind:'room', room:'living'}, 'narrative').run.turn.eventId, 'fixed-first-solo-return');
   s = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(s, 'pool')));
   const glass = s.run.items[0];
-  assert.equal(glass.templateId, 'sand-glass');
-  // Force an unrelated map cue onto office to verify yield.
-  const forcedCue = { eventId: 'fixed-institute-letter', room: 'office', kind: 'fixed', teaser: '书桌角搁着一封信' };
+  assert.equal(glass.templateId, 'field-scope');
+  // Force an unrelated map cue onto living to verify yield.
+  const forcedCue = { eventId: 'fixed-institute-letter', room: 'living', kind: 'fixed', teaser: '书桌角搁着一封信' };
   s = { ...s, run: { ...s.run, activeEventCue: forcedCue } };
-  const carryUnrelated = E.commitAction(s, { kind: 'room', room: 'office', itemId: glass.id }, 'narrative');
+  const carryUnrelated = E.commitAction(s, { kind: 'room', room: 'living', itemId: glass.id }, 'narrative');
   assert.equal(carryUnrelated.run.turn.eventId, undefined);
 
   // Bring caramel-cup (street -> dining), which has bound fixed card fixed-faye-street-amber.
@@ -351,9 +351,11 @@ test('item-bound fixed events triggered by room entry allow item recognition and
   assert.equal(settled.run.recognitions?.some((r) => r.templateId === 'caramel-cup' && r.itemId === cup.id), true);
   assert.equal(settled.run.web.nodes.pudding?.alive, true);
   assert.ok(settled.run.web.pendingReveal.includes('pudding'));
+  assert.equal(parseGame(JSON.stringify(settled)).run.history.at(-1).focusedItemId, cup.id);
 
   const advanced = E.advanceSlice(E.enterWebStep(settled), {});
   assert.deepEqual(advanced.run.web.pendingReveal, []);
+  assert.equal(parseGame(JSON.stringify(advanced)).run.recognitions[0].eventId, entered.run.turn.eventId);
 });
 
 test('recognized items never replay item-bound fixed events, 28-slice cadence holds 5:5 ratio, buds observe cooldown, and completed solo pools stop duplicates', async () => {
@@ -441,18 +443,227 @@ test('recognized items never replay item-bound fixed events, 28-slice cadence ho
 
   // 4. Exhausted solo destination pool rejects duplicate drops and directs player elsewhere.
   let shop = E.startNewRun();
-  shop = E.soloOuting(shop, 'street', 'narrative');
-  shop = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(shop, 'pool')), {});
-  shop = E.soloOuting(shop, 'street', 'narrative');
-  shop = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(shop, 'pool')), {});
-  // Jump to next cycle (C3) to bypass annual solo limit of 2 and draw the 3rd street keepsake.
-  shop = { ...shop, run: { ...shop.run, slice: 10, cycle: 3, seasonBrief: briefOf(10) } };
-  shop = E.soloOuting(shop, 'street', 'narrative');
-  shop = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(shop, 'pool')), {});
-  assert.equal(shop.run.items.filter((i) => i.dest === 'street').length, 3);
-  const fourthStreet = E.forecastAction(shop, { kind: 'outing', dest: 'street', mode: 'solo' }, 'narrative');
-  assert.equal(fourthStreet.allowed, false);
-  assert.match(fourthStreet.reason ?? '', /悉数带回/);
+  while (shop.run.slice < 21) {
+    shop = E.soloOuting(shop, 'street', 'narrative');
+    shop = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(shop, 'pool')), {});
+  }
+  assert.equal(shop.run.items.filter((i) => i.dest === 'street').length, 6);
+  const exhausted = E.forecastAction(shop, { kind: 'outing', dest: 'street', mode: 'solo' }, 'narrative');
+  assert.equal(exhausted.allowed, false);
+  assert.match(exhausted.reason ?? '', /悉数带回/);
   assert.equal(E.soloOuting(shop, 'street', 'narrative'), shop);
   assert.equal(E.forecastAction(shop, { kind: 'outing', dest: 'shoal', mode: 'solo' }, 'narrative').allowed, true);
+});
+
+test('C7-C8 late-game fixed cards stay reachable under shrinking caps, honor sliceRange, fire 4-5 times, and reset on Run 2', async () => {
+  const { isJargonConcept } = await import('../src/llm/cognition-guard.ts');
+  const { matchesEventCard } = await import('../src/game/event-director.ts');
+  const lateIds = [
+    'fixed-doorframe-below-mark',
+    'fixed-institute-cycle-notice',
+    'fixed-shore-too-far',
+    'fixed-light-brass-case',
+    'fixed-before-the-last-tide',
+  ];
+  for (const id of lateIds) {
+    const card = eventById(id);
+    assert.ok(card, `missing late card ${id}`);
+    assert.equal(card.kind, 'fixed');
+    assert.equal(card.scope, 'run');
+    if (id === 'fixed-before-the-last-tide') {
+      assert.equal(card.writerContext, undefined, 'Card 29《潮尽前夜》 omits fixed writerContext');
+      assert.match(card.brief, /read_episode/);
+      assert.match(card.brief, /inspect_state/);
+    } else {
+      assert.ok(card.writerContext && card.writerContext.length > 20, id);
+      assert.equal(isJargonConcept(card.writerContext), false);
+    }
+  }
+  const brass = eventById('fixed-light-brass-case');
+  assert.doesNotMatch(brass.writerContext ?? '', /带她出门|提箱外出/);
+  assert.match(brass.writerContext ?? '', /圆玻璃缸|透明玻璃盒/);
+  const lastTide = eventById('fixed-before-the-last-tide');
+  assert.deepEqual(lastTide.sliceRange, [40, 41]);
+
+  // Verify last-tide card is blocked at S38-S39 and allowed at S40-S41
+  const mkState = (slice, lastFixed) => {
+    const base = E.startNewRun();
+    const cap = capOf(slice);
+    return {
+      ...base,
+      run: {
+        ...base.run,
+        slice,
+        cycle: slice >= 38 ? 8 : 7,
+        phase: 'brief',
+        turn: null,
+        seasonBrief: briefOf(slice),
+        vitals: { ...base.run.vitals, hydCap: cap, pressCap: cap, hyd: cap, press: 0, basePress: 0 },
+        lastEventSlice: lastFixed ? { fixed: lastFixed } : undefined,
+      },
+    };
+  };
+  assert.equal(matchesEventCard(mkState(38), lastTide), false);
+  assert.equal(matchesEventCard(mkState(39), lastTide), false);
+  assert.equal(matchesEventCard(mkState(40), lastTide), true);
+  assert.equal(matchesEventCard(mkState(41), lastTide), true);
+
+  // Simulate S33..S41 both without and with an S32 event: must fire 4-5 late cards with zero deadlocks
+  for (const hadS32Event of [false, true]) {
+    let s = mkState(33, hadS32Event ? 32 : undefined);
+    const fired = [];
+    for (let slice = 33; slice <= 41; slice++) {
+      const cap = capOf(slice);
+      s = {
+        ...s,
+        run: {
+          ...s.run,
+          slice,
+          cycle: slice >= 38 ? 8 : 7,
+          phase: 'brief',
+          turn: null,
+          seasonBrief: briefOf(slice),
+          vitals: { ...s.run.vitals, hydCap: cap, pressCap: cap, hyd: cap, press: 0, basePress: 0 },
+          activeEventCue: undefined,
+        },
+      };
+      const cue = rollSliceCue(s);
+      if (cue) {
+        fired.push({ slice, eventId: cue.eventId, room: cue.room });
+        s = { ...s, run: { ...s.run, activeEventCue: cue } };
+        s = settleNarrativeRoom(s, cue.room);
+      }
+    }
+    assert.ok(fired.length >= 4 && fired.length <= 5, `expected 4-5 late cards (hadS32=${hadS32Event}), got ${fired.length}: ${JSON.stringify(fired)}`);
+    assert.ok(fired.some((f) => f.eventId === 'fixed-before-the-last-tide' && f.slice >= 40), JSON.stringify(fired));
+    assert.ok(fired.some((f) => f.eventId === 'fixed-doorframe-below-mark' && f.slice <= 35), JSON.stringify(fired));
+    // All scope:'run' cards go to run.seenRunEventIds, NOT profile.seenEventIds
+    assert.equal(s.profile.seenEventIds, undefined);
+    assert.equal(s.run.seenRunEventIds?.length, fired.length);
+    // Serialization round-trip preserves seenRunEventIds
+    const roundTrip = parseGame(JSON.stringify(s));
+    assert.deepEqual(roundTrip?.run.seenRunEventIds, s.run.seenRunEventIds);
+  }
+
+  // On startNextRun (Run 2), run-scoped C7-8 cards are fresh again
+  let run1 = mkState(33);
+  const cue33 = rollSliceCue(run1);
+  assert.ok(cue33 && lateIds.includes(cue33.eventId));
+  run1 = settleNarrativeRoom({ ...run1, run: { ...run1.run, activeEventCue: cue33 } }, cue33.room);
+  assert.deepEqual(run1.run.seenRunEventIds, [cue33.eventId]);
+  assert.equal(run1.profile.seenEventIds, undefined);
+  const cap42 = capOf(42);
+  const base42 = {
+    ...run1,
+    run: {
+      ...run1.run,
+      slice: 42,
+      cycle: 8,
+      phase: 'brief',
+      turn: null,
+      seasonBrief: briefOf(42),
+      vitals: { ...run1.run.vitals, hydCap: cap42, pressCap: cap42, hyd: cap42, press: 0, basePress: 0 },
+    },
+  };
+  const endReady = { ...base42, run: { ...base42.run, phase: 'summary', lastDecay: E.previewNextDecay(base42) } };
+  const sealed = E.finalizeRun(endReady, { intent: 'none', nodeIds: [] }, 456);
+  assert.ok(sealed.run.ending);
+  const run2 = E.startNextRun(sealed, []);
+  assert.equal(run2.run.seenRunEventIds, undefined);
+  const run2At33 = {
+    ...run2,
+    run: {
+      ...run2.run,
+      slice: 33,
+      cycle: 7,
+      phase: 'brief',
+      turn: null,
+      seasonBrief: briefOf(33),
+      vitals: { ...run2.run.vitals, hydCap: 85, pressCap: 85, hyd: 85, press: 0, basePress: 0 },
+    },
+  };
+  assert.equal(matchesEventCard(run2At33, eventById(cue33.eventId)), true);
+});
+
+test('Batch 6 catalog groupings (40+7), zero jargon, minRunIndex gating, urgency protection & legacy seenEventIds migration', async () => {
+  const { isJargonConcept } = await import('../src/llm/cognition-guard.ts');
+  const { matchesEventCard } = await import('../src/game/event-director.ts');
+  const fixed = EVENT_CARDS.filter((c) => c.kind === 'fixed');
+  const incidents = EVENT_CARDS.filter((c) => c.kind === 'incident');
+  assert.equal(EVENT_CARDS.length, 47);
+  assert.equal(fixed.length, 40);
+  assert.equal(incidents.length, 7);
+
+  const growthFixed = fixed.filter((c) => c.cycleRange[0] < 7);
+  const waningFixed = fixed.filter((c) => c.cycleRange[0] >= 7);
+  assert.equal(growthFixed.length, 35);
+  assert.equal(waningFixed.length, 5);
+  assert.equal(growthFixed.filter((c) => (c.scope ?? 'profile') === 'profile' && !c.trigger).length, 17);
+  assert.equal(growthFixed.filter((c) => c.scope === 'run' && !c.trigger && !c.minRunIndex).length, 14);
+  assert.equal(growthFixed.filter((c) => c.scope === 'run' && (c.minRunIndex ?? 1) >= 2).length, 3);
+  assert.equal(growthFixed.filter((c) => c.trigger === 'first_solo').length, 1);
+
+  for (const card of EVENT_CARDS) {
+    assert.equal(isJargonConcept(card.title), false, `jargon in title: ${card.id}`);
+    assert.equal(isJargonConcept(card.teaser), false, `jargon in teaser: ${card.id}`);
+    if (card.writerContext) assert.equal(isJargonConcept(card.writerContext), false, `jargon in writerContext: ${card.id}`);
+  }
+
+  // Content spot checks per §七.2
+  assert.doesNotMatch(eventById('fixed-institute-letter')?.brief ?? '', /便携水箱/);
+  assert.deepEqual(eventById('fixed-clear-nutrient-pour')?.lore, ['habitat/diet-taste']);
+  assert.deepEqual(eventById('fixed-stamped-sea-crate')?.lore, ['nova/elmia', 'nova/nova-geography-craft']);
+  assert.match(eventById('fixed-stamped-sea-crate')?.brief ?? '', /courier/);
+  assert.deepEqual(eventById('fixed-blue-tower-dry-marsh')?.lore, ['nova/arcadia']);
+  assert.doesNotMatch(eventById('fixed-blue-tower-dry-marsh')?.writerContext ?? '', /水母/);
+  assert.deepEqual(eventById('fixed-budget-receipt-notes')?.lore, ['norrens/institute-hq']);
+  assert.deepEqual(eventById('fixed-fog-night-window-lamps')?.lore, ['norrens/faye-sweets']);
+
+  // Reincarnation cards: blocked in Run 1, eligible in Run 2, urgency-protected at endSlice - 1
+  const reincIds = ['fixed-hand-without-dial', 'fixed-old-numbered-ledger', 'fixed-knowing-tide-falls'];
+  const r1At28 = { ...E.startNewRun(), run: { ...E.startNewRun().run, slice: 28, cycle: 6 } };
+  for (const id of reincIds) {
+    assert.equal(eventById(id)?.minRunIndex, 2);
+    assert.equal(eventById(id)?.scope, 'run');
+    assert.equal(matchesEventCard(r1At28, eventById(id)), false);
+  }
+  const r2At31 = {
+    ...E.startNewRun(),
+    run: {
+      ...E.startNewRun().run,
+      runIndex: 2,
+      slice: 31,
+      cycle: 6,
+      lastEventSlice: { fixed: 29 },
+      history: [{ slice: 30, cycle: 6, room: 'wetdeck', summary: 'x', quote: 'x' }],
+    },
+  };
+  const urgentCue = rollSliceCue(r2At31);
+  assert.equal(urgentCue?.eventId, 'fixed-knowing-tide-falls', 'urgency protection prioritizes Card 42 at S31');
+
+  // Legacy pre-Batch-6 save with run-scoped card (14) stored only in profile.seenEventIds
+  const legacyRun = E.startNewRun();
+  const withLegacySeen = {
+    ...legacyRun,
+    profile: { ...legacyRun.profile, seenEventIds: ['fixed-ether-lamp-craft', 'fixed-coastal-seabird'] },
+  };
+  assert.equal(matchesEventCard(withLegacySeen, eventById('fixed-coastal-seabird')), false);
+  const pre42 = {
+    ...withLegacySeen,
+    run: {
+      ...withLegacySeen.run,
+      slice: 42,
+      cycle: 8,
+      phase: 'brief',
+      turn: null,
+      vitals: { ...withLegacySeen.run.vitals, hydCap: 25, pressCap: 25, hyd: 25, press: 0, basePress: 0 },
+    },
+  };
+  const base42 = { ...pre42, run: { ...pre42.run, phase: 'summary', lastDecay: E.previewNextDecay(pre42) } };
+  const sealed = E.finalizeRun(base42, { intent: 'none', nodeIds: [] }, 123);
+  assert.ok(sealed.run.ending);
+  const run2 = E.startNextRun(sealed, []);
+  assert.deepEqual(run2.profile.seenEventIds, ['fixed-ether-lamp-craft']);
+  assert.equal(matchesEventCard(run2, eventById('fixed-coastal-seabird')), true);
+  assert.equal(matchesEventCard(run2, eventById('fixed-ether-lamp-craft')), false);
 });

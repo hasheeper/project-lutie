@@ -1,7 +1,8 @@
 // Run explicitly with node tests/growth-balance.mjs when tuning the growth curve.
 import assert from 'node:assert/strict';
 import * as E from '../src/game/engine-v3.ts';
-import { liveStars } from '../src/game/concept-graph.ts';
+import {computeCognitiveTier} from '../src/game/cognitive-tier.ts';
+import {liveStars, starMetrics} from '../src/game/concept-graph.ts';
 
 const routes = {
   pool: ['pool'],
@@ -18,10 +19,6 @@ function actionFor(run, route, seed) {
   if (route === 'travel') {
     const item = run.items.find(item => !run.recognitions?.some(r => r.itemId === item.id));
     if (item && slice < 33) return {kind:'room',room:item.room,itemId:item.id};
-    if (slice % 3 === 0) {
-      const dest = ['shoal','street','institute'][(slice / 3) % 3];
-      return {kind:'outing',dest,mode:'carry'};
-    }
   }
   const rooms = routes[route];
   return {kind:'room',room:rooms[(slice + seed) % rooms.length]};
@@ -34,38 +31,70 @@ function play(route, seed, listen, review) {
     random = (Math.imul(random,1664525) + 1013904223) >>> 0;
     return (random >>> 8) % length;
   }
-  let pressure;
+  const actions = {solo:0, presented:0, fallback:0, reviewed:0, links:0};
+  let pressure, attached, wild, tier, target;
+  let tense=0, overload=0;
   for (let slice = 5; slice <= 42; slice++) {
     if ((route === 'travel' || route === 'linking') && slice % 2 && slice <= 32) {
-      game = E.soloOuting(game,['shoal','institute','street'][(slice + seed) % 3]);
+      const destinations = ['shoal','institute','street'];
+      for (let i = 0; i < destinations.length; i++) {
+        const returned = E.soloOuting(game,destinations[(slice+seed+i) % destinations.length]);
+        if (returned !== game) {
+          actions.solo++;
+          game = returned;
+          break;
+        }
+      }
     }
     const pending = game.run.web.buds.filter(b => b.status === 'pending');
     const fruit = pending.filter(b => b.fruitId);
     assert.ok(fruit.length <= 1);
     const bud = fruit[0] ?? pending[0];
-    const before = game;
-    if (listen && bud) game = E.reserveBud(game,bud.id);
-    if (game === before) game = E.commitAction(game,actionFor(game.run,route,seed));
-    if (game === before) game = E.commitAction(game,windowAction);
-    if (review && slice >= 33) {
-      const forecast = E.previewNextDecay(game);
-      const hit = Object.keys(game.run.web.fruitMaturedAt).find(id => forecast.hitNodeIds.includes(id));
-      if (hit) game = E.lingerReview(game,hit);
+    if (slice===33) {
+      const web=game.run.web;
+      wild=liveStars(web).some(n=>n.role==='dynamic' && starMetrics(web,n.id).isMind);
+      target=Object.keys(web.fruitMaturedAt)[0];
     }
+    if (slice>=33) {
+      const {press,pressCap}=game.run.vitals;
+      if (press>=.75*pressCap) tense++;
+      if (press===pressCap) overload++;
+    }
+    if (slice===42) tier=computeCognitiveTier(game.run);
+    const guard = review && slice>=33 && Object.keys(game.run.web.fruitMaturedAt)[0];
+    const anchored=guard && game.run.waningAnchors?.some(a=>a.nodeId===guard);
+    if (anchored && E.previewNextDecay(game).hitNodeIds.includes(guard)) {
+      const result=E.lingerReview(game,guard);
+      if (result!==game) actions.reviewed++;
+      game=result;
+    }
+    const before = game;
+    if (guard && !anchored) game=E.commitAction(game,{...windowAction,anchorNodeId:guard});
+    if (game===before && listen && bud) game = E.reserveBud(game,bud.id);
+    if (game === before) game = E.commitAction(game,actionFor(game.run,route,seed));
+    if (game === before) {
+      actions.fallback++;
+      game = E.commitAction(game,windowAction);
+    }
+    assert.equal(game.run.phase,'prelude');
+    if (game.run.turn.itemId) actions.presented++;
     game = E.playScene(game);
     const choices = game.run.turn.script.beats.at(-1).choices;
     const welcome = choices?.findIndex(c => c.id === 'welcome-both') ?? -1;
-    const choice = welcome >= 0 ? welcome : pick(choices.length);
+    const choice = game.run.turn.anchor ? 0 : welcome >= 0 ? welcome : pick(choices.length);
     game = E.enterWebStep(E.settleSlice(E.applyChoice(game,choice)));
     assert.equal(game.run.phase,'web_step');
     if (route === 'linking' && slice <= 32) {
       const ids = liveStars(game.run.web).map(n => n.id);
       for (let i = 0; i < 50 && game.run.inspiration; i++) {
-        game = E.addLink(game,ids[pick(ids.length)],ids[pick(ids.length)]);
+        const linked = E.addLink(game,ids[pick(ids.length)],ids[pick(ids.length)]);
+        if (linked !== game) actions.links++;
+        game = linked;
       }
     }
     if (slice === 32) pressure = game.run.vitals.basePress;
     game = E.advanceSlice(game);
+    if (slice === 32) attached = Object.values(game.run.web.satellites).filter(s=>s.status==='attached').length;
   }
   const {web,snapshots} = game.run;
   const fruits = Object.entries(web.fruitMaturedAt);
@@ -78,7 +107,10 @@ function play(route, seed, listen, review) {
     assert.equal(memory.replay.sceneId,'insight-fruit-' + id);
     assert.equal(memory.nodeId,id);
   }
-  return {fruits,pressure,alive:fruits.filter(([id]) => web.nodes[id].alive).length};
+  if (route==='travel') assert.ok(actions.solo && actions.presented);
+  if (review && target) assert.ok(web.nodes[target].alive && !web.nodes[target].frozenSlice);
+  assert.ok(!Object.values(web.nodes).some(n=>n.frozenSlice));
+  return {fruits,pressure,attached,actions,wild,tier,tense,overload,alive:fruits.filter(([id]) => web.nodes[id].alive).length};
 }
 
 const summary = [];
@@ -88,15 +120,19 @@ for (const route of Object.keys(routes)) {
     const normal = play(route,seed,true,false);
     const reviewed = play(route,seed,true,true);
     assert.deepEqual(reviewed.fruits,normal.fruits);
-    return {...normal,protected:reviewed.alive};
+    return {...normal,protected:reviewed.alive,reviews:reviewed.actions.reviewed};
   });
   const first = samples.flatMap(s => s.fruits.length ? [s.fruits[0][1]] : []);
   const sum = measure => samples.reduce((n,s) => n + measure(s),0);
   summary.push({
     路线:route, 有果局数:first.length, 首果切面:first.length ? [Math.min(...first),Math.max(...first)].join('–') : '无',
     S16成熟:first.filter(s => s === 16).length, 成熟总数:sum(s => s.fruits.length),
+    独行:sum(s=>s.actions.solo), 携入:sum(s=>s.actions.presented), 改主池:sum(s=>s.actions.fallback),
+    主动连线:sum(s=>s.actions.links), 续护:sum(s=>s.reviews), 平均附着S33:sum(s=>s.attached)/samples.length,
     平均底压S32:sum(s => s.pressure)/samples.length,
-    自然存活:sum(s => s.alive), 温习存活:sum(s => s.protected), 温习有果局数:sum(s => Number(s.protected > 0)),
+    单果无野生:sum(s=>Number(s.fruits.length===1 && !s.wild)), 双果无野生:sum(s=>Number(s.fruits.length===2 && !s.wild)),
+    紧绷及以上:sum(s=>s.tense), 过载:sum(s=>s.overload), S42低阶:sum(s=>Number(s.tier<=1)),
+    自然存活:sum(s => s.alive), 单守存活:sum(s => s.protected), 单守有果局数:sum(s => Number(s.protected > 0)),
   });
 }
 console.table(summary);

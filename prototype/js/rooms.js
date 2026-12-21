@@ -55,7 +55,8 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     ether: '<path class="token__fill" d="M0 -7q1 6 7 7q-6 1 -7 7q-1 -6 -7 -7q6 -1 7 -7Z"/>',
   };
   /* Where a name may stand, as the elbow of its hairline from the mark: nearest first. */
-  const SPOTS = [[20, -24], [-20, -24], [20, 30], [-20, 30], [38, -52], [-38, -52], [38, 56], [-38, 56], [64, -6], [-64, -6]];
+  const SPOTS = [[20, -24], [-20, -24], [20, 30], [-20, 30], [38, -52], [-38, -52], [38, 56], [-38, 56], [64, -6], [-64, -6],
+    [44, -84], [-44, -84], [44, 88], [-44, 88], [60, -118], [-60, -118], [60, 122], [-60, 122]];
 
   let stage = null;
   let root = null;              // what this file prints in the model's box
@@ -115,7 +116,9 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
   }
 
   /** Choose a zone (−1 for none). One that cannot be reached only stirs. */
-  function choose(i, itemId = null, roomKey = ROOMS[i]?.key) {
+  let thought=null;
+  const gift=id=>L.Waning?.get()?.items.find(i=>i.itemId===id && i.nodeId);
+  function choose(i, itemId = null, roomKey = ROOMS[i]?.key, nodeId=null) {
     if (i >= 0 && (!ROOMS[i] || shut[i])) {
       stir(names[i]);
       return false;
@@ -123,6 +126,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     chosen = i;
     selectedRoom = roomKey;
     selectedItem = itemId;
+    thought=nodeId;
     outingPanel?.close();
     paint();
     if (model) place(model);
@@ -136,7 +140,9 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     if (!room || L.Passage.busy() || !['brief','choose'].includes(game.get().phase)) return;
     const item = selectedItem;
     const run = game.get();
-    if (depart) return depart({kind:'room', room:room.key, itemId:item || undefined}, bead);
+    const confirmedNodeId=thought || gift(item)?.nodeId;
+    if (depart) return depart({kind:'room',room:room.key,...(item && {itemId:item}),
+      ...(thought && {anchorNodeId:thought}),...(confirmedNodeId && {confirmedNodeId})},bead);
     const entered = commitAction(run, room.key, item);
     if (entered === run) return;
     const v = run.vitals, at = entered.vitals, end = forecast(run, room.key);
@@ -176,7 +182,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
       mark.className = 'token token--' + item.kind;
       mark.dataset.item = item.id;
       mark.setAttribute('aria-label', '带入本季 · ' + item.name);
-      mark.innerHTML = `<svg viewBox="-9 -9 18 18" aria-hidden="true">${GLYPH[item.kind]}</svg>`;
+      mark.innerHTML = L.Icons.forItem(item);
       const label = document.createElement('span');
       label.className = 'token__name token__name--' + item.kind;
       label.textContent = item.name;
@@ -188,7 +194,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
       const updateLabel = () => { paint(); place(model); };
       mark.addEventListener('focus', updateLabel);
       mark.addEventListener('blur', updateLabel);
-      tokens.push({...item, zone, mark, label, lead, wide:label.offsetWidth, spot:0});
+      tokens.push({...item, zone, mark, label, lead, wide:label.offsetWidth, tall:label.offsetHeight, spot:0});
     }
     if (!items.some(item => item.id === selectedItem)) selectedItem = null;
   }
@@ -303,11 +309,11 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     bead.classList.toggle('is-on', chosen >= 0);
     tokens.forEach((t) => {
       const zone = t.id === selectedItem ? chosen : t.zone;
-      const far = shut[zone] && !canCarryItem(t, target.key);
+      const far = shut[zone] && !canCarryItem(t, target.key) && !gift(t.id);
       const shown = !far && (zone === looked || zone === chosen || t.mark === document.activeElement);
       t.mark.classList.toggle('is-far', far);
       t.mark.setAttribute('aria-pressed', String(t.id === selectedItem));
-      t.mark.disabled = far || run.cycle >= 7 || !['brief','choose'].includes(run.phase);
+      t.mark.disabled = far || run.cycle >= 7 && !gift(t.id) || !['brief','choose'].includes(run.phase);
       t.label.classList.toggle('is-shown', shown);
       t.lead.classList.toggle('is-shown', shown);
     });
@@ -331,14 +337,14 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     outingPanel.render(run);
     itemLedger(run);
 
-    lookback.hidden = !!depart || run.slice !== 42 || !!run.caseRecalled || !selecting;
+    lookback.hidden = 'runIndex' in run || !!depart || run.slice !== 42 || !!run.caseRecalled || !selecting;
     const open = ROOMS.filter((_, i) => !shut[i]).map((r) => r.where.slice(0, 2));
     const nextCap = capOf(run.slice + 1);
     const nextClosed = ROOMS.find(r => ROOM_ACCESS[r.key].need > nextCap && ROOM_ACCESS[r.key].need <= run.vitals.hydCap);
     const nextDoorCloses = run.vitals.hydCap === 100 && nextCap < 100;
     cap.textContent = [
       open.length === 1 ? '仅余 01 水池' : '可活动 ' + open.join(' · '),
-      nextDoorCloses ? '下季起仅可独行' : nextClosed ? `下季封锁 ${nextClosed.where.split(' · ')[0]}` : '',
+      nextDoorCloses ? ('runIndex' in run ? '本季是最后一次认物的机会' : '下季起舱门封锁') : nextClosed ? `下季封锁 ${nextClosed.where.split(' · ')[0]}` : '',
     ].filter(Boolean).join('　·　');
     cap.classList.toggle('is-drawn-in', nextDoorCloses || run.cycle >= 7 || open.length < ROOMS.length);
     stage.toggleAttribute('data-drawn-in', run.cycle >= 7 || open.length < ROOMS.length);
@@ -420,11 +426,14 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
       const box = (spot) => {
         const ex = x + spot[0];
         const ey = y + spot[1];
-        return spot[0] > 0 ? [ex, ey - 22, t.wide + 8, 26] : [ex - t.wide - 8, ey - 22, t.wide + 8, 26];
+        return [spot[0] > 0 ? ex : ex - t.wide - 8, ey - t.tall - 2, t.wide + 8, t.tall + 6];
       };
       const free = (spot) => {
         const r = box(spot);
-        return r[0] > 16 && r[1] > 16 && r[0] + r[2] < w - 16 && r[1] + r[3] < h - 16 && !taken.some((other) => hits(r, other));
+        // Leave both side panels clear within the scaled map.
+        const inset = 185;
+        return r[0] > inset && r[0] + r[2] < w - inset && r[1] > 16 && r[1] + r[3] < h - 16 &&
+          !taken.some((other) => hits(r, other));
       };
       if (!free(SPOTS[t.spot])) {
         const next = SPOTS.findIndex(free);
@@ -435,7 +444,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
       const ey = y + spot[1];
       const right = spot[0] > 0;
       t.label.style.left = `${fix(right ? ex + 4 : ex - t.wide - 4)}px`;
-      t.label.style.top = `${fix(ey - 20)}px`;
+      t.label.style.top = `${fix(ey - t.tall)}px`;
       t.lead.setAttribute('d', `M${fix(x + (right ? 5 : -5))} ${fix(y + (spot[1] < 0 ? -5 : 5))}L${fix(ex)} ${fix(ey)}H${fix(right ? ex + t.wide + 6 : ex - t.wide - 6)}`);
       taken.push(box(spot));
     });
@@ -448,6 +457,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     const now = game.get();
     shut = reach();
     const turned = now.slice !== slice;
+    if (turned || !['brief','choose'].includes(now.phase)) thought=null;
     if (turned || (chosen >= 0 && shut[chosen])) {
       chosen = L.store.get('mode') === 'map' ? suggest() : -1;
       selectedRoom = undefined;
@@ -457,7 +467,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
       selectedRoom = now.turn.target;
       chosen = zoneOf(selectedRoom);
       selectedItem = now.turn.presentedItemId ?? null;
-    } else if (!['brief','choose'].includes(now.phase) || now.cycle >= 7) selectedItem = null;
+    } else if (!['brief','choose'].includes(now.phase) || now.cycle >= 7 && !gift(selectedItem)) selectedItem = null;
     slice = now.slice;
     paint();
     if (model && root) place(model);
@@ -510,9 +520,16 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     if (zone >= 0 && key !== picked()?.key) choose(zone, null, key);
   }
 
+  function selectThought(id,fromChart=false) {
+    const view=L.Waning?.get();
+    const t=view?.targets.find(t=>t.id===id);
+    if (!view?.canAct || !t || t.anchored && !t.knot) return;
+    const key=!fromChart && ['pool','wetdeck','office'].includes(picked()?.key)?picked().key:'pool';
+    choose(zoneOf(key),null,key,!fromChart && thought===id?null:id);
+  }
   function selectItem(itemId) {
     const run = game.get();
-    if (run.cycle >= 7 || !['brief','choose'].includes(run.phase)) return;
+    if (run.cycle>=7 && itemId && !gift(itemId) || !['brief','choose'].includes(run.phase)) return;
     const here = picked()?.key;
     if (!itemId || selectedItem === itemId) {
       choose(chosen, null, here);
@@ -520,7 +537,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     }
     const item = run.items.find(i => i.id === itemId);
     if (!item) return;
-    const key = canCarryItem(item, here) ? here : item.room;
+    const key = gift(itemId) ? ['pool','wetdeck','office'].includes(here)?here:'pool' : canCarryItem(item, here) ? here : item.room;
     choose(zoneOf(key), item.id, key);
   }
 
@@ -548,7 +565,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
   /** Slice 42 special lookback action at the waterfront deck. */
   async function triggerLookback() {
     const run = game.get();
-    if (L.Passage.busy() || run.slice !== 42 || run.caseRecalled || !['brief', 'choose'].includes(run.phase)) return;
+    if ('runIndex' in run || L.Passage.busy() || run.slice !== 42 || run.caseRecalled || !['brief', 'choose'].includes(run.phase)) return;
     const ok = await L.Confirm.lookback('留在地图');
     if (!ok || game.get() !== run) return;
     choose(0);
@@ -568,6 +585,8 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     setRoom,
     roomKeys: zone => zones[zone]?.map(room => room.key) ?? [],
     selectedItem: () => selectedItem,
+    selectedTarget:()=>thought || gift(selectedItem)?.nodeId,
+    selectThought,
     selectItem,
     departOuting,
     outingForecast: run => outingPanel?.forecast(run),

@@ -44,6 +44,12 @@ test('commitments require a real matching decision and retain proof when a wish 
   }
 });
 
+const testWritersRoom = {
+  rejectedDraft: '平庸初稿：隔窗发呆。无冲突，毙掉。',
+  privateHook: '围绕灯塔约定起手。',
+  twoSides: '露缇认真提起灯塔；Yuma 停下来接话。',
+};
+
 test('only the second receipt commits a promise, including after restoring pending settlement',()=>{
   for (const first of ['completeScene','commit_scene_settlement']) {
     let s=app.initial();
@@ -53,7 +59,7 @@ test('only the second receipt commits a promise, including after restoring pendi
       if (raw) {
         const policy=app.agent.dispatch(s,event);
         const request=policy.writer ?? {presetId:'opening',mode:'opening',decision:'opening',
-          brief:{focus:'光',relatedStars:['光'],direction:'看看窗外',tone:'轻声'}};
+          brief:{writersRoom:testWritersRoom,focus:'光',relatedStars:['光'],direction:'看看窗外',tone:'轻声'}};
         prepared=app.agent.projectWriter(s,event,request).decode(raw).mutation.prepared;
       }
       if (action==='commit_scene_settlement') {
@@ -101,7 +107,7 @@ test('the room prefix survives a changed input, a new direction and a turn-local
   const start=app.initial();
   const entered=app.apply(start,'enterScene',{room:'dining'},'in',undefined,'in').state;
   const event={action:'openScene',payload:{},clientRequestId:'first'};
-  const brief={focus:'光',relatedStars:['光'],direction:'看看窗外',tone:'轻声'};
+  const brief={writersRoom:testWritersRoom,focus:'光',relatedStars:['光'],direction:'看看窗外',tone:'轻声'};
   const open=app.agent.projectWriter(entered,event,{presetId:'opening',mode:'opening',decision:'opening',brief},catalog);
   const script=open.decode('<beat speaker="lutie">我看看。</beat><choices>[{"label":"靠近一点","hint":"陪伴"}]</choices>');
   const state=app.apply(entered,event.action,{},'opening',script.mutation.prepared,'first').state;

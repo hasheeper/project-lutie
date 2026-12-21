@@ -2,7 +2,7 @@ import { forecastAction } from '../src/game/action-cost.ts';
 import * as E from '../src/game/engine-v3.ts';
 import { reinforce } from '../src/game/concept-graph.ts';
 import { playSample } from '../prototype/js/v3-play-samples.js';
-import { withCarrier } from './carrier-fixture.mjs';
+import { withCarrier, paidCarry } from './carrier-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extension as app } from '../dist-koma/lutie.koma-app/server/index.mjs';
@@ -13,6 +13,11 @@ import { compileDirectorContext, compileSeasonIncrement, compileRoomSceneContext
 import { guardSceneDelivery } from '../src/koma-app/scene-settlement.ts';
 import { galgameStyle, roomVoice } from '../src/llm/prompts.ts';
 
+const testWritersRoom = {
+  rejectedDraft: '平庸初稿：直接发呆看水，毫无反差，毙掉。',
+  privateHook: '用杯底反光与手势切入本局具体互动。',
+  twoSides: '露缇顺着反光试探；Yuma 留意她的反应并停顿片刻。',
+};
 const options = '<choices>[{"label":"碰一下杯沿","hint":"听声音"}]</choices>';
 const texts = {
   brief:'<scene_brief>{"focus":"光","direction":"看杯底的光","relatedStars":["光"],"tone":"轻声"}</scene_brief>',
@@ -32,7 +37,7 @@ function fixture(initial=app.initial()) {
     if (policy.lane==='direct_writer' || policy.stopAfter==='run_writer') {
       const mode=action==='openScene'?'opening':policy.writer?.mode ?? requestedMode ?? 'continue';
       const request=policy.writer ?? {presetId:mode,mode,decision:mode,brief:mode==='opening'
-        ? {focus:'光',relatedStars:['光'],direction:'看杯底的光',tone:'轻声',gmSuggestClose}
+        ? {writersRoom:testWritersRoom,focus:'光',relatedStars:['光'],direction:'看杯底的光',tone:'轻声',gmSuggestClose}
         : gmSuggestClose ? {gmSuggestClose} : null};
       const preset=app.agent.projectWriter(state,event,request);
       calls.push({lane:policy.lane,presetId:mode,messages:compileWriterPreset(preset).messages});
@@ -83,6 +88,62 @@ test('Hosted reunion joins either receipt order once, including the recognition,
   assert.deepEqual(results[0],results[1]);
 });
 
+test('Hosted keepsakes join in either order and survive checkpoint restores independently of the solo item',async()=>{
+  const scenes = [
+    ['暖流螺','阿卡把暖流螺送给了露缇，螺口泛着微光。','海螺'],
+    ['糖纸折船','我把我们一起折好的糖纸小船放上桌，留着下回再玩。','纸船'],
+    ['蓝色船票','我把沾着盐粒的蓝色船票夹进手记，留作纪念。','船票'],
+  ];
+  for (const [name,line,iconHint] of scenes) {
+    const f=fixture();
+    await f.issue('departOuting',{dest:'street',mode:'solo'});
+    const itemId=f.run.items[0].id;
+    await f.issue('enterScene',{room:'dining',itemId});
+    await f.issue('openScene',{},'enter',{raw:'<beat speaker="yuma">我带回了焦糖布丁。</beat>'+options});
+    await f.issue('respondScene',{pick:{kind:'close'}},'bye',{raw:
+      '<beat speaker="lutie">布丁，甜的。</beat><beat speaker="inner">'+line+'</beat><snapshot>布丁，甜的。</snapshot><journal>她尝了布丁。</journal>'});
+    const newItem={name,kind:'touch',room:'living',sensory:'细细的光落在边缘，摸起来有一点凉。',originLabel:'重逢时的纪念',
+      linkedStar:'布丁',iconHint,evidenceTurn:2};
+    const proposal={title:'等门',focusStar:'光',newItem,episodes:[
+      {id:'ep-1',title:'等门',summary:'我回来了。',startTurn:1,endTurn:1,deltas:[]},
+      {id:'ep-2',title:'留念',summary:line,startTurn:2,endTurn:2,recognizedItemId:itemId,deltas:[]},
+    ]};
+    const payload={decisionId:'bye'};
+    const event={action:'commit_scene_settlement',payload};
+    assert.doesNotMatch(app.agent.skill,/newItem/);
+    assert.match(app.agent.dispatch(f.state,event).task,/newItem/);
+    assert.deepEqual(app.agent.projectContext(f.state,event).场内留念,{剩余名额:6,冷却剩余切面:0,可留念:true});
+    for (const order of [['commit_scene_settlement','completeScene'],['completeScene','commit_scene_settlement']]) {
+      const branch=fixture(f.state);
+      await branch.issue(order[0],payload,order[0],{proposal});
+      assert.equal(branch.run.items.length,1);
+      const loaded=fixture(app.state.parse(structuredClone(branch.state)));
+      await loaded.issue(order[1],payload,order[1],{proposal});
+      const kept=loaded.run.items[1];
+      assert.equal(kept.name,name);
+      assert.equal(kept.linkedNodeId,'pudding');
+      assert.equal(kept.memoryId,loaded.run.snapshots[0].id);
+      assert.equal(kept.evidenceTurn,2);
+      assert.equal(loaded.run.recognitions.length,1);
+      assert.equal(loaded.run.items.length,2);
+      assert.ok(loaded.run.history[0].changes.some(c=>c.includes(name)));
+      await assert.rejects(loaded.issue(order[1],payload,order[1],{proposal}));
+      assert.equal(loaded.run.items.length,2);
+    }
+    assert.equal(f.run.items.length,1);
+    const noProof=fixture(f.state);
+    await noProof.issue('completeScene',payload);
+    await assert.rejects(noProof.issue('commit_scene_settlement',payload,'broken',{proposal:{...proposal,newItem:[]}}));
+    await noProof.issue('commit_scene_settlement',payload,'retry',{proposal:{...proposal,newItem:{...newItem,evidenceTurn:1}}});
+    assert.equal(noProof.run.items.length,1);
+    assert.equal(noProof.run.recognitions.length,1);
+    const local=fixture(f.state);
+    await local.issue('completeScene',payload);
+    await local.issue('finishSceneNotesLocally',payload);
+    assert.equal(local.run.items.length,1);
+  }
+});
+
 test('a wetdeck tide uses the reviewed forecast exactly once in either closing receipt order',async()=>{
   const game=playSample('decay-buds').initial;
   const location={kind:'room',room:'wetdeck'};
@@ -123,19 +184,59 @@ test('hosted fruit keeps its scene identity and ripens on the second closing rec
     const f=fixture(app.state.parse({game,prologueSeen:true}));
     await f.issue('enterScene',{budId:bud.id});
     assert.equal(f.state.zone.title,'心智果实 · '+bud.concept.name);
+    assert.deepEqual(app.projectView(f.state).chamber.turn.specialLocation, f.run.turn.specialLocation);
     await f.issue('openScene');
     assert.equal(f.run.turn.script.id,bud.eventId);
     assert.ok(f.calls.at(-1).messages.some(m=>m.content.includes(bud.theme)));
     await f.issue('respondScene',{pick:{kind:'close'}},'bye',{raw:texts.close});
-    await f.issue(order[0],{decisionId:'bye'});
+    const word={name:'杯子',p:1,k:0,m:0,evidenceTurn:1};
+    const proposal={title:'窗边',insightCompanions:[word,{name:'下次见',p:12,k:0,m:0,evidenceTurn:2}],
+      episodes:[{id:'ep-1',title:'放下杯子',startTurn:1,endTurn:2,summary:'杯底的光。',
+        satellites:[{host:'light',name:'杯底',p:12,k:0,m:0}],deltas:[]}]};
+    const wrong=guardSceneDelivery(f.run,{...proposal,insightCompanions:[{...word,evidenceTurn:2}]});
+    assert.equal(wrong.settlement.insightCompanions,undefined);
+    assert.match(wrong.auditLog.join(' '),/未出现在该轮/);
+    await f.issue(order[0],{decisionId:'bye'},order[0],{proposal});
     assert.equal(f.run.web.nodes[bud.fruitId],undefined);
     assert.equal(f.run.web.fruitMaturedAt[bud.fruitId],undefined);
-    await f.issue(order[1],{decisionId:'bye'});
+    await f.issue(order[1],{decisionId:'bye'},order[1],{proposal});
+    const attached=Object.values(f.run.web.satellites).filter(s=>s.attachment.starId===bud.fruitId);
+    assert.deepEqual(attached.map(s=>[s.name,s.originSlice,s.evidenceTurn,s.contribution.p]),[['杯子',16,1,10]]);
+    assert.equal(f.run.turn.growthQuota.added,2);
+    assert.equal(f.run.snapshots.filter(m=>m.slice===16).length,1);
     assert.equal(f.run.web.fruitMaturedAt[bud.fruitId],16);
     assert.equal(f.run.snapshots.at(-1).nodeId,bud.fruitId);
     assert.equal(f.run.snapshots.at(-1).replay.sceneId,bud.eventId);
     await assert.rejects(f.issue(order[1],{decisionId:'bye'}));
   }
+});
+
+test('a hosted bud keeps its witnessed words through a save, then merges only new insight evidence',async()=>{
+  const f=fixture();
+  await f.issue('enterScene',{room:'pool'});
+  await f.issue('openScene');
+  await f.issue('respondScene',{pick:{kind:'close'}},'first');
+  await f.issue('completeScene',{decisionId:'first'});
+  await f.issue('commit_scene_settlement',{decisionId:'first'});
+  await f.issue('openSceneWeb');
+  const cup={name:'杯子',p:12,k:0,m:0};
+  const bud={parents:['水','光'],name:'斜光',theme:'杯底的倒影',p:9,k:11,m:10,
+    companions:[cup,{...cup,name:'没演过的铃铛'}]};
+  await f.issue('finishSceneSeason',{},'next',{proposal:{bud}});
+  const planted=f.run.web.buds.find(b=>b.concept.name===bud.name);
+  assert.deepEqual(planted.companions.map(c=>[c.name,c.originSlice]),[['杯子',5]]);
+  await f.issue('enterScene',{budId:planted.id});
+  await f.issue('openScene');
+  await f.issue('respondScene',{pick:{kind:'close'}},'second');
+  await f.issue('commit_scene_settlement',{decisionId:'second'},'second-seal',{proposal:{
+    title:'斜光',insightCompanions:[{...cup,evidenceTurn:1},{...cup,name:'下次见',evidenceTurn:2}],
+    episodes:[{id:'ep-2',title:'杯子',summary:'她放下了杯子。',startTurn:1,endTurn:2,deltas:[]}] }});
+  await f.issue('completeScene',{decisionId:'second'});
+  const born=Object.values(f.run.web.nodes).filter(n=>n.name===bud.name);
+  assert.equal(born.length,1);
+  const words=Object.values(f.run.web.satellites).filter(s=>s.attachment.starId===born[0].id);
+  assert.deepEqual(words.map(s=>[s.name,s.originSlice,s.evidenceTurn]),[['杯子',5,1],['下次见',6,2]]);
+  assert.equal(f.run.snapshots.length,2);
 });
 
 test('a local closing enacts reassurance without auto-recognizing the carried cup',async()=>{
@@ -162,7 +263,9 @@ test('Hosted carry outings lock one paid script and one local decision through c
   };
   for (const dest of ['street','shoal','institute']) {
     const trip={dest,mode:'carry'};
-    const paid=apply(start,'departOuting',trip);
+    assert.throws(()=>apply(start,'departOuting',trip));
+    const old = E.playScene(paidCarry(start.game,dest,'narrative'));
+    const paid=app.state.parse(JSON.parse(JSON.stringify({...start,game:old})));
     const {turn}=app.projectView(paid).chamber;
     assert.deepEqual(turn.outing,trip);
     assert.equal(paid.game.run.turn.rules,'narrative');
@@ -199,7 +302,7 @@ test('Hosted solo outings run as same-slice errands with annual cap and immediat
     const result=app.apply(state,action,payload);
     return { state: app.state.parse(JSON.parse(JSON.stringify(result.state))), result: result.result };
   };
-  for (const [dest,templateId,room] of [['street','caramel-cup','dining'],['shoal','sand-glass','office'],['institute','mimic-sample','support']]) {
+  for (const [dest,templateId,room] of [['street','caramel-cup','dining'],['shoal','ocean-shell','pool'],['institute','field-scope','living']]) {
     const {state:brought,result}=apply(start,'departOuting',{dest,mode:'solo'});
     const run=brought.game.run;
     assert.equal(run.phase,start.game.run.phase);
@@ -279,8 +382,8 @@ test('Hosted departure enforces route, carrier, strain and sealed hatch rules be
   assert.throws(()=>depart('carry'));
   const unlocked = withCarrier();
   unlocked.run.vitals.hyd = 5;
-  const paid = app.apply({...start,game:unlocked},'departOuting',{mode:'carry',dest:'shoal'});
-  assert.equal(paid.state.game.run.vitals.hyd,5);
+  assert.throws(()=>app.apply({...start,game:unlocked},'departOuting',{mode:'carry',dest:'shoal'}));
+  assert.equal(unlocked.run.vitals.hyd,5);
   assert.equal(vitals.hyd,60);
   assert.equal(start.game.run.items.length,0);
 });
@@ -335,7 +438,8 @@ test('Only the current turn can suggest a pause, with independent GM concurrence
   for (const layer of DEFAULT_WRITER_PRESET.filter(p=>p.enabled && p.id!=='eventCadence' && p.id!=='twoStepCot')) {
     assert.ok(system.includes(layer.content), layer.id);
   }
-  assert.ok(system.includes(buildTwoStepCot('ongoing')));
+  assert.ok(!system.includes(buildTwoStepCot('ongoing')));
+  assert.ok(lastMessages.at(-1).role === 'user' && lastMessages.at(-1).content.includes(buildTwoStepCot('ongoing')));
   assert.ok(system.includes(galgameStyle));
   assert.ok(system.includes(roomVoice.split('\n').slice(0,3).join('\n')));
   assert.match(system.join('\n'), /gentle 为放缓安抚，guide 为平常推进/);
@@ -387,7 +491,8 @@ for(const notesFirst of [false,true]) test('餐厨同一决定跨反序列化汇
   const firstNonSystem = messages.findIndex(m=>m.role!=='system');
   assert.ok(firstNonSystem > 0 && messages.slice(firstNonSystem).every(m=>m.role!=='system'));
   const closeSys = messages.slice(0, firstNonSystem).map(m=>m.content).join('\n');
-  assert.ok(closeSys.includes(buildTwoStepCot('close')));
+  assert.ok(!closeSys.includes(buildTwoStepCot('close')));
+  assert.ok(messages.at(-1).role === 'user' && messages.at(-1).content.includes(buildTwoStepCot('close')));
   assert.ok(closeSys.includes(galgameStyle));
   assert.doesNotMatch(closeSys, /<scene_example>/);
   assert.doesNotMatch(closeSys, /<suggest_close>/);
@@ -713,8 +818,15 @@ test('dual-POV presented item preserves Yuma naming in zone notes and mid-scene 
   const poolAssembly = app.agent.projectWriter(
     poolWithRecognized,
     { action: 'openScene', payload: {} },
-    { presetId: 'opening', mode: 'opening', decision: 'opening', brief: { focus: '水', direction: '看水波', relatedStars: ['水'], tone: '轻声' } },
+    { presetId: 'opening', mode: 'opening', decision: 'opening', brief: { writersRoom: testWritersRoom, focus: '水', direction: '看水波', relatedStars: ['水'], tone: '轻声' } },
   );
+  // Opening calls without writersRoom are strictly rejected by schema, and writersRoom never leaks into Writer or sceneBrief.
+  assert.throws(() => app.agent.projectWriter(
+    poolWithRecognized,
+    { action: 'openScene', payload: {} },
+    { presetId: 'opening', mode: 'opening', decision: 'opening', brief: { focus: '水', direction: '看水波', relatedStars: ['水'], tone: '轻声' } },
+  ));
+  assert.doesNotMatch(JSON.stringify(poolAssembly.slots.character_and_scene), /平庸初稿|writersRoom|rejectedDraft|privateHook|twoSides/);
   const {run} = poolWithRecognized.game;
   assert.deepEqual(compileDirectorContext(poolWithRecognized.game).场景.已认识的信物,['法叶街的焦糖布丁']);
   for (const data of [poolAssembly.slots.character_and_scene, compileRoomSceneContext(run), compileWhisperContext(run,'pool','')]) {
@@ -724,6 +836,7 @@ test('dual-POV presented item preserves Yuma naming in zone notes and mid-scene 
 
   // Continue and close turns keep focus/relatedStars in character_and_scene without resending opening direction/tone.
   const openPrepared = poolAssembly.decode(texts.opening).mutation.prepared;
+  assert.equal('writersRoom' in openPrepared.brief, false);
   const openedPool = app.apply(poolWithRecognized, 'openScene', {}, 'open-absent', openPrepared, 'open-absent').state;
   const contPool = app.agent.projectWriter(
     openedPool,

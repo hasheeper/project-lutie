@@ -1,7 +1,7 @@
 import { EVENT_CARDS, eventBoundItem, eventById, eventPremise } from "../game/event-director.js";
 import { elapsedLabel } from "../game/season-v3.js";
 import { sceneSetting } from "./context.js";
-import { loreTextFilter, memoryBoundary } from "./perception.js";
+import { loreTextFilter, memoryBoundary, reunionFilter } from "./perception.js";
 // Vocabulary, never event IDs or answers. Expansions only score words present in this run.
 const families = [
     ['汽车', '轿车', '轿跑'], ['火车', '列车', '铁路', '铁轨'], ['轮船', '汽船', '客轮'],
@@ -57,13 +57,22 @@ function documents(run, archive, lens) {
     const docs = [];
     for (const episode of archive) {
         const path = episode.scenePaths.find(p => snapshots.has(p));
+        if (run.turn?.special?.kind === 'reunion' && !path)
+            continue;
         if (path)
             covered.add(path);
         if (blocked.has(episode.episodeId) || (path && blocked.has(path)) || episode.paths.some(p => blocked.has(p)))
             continue;
         const memory = path ? snapshots.get(path) : undefined;
         const lines = memory ? transcript(memory).filter(l => l.turn >= episode.startTurn && l.turn <= episode.endTurn) : [];
-        docs.push({ episode, memory, title: episode.title, summary: [episode.digest, episode.summary, episode.quote].join('\n'), lines });
+        if (run.turn?.special?.kind === 'reunion') {
+            // Use the bound episode to honour the Lens, but quote only this run's performed lines.
+            if (memory && lines.length)
+                docs.push({ memory, title: memory.anchorKeys.join(' '), summary: memory.quote, lines });
+        }
+        else {
+            docs.push({ episode, memory, title: episode.title, summary: [episode.digest, episode.summary, episode.quote].join('\n'), lines });
+        }
     }
     for (const [path, memory] of snapshots) {
         if (covered.has(path) || blocked.has(path))
@@ -183,17 +192,18 @@ function openingEvidence(run, input) {
 }
 // Default view already carries the shared background. Only the player's own words, an
 // option that names the past, or a concrete opening cue reaches the foreground.
-export function recallFor(run, input, cue, archive = [], lens = [], catalog = []) {
+export function recallFor(run, input, cue, archive = [], lens = [], catalog = [], profile) {
     if (cue === 'choice' && !reachBack.test(input))
         return [];
-    return searchHistory(run, input, archive, lens, catalog, false, cue === 'opening');
+    return searchHistory(run, input, archive, lens, catalog, false, cue === 'opening', profile);
 }
-export function searchHistory(run, input, archive = [], lens = [], catalog = [], checking = false, opening = false) {
-    if (!input.trim() || run.turn?.special?.kind === 'reunion' || lens.some(x => x.target === 'book' && x.id === 'memory' && x.mode === 'suppress'))
+export function searchHistory(run, input, archive = [], lens = [], catalog = [], checking = false, opening = false, profile) {
+    if (!input.trim() || lens.some(x => x.target === 'book' && x.id === 'memory' && x.mode === 'suppress'))
         return [];
     const titles = [...vocabulary, ...catalog.filter(b => b.enabled !== false).flatMap(b => b.entries.map(e => e.title))];
-    const clean = loreTextFilter(run);
+    const clean = run.turn?.special?.kind === 'reunion' ? reunionFilter(run, profile) : loreTextFilter(run);
     const faded = memoryBoundary(run);
+    // A reunion may verify this run's performed lines, never the cabinet or an unbound digest.
     const docs = documents(run, archive, lens);
     const eligible = opening ? docs.filter(openingEvidence(run, input)) : docs;
     const ranked = rank(eligible, input, titles);
@@ -246,5 +256,5 @@ export function searchHistory(run, input, archive = [], lens = [], catalog = [],
             startTurn: window[0]?.turn, endTurn: window.at(-1)?.turn, ...(blurred && { blurred }),
             text: blurred ? '这段旧事已经模糊，只能回应眼前听到的话。' :
                 clean([heading, ...notes, visible].filter(Boolean).join('\n')) };
-    }).filter((row, i, rows) => !row.blurred || i === rows.findIndex(other => other.blurred));
+    }).filter((row, i, rows) => row.text && (!row.blurred || i === rows.findIndex(other => other.blurred)));
 }

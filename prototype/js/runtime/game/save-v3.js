@@ -1,16 +1,20 @@
+import { oldItem } from "./waning.js";
+import { validChronicleProposal, validRunChronicle } from "./chronicle.js";
+import { itemTarget } from "./outings.js";
+import { validItemProposal, validSceneItems } from "./scene-items.js";
 import { validChanges, validPromises } from "./promises.js";
 import { rebase } from "./cognitive-load.js";
-import { rollSliceCue } from "./event-director.js";
+import { originalCard, recognitionEvidence, rollSliceCue } from "./event-director.js";
 import { isPersonaSignal, sceneVoice } from "./cognitive-tier.js";
-import { isInstinct, semanticKey, validName } from "./concept-graph.js";
-import { previewEnding, validEndingBeats } from "./endings.js";
+import { isInstinct, nodeWord, semanticKey, validName } from "./concept-graph.js";
+import { endingSheet, previewEnding, twoBeat, validEndingBeats } from "./endings.js";
 import { fruitName, isFruitId } from "./fruits.js";
 import { auditSettlement, validLinkProposal, validSatelliteProposal } from "./growth.js";
-import { DESTINATIONS, OUTING_MODES, canCarryItem } from "./outings.js";
+import { DESTINATIONS, OUTING_MODES, canCarryItem, soloStock, SENSE_GLYPHS } from "./outings.js";
 import { validBeat } from "./providers.js";
 import { SOIL_AXES } from "./soil.js";
 import { EPS, validPoints } from "./spectrum.js";
-import { cycleOfV3, inspirationSupply, validInspirationDelta } from "./season-v3.js";
+import { cycleOfV3, DEMO_START_SLICE, inspirationSupply, validInspirationDelta } from "./season-v3.js";
 import { AIR, ROOMS, capOf, cycleOf } from "./state.js";
 // A pre-source save only stored the rendered situation. Resolve it once on load.
 const legacyGreetings = new Map([
@@ -19,7 +23,7 @@ const legacyGreetings = new Map([
     ['（Yuma 独自出门带回新信物，回到观察窗前）', 'outing_return'],
     ['（本季相处刚结束，Yuma 回到观察窗前）', 'after_scene'],
 ]);
-const whisperSources = new Set(['player', ...legacyGreetings.values()]);
+const whisperSources = new Set(['player', 'anchor_guard', ...legacyGreetings.values()]);
 const phases = ['brief', 'choose', 'prelude', 'theatre', 'settle', 'web_step', 'summary'];
 const stages = ['STILL_WATER', 'LETTING_GO', 'PRIVATE_GARDEN', 'NORLENS', 'FOG_SEA', 'REVERSAL'];
 const facts = ['dried_out', 'outing_strain', 'cycle_7_decay'];
@@ -35,6 +39,15 @@ const includesOnly = (value, allowed) => strings(value) && unique(value) && valu
 const gene = (value) => record(value) &&
     SOIL_AXES.every(axis => typeof value[axis] === 'number' && value[axis] >= 0 && value[axis] <= 1) &&
     Math.abs(SOIL_AXES.reduce((sum, axis) => sum + Number(value[axis]), 0) - 1) <= EPS;
+function validCompanions(value, scene, slice = 42) {
+    if (value === undefined)
+        return true;
+    return Array.isArray(value) && value.length <= 2 && value.every(child => record(child) && nodeWord(child.name) && validPoints(child.points) &&
+        (scene ? integer(child.evidenceTurn, 1) && child.originSlice === undefined
+            : integer(child.originSlice, 1) && child.originSlice <= slice &&
+                (child.evidenceTurn === undefined || integer(child.evidenceTurn, 1)))) &&
+        unique(value.map(child => semanticKey(child.name)));
+}
 function validWeb(input, slice) {
     if (!record(input) || !record(input.nodes) || !record(input.edges) || !record(input.satellites) ||
         !record(input.loopCooldowns) || !record(input.loopCooldownDimensions) || !record(input.fruitMaturedAt) ||
@@ -92,6 +105,8 @@ function validWeb(input, slice) {
     }
     for (const [id, sat] of Object.entries(satellites)) {
         if (!safeId(id) || !record(sat) || sat.id !== id || !validName(sat.name) || sat.semanticKey !== semanticKey(sat.name) ||
+            (sat.originSlice !== undefined && (!integer(sat.originSlice, 1) || sat.originSlice > slice)) ||
+            (sat.evidenceTurn !== undefined && (!integer(sat.evidenceTurn, 1) || !sat.originSlice)) ||
             !validPoints(sat.contribution) || !integer(sat.shield) ||
             !['attached', 'lost', 'promoted'].includes(String(sat.status)) ||
             (sat.status === 'attached' && sat.shield === 0) || !record(sat.attachment))
@@ -121,13 +136,14 @@ function validWeb(input, slice) {
             !strings(bud.parentIds) || !bud.parentIds.every(known) || !gene(bud.soilGene) ||
             !['pool', 'office', 'support', 'living', 'outing'].includes(String(bud.place)) ||
             !['pending', 'reserved', 'crystallized'].includes(String(bud.status)) ||
+            !validCompanions(bud.companions, false, slice) ||
             !record(bud.concept) || !validName(bud.concept.name) || !validPoints(bud.concept.points) || !validName(bud.theme))
             return false;
         if (bud.fruitId === undefined && !bud.id.startsWith('fruit-'))
             continue;
         const id = bud.fruitId;
         if (!isFruitId(id) || seen.has(id) || bud.id !== 'fruit-' + id || bud.eventId !== 'insight-' + bud.id ||
-            bud.loopKey !== bud.id || bud.concept.name !== fruitName(id) || !unique(bud.parentIds) ||
+            bud.loopKey !== bud.id || (bud.concept.name !== fruitName(id) && !(id === 'identity' && bud.concept.name === '我是谁')) || !unique(bud.parentIds) ||
             bud.parentIds.length < 2 || bud.parentIds.length > 3)
             return false;
         seen.add(id);
@@ -245,13 +261,18 @@ function validEpisodes(value) {
 }
 function validSettlementEnvelope(value) {
     return record(value) &&
-        Object.keys(value).every(key => ['nodeId', 'pressureDelta', 'hydDelta', 'resolveLoadIds', 'flagAcuteLoad', 'inspirationDelta', 'gmNote', 'recognizedItemId', 'satellite', 'episodes', 'promises'].includes(key) ||
+        Object.keys(value).every(key => ['knotDecision', 'nodeId', 'pressureDelta', 'hydDelta', 'resolveLoadIds', 'flagAcuteLoad', 'inspirationDelta', 'gmNote', 'runChronicle', 'recognizedItemId', 'satellite', 'episodes', 'promises', 'newItem', 'insightCompanions'].includes(key) ||
             Object.hasOwn(growthLists, key)) &&
+        (value.newItem === undefined || validItemProposal(value.newItem)) &&
+        (value.runChronicle === undefined || validChronicleProposal(value.runChronicle)) &&
+        validCompanions(value.insightCompanions, true) &&
         (value.episodes === undefined || validEpisodes(value.episodes)) &&
         (value.promises === undefined || validChanges(value.promises)) &&
         (value.nodeId === undefined || validName(value.nodeId)) &&
         (value.pressureDelta === undefined || Number.isFinite(value.pressureDelta)) &&
         (value.hydDelta === undefined || Number.isFinite(value.hydDelta)) &&
+        (value.knotDecision === undefined || (record(value.knotDecision) && integer(value.knotDecision.turn, 2) &&
+            text(value.knotDecision.quote) && ['keep', 'release'].includes(String(value.knotDecision.choice)))) &&
         (value.resolveLoadIds === undefined || strings(value.resolveLoadIds)) &&
         (value.flagAcuteLoad === undefined || (record(value.flagAcuteLoad) && safeId(value.flagAcuteLoad.eventId) &&
             integer(value.flagAcuteLoad.evidenceTurn, 1) && value.flagAcuteLoad.unsettled === true)) &&
@@ -263,10 +284,18 @@ export function validSceneSettlement(value) {
         (value.satellite === undefined || validSatelliteProposal(value.satellite)) &&
         validGrowthLists(value);
 }
-export function prepareSceneSettlement(value) {
+function validPendingItem(turn, item) {
+    const turns = Array.isArray(turn.decisions) ? turn.decisions.length + 1 : 1;
+    return !turn.finale && !turn.special && !turn.outing && validItemProposal(item) && item.evidenceTurn <= turns;
+}
+export function prepareSceneSettlement(value, turn) {
     if (!validSettlementEnvelope(value))
         return undefined;
     const result = { ...value };
+    if (turn && result.newItem !== undefined && !validPendingItem(turn, result.newItem)) {
+        auditSettlement('newItem', '仅限普通房间内已实演的轮次');
+        delete result.newItem;
+    }
     if (result.satellite !== undefined && !validSatelliteProposal(result.satellite)) {
         auditSettlement('satellite', 'invalid proposal');
         delete result.satellite;
@@ -360,6 +389,9 @@ function validTurn(turn, phase) {
     if (voice !== undefined && (!record(voice) || !integer(voice.tier) || voice.tier > 3 ||
         typeof voice.waning !== 'boolean' || !isPersonaArchetype(voice.archetype)))
         return false;
+    if (turn.specialLocation !== undefined && (!record(turn.specialLocation) || !validLocation(turn.specialLocation) ||
+        turn.specialLocation.kind === 'outing' || !['bud_insight', 'core_reunion'].includes(turn.target)))
+        return false;
     if (turn.target === 'bud_insight' && (!record(turn.special) || turn.special.kind !== 'bud' || !safeId(turn.special.budId)))
         return false;
     if (turn.target === 'core_reunion' && (!record(turn.special) || turn.special.kind !== 'reunion' || !safeId(turn.special.coreId)))
@@ -398,6 +430,14 @@ function validTurn(turn, phase) {
         return false;
     if (turn.finale !== undefined && turn.settlement === undefined)
         return false;
+    if (record(turn.settlement) && turn.settlement.newItem !== undefined &&
+        !validPendingItem(turn, turn.settlement.newItem))
+        return false;
+    if (record(turn.settlement) && Array.isArray(turn.settlement.insightCompanions)) {
+        const turns = Array.isArray(turn.decisions) ? turn.decisions.length + 1 : 1;
+        if (turn.target !== 'bud_insight' || turn.settlement.insightCompanions.some(c => c?.evidenceTurn > turns))
+            return false;
+    }
     if (record(turn.settlement) && Array.isArray(turn.settlement.episodes) &&
         (turn.finale || !Array.isArray(turn.decisions) || turn.settlement.episodes.at(-1)?.endTurn !== turn.decisions.length + 1))
         return false;
@@ -423,7 +463,17 @@ function validEnd(end, stageId) {
         (end.snapshotQuote === undefined || (typeof end.snapshotQuote === 'string' && !!end.snapshotQuote.trim())) &&
         (end.journal === undefined || validJournal(end.journal)) &&
         (end.gmNote === undefined || text(end.gmNote)) &&
-        Array.isArray(end.stage.keySnapshots) && end.stage.keySnapshots.length === 3 &&
+        (end.runChronicle === undefined || validRunChronicle(end.runChronicle, Number(end.runIndex))) &&
+        Array.isArray(end.stage.keySnapshots) && (end.stage.endingGenre === undefined ? end.stage.keySnapshots.length === 3 :
+        (end.stage.stageId === 'LETTING_GO' ? end.stage.keySnapshots.length <= 3 : end.stage.keySnapshots.length === 0) &&
+            end.stage.keySnapshots.every(c => c.source === 'observation' && safeId(c.memoryId)) &&
+            validLocation(end.stage.location) && integer(end.stage.tier) && end.stage.tier <= 3 &&
+            end.stage.endingGenre === (end.stage.stageId === 'PRIVATE_GARDEN' ? 'dialogue' : end.stage.stageId === 'LETTING_GO' ? 'montage' : 'monologue') &&
+            (end.stage.isWild ? ['A', 'B', 'C', 'D'].includes(String(end.stage.wildStyle)) : end.stage.wildStyle === undefined) &&
+            end.stage.allowLutieSpeech === (end.stage.stageId === 'PRIVATE_GARDEN' ||
+                end.stage.stageId !== 'STILL_WATER' && end.stage.wildStyle !== 'C' && end.stage.tier !== 0) &&
+            (end.stage.endingGenre === 'dialogue' || !end.decisions || Array.isArray(end.decisions) && end.decisions.length === 1 && !end.decisions[0].custom) &&
+            (end.stage.allowLutieSpeech || ![...end.beats, ...end.stage.fallbackBeats].some(b => b.speaker === 'lutie'))) &&
         end.stage.keySnapshots.every(card => record(card) && typeof card.quote === 'string' &&
             (card.location === undefined || validLocation(card.location)));
 }
@@ -431,6 +481,112 @@ function validProactiveSlots(value, slice) {
     if (!record(value) || !integer(value.slice, 1) || value.slice > slice)
         return false;
     return ['pre', 'post', 'outing'].every(key => value[key] === undefined || typeof value[key] === 'boolean');
+}
+function validFinalePolicy(state) {
+    const { turn, pendingEnding } = state.run;
+    const spec = turn?.finale ?? pendingEnding;
+    if (!spec)
+        return true;
+    if (spec.policyVersion !== 3)
+        return spec.endingGenre === undefined;
+    const sheet = endingSheet(state);
+    if (!sheet || spec.tier !== sheet.tier || spec.endingGenre !== sheet.endingGenre ||
+        spec.allowLutieSpeech !== sheet.allowLutieSpeech || spec.wildStyle !== sheet.wildStyle ||
+        !spec.location || !sheet.location || !validLocation(spec.location) ||
+        spec.location.kind !== sheet.location.kind)
+        return false;
+    if (sheet.location.kind === 'room' && (spec.location.kind !== 'room' || spec.location.room !== sheet.location.room))
+        return false;
+    if (sheet.location.kind === 'outing' && (spec.location.kind !== 'outing' || spec.location.dest !== sheet.location.dest))
+        return false;
+    if (!turn?.finale)
+        return true;
+    if (!turn.script || turn.finale.visualTheme !== sheet.visualTheme)
+        return false;
+    const beats = turn.script.beats;
+    const choices = beats.at(-1)?.choices ?? [];
+    if (twoBeat(sheet) && (choices.length > 2 || turn.script.exitChoice || turn.decisions?.some(d => d.custom) ||
+        (turn.decisions?.length ?? 0) !== Number(turn.choice !== null)))
+        return false;
+    return sheet.allowLutieSpeech || !(beats.some(b => b.speaker === 'lutie') ||
+        choices.some(c => c.then?.some(b => b.speaker === 'lutie')) || turn.script.close?.some(b => b.speaker === 'lutie'));
+}
+function validWaning(run) {
+    const { web, turn, review, lastDecay, history, slice, vitals } = run;
+    const anchors = run.waningAnchors ?? [], knots = run.knots ?? [];
+    const loads = run.unresolvedLoads.filter(l => l.source === 'waning_knot' || l.id === 'waning_knot');
+    const frozen = Object.values(web.nodes).filter(n => n.frozenSlice !== undefined);
+    if (run.tides?.version !== 3)
+        return !frozen.length && !loads.length && !turn?.anchor && !anchors.length &&
+            !knots.length && review?.kind !== 'guard' && !history.some(h => h.anchor) && vitals.knotFloat === undefined;
+    if (run.tides.lastReview || run.tides.protectedId || run.tides.spent || !Array.isArray(anchors) || !Array.isArray(knots))
+        return false;
+    if (frozen.some(n => !n.alive || n.isInstinctBase || n.bodyShield !== 0 || !integer(n.frozenSlice, 33) ||
+        n.frozenSlice >= 42 || n.frozenSlice !== lastDecay?.slice || n.frozenSlice < slice - 1 || !lastDecay.frozenNodeIds?.includes(n.id)))
+        return false;
+    if (lastDecay && ![lastDecay.frozenNodeIds, lastDecay.expiredNodeIds, lastDecay.releasedNodeIds, lastDecay.guardedNodeIds,
+        lastDecay.awakenedNodeIds].every(ids => strings(ids) && unique(ids) && ids.every(id => Object.hasOwn(web.nodes, id))))
+        return false;
+    if (review && (review.kind !== 'guard' || !web.nodes[review.nodeId] ||
+        !anchors.some(a => a.nodeId === review.nodeId && a.boundSlice < slice) && !lastDecay?.releasedNodeIds?.includes(review.nodeId) ||
+        (review.awakened !== undefined && review.awakened !== true) || (review.replied !== undefined && review.replied !== true)))
+        return false;
+    const same = (a, b) => a.nodeId === b?.nodeId && a.itemId === b.itemId &&
+        a.kind === b.kind && a.boundSlice === b.boundSlice && a.indirect === b.indirect;
+    function validAnchor(a, at, room, shown) {
+        if (!a || !safeId(a.nodeId) || !web.nodes[a.nodeId] || web.nodes[a.nodeId].isInstinctBase ||
+            !integer(a.boundSlice, 33) || a.boundSlice !== at || at > slice || !['pool', 'wetdeck', 'office'].includes(room))
+            return false;
+        if (a.kind === 'concept')
+            return !shown && a.itemId === undefined && a.indirect === undefined;
+        if (a.kind !== 'item' || !a.itemId || shown !== a.itemId)
+            return false;
+        const item = oldItem(run, a.itemId);
+        const target = item && itemTarget(item);
+        return !!target && (a.indirect === undefined ? a.nodeId === target : a.indirect === true &&
+            a.nodeId !== target && Object.values(web.edges).some(e => e.ends.includes(target) && e.ends.includes(a.nodeId)));
+    }
+    for (const row of history) {
+        if (row.anchor ? !validAnchor(row.anchor, row.slice, row.room, row.presentedItemId) : row.slice >= 33 && row.presentedItemId)
+            return false;
+    }
+    if (turn?.anchor) {
+        if (!validAnchor(turn.anchor, slice, turn.target, turn.presentedItemId) || turn.itemId !== turn.anchor.itemId)
+            return false;
+        if (lastDecay?.slice === slice ? !history.some(row => same(turn.anchor, row.anchor)) : !web.nodes[turn.anchor.nodeId].alive)
+            return false;
+    }
+    else if (turn?.presentedItemId || turn?.itemId)
+        return false;
+    if (!unique(anchors.map(a => a.nodeId)) || anchors.some(a => !web.nodes[a.nodeId]?.alive ||
+        !history.some(row => same(a, row.anchor))))
+        return false;
+    if (run.indirectFruitUsed !== undefined && run.indirectFruitUsed !== true)
+        return false;
+    if (!unique(knots.map(k => k.nodeId)) || knots.filter(k => k.slice < 38).length > 2 || knots.filter(k => k.slice >= 38).length > 1 ||
+        (run.waningReliefStacks ?? 0) !== knots.filter(k => k.outcome === 'release').length)
+        return false;
+    let prior = 32;
+    for (const k of knots) {
+        if (!safeId(k.nodeId) || !web.nodes[k.nodeId] || web.nodes[k.nodeId].isInstinctBase || typeof k.core !== 'boolean' ||
+            !integer(k.slice, 33) || k.slice < prior || k.slice > slice || (k.special !== undefined &&
+            (k.special !== true || !k.core || k.slice !== 34 || !history.some(row => row.slice === 33 && row.anchor?.nodeId === k.nodeId))))
+            return false;
+        if (k.outcome !== undefined && (!['release', 'keep', 'expired'].includes(k.outcome) || !integer(k.resolvedSlice, k.slice) ||
+            k.resolvedSlice > slice || (k.outcome === 'release' && web.nodes[k.nodeId].alive) || (k.outcome !== 'expired' &&
+            !history.some(row => row.slice === k.resolvedSlice && row.anchor?.nodeId === k.nodeId))))
+            return false;
+        if (k.outcome === undefined && (k.resolvedSlice !== undefined || !web.nodes[k.nodeId].alive || run.phase === 'summary'))
+            return false;
+        prior = (k.resolvedSlice ?? 42) + 1;
+    }
+    const open = knots.find(k => !k.outcome);
+    if (!open)
+        return !loads.length && vitals.knotFloat === undefined;
+    const [load] = loads;
+    return loads.length === 1 && load.source === 'waning_knot' && load.id === 'waning_knot' && load.weight === 0 &&
+        load.createdSlice === open.slice && load.anchorNodeId === open.nodeId && integer(vitals.knotFloat) &&
+        vitals.press === Math.min(vitals.pressCap, vitals.basePress + vitals.knotFloat);
 }
 function validSave(input) {
     if (!record(input) || input.version !== 3 || !record(input.run) || !record(input.profile))
@@ -448,6 +604,7 @@ function validSave(input) {
         !record(run.research) || !includesOnly(run.research.eligible, instruments) || !includesOnly(run.research.claimed, instruments))
         return false;
     if ((run.nextSeasonMemo !== undefined && !text(run.nextSeasonMemo)) ||
+        (run.directorSeeds !== undefined && (!Array.isArray(run.directorSeeds) || run.directorSeeds.length > 3 || !run.directorSeeds.every(text))) ||
         (run.brewingPool !== undefined && !validPool(run.brewingPool, id => Object.hasOwn(run.web.nodes, id))) ||
         (run.whispersThisSlice !== undefined && (!Array.isArray(run.whispersThisSlice) ||
             !run.whispersThisSlice.every(e => record(e) && typeof e.source === 'string' && whisperSources.has(e.source) && text(e.input) && text(e.reply)))) ||
@@ -465,8 +622,8 @@ function validSave(input) {
         !Array.isArray(run.unresolvedLoads) || !unique(run.unresolvedLoads.map(load => load?.id)) ||
         run.unresolvedLoads.filter(load => load?.source === 'incident').length > 1 ||
         !run.unresolvedLoads.every(load => record(load) && safeId(load.id) && /^[a-z_]+(-[a-z]+)?$/.test(load.id) &&
-            ['first_solo', 'first_carry', 'thirst', 'overload', 'life_shock', 'incident'].includes(String(load.source)) &&
-            integer(load.weight, 1) && load.weight <= 16 && (load.source !== 'incident' || load.weight === 8) &&
+            ['first_solo', 'first_carry', 'thirst', 'overload', 'life_shock', 'incident', 'waning_knot'].includes(String(load.source)) &&
+            integer(load.weight, load.source === 'waning_knot' ? 0 : 1) && load.weight <= 16 && (load.source !== 'incident' || load.weight === 8) &&
             integer(load.createdSlice, 1) && load.createdSlice <= Number(run.slice) && text(load.label) && text(load.reliefHint) &&
             (load.anchorNodeId === undefined || safeId(load.anchorNodeId))))
         return false;
@@ -478,12 +635,18 @@ function validSave(input) {
         return false;
     if (!Array.isArray(run.snapshots) || !run.snapshots.every(validMemory) ||
         !Array.isArray(run.history) || !run.history.every(record) || !Array.isArray(run.items) ||
-        !run.items.every(item => record(item) && safeId(item.id) && typeof item.room === 'string' && strings(item.tags) &&
+        !run.items.every(item => record(item) && safeId(item.id) && knownKey(item.room, ROOMS) && strings(item.tags) &&
+            (item.source === 'scene' ? item.templateVersion === undefined :
+                item.source === undefined ? item.templateVersion === undefined :
+                    item.source === 'outing' && item.templateVersion === 2 && item.mode === 'solo' &&
+                        knownKey(item.kind, SENSE_GLYPHS) && text(item.name) &&
+                        integer(item.slice, DEMO_START_SLICE) && item.slice <= Number(run.slice) && knownKey(item.dest, soloStock) &&
+                        soloStock[item.dest].some(t => t.templateId === item.templateId)) &&
             Array.isArray(item.at) && item.at.length === 3 && item.at.every(Number.isFinite)))
         return false;
     if (run.tides !== undefined) {
         const plan = run.tides;
-        if (!record(run.web) || !record(run.web.nodes) || !record(plan) || plan.version !== 2 || run.slice < 33 || !integer(plan.defense) || !integer(plan.learned) ||
+        if (!record(run.web) || !record(run.web.nodes) || !record(plan) || (plan.version !== 2 && plan.version !== 3) || run.slice < 33 || !integer(plan.defense) || !integer(plan.learned) ||
             (plan.spent !== undefined && (plan.spent !== true || plan.protectedId !== undefined)) ||
             (plan.protectedId !== undefined && (!safeId(plan.protectedId) || !Object.hasOwn(run.web.nodes, plan.protectedId))))
             return false;
@@ -502,25 +665,30 @@ function validSave(input) {
     if (run.promises !== undefined && !validPromises(run.promises, memories))
         return false;
     const itemById = (id) => items.find(i => i.id === id);
-    if (!history.every(h => h.presentedItemId == null || (safeId(h.presentedItemId) && canCarryItem(itemById(h.presentedItemId), h.room))))
+    if (!unique(items.map(i => i.id)) || !validSceneItems(run))
         return false;
-    if (record(run.turn) && run.turn.presentedItemId != null && !canCarryItem(itemById(run.turn.presentedItemId), run.turn.target))
+    if (!history.every(h => h.presentedItemId == null || h.anchor || (safeId(h.presentedItemId) && canCarryItem(itemById(h.presentedItemId), h.room))))
+        return false;
+    if (record(run.turn) && run.turn.presentedItemId != null && !run.turn.anchor && !canCarryItem(itemById(run.turn.presentedItemId), run.turn.target))
         return false;
     if (run.recognitions !== undefined && (!Array.isArray(run.recognitions) ||
         !run.recognitions.every(r => record(r) && safeId(r.templateId) && safeId(r.itemId) && safeId(r.memoryId) &&
-            (r.floorId === undefined || safeId(r.floorId)) && itemById(r.itemId)?.templateId === r.templateId &&
-            memories.some(m => m.id === r.memoryId && history.some(h => h.slice === m.slice && h.presentedItemId === r.itemId))) ||
+            (r.floorId === undefined || safeId(r.floorId)) && (r.eventId === undefined || safeId(r.eventId)) && recognitionEvidence(input, {
+            templateId: r.templateId, itemId: r.itemId, memoryId: r.memoryId, eventId: r.eventId,
+        })) ||
         !unique(run.recognitions.map(r => r.templateId))))
         return false;
     if (run.review !== null && (!record(run.review) || run.review.slice !== run.slice ||
         (run.review.added !== undefined && (!integer(run.review.added) || run.review.added > 2)) || !safeId(run.review.nodeId) ||
-        !['block_lethal', 'repair_body', 'grow_shield'].includes(String(run.review.kind))))
+        !['guard', 'block_lethal', 'repair_body', 'grow_shield'].includes(String(run.review.kind))))
         return false;
     if (run.activeEventCue !== undefined && (!record(run.activeEventCue) || !safeId(run.activeEventCue.eventId) ||
         !knownKey(run.activeEventCue.room, ROOMS) || !['fixed', 'incident'].includes(String(run.activeEventCue.kind)) ||
         !text(run.activeEventCue.teaser)))
         return false;
     if (run.seenIncidentIds !== undefined && (!strings(run.seenIncidentIds) || !unique(run.seenIncidentIds)))
+        return false;
+    if (run.seenRunEventIds !== undefined && (!strings(run.seenRunEventIds) || !unique(run.seenRunEventIds)))
         return false;
     if (run.lastEventSlice !== undefined && (!record(run.lastEventSlice) ||
         (run.lastEventSlice.fixed !== undefined && (!integer(run.lastEventSlice.fixed, 1) || run.lastEventSlice.fixed > run.slice)) ||
@@ -613,8 +781,21 @@ export function parseGame(json) {
             }
             restorePrints(data, run, profile);
             const state = { version: 3, run, profile };
-            if (!validSave(state))
+            if (!validSave(state) || !validWaning(state.run))
                 return null;
+            // Capture verified legacy evidence before the next fixed card replaces its cooldown stamp.
+            for (const recognition of state.run.recognitions ?? []) {
+                if (recognition.eventId)
+                    continue;
+                const row = state.run.history.find(h => h.id === recognition.memoryId);
+                if (!row || row.presentedItemId === recognition.itemId)
+                    continue;
+                const card = originalCard(recognition.templateId);
+                if (!card)
+                    continue;
+                Object.assign(row, { eventId: card.id, focusedItemId: recognition.itemId });
+                Object.assign(recognition, { eventId: card.id });
+            }
             if (legacy) {
                 run.vitals = rebase(state.run);
                 if (run.firstSolo === 'pending' && !run.turn)
@@ -644,7 +825,9 @@ export function parseGame(json) {
                 if (selected && (turn.target !== 'bud_insight' || (turn.script && turn.script.id !== bud.eventId)))
                     return null;
             }
-            if (turn?.finale && (state.run.ending || !previewEnding({ ...state, run: { ...state.run, phase: 'summary', turn: null } }, turn.finale.choice)))
+            if (turn?.finale && (state.run.ending || !endingSheet(state)))
+                return null;
+            if (!validFinalePolicy(state))
                 return null;
             // An old save paused inside a retired visit resumes its already-paid room or outing.
             if (state.run.phase === 'theatre' && turn?.script && /^institute-[357]$/.test(turn.script.id)) {

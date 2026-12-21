@@ -1,5 +1,5 @@
 import { stageOf, yearStamp } from './season-brief.js';
-import { DESTINATIONS, OUTING_MODES, itemSeed } from './runtime/game/outings.js';
+import { DESTINATIONS, OUTING_MODES, itemTarget, itemTemplate } from './runtime/game/outings.js';
 import { NODES, TIERS } from './runtime/game/catalog.js';
 import { mountArchiveRelief } from './archive-relief.js';
 
@@ -127,10 +127,13 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
     const mark = state === 'lit'
       ? `<canvas class="relic-star" width="96" height="96" data-relic-node="${esc(nodeId)}" aria-hidden="true"></canvas>`
       : state === 'seed' ? '<i class="relic-star-seed" aria-hidden="true"></i>' : '';
-    return `<div class="relic-field"${state ? ` data-link-state="${state}"` : ''}>` +
+    const extra = subtab === 'relics' && state === 'lit' && nodeId
+      ? `<button type="button" class="relic-trace" data-arch-action="locate-node" data-node-id="${esc(nodeId)}">${esc(detail)} ↗</button>`
+      : esc(detail);
+    return `<div class="relic-field" ${state ? ` data-link-state="${state}"` : ''}>` +
       `<dt>${L.Icons.ui(icon)}${label}</dt>` +
       `<dd class="relic-field__val"><span class="relic-field__value">${mark}${esc(value)}</span></dd>` +
-      `<dd class="relic-field__sub">${detail ? esc(detail) : ''}</dd>` +
+      `<dd class="relic-field__sub">${extra}</dd>` +
     '</div>';
   }
 
@@ -171,9 +174,10 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
     const otherItems = !active && total > 0;
     const seeds = active ? matchingSeeds(run.web, { item: active }) : [];
     const title = active?.name || (sense ? `${sense.zh}信物待录` : '待录信物');
+    const template = active && itemTemplate(active);
     const memory = active && run.history.findLast(entry => entry.itemId === active.id && entry.outing && entry.quote);
-    const caption = active ? (memory ? `「${memory.quote}」` : '')
-      : otherItems ? '这一类还没有信物，其余藏品仍可翻阅。' : '从岸上带回的小物，会收在这里。';
+    const caption = active ? template?.note || (memory ? '「' + memory.quote + '」' : '')
+      : otherItems ? '这一类还没有信物，其余藏品仍可翻阅。' : '从岸上带回的小物，和相处时留下的纪念，都收在这里。';
     const core = active ? L.Icons.forItem(active) : sense ? L.Icons.sense(sense.key) : '';
     const tone = active ? sense.tone : 'cyan';
     const stampHead = sense
@@ -181,7 +185,10 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
       : `<header class="archive-stamp"><span>感官信物<i class="archive-stamp__en" lang="en">RELICS</i></span><small>${total} 件</small></header>`;
     let fields, action, button, english;
     if (active) {
-      const seed = itemSeed(active);
+      const target = itemTarget(active);
+      const known = active.source === 'scene' || run.recognitions?.some(r => r.templateId === active.templateId);
+      const source = active.originLabel || DESTINATIONS[active.dest] || '舱内留念';
+      const acquired = active.slice ? yearStamp(active.slice).replace(/^CYCLE 0?/, '第 ') + ' 年' : '';
       const room = ROOM_LABEL[active.room] || active.room;
       const zone = room.match(/^(\d+)\s+(.+)$/);
       const [area, place] = (zone?.[2] || room).split(' · ');
@@ -191,28 +198,31 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
         linkVal = seeds.map(s => conceptLabel(s.targetKnowledgeId, s.name)).join('、');
         status = '相处可催化';
         state = 'seed';
-      } else if (seed) {
-        linkVal = conceptLabel(seed.nodeId);
-        if (run.web.litNodes.includes(seed.nodeId)) { state = 'lit'; status = '已点亮'; }
-        else status = run.web.extinguishedNodes.includes(seed.nodeId) ? '已熄灭' : '待萌芽';
+      } else if (target) {
+        linkVal = conceptLabel(target);
+        if (run.web.litNodes.includes(target)) { state = 'lit'; status = '已点亮'; }
+        else status = run.web.extinguishedNodes.includes(target) ? '已熄灭' : '待萌芽';
       }
-      const cycleTag = active.slice ? yearStamp(active.slice).replace('CYCLE ', 'C') : '';
+      const sensation = active.sensory || template?.lutieSense || template?.sensory;
+      const trace = active.memoryId && run.snapshots.some(m => m.id === active.memoryId)
+        ? `<button class="relic-trace" type="button" data-arch-action="source-memory" data-memory-id="${esc(active.memoryId)}">第 ${active.evidenceTurn} 轮 · 查看留影 ↗</button>` : '';
       fields = '<dl class="relic-fields">' +
-        relicField('door', '带回自', DESTINATIONS[active.dest] || '舱外', {
-          detail: [cycleTag, OUTING_MODES[active.mode]].filter(Boolean).join(' · '),
-        }) +
-        relicField('locate', '现放在', roomName, { detail: zone && (place ? zone[1] + ' ' + area : '舱区 ' + zone[1]) }) +
-        relicField('cognition', seeds.length ? '关联星种' : '关联概念', linkVal, { detail: status, state, nodeId: seed?.nodeId }) + '</dl>';
+        relicField('door', '来历', source, {detail:acquired}) +
+        relicField('locate', '摆放', roomName, {detail:zone && (place ? zone[1] + ' ' + area : '舱区 ' + zone[1])}) +
+        relicField('cognition', '关联星', linkVal, {detail:status, state, nodeId:target}) + '</dl>' +
+        `<section class="relic-voice${known ? ' is-known' : ''}"><header>她的感觉${trace}</header>` +
+        `<p>${esc(known ? sensation || '她已经认得它了。' : run.cycle >= 7 ? '那时还没来得及一起认出它。' : '和她一起认出这件信物后解锁。')}</p></section>`;
       action = 'carry-relic';
-      button = ['brief', 'choose'].includes(run.phase) ? `携此物前往${roomName}` : `查看${roomName}`;
+      const rescue=L.Waning?.get()?.items.find(i=>i.itemId===active.id);
+      button = rescue?.nodeId && ['brief','choose'].includes(run.phase) ? '带去水边' : run.cycle < 7 && ['brief', 'choose'].includes(run.phase) ? `携此物前往${roomName}` : `查看${roomName}`;
       english = 'GO TO ROOM';
     } else {
-      const route = relicNote('door', '推门外出', '独自去岸上采买，或提上水箱，带露缇一起去。');
+      const route = relicNote('door', '推门外出', '独自去岸上采买，每年最多两次。');
       if (otherItems) {
         const held = SENSES.filter(s => counts.has(s.key)).map(s => `${s.zh} ${counts.get(s.key)} 件`);
         fields = relicNote('archive', '已经带回', held.join('　·　')) + route;
       } else {
-        fields = route + relicNote('cognition', '回舱相处', '到信物所在的房间，和露缇一起看看它。', '一起看过之后，对应的星种便会萌发。');
+        fields = route + relicNote('cognition', '回舱相处', '到信物所在的房间，和露缇一起看看它。', '她认出信物后，这里就会记下她的感觉。');
       }
       fields = '<div class="relic-notes">' + fields + '</div>';
       action = otherItems ? 'show-all' : 'goto-map';
@@ -261,11 +271,11 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
     if (!list.length) {
       const msg = allItems.length
         ? `当前尚未收集到「${senseMeta(senseFilter).zh}」类感官信物`
-        : '尚未从外界带回感官信物';
+        : '尚未收藏感官信物';
       rowsHtml =
         '<div class="cslot-empty">' +
           `<p>${esc(msg)}</p>` +
-          '<span>可在「空间调度」中推门外出采买或提箱远足，将岸上的微小物什留在对应房间内。</span>' +
+          '<span>外出采买和相处中留下的小物，会摆在各自的房间。</span>' +
           '<button type="button" class="cslot-empty__link" data-arch-action="goto-map">前往空间调度 →</button>' +
         '</div>';
     } else {
@@ -339,7 +349,7 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
       : rawContext;
     const memory = entry && readMemory(entry, run, place);
     const caption = entry?.quote ? `<blockquote>「${esc(entry.quote)}」</blockquote>` : entry
-      ? '<p class="archive-muted">这次没有留下原话。</p>' : '<blockquote>静候回声</blockquote><p>相处或外出结束后，当时的话会记在这里。</p>';
+      ? '<p class="archive-muted">这次没有留下原话。</p>' : '<blockquote>静候回声</blockquote><p>相处结束后，当时的话会记在这里。</p>';
     const tone = keepsake ? senseMeta(keepsake.kind).tone : 'cyan';
     const location = `<div class="memory-exposure__place">${context ? `<small>${esc(context)}</small>` : ''}<b>${esc(place)}</b></div>`;
     const reticle = photo ? '' : L.Icons.reticle(keepsake ? L.Icons.forItem(keepsake) : L.Icons.ui(outing ? 'door' : 'cognition'),
@@ -394,7 +404,7 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
       rowsHtml =
         '<div class="cslot-empty">' +
           '<p>尚未凝结对话快照</p>' +
-          '<span>每次完成房间相处或推门外出后，露缇留下的话语与对应概念星辰都会沉淀在此。</span>' +
+          '<span>每次相处后，露缇留下的话语和当时的星辰会记在这里。</span>' +
           '<button type="button" class="cslot-empty__link" data-arch-action="goto-map">开始本季相处 →</button>' +
         '</div>';
     } else {
@@ -435,10 +445,13 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
   }
 
   function researchField(icon, label, valueHtml, detail = '', attrs = '') {
-    return `<div class="relic-field"${attrs}>` +
+    const extra = subtab === 'relics' && state === 'lit' && nodeId
+      ? `<button type="button" class="relic-trace" data-arch-action="locate-node" data-node-id="${esc(nodeId)}">${esc(detail)} ↗</button>`
+      : esc(detail);
+    return `<div class="relic-field" ${attrs}>` +
       `<dt>${L.Icons.ui(icon)}${label}</dt>` +
       `<dd class="relic-field__val"><span class="relic-field__value">${valueHtml}</span></dd>` +
-      `<dd class="relic-field__sub">${detail ? esc(detail) : ''}</dd>` +
+      `<dd class="relic-field__sub">${extra}</dd>` +
     '</div>';
   }
 
@@ -659,7 +672,7 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
     const run = game.get();
     for (const node of catalogue) if (!nodes.has(node.id)) nodes.set(node.id, node);
     const selection = () => `${subtab}:${selectedRelicId}:${selectedSnapIdx}:${selectedLogIdx}`;
-    const inputs = subtab === 'relics' ? [run.items, run.web, run.history, run.phase]
+    const inputs = subtab === 'relics' ? [run.items, run.web, run.history, run.phase, run.recognitions]
       : subtab === 'snapshots' ? [run.snapshots, run.history, run.items, run.web, run.slice, run.cycle]
       : [run.history, run.snapshots, run.web.litNodes, run.web.ambientSats, run.peakNodes, run.slice, run.cycle];
     inputs.push(shelves?.unlocked());
@@ -735,8 +748,20 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
           const id = act.dataset.relicId;
           L.Console.open('map');
           if (id) requestAnimationFrame(() => {
+            const item = game.get().items.find(it => it.id === id);
+            if (item) L.Rooms?.setRoom(L.Waning?.get()?'pool':item.room);
             if (L.Rooms?.selectedItem() !== id) L.Rooms?.selectItem(id);
           });
+          break;
+        }
+        case 'source-memory': {
+          const entries = game.get().snapshots;
+          const index = entries.findIndex(m => m.id === act.dataset.memoryId);
+          if (index < 0) break;
+          subtab = 'snapshots';
+          selectedSnapIdx = entries.length - index - 1;
+          render();
+          leftEl.querySelector('[data-snap-idx="' + selectedSnapIdx + '"]')?.scrollIntoView({block:'nearest'});
           break;
         }
         case 'locate-node': {
