@@ -167,10 +167,10 @@ test('text-first beats strip exp-think/planning, parse pulse and cues, reject un
 
 test('layered writer preset, Depth-0 cadence anchors, scene_plan parsing, and clean ST preset extractor',()=>{
   const compiled = compileWriterPreset();
-  for (const marker of ['Identity Confirmation:', '<core_features>', '<Writing_style>', '<anti_cliche>', '<event_cadence>', '<think_format>', 'Quelle est la situation actuelle ?', 'éviter les éléments liés aux relations de domination', '<planning>', '<fiction_style>', '[拟态废案]', '[本音矫正]', '[定稿录入]', '【协议锁】']) {
+  for (const marker of ['Identity Confirmation:', '<core_features>', '<Writing_style>', '<anti_cliche>', '<event_cadence>', '<think_format>', 'Quelle est la situation actuelle ?', 'éviter les éléments liés aux relations de domination', '<planning>', '<fiction_style>', '[直觉废案与枪毙]', '[微调度与本音落点]', '【协议锁】']) {
     assert.ok(compiled.includes(marker), 'compiled preset missing: ' + marker);
   }
-  assert.doesNotMatch(compiled, /RESET ROLE|违禁事项|nsfw|色情|<Interaction_history>|<character_knowledge>|<scene_example>|<galgame_style>/i);
+  assert.doesNotMatch(compiled, /RESET ROLE|违禁事项|nsfw|色情|<Interaction_history>|<character_knowledge>|<scene_example>|<galgame_style>|客服腔/i);
   const ongoingCot = buildTwoStepCot('ongoing');
   const closeCot = buildTwoStepCot('close');
   assert.match(ongoingCot, /<suggest_close>true<\/suggest_close>/);

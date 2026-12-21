@@ -254,7 +254,7 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     {kind:'text',id:'direction',title:'本轮尾锚',text:[...transient,tailText].join('\n'),
       role:'user',placement:{kind:'user_suffix'}},
     ...(mode !== 'whisper' ? [
-      {kind:'text' as const,id:'twoStepCot',title:'两步思维链（法语思考 + 角色本音矫正）',
+      {kind:'text' as const,id:'twoStepCot',title:'两步思维链（法语思考 + 微调度与本音落点）',
         text:ritual ? buildRitualCot(mode === 'opening', silent, zeroMemory) : buildTwoStepCot(mode === 'close' ? 'close' : 'ongoing'),
         role:'user' as const,placement:{kind:'user_suffix' as const}},
     ] : []),

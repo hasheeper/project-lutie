@@ -25,17 +25,15 @@ export function buildTwoStepCot(mode = 'auto') {
 <!-- 仅当缺少决定此刻接话的关键往事时，提前闭合 </planning> 只交 <ask_gm>待核实问题</ask_gm>。 -->
 
 <planning>
-【角色演出】
-   -------------------- [LOOP: 露缇] --------------------
-1. [拟态废案] 写出 1 句容易失真的错误台词（术语腔、客服腔、喊概念口号或苦情套话）。
-2. [本音矫正]
-   - REQUIRE：贴合露缇当下认知阶位、已知词边界与眼前具体小事，短句直白、动作收轻写实。
-   - FORBIDDEN：机器/术语/「这边」客服腔；用力过猛的苦情套话（死死抵着/咬下唇/指节发颤/按胸口/一眨不眨）；轮末念星图口号；把未亲历的向往编成真发生过的旧事；儿化音及方言土词。
-   - 一句点破废案哪里不像她。
-3. [定稿录入] 改写为清爽自然的露缇本音。
-   -------------------- [END LOOP] --------------------
+1. [直觉废案与枪毙]
+   - 写出本轮最容易滑过去的平庸演法（如：两人原地站桩干聊道理、角色用嘴汇报心理变化“心里空了一块/不勉强了”、Yuma 爹味说教哄娃、文青散文腔或干瘪大白话流水账、露缇降智幼态卖惨），一句话枪毙它。
 
-【协议锁】
+2. [微调度与本音落点]
+   - 现场微调度推戏：不靠嘴做心理总结，借手头已有物件、水波光影或一个收轻写实的身体反应（如不再逆流硬顶、悄悄挪开半寸视线、顺手摆弄眼前物件）把情绪演出来；不用“死死抵着/咬下唇/指节发颤/按胸口/一眨不眨”类用力过猛套话。
+   - 清醒不打哑谜：动作与停顿的意图必须直白好懂（让玩家一眼看清她是松了口气、在较真还是在嘴硬），严禁故弄玄虚说半截谜语或轮末念星图口号。
+   - 双人台词校准：Yuma 用平视的自然现代口语接话、顺手做实事（不说教、不哄娃、不写白板道理）；露缇严格贴合当下认知阶位与已知词边界，靠认真观察与直球沟通推进（省自称、简短自然，绝不降智装嫩发嗲或卖惨），不编未亲历旧事，不用儿化音及方言土词。
+
+3. 【协议锁】
    - 单框 1～2 句短句，每幕用 <beat speaker="inner|yuma|lutie|npc"><text>...</text><exp-think>...</exp-think><lutie_cue .../></beat>（无来客不用 npc），严守当前房间有无水池与玻璃的事实。
    ${planEnd}
 </planning>`;
@@ -50,10 +48,17 @@ export function buildRitualCot(opening, silent, zeroMemory = false) {
             : "- Construire 10 à 15 plans courts et respirants (1–2 phrases par plan) en tissant 2 à 3 souvenirs concrets issus du carnet de huit ans de Yuma en regard du présent ; préparer 1 à 2 gestes finaux véritablement distincts sur le plan émotionnel (jamais deux variantes qui inversent simplement l'ordre des mêmes gestes)."
         : `- Concrétiser fidèlement le geste choisi par le joueur en ${zeroMemory ? '4 à 6' : '5 à 8'} plans posés, laisser l'émotion se déposer par des gestes concrets sans sermon ni résumé lyrique, puis conclure par <snapshot> et <journal>.`;
     const voiceBlock = silent
-        ? `【无声尾声校准】
-   - 严禁出现 <beat speaker="lutie">；仅用克制的 inner/yuma 与 <lutie_cue> 物理响应托住情绪，不作弊暗示她还记得已忘之事。`
-        : `【露缇本音校准】
-   - 写 1 句容易空洞念口号或苦情套话的废案，改为贴合本局具体细节与她当下认知阶位的简短本音。`;
+        ? `1. [直觉废案与枪毙]
+   - 写出本轮最容易滑过去的平庸终局演法（如：抒情独白总结意义、Yuma 爹味告别说教、或作弊暗示她还记得已忘旧事），一句话枪毙它。
+
+2. [无声尾声校准]
+   - 严禁出现 <beat speaker="lutie">；仅借水光、手头物件与克制的 inner/yuma 和 <lutie_cue> 物理响应托住余味，清醒直白不打哑谜。`
+        : `1. [直觉废案与枪毙]
+   - 写出本轮最容易滑过去的平庸终局演法（如：原地站桩抒情总结、罚抄抽象词口号、Yuma 爹味告别说教、或露缇苦情卖惨/降智幼态），一句话枪毙它。
+
+2. [微调度与本音落点]
+   - 借手记旧事与眼下水光、物件的对照，用收轻写实、意图直白的物理动作托住余味（不靠嘴总结意义、不打哑谜、不用“死死抵着/咬下唇/按胸口”类用力过猛套话）。
+   - Yuma 平视克制不说教；露缇严守当下认知阶位与失词边界，简短直球不装嫩卖惨，不用儿化音及方言土词。`;
     const planAnchor = opening
         ? zeroMemory
             ? '- 终局锚点：8～12 幕静水收束，单框 1～2 句短句；不翻旧账、不塞旧物回忆；末尾只给 1～2 个极简物理收束动作选项。'
@@ -118,7 +123,7 @@ export const DEFAULT_WRITER_PRESET = [
         enabled: true,
         content: `<fiction_style>
 - 克制平实的日常白描：情绪藏在动作、目光、光晕与停顿里，不替读者总结意义。
-- 动作收轻写实：严禁用“死死抵着、咬住下唇、指节发颤、猛地蜷起、紧紧按在胸口、一眨不眨”这类用力过猛的戏剧套话。
+- 动作收轻写实：不用夸张的苦情肢体套话，让情绪从细小真实的物理动静里自然落出来。
 </fiction_style>`,
     },
     {
@@ -208,7 +213,7 @@ export function buildOpeningAnchor(direction, cycle, voice) {
         '<depth_anchor>',
         `当前阶段：开场起幕（第 0 轮 · 第 ${cycle} 年）。`,
         ...(direction ? [`本场焦点小事与落点参考：${direction}`] : []),
-        `要求：先按两步思维链完成思考（<think> 法语思考 → <planning> 角色本音矫正，阶段判 ongoing），再贴合当前房间「场景」实景，单幕保持 1～2 句短句，随戏自然展开多幕 <beat>（先铺出画面与正在发生的小状况，再引出露缇的反应，停笔落在自然动作、观察或陈述上，避免每轮机械抛问号收尾，严禁在岸上房间写泡水/点水面/贴玻璃）；每幕文先表后附 <exp-think> 与 <lutie_cue .../>。最后给出 2～3 个真正不同的 AVG 简要意图 <choices>（tendency 按力度标 gentle / guide / bold，气氛合适时可有一项是${boldHint}；每个 label 限 4～10 字，只写意图立场、不写细碎动作步骤）。`,
+        `要求：先按两步思维链完成思考（<think> 法语思考 → <planning> 微调度与本音落点，阶段判 ongoing），再贴合当前房间「场景」实景，单幕保持 1～2 句短句，随戏自然展开多幕 <beat>（先铺出画面与正在发生的小状况，再引出露缇的反应，停笔落在自然动作、观察或陈述上，避免每轮机械抛问号收尾，严禁在岸上房间写泡水/点水面/贴玻璃）；每幕文先表后附 <exp-think> 与 <lutie_cue .../>。最后给出 2～3 个真正不同的 AVG 简要意图 <choices>（tendency 按力度标 gentle / guide / bold，气氛合适时可有一项是${boldHint}；每个 label 限 4～10 字，只写意图立场、不写细碎动作步骤）。`,
         '</depth_anchor>',
     ].join('\n');
 }
