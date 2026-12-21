@@ -286,13 +286,21 @@ export const budDirection = '借眼前一件具体小事牵出亲星之间的联
 export const archiveDirection = '为这段尾声留下一条观察者批注（gmNote），区分玩家选定的行动和演出中 Yuma 的回应，从实际发生的事落笔；同时可选整理本局纪事（runChronicle：一句总纲 headline + 若干条按实演分量沉淀的编号小故事 entries[{index,keywords,story}]，条数不限、只采实证留影/已识信物/玩家选择与已兑现约定，严禁编造或收录未实现心愿）。';
 const colorGuide = 'P 是身体辨出的光、声音与触感，K 是学到的名称、联系与知识，M 是意愿、自我和对另一个心灵的理解。日常器物、光水声触与认物记名应以 P、K 为主（M 可为 0 或极少）；只有真正触及自我意识、主动意愿、边界或彼此心意确认时，才赋予明显 M。让三种成分随这个词的来历自然克制配色。';
 export const openingDirection = '先避开近两三场刚用过的物件与动作，排掉流于过场的第一稿，借本局真实旧事、未了约定或眼前反差立起具体起手小事；简报只写 2～3 句直白现场事实（站位、眼前状况与露缇起手动作），不替写手写情绪词或生理反应，不编排后续脚本或下写作元指令。';
+export const endingOpeningDirection = '终局不是日常场，严禁套用“避开近两三场物件”去屏蔽本局核心意象。先通读「本局事实摘要」「未了事项」与核心星的诞生/留影记录，主动回收 2～3 笔本局最有分量的具体旧事、旧物或具体约定内容（说清当年到底约定过什么、留过什么记号），自然立进给写手的现场事实（direction）里，绝不写脱离本局记忆的抽象空壳。注意区分视角：随退潮忘词的是露缇，不是 Yuma 和写了八年的观测本；Yuma 翻阅旧页时能清清楚楚看见具体旧事，露缇只按她真实留存的词与身体习惯回应。简报保持 2～4 句具体可感的现场事实，不替写手写抒情总结或剧本台词。';
+export const stillWaterOpeningDirection = '《如初》的核心是彻底的静与干净的归零，不翻旧账、不回收旧物与旧约定。简报只写 2～3 句极简现场事实（深夜或微蓝清晨主水池、合上的旧观测本与透明初生凝体随窗光微动），不替写手写抒情总结或剧本台词。';
 export const sceneDirection = '「选择」记录玩家亲自输入或选定的行动，「对白」记录演出中 Yuma、露缇等角色的言行。结合两者找出露缇这次真正记住的东西。优先印证有依据的虚线，旧印象重在巩固，另挑最鲜明的新关系与感受，有触动才给灵感。'+colorGuide;
 export const seasonDirection = '整理这一季留下的变化。循着新连线、低语和旧梦看看哪些词变清楚了，哪些关系还适合留着酝酿。可为伴星命名、让一颗成熟伴星升为主星、给星留下观察者批注，留下一季还可以继续的线索。这是一页星图记录，无需写戏。'+colorGuide;
 
 export const silentEndingRule = '严禁出现 <beat speaker="lutie">，仅用 inner 独白、克制的 yuma 轻语和 <lutie_cue> 水波微光物理响应。';
-export function ritualFormat(opening:boolean,silent:boolean) {
+export function ritualFormat(opening:boolean,silent:boolean,zeroMemory=false) {
   const shape=silent ? '<beat speaker="inner|yuma"><text>正文</text><lutie_cue/></beat>。'+silentEndingRule : beatFormat;
   const snapshot=silent ? '一帧无声的画面速写或 Yuma 留在心底的一句短语（严禁在 <snapshot> 中编造露缇台词）' : '留影原句';
-  return shape + (opening ? '本轮指定 opening。开场一次铺足 7～11 幕，末尾只输出 1～2 个极简物理告别/收束动作选项。<choices>[{"label":"动作原文","hint":"侧重"}]</choices>'
-    : '本轮指定 close。把玩家所选原文落实到动作，直接输出 3～5 幕落幕，不出选项。末尾附 <snapshot>'+snapshot+'</snapshot><journal>观察手记</journal>。');
+  if (opening) {
+    return shape + (zeroMemory
+      ? '本轮指定 opening。开场安静铺出 8～12 幕（紧扣静水归零与水光微动，单框保持 1～2 句短句，不翻旧账、不硬塞旧记忆），末尾只输出 1～2 个极简物理收束动作选项。<choices>[{"label":"动作原文","hint":"侧重"}]</choices>'
+      : '本轮指定 opening。开场从容铺足 10～15 幕（从 Yuma 手记实录里具体带出本局 2～3 笔真实旧事、旧物或约定内容并与当下水边形成对照，单框仍保持 1～2 句轻快短句，绝不写脱离具体记忆的空洞口号），末尾只输出 1～2 个有真正不同情感侧重的物理告别/收束动作选项（严禁写成“先 A 再 B / 先 B 再 A”的同义顺序互换）。<choices>[{"label":"动作原文","hint":"侧重"}]</choices>');
+  }
+  return shape + (zeroMemory
+    ? '本轮指定 close。把玩家所选原文落实到动作，安静输出 4～6 幕落幕，不出选项。末尾附 <snapshot>'+snapshot+'</snapshot><journal>观察手记</journal>。'
+    : '本轮指定 close。把玩家所选原文落实到动作，从容输出 5～8 幕把情感与余韵稳稳落透，不出选项。末尾附 <snapshot>'+snapshot+'</snapshot><journal>观察手记</journal>。');
 }

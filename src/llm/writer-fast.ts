@@ -1,4 +1,4 @@
-import { guardPrompt } from './perception.ts';
+import { guardPrompt, yumaPerspectiveText } from './perception.ts';
 import { currentName } from '../game/concept-graph.ts';
 import { choiceKnot, choiceKnotStage, nextKnotStage, pendingKnot, type KnotAction, type KnotStage } from '../game/waning.ts';
 import {twoBeat} from '../game/endings.ts';
@@ -11,7 +11,7 @@ import { sceneVoice } from '../game/cognitive-tier.ts';
 import { hasObservationGlass, scenePlace } from '../game/scenes-v3.ts';
 import { glassReminder, scenePerformance, writerText, compileEndingContext, compileWhisperContext, compileWordContext, compileRoomSceneContext } from './context.ts';
 import { parseReviewWord, parseWriterTurn, parseWhisper, runWithFormatRepair, WATERS, WHISPER_GLOWS } from './parser.ts';
-import { buildOpeningAnchor, buildTurnAnchor } from './preset.ts';
+import { buildOpeningAnchor, buildRitualCot, buildTurnAnchor } from './preset.ts';
 import { groundedChoices, beatFormat, performanceMatrix, budDirection, endingDirection, reunionDirection, reviewDirection, whisperPrompt, roomPrompt } from './prompts.ts';
 import { personaText } from './persona-tiers.ts';
 import habitat from './habitat.generated.json' with { type: 'json' };
@@ -125,7 +125,8 @@ async function opening(config:Config, run:RunV3, system:string, context:unknown,
   const knotFrozen = !!knotNode?.frozenSlice;
   const knotOpen = activeKnot && knotNode ? knotOpeningRule(knotName, knotFrozen) : '';
   const knotPrompt = activeKnot && knotNode ? knotChoiceRule(knotName, knotFrozen, 'probe') : '';
-  const format=twoBeat(stage)?ritualFormat(true,stage?.allowLutieSpeech===false):sceneFormatFor(knotPrompt)+' 开场必须留下选项。';
+  const zeroMemory = stage?.stageId === 'STILL_WATER';
+  const format=twoBeat(stage)?ritualFormat(true,stage?.allowLutieSpeech===false,zeroMemory):sceneFormatFor(knotPrompt)+' 开场必须留下选项。';
   const user=JSON.stringify(context)+'\n\n'+[knotOpen, knotPrompt, anchor].filter(Boolean).join('\n');
   const initial=await localDraft(config,run,openingQuery(run),'opening',system+'\n\n'+format,[{role:'user',content:user}],'writer',signal,profile);
   const {value,diagnostic}=await runWithFormatRepair(config,initial,t=>parseWriterTurn(t,true,false,allowGlass,stage?.allowLutieSpeech,twoBeat(stage)),format,signal);
@@ -146,29 +147,33 @@ export function requestSceneOpening(config:Config,run:RunV3,signal?:AbortSignal,
 export function requestEndingOpening(config:Config,state:GameV3,stage:EndingStageSheet,signal?:AbortSignal) {
   const context = compileEndingContext(state,stage);
   const anchor = buildOpeningAnchor(briefFieldText(context, 'direction'), state.run.cycle, state.run.turn?.voice);
-  return opening(config,state.run,direction(config,state.run,stage),context,'ending-'+stage.stageId,stage.title,twoBeat(stage)?ritualFormat(true,stage.allowLutieSpeech===false):anchor,signal,context.隔窗,state.profile,stage);
+  const ritualCot = buildRitualCot(true, stage.allowLutieSpeech === false, stage.stageId === 'STILL_WATER');
+  return opening(config,state.run,direction(config,state.run,stage),context,'ending-'+stage.stageId,stage.title,twoBeat(stage)?ritualCot:anchor,signal,context.隔窗,state.profile,stage);
 }
 export function requestEndingTurn(config:Config,state:GameV3,stage:EndingStageSheet,pick:ChoicePick,signal?:AbortSignal) {
   const close=(pick as {kind?:string})?.kind==='close';
-  const input = close ? {kind:'choice' as const,text:'合上手记'} : turnInput(state.run,pick);
-  return continuation(config,state.run,input,direction(config,state.run,stage),compileEndingContext(state,stage),true,signal,undefined,close);
+  const yumaFinale = stage.stageId !== 'STILL_WATER' && !!stage.endingGenre;
+  const input = close ? {kind:'choice' as const,text:'合上手记'} : turnInput(state.run,pick,yumaFinale);
+  return continuation(config,state.run,input,direction(config,state.run,stage),compileEndingContext(state,stage),true,signal,undefined,close,stage);
 }
 export function requestSceneTurn(config:Config,run:RunV3,pick:ChoicePick,signal?:AbortSignal,profile?:GameV3['profile']) {
   const input = turnInput(run,pick);
   return continuation(config,run,input,direction(config,run),compileRoomSceneContext(run,'',undefined,undefined,undefined,profile),false,signal,profile);
 }
-function turnInput(run:RunV3,pick:ChoicePick): { kind: 'choice' | 'custom'; text: string; knot?: KnotAction; knotStage?: KnotStage; knotFree?: true } {
+function turnInput(run:RunV3,pick:ChoicePick,yumaFinale=false): { kind: 'choice' | 'custom'; text: string; knot?: KnotAction; knotStage?: KnotStage; knotFree?: true } {
   if (typeof pick !== 'number') {
     return nextKnotStage(run) === 'probe' ? { ...pick, knotFree: true as const } : pick;
   }
   const option = run.turn!.script!.beats.at(-1)!.choices![pick];
   const knot = choiceKnot(option);
   const knotStage = knot ? choiceKnotStage(option) : undefined;
-  return {kind:'choice' as const, text:writerText(run,option.label), ...(knot && {knot, ...(knotStage && {knotStage})})};
+  return {kind:'choice' as const, text:(yumaFinale ? yumaPerspectiveText : writerText)(run,option.label), ...(knot && {knot, ...(knotStage && {knotStage})})};
 }
-async function continuation(config:Config,run:RunV3,input:ReturnType<typeof turnInput>,system:string,context:unknown,isEnding:boolean,signal?:AbortSignal,profile?:GameV3['profile'],explicitClose=false) {
+async function continuation(config:Config,run:RunV3,input:ReturnType<typeof turnInput>,system:string,context:unknown,isEnding:boolean,signal?:AbortSignal,profile?:GameV3['profile'],explicitClose=false,stage?:EndingStageSheet) {
   const turn=run.turn!, script=turn.script!;
   const ritual=twoBeat(turn.finale) || explicitClose;
+  const zeroMemory = stage?.stageId === 'STILL_WATER';
+  const yumaFinale = !!stage && !zeroMemory && !!stage.endingGenre;
   const activeKnot = !ritual && !isEnding ? pendingKnot(run) : undefined;
   const knotNode = activeKnot ? run.web.nodes[activeKnot.nodeId] : undefined;
   const knotName = knotNode ? currentName(knotNode.name) : '';
@@ -185,18 +190,18 @@ async function continuation(config:Config,run:RunV3,input:ReturnType<typeof turn
     ? (input.knotStage === 'probe' || input.knotFree ? 'commit' : nextKnotStage(run) ?? 'probe')
     : undefined;
   const knotPrompt = knotOutputStage ? knotChoiceRule(knotName, knotFrozen, knotOutputStage) : '';
-  const format=ritual?ritualFormat(false,turn.finale?.allowLutieSpeech===false):sceneFormatFor(knotPrompt)+' 自然收尾时以 <snapshot>留影原句</snapshot><journal>观察手记</journal> 替代选项。';
+  const format=ritual?ritualFormat(false,turn.finale?.allowLutieSpeech===false,zeroMemory):sceneFormatFor(knotPrompt)+' 自然收尾时以 <snapshot>留影原句</snapshot><journal>观察手记</journal> 替代选项。';
   const messages:Message[]=[{role:'user',content:JSON.stringify(context)}];
-  const visible=(s:string)=>writerText(run,s);
+  const visible=(s:string)=>(yumaFinale ? yumaPerspectiveText : writerText)(run,s);
   let start=0;
   for (const decision of turn.decisions ?? []) {
     messages.push({role:'assistant',content:serializeBeatsXml(script.beats.slice(start,decision.afterBeat+1),visible)},
-      {role:'user',content:writerText(run,decision.label)});
+      {role:'user',content:visible(decision.label)});
     start=decision.afterBeat+1;
   }
   const turnIndex = (turn.decisions?.length ?? 0) + 1;
   const briefFocus = briefFieldText(context, 'focus');
-  const anchor = ritual ? format : buildTurnAnchor({ turnIndex, direction: briefFocus, cycle: run.cycle, voice: run.turn?.voice, isCustomInput: input.kind === 'custom', isEnding });
+  const anchor = ritual ? buildRitualCot(false, turn.finale?.allowLutieSpeech === false, zeroMemory) : buildTurnAnchor({ turnIndex, direction: briefFocus, cycle: run.cycle, voice: run.turn?.voice, isCustomInput: input.kind === 'custom', isEnding });
   messages.push({role:'assistant',content:serializeBeatsXml(script.beats.slice(start),visible)},
     {role:'user',content:'Yuma 此刻的言行意图：<interactive_input>' + input.text + '</interactive_input>\n\n' + [knotStageCue, knotPrompt, glassReminder(run,input.text), anchor].filter(Boolean).join('\n')});
   const initial=await localDraft(config,run,input.text,input.kind==='custom' ? 'free' : 'choice',system+'\n\n'+format,messages,'writer',signal,profile);

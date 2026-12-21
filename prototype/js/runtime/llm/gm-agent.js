@@ -6,7 +6,7 @@ import { guardSceneSettlement, guardSeasonSettlement } from "./cognition-guard.j
 import { openingQuery, recallFor } from "./recall.js";
 import { runTool } from "./gm-tools.js";
 import { isObject, parseEndingArchiveNote, parseSceneBrief, parseSceneSettle, parseSeasonSettlement, parseToolCalls, runWithFormatRepair } from "./parser.js";
-import { archiveDirection, endingDirection, openingDirection, sceneDirection, seasonDirection, waningDirection, reunionDirection, budDirection } from "./prompts.js";
+import { archiveDirection, endingDirection, endingOpeningDirection, openingDirection, sceneDirection, seasonDirection, stillWaterOpeningDirection, waningDirection, reunionDirection, budDirection } from "./prompts.js";
 import { LlmError, requestModel } from "./providers.js";
 const toolFormat = '如需查阅星图或留影，输出一个或多个 <tool>{"name":"inspect_stars","args":{"names":["水"]}}</tool>（可用工具：inspect_stars(names[])、trace_links(names[],depth?)、recall_snapshots(query?,slices?)）。信息足够时不要调用工具，直接且仅输出下方要求的最终 XML 区块。';
 import { briefFormat, settleFormat, seasonFormat } from "./gm-formats.js";
@@ -69,7 +69,8 @@ export async function runSceneSettlement(config, state, signal, progress) {
     return { value: settlement, diagnostic: { ...result.diagnostic, auditLog } };
 }
 export function runEndingOpeningBrief(config, state, stage, signal, progress) {
-    return runGmLoop(config, state, openingDirection + '\n' + endingDirection + '\n' + stage.toneGuardrail, briefFormat + (stage.isWild ? ' 在 scene_brief 加 wildStyle 字段，按演法填 A、B、C 或 D。' : ''), { ...compileDirectorContext(state, { stage }), 旧事: recallFor(state.run, openingQuery(state.run), 'opening').slice(0, 2) }, parseSceneBrief, signal, progress);
+    const openRule = stage.stageId === 'STILL_WATER' ? stillWaterOpeningDirection : endingOpeningDirection;
+    return runGmLoop(config, state, openRule + '\n' + endingDirection + '\n' + stage.toneGuardrail, briefFormat + (stage.isWild ? ' 在 scene_brief 加 wildStyle 字段，按演法填 A、B、C 或 D。' : ''), { ...compileDirectorContext(state, { stage }), 旧事: recallFor(state.run, openingQuery(state.run), 'opening').slice(0, 2) }, parseSceneBrief, signal, progress);
 }
 export async function runEndingArchiveNote(config, state, stage, signal, progress) {
     const turn = state.run.turn, script = turn.script;
@@ -77,7 +78,7 @@ export async function runEndingArchiveNote(config, state, stage, signal, progres
     const format = '最终结果必须且只能输出一个 <scene_settle>...</scene_settle> XML 区块，内部为严格合法的 JSON 对象，保留英文键名 gmNote 及可选 runChronicle（含 headline 与 entries[{index,keywords,story}]，条数随本局实证自然沉淀），严禁输出 Markdown 或解释文字。示例：<scene_settle>{"gmNote":"本次尾声的一条归档批注","runChronicle":{"headline":"一句凝练总纲","entries":[{"index":1,"keywords":["词一","词二"],"story":"一句紧扣实演的小故事"}]}}</scene_settle>';
     progress?.('正在重读最后一页');
     const initial = await requestModel(config, 'gm', { system: [archiveDirection, stage.toneGuardrail, format].join('\n'),
-        user: JSON.stringify({ 对白: sceneBeats(script, branch), 选择: turn.decisions, 本局事实摘要: compileRunFactSummary(state) }) }, signal);
+        user: JSON.stringify({ 对白: sceneBeats(script, branch), 选择: turn.decisions, 本局事实摘要: compileRunFactSummary(state, stage) }) }, signal);
     return runWithFormatRepair(config, initial, parseEndingArchiveNote, format, signal);
 }
 export async function runSeasonProcessing(config, state, signal, progress) {

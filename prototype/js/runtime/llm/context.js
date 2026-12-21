@@ -1,5 +1,5 @@
 import { activeStar, activeSatellite } from "../game/concept-graph.js";
-import { compileRunFactSummary } from "../game/chronicle.js";
+import { compileEndingNotebook, compileRunFactSummary } from "../game/chronicle.js";
 import { currentKnot, knotCandidates } from "../game/waning.js";
 import { sceneItemBudget } from "../game/scene-items.js";
 import { liveAnchors, sealCandidates } from "../game/profile-v3.js";
@@ -18,9 +18,9 @@ import { pressBand, pressLabels } from "../game/readings.js";
 import { isRoom, ROOM_NAMES as rooms } from "../game/state.js";
 import { sceneVoice } from "../game/cognitive-tier.js";
 import { performanceMatrixFor } from "./prompts.js";
-import { priorRunFilter, reunionFilter, writerFields } from "./perception.js";
+import { priorRunFilter, reunionFilter, writerFields, yumaPerspectiveFields } from "./perception.js";
 import { readMemory } from "./state-vfs.js";
-export { lostWords, writerText, sceneDialogueText, presentedUnrecognizedItem, loreTextFilter, compilePhysiologyCue, compileItemSensory } from "./perception.js";
+export { lostWords, writerText, sceneDialogueText, yumaPerspectiveText, presentedUnrecognizedItem, loreTextFilter, compilePhysiologyCue, compileItemSensory } from "./perception.js";
 function publicBrief(brief) {
     if (!brief)
         return;
@@ -72,7 +72,8 @@ function endingSetting(run, stage) {
     const choice = run.pendingEnding?.choice ?? run.turn?.finale?.choice;
     const cores = choice?.nodeIds.length ? sealCandidates(run, 0) : [];
     const shot = run.turn?.finale?.location ?? endingLocation(stage);
-    return writerFields(run, { 标题: stage.title, 体裁: stage.endingGenre, 发言: stage.allowLutieSpeech, 演法: stage.wildStyle, 副题: stage.subtitleNode?.name, 氛围: stage.visualTheme, 语气: stage.toneGuardrail,
+    const project = stage.stageId !== 'STILL_WATER' && stage.endingGenre ? yumaPerspectiveFields : writerFields;
+    return project(run, { 标题: stage.title, 体裁: stage.endingGenre, 发言: stage.allowLutieSpeech, 演法: stage.wildStyle, 副题: stage.subtitleNode?.name, 氛围: stage.visualTheme, 语气: stage.toneGuardrail,
         地点: shot.kind === 'outing' ? DESTINATIONS[shot.dest] : shot.kind === 'room' ? rooms[shot.room] : '观察窗',
         隔窗: shot.kind === 'window', 同室: shot.kind === 'room', 舱外: shot.kind === 'outing',
         留影: stage.keySnapshots.map(s => ({ 文字: s.quote, 来源: s.source === 'fallback' ? '舞台意象' : '共同经历' })),
@@ -93,7 +94,8 @@ export function compileWhisperContext(run, place, input, recent, coveredScenePat
 }
 export function compileEndingContext({ run }, stage, input = '', recent, lens, coveredScenePaths) {
     const memory = readMemory(run, { stage, input, recent, lens, coveredScenePaths }, 'writer');
-    const context = { ...endingSetting(run, stage), ...writerMemory(memory) };
+    const notebook = stage.stageId !== 'STILL_WATER' && stage.endingGenre ? compileEndingNotebook(run, stage) : undefined;
+    const context = { ...endingSetting(run, stage), ...(notebook && { 手记旧页: yumaPerspectiveFields(run, notebook) }), ...writerMemory(memory) };
     if (stage.stageId !== 'STILL_WATER' || !stage.endingGenre)
         return context;
     return { ...context, 共同经历: [], 想起的词: [], 前景: [], 重逢: [], 这一季说过的话: [], 身边的东西: [] };
@@ -238,7 +240,7 @@ export function compileDirectorContext({ run, profile }, scope = {}) {
             })) }),
         ...(tideSituation && { 退潮局势: tideSituation }),
         活星: memory.stars, 信物: memory.items, 经历: memory.experiences,
-        ...(scope.settlement && scope.stage && { 本局事实摘要: compileRunFactSummary(game) }),
+        ...(scope.stage && (scope.settlement || scope.stage.stageId !== 'STILL_WATER') && { 本局事实摘要: compileRunFactSummary(game, scope.stage) }),
         ...(scope.settlement && !scope.stage && !special && !run.turn?.outing && { 场内留念: sceneItemBudget(run) }),
         ...(memory.settled.length && { 已沉淀的默契: memory.settled }),
         已有星线: memory.pairs, 待印证: memory.pending, 近期焦点: run.snapshots.slice(-3).map(s => s.nodeId),

@@ -6,7 +6,8 @@ import {compileWriterPreset} from '@koma/protocol'
 import {extension as app, modelSamples} from '../dist-koma/lutie.koma-app/server/index.mjs'
 import {playSample} from '../prototype/js/v3-play-samples.js'
 import {endingCamera} from '../prototype/js/ending-exhibit.js'
-import {archiveDirection,endingDirection} from '../src/llm/prompts.ts'
+import {archiveDirection,endingDirection,endingOpeningDirection,ritualFormat,stillWaterOpeningDirection} from '../src/llm/prompts.ts'
+import {buildRitualCot} from '../src/llm/preset.ts'
 import {replayBeats} from '../prototype/js/memory-record.js'
 import {diffViewAnimations} from '../src/game/view-v3.ts'
 import {ROOM_NAMES} from '../src/game/state.ts'
@@ -275,4 +276,128 @@ for(const playerFirst of [false,true]) test('final GM focus consumes one ordinar
   assert.throws(()=>confirm(final))
   assert.throws(()=>send(final))
   assert.deepEqual(apply(final,'newObservation').state.game,start.game)
+})
+
+test('non-STILL_WATER endings ground GM and Writer in 8-year memories, separate Yuma vs Lutie lost words, and use buildRitualCot without duplicating ritualFormat',()=>{
+  const base=seed('finale-wild')
+  const promiseLine='我答应下次还一起吃法叶街的焦糖布丁、翻雪夜绘本'
+  // Base already has 38 snapshots (slices 5..42). Put an extinguished Year-2 star + recognized item + verified promise on slice 6 (outside .slice(-16)), plus one unrecognized item.
+  const snapshots=base.game.run.snapshots.map(s=>s.slice===6 ? {
+    ...s,
+    id:'memory-1-6',
+    nodeId:'pudding',
+    room:'dining',
+    quote:'那年下午在餐桌前一起数焦糖布丁上的琥珀光。',
+    anchorKeys:['焦糖布丁'],
+    replay:{
+      sceneId:'room-dining-6',
+      where:'餐厨',
+      choice:{index:0,label:promiseLine},
+      beats:[
+        {speaker:'inner',text:'餐桌前摆着法叶街的焦糖布丁。'},
+        {speaker:'inner',text:'她顺着焦糖的暖香点了点头。'},
+      ],
+      decisions:[{afterBeat:0,index:0,label:promiseLine,custom:true}],
+    },
+  } : s)
+  const history=base.game.run.history.map(h=>h.slice===6 ? {
+    ...h,
+    id:'memory-1-6',
+    room:'dining',
+    presentedItemId:'item-known-pudding',
+    quote:'那年下午在餐桌前一起数焦糖布丁上的琥珀光。',
+  } : h)
+  const enriched=app.state.parse({
+    ...base,
+    game:{
+      ...base.game,
+      run:{
+        ...base.game.run,
+        web:{
+          ...base.game.run.web,
+          nodes:{
+            ...base.game.run.web.nodes,
+            pudding:{
+              ...base.game.run.web.nodes.twilight,
+              id:'pudding',name:'焦糖布丁',semanticKey:'焦糖布丁',role:'dynamic',alive:false,bornSlice:6,parentIds:['water','glass'],
+            },
+          },
+        },
+        items:[
+          ...base.game.run.items,
+          {id:'item-known-pudding',templateId:'caramel-cup',templateVersion:2,name:'法叶街的焦糖布丁',kind:'taste',room:'dining',source:'outing',dest:'street',mode:'solo',slice:6,originLabel:'法叶街甜食铺',tags:['pudding'],at:[0,0,0]},
+          {id:'item-secret-glass',templateId:'glass-float',templateVersion:2,name:'套着旧麻绳的玻璃浮球',kind:'touch',room:'pool',source:'outing',dest:'shoal',mode:'solo',slice:12,originLabel:'西北迷雾浅滩',tags:['float'],at:[0,0,0]},
+        ],
+        history,
+        recognitions:[
+          ...(base.game.run.recognitions ?? []),
+          {templateId:'caramel-cup',itemId:'item-known-pudding',memoryId:'memory-1-6'},
+        ],
+        promises:[
+          ...(base.game.run.promises ?? []),
+          {id:'promise-6-2-0-player',kind:'promise',summary:promiseLine,keywords:['焦糖布丁','绘本'],status:'open',evidence:[{memoryId:'memory-1-6',slice:6,turn:2,origin:'player_input',status:'open'}]},
+        ],
+        snapshots,
+      },
+    },
+  })
+  const wildPending=reserve(enriched,'none',['twilight'])
+  const openEvent={action:'openEnding',payload:{}}
+  const gmPolicy=app.agent.dispatch(wildPending,openEvent)
+  assert.ok(gmPolicy.task.includes(endingOpeningDirection))
+  assert.doesNotMatch(gmPolicy.task,/避开近两三场刚用过的物件与动作/)
+  const gmCtx=app.agent.projectContext(wildPending,openEvent,books)
+  assert.ok(gmCtx.本局事实摘要,'GM openEnding receives 本局事实摘要 for non-STILL_WATER endings')
+  assert.ok(gmCtx.本局事实摘要.核心星来历,'GM fact summary includes core star origin')
+  assert.ok(gmCtx.本局事实摘要.本局实录留影.some(s=>s.原句.includes('焦糖布丁')),'early snapshots are retained beyond slice(-16)')
+  assert.ok(gmCtx.本局事实摘要.约定与兑现.some(p=>p.摘要.includes('焦糖布丁')))
+
+  const customOpenRequest={
+    ...modelSamples.gm.openEnding.input,
+    brief:{
+      ...modelSamples.gm.openEnding.input.brief,
+      wildStyle:'A',
+      focus:'翻开记着法叶街的焦糖布丁与旧约的那一页观测本',
+      direction:'Yuma 翻到记着焦糖布丁与套着旧麻绳的玻璃浮球的旧页，静静看着水光。',
+    },
+  }
+  const openAsm=app.agent.projectWriter(wildPending,openEvent,customOpenRequest,books)
+  const openSent=compileWriterPreset(openAsm).messages.map(m=>m.content).join('\n')
+  assert.ok(openSent.includes('Yuma 的八年手记实录'))
+  assert.ok(openSent.includes('焦糖布丁'),'Yuma notebook and brief keep lost words intact for Yuma perspective')
+  assert.ok(openSent.includes(promiseLine))
+  assert.doesNotMatch(openSent,/玻璃浮球|glass-float|item-secret-glass/,'unrecognized items remain strictly masked')
+  const openFormat=ritualFormat(true,false,false)
+  assert.equal(openSent.split(openFormat).length,2,'ritualFormat is not duplicated into twoStepCot')
+  const openCot=openAsm.preset.sequence.find(n=>n.id==='twoStepCot')
+  assert.ok(openCot && openCot.kind==='text' && openCot.text===buildRitualCot(true,false,false))
+  assert.match(openCot.text,/<think_format>[\s\S]*<planning>/)
+
+  // Opening beats mentioning a word Lutie lost (焦糖布丁) stay intact for Yuma on closing turn
+  const openingXml=[
+    '<beat speaker="inner"><text>我翻开观测本，停在记着焦糖布丁和雪夜旧约的那一页。</text><lutie_cue expr="calm" body="sway" glow="steady" water="none" glass="false"/></beat>',
+    '<choices>[{"label":"把记着焦糖布丁的那页折个角","hint":"留住具体旧事"},{"label":"合上本子安静守一会儿","hint":"把话留在当下"}]</choices>',
+  ].join('\n')
+  const opened=roundTrip(apply(wildPending,'openEnding',{},openAsm.decode(openingXml).mutation.prepared).state)
+  const closeEvent={action:'respondScene',payload:{pick:0}}
+  const closePolicy=app.agent.dispatch(opened,closeEvent)
+  const closeAsm=app.agent.projectWriter(opened,closeEvent,closePolicy.writer,books)
+  const closeSent=compileWriterPreset(closeAsm).messages.map(m=>m.content).join('\n')
+  assert.ok(closeSent.includes('记着焦糖布丁和雪夜旧约'),'closing chat_history preserves Yuma notebook words')
+  assert.ok(closeSent.includes('把记着焦糖布丁的那页折个角'),'closing choice input preserves Yuma notebook words')
+  const closeCot=closeAsm.preset.sequence.find(n=>n.id==='twoStepCot')
+  assert.ok(closeCot && closeCot.kind==='text' && closeCot.text===buildRitualCot(false,false,false))
+
+  // STILL_WATER remains strictly zero-memory & silent
+  const stillPending=reserve(seed('finale-still'),'none',[])
+  const stillPolicy=app.agent.dispatch(stillPending,openEvent)
+  assert.ok(stillPolicy.task.includes(stillWaterOpeningDirection))
+  assert.ok(!stillPolicy.task.includes(endingOpeningDirection))
+  assert.equal(app.agent.projectContext(stillPending,openEvent,books).本局事实摘要,undefined)
+  const stillAsm=app.agent.projectWriter(stillPending,openEvent,modelSamples.gm.openEnding.input,books)
+  const stillSent=compileWriterPreset(stillAsm).messages.map(m=>m.content).join('\n')
+  assert.ok(!stillSent.includes('Yuma 的八年手记实录'))
+  const stillCot=stillAsm.preset.sequence.find(n=>n.id==='twoStepCot')
+  assert.ok(stillCot && stillCot.kind==='text' && stillCot.text===buildRitualCot(true,true,true))
+  assert.ok(stillCot.text.includes('无声尾声校准') && !stillCot.text.includes('[LOOP: 露缇]'))
 })

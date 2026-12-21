@@ -225,11 +225,110 @@ export function chronicleOfRecord(record) {
         entries,
     };
 }
-export function compileRunFactSummary(state) {
+function selectChronicleSnapshots(run, focusStage, limit) {
+    const real = run.snapshots.filter(s => s.quote?.trim());
+    if (real.length <= limit)
+        return real;
+    const sealedIds = run.turn?.finale?.choice.nodeIds ?? run.pendingEnding?.choice.nodeIds ?? [];
+    const focusIds = new Set([
+        ...(focusStage?.subtitleNode?.id ? [focusStage.subtitleNode.id] : []),
+        ...sealedIds,
+    ]);
+    const focusName = focusStage?.subtitleNode?.name ? currentName(focusStage.subtitleNode.name) : '';
+    const picked = new Map();
+    const add = (snap) => {
+        if (snap && !picked.has(snap.id) && picked.size < limit)
+            picked.set(snap.id, snap);
+    };
+    const focusMatches = real.filter(s => focusIds.has(s.nodeId) ||
+        (focusName && (s.quote.includes(focusName) || s.anchorKeys.some(k => k.includes(focusName)))));
+    const focusBudget = Math.min(focusMatches.length, Math.max(3, Math.floor(limit * 0.4)));
+    if (focusMatches.length <= focusBudget) {
+        for (const snap of focusMatches)
+            add(snap);
+    }
+    else {
+        const headCount = Math.ceil(focusBudget / 2);
+        const tailCount = focusBudget - headCount;
+        for (const snap of focusMatches.slice(0, headCount))
+            add(snap);
+        for (const snap of focusMatches.slice(-tailCount))
+            add(snap);
+    }
+    const earlyBudget = limit >= 12 ? 4 : 2;
+    for (const snap of real.slice(0, earlyBudget))
+        add(snap);
+    const lateBudget = limit >= 12 ? 10 : 2;
+    for (const snap of real.slice(-lateBudget))
+        add(snap);
+    if (picked.size < limit) {
+        const remaining = real.filter(s => !picked.has(s.id));
+        const slots = limit - picked.size;
+        for (let i = 0; i < slots && i < remaining.length; i++) {
+            const idx = Math.floor(((i + 0.5) * remaining.length) / slots);
+            add(remaining[idx]);
+        }
+    }
+    return [...picked.values()].sort((a, b) => a.slice - b.slice);
+}
+function describeFocusStar(run, focusStage) {
+    const sealedIds = run.turn?.finale?.choice.nodeIds ?? run.pendingEnding?.choice.nodeIds ?? [];
+    const coreId = focusStage?.subtitleNode?.id ?? sealedIds[0];
+    if (!coreId)
+        return undefined;
+    const node = run.web.nodes[coreId];
+    if (!node)
+        return undefined;
+    const parents = (node.parentIds ?? [])
+        .map(id => run.web.nodes[id])
+        .filter(Boolean)
+        .map(n => currentName(n.name));
+    const sats = Object.values(run.web.satellites).filter(s => s.attachment.kind === 'star' && s.attachment.starId === node.id);
+    const liveSats = sats.filter(s => s.status === 'attached').map(s => s.name);
+    const fadedSats = sats.filter(s => s.status === 'lost').map(s => s.name);
+    const parts = [`第 ${cycleOfV3(node.bornSlice)} 年生出`];
+    if (parents.length)
+        parts.push(`亲星：${parents.join('、')}`);
+    if (liveSats.length)
+        parts.push(`现存伴星：${liveSats.slice(0, 5).join('、')}`);
+    if (fadedSats.length)
+        parts.push(`曾有旧伴星（已随潮退淡）：${fadedSats.slice(0, 5).join('、')}`);
+    if (node.yumaNote?.trim())
+        parts.push(`Yuma 批注：${node.yumaNote.trim()}`);
+    return `「${currentName(node.name)}」（${parts.join('；')}）`;
+}
+export function compileEndingNotebook(run, stage) {
+    const coreOrigin = describeFocusStar(run, stage);
+    const pages = selectChronicleSnapshots(run, stage, 6).map(s => {
+        const place = s.outing ? DESTINATIONS[s.outing.dest] : isRoom(s.room) ? ROOM_NAMES[s.room] : '观察窗';
+        const star = run.web.nodes[s.nodeId] ? currentName(run.web.nodes[s.nodeId].name) : s.nodeId;
+        return `第 ${cycleOfV3(s.slice)} 年 · ${place}（星：${star}）：「${s.quote.trim()}」`;
+    });
+    const statusLabels = { open: '仍记着', echoed: '曾呼应', fulfilled: '已兑现' };
+    const promises = (run.promises ?? [])
+        .filter(p => p.kind === 'promise' || p.status === 'fulfilled' || p.status === 'echoed')
+        .slice(-4)
+        .map(p => `${p.kind === 'promise' ? '玩家约定' : '心愿'}（${statusLabels[p.status] ?? p.status}）：${p.summary}`);
+    const items = run.items
+        .filter(item => item.source === 'scene' || run.recognitions?.some(r => r.itemId === item.id))
+        .slice(0, 6)
+        .map(item => {
+        const origin = item.originLabel || (item.dest ? DESTINATIONS[item.dest] : '舱内留念');
+        const year = item.slice !== undefined ? ` · 第 ${cycleOfV3(item.slice)} 年` : '';
+        return `${item.name}（${origin}${year}）`;
+    });
+    if (!coreOrigin && !pages.length && !promises.length && !items.length)
+        return undefined;
+    return {
+        ...(coreOrigin && { 核心星来历: coreOrigin }),
+        ...(pages.length && { 历年旧页: pages }),
+        ...(promises.length && { 约定实录: promises }),
+        ...(items.length && { 留存旧物: items }),
+    };
+}
+export function compileRunFactSummary(state, focusStage) {
     const { run } = state;
-    const snapshots = run.snapshots
-        .filter(s => s.quote?.trim())
-        .slice(-16)
+    const snapshots = selectChronicleSnapshots(run, focusStage, 20)
         .map(s => ({
         切面: s.slice,
         年: cycleOfV3(s.slice),
@@ -245,8 +344,13 @@ export function compileRunFactSummary(state) {
         切面: item.slice,
     }));
     const promises = (run.promises ?? [])
-        .filter(p => p.kind === 'promise' || p.status === 'fulfilled')
-        .map(p => ({ 类型: p.kind === 'promise' ? '玩家约定' : '已实现心愿', 状态: p.status, 摘要: p.summary }));
+        .filter(p => p.kind === 'promise' || p.status === 'fulfilled' || p.status === 'echoed')
+        .map(p => ({
+        类型: p.kind === 'promise' ? '玩家约定' : p.status === 'fulfilled' ? '已实现心愿' : '呼应过的念想',
+        状态: p.status,
+        摘要: p.summary,
+        ...(p.keywords.length && { 关键词: p.keywords }),
+    }));
     const survivingStars = liveStars(run.web)
         .filter(n => !n.isInstinctBase)
         .map(n => currentName(n.name));
@@ -261,9 +365,11 @@ export function compileRunFactSummary(state) {
         .map(n => currentName(n.name));
     const finaleDecisions = (run.turn?.decisions ?? []).map(d => d.label);
     const sealedIds = run.turn?.finale?.choice.nodeIds ?? run.pendingEnding?.choice.nodeIds ?? [];
+    const coreOrigin = describeFocusStar(run, focusStage);
     return {
         周目: run.runIndex,
         气质: personaLabelOf(run),
+        ...(coreOrigin && { 核心星来历: coreOrigin }),
         幸存后天星: survivingStars,
         退潮立锚: anchored,
         主动释怀: released,

@@ -4,9 +4,9 @@ import {nextKnotStage, pendingKnot, type KnotAction} from '../game/waning.ts'
 import {knotChoiceRule, knotOpeningRule, knotPushbackCue, knotResolvedCue, ritualFormat, silentEndingRule} from '../llm/prompts.ts'
 import type { AssemblyItem, LoreCatalog, Json, ReadingBlock, SequenceNode, WriterAssembly, ZoneState } from '@koma/protocol'
 import { cleanModelText, extractXmlBlocks, parseWhisper, parseWriterTurn } from '../llm/codec.ts'
-import { DEFAULT_WRITER_PRESET, WHISPER_ANTI_CLICHE, boldChoiceGuidance, buildTwoStepCot, buildVisualNovelStyle } from '../llm/preset.ts'
+import { DEFAULT_WRITER_PRESET, WHISPER_ANTI_CLICHE, boldChoiceGuidance, buildRitualCot, buildTwoStepCot, buildVisualNovelStyle } from '../llm/preset.ts'
 import { personaText } from '../llm/persona-tiers.ts'
-import { priorRunFilter, reunionFilter } from '../llm/perception.ts'
+import { priorRunFilter, reunionFilter, yumaPerspectiveText } from '../llm/perception.ts'
 import { expRule, groundedChoices, beatFormat, statusGuidance, roomPerspective, whisperPrompt, galgameStyle,
   reviewDirection, budDirection, reunionDirection, endingDirection } from '../llm/prompts.ts'
 import type { Profile, RunV3 } from '../game/core-types.ts'
@@ -45,6 +45,18 @@ function sceneText(fields:Fields, briefKeys: readonly string[] = ['focus', 'dire
     fields.留影.forEach((card,index)=>{
       if (card && typeof card === 'object') add('snapshot-'+index,'关键留影',sentence(card.来源)+' · '+sentence(card.文字))
     })
+  }
+  const notebook=fields.手记旧页
+  if (notebook && typeof notebook === 'object' && !Array.isArray(notebook)) {
+    const rec=notebook as Record<string,unknown>
+    const parts=[
+      '以下为 Yuma 亲手记下的八年观测本实录（Yuma 与观测本记得清清楚楚，可在旁白翻页、动作与回望中具体落笔；露缇的台词仍须严格遵守她的失词边界与当下认知阶位，绝不让她说出已忘之词）：',
+      ...(sentence(rec.核心星来历) ? ['核心星来历：'+sentence(rec.核心星来历)] : []),
+      ...(words(rec.历年旧页).length ? ['历年旧页：\n'+words(rec.历年旧页).map(line=>'- '+line).join('\n')] : []),
+      ...(words(rec.约定实录).length ? ['约定实录：\n'+words(rec.约定实录).map(line=>'- '+line).join('\n')] : []),
+      ...(words(rec.留存旧物).length ? ['留存旧物：'+words(rec.留存旧物).join('、')] : []),
+    ]
+    if (parts.length > 1) add('ending-notebook','Yuma 的八年手记实录',parts.join('\n'))
   }
   const bud=fields.顿悟
   if(bud && typeof bud==='object') {
@@ -96,7 +108,7 @@ export const formats = {
   continue:interactionFormat,
   close:'阶段：closing。'+beatFormat+'末尾附 <snapshot>留影原句</snapshot><journal>观察手记</journal>。',
 }
-export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown>,history:WriterAssembly['history'],input:string,zone?:ZoneState|null,catalog:LoreCatalog=[],brief?:Fields,profile?:Profile,pickedKnot?:PickedKnot):WriterAssembly {
+export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown>,history:WriterAssembly['history'],input:string,zone?:ZoneState|null,catalog:LoreCatalog=[],brief?:Fields,profile?:Profile,pickedKnot?:PickedKnot,stageId?:string):WriterAssembly {
   const relative = {kind:'sequence'} as const
   const layer = (id:string, title:string, text:string):SequenceNode => ({id,title,text,role:'system',kind:'text',placement:relative})
   const marker = (id:Extract<SequenceNode,{kind:'marker'}>['marker'], title:string, role:AssemblyItem['role']='user',
@@ -104,6 +116,8 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   const finale=run.turn?.finale
   const ritual=twoBeat(finale)
   const silent=finale?.allowLutieSpeech===false
+  const zeroMemory=stageId ? stageId==='STILL_WATER' : !!finale?.endingGenre && !context.手记旧页 && context.标题==='如初'
+  const yumaFinale=!!finale?.endingGenre && !zeroMemory
   const persona = personaText(run, mode === 'whisper')
   const personaLayers = persona.sections.map(({id, text}) => layer(
     id === 'cognition' || id === 'voiceprint' ? id : 'persona-' + id,
@@ -149,7 +163,14 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     : undefined
   const knotPrompt = knotOutputStage ? knotChoiceRule(knotName, knotFrozen, knotOutputStage) : ''
   const whisperAnchor = '<depth_anchor>本轮指定 whisper。像平时隔窗随口搭一句短话，1 个 <lutie>…</lutie>、十来字到一小句即可，贴合此刻具体细节直白开口，另附一个 <lutie_cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
-  const tailText = ritual ? ritualFormat(mode==='opening',silent) : mode === 'opening'
+  const ritualAnchor = mode === 'opening'
+    ? zeroMemory
+      ? '<depth_anchor>本轮指定终局开场（静水归零）。安静铺出 8～12 幕，不翻旧账、不硬塞旧回忆；单框 1～2 句短句，末尾只留 1～2 个极简物理收束动作选项。</depth_anchor>'
+      : '<depth_anchor>本轮指定终局开场。从「Yuma 的八年手记实录」与现场起手里具体织入本局 2～3 笔真实旧事、旧物或约定内容，与第 8 年水边形成对照，从容铺足 10～15 幕（单框保持 1～2 句轻快短句，绝不写脱离记忆的抽象空壳；记住忘词的是露缇不是 Yuma，露缇台词严守失词边界与当下认知阶位）；末尾只给 1～2 个情感侧重真正不同的收束动作选项，严禁同义顺序互换。</depth_anchor>'
+    : zeroMemory
+      ? '<depth_anchor>本轮指定终局落幕（静水归零）。切实落实玩家所选物理动作，安静输出 4～6 幕落幕，不总结升华、不出选项，末尾附 <snapshot> 与 <journal>。</depth_anchor>'
+      : '<depth_anchor>本轮指定终局落幕。切实落实玩家所选动作，从容输出 5～8 幕把情感与余韵稳稳落透，不空泛抒情、不出选项，末尾附 <snapshot> 与 <journal>。</depth_anchor>'
+  const tailText = ritual ? ritualAnchor : mode === 'opening'
     ? `<depth_anchor>本轮指定 opening。按当下气氛铺开房间画面、起手小状况与露缇和 Yuma 的真实反应，单框保持 1～2 句轻快短句，整轮幕数随戏的呼吸感从容展开、把细节与情绪写饱满；停笔随戏落在自然动作、观察或随口陈述上，避免每轮机械靠露缇抛问号收尾；末尾选项紧扣眼前话题，保留不同态度，气氛合适时可有一项是${boldHint}。</depth_anchor>`
     : mode === 'continue'
       ? !knotPrompt && (completedTurns >= 3 || knotResolvedNow)
@@ -173,7 +194,7 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   const reminder = (mode === 'opening' || mode === 'continue') && glassReminder(run,input)
   if (reminder) transient.push(reminder)
   if (brief) for (const row of sceneText({起手:brief})) {
-    transient.push(sceneDialogueText(run,row.text))
+    transient.push(yumaFinale ? yumaPerspectiveText(run,row.text) : sceneDialogueText(run,row.text))
   }
   const previous = run.turn?.script?.beats
   if ((mode === 'continue' || mode === 'close') && previous?.length) {
@@ -204,7 +225,9 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
       })
     }
   }
-  const cleanNote = special === 'reunion' ? reunionFilter(run,profile) : (text:string)=>priorRunFilter(run,profile)(sceneDialogueText(run,text))
+  const cleanNote = special === 'reunion'
+    ? reunionFilter(run,profile)
+    : (text:string)=>priorRunFilter(run,profile)(yumaFinale ? yumaPerspectiveText(run,text) : sceneDialogueText(run,text))
   const slots:WriterAssembly['slots'] = {character_and_scene:characterAndScene,gm_notes:(zone?.injections ?? []).map((note,i)=>({
     id:'note-'+i,title:'第 '+note.turn+' 轮场记',role:'system' as const,turn:note.turn,text:cleanNote(note.text),
   })).filter(note=>note.text)}
@@ -223,13 +246,13 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
       role:'user',placement:{kind:'user_suffix'}},
     ...(mode !== 'whisper' ? [
       {kind:'text' as const,id:'twoStepCot',title:'两步思维链（法语思考 + 角色本音矫正）',
-        text:ritual ? tailText : buildTwoStepCot(mode === 'close' ? 'close' : 'ongoing'),
+        text:ritual ? buildRitualCot(mode === 'opening', silent, zeroMemory) : buildTwoStepCot(mode === 'close' ? 'close' : 'ongoing'),
         role:'user' as const,placement:{kind:'user_suffix' as const}},
     ] : []),
   ]
   const inputLabel = mode === 'continue' || mode === 'close' ? 'Yuma 此刻的言行意图' : '本轮互动方向'
   const currentInput = input ? inputLabel + '：' + input : ''
-  const format = ritual ? ritualFormat(mode==='opening',silent) : mode === 'opening' || mode === 'continue' ? interactionFormatFor(boldHint, knotPrompt) : formats[mode]
+  const format = ritual ? ritualFormat(mode==='opening',silent,zeroMemory) : mode === 'opening' || mode === 'continue' ? interactionFormatFor(boldHint, knotPrompt) : formats[mode]
   return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(mode==='whisper'&&{generationProfileRef:'whisper_writer'}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,
     tailLore:zone?.activeLore?.filter(entry=>entry.turn>1),
     loreBooks:projectBooks(catalog,run,context,mode==='whisper',zone),history,input:currentInput,format}
@@ -267,21 +290,22 @@ export function serializeWhisperHistory(run: RunV3): WriterAssembly['history'] {
   })
   return turns
 }
-export function serializeHistoryTurn(run:RunV3):WriterAssembly['history'] {
+export function serializeHistoryTurn(run:RunV3, yumaFinale=false):WriterAssembly['history'] {
   const t=run.turn
   if (!t?.script) return []
+  const filter=yumaFinale ? yumaPerspectiveText : sceneDialogueText
   const turns:WriterAssembly['history']=[]
   let start=0, round=1
   const speakerLine=(beat:{speaker:string; name?:string}, text:string)=>beat.speaker==='inner' ? text : (beat.speaker==='yuma' ? 'Yuma：' : beat.speaker==='npc' ? (beat.name || '来客') + '：' : '露缇：') + text
   const append=(end:number)=>{
-    const lines=t.script!.beats.slice(start,end).map(b=>speakerLine(b, sceneDialogueText(run,b.text)))
+    const lines=t.script!.beats.slice(start,end).map(b=>speakerLine(b, filter(run,b.text)))
     if (lines.length) turns.push({role:'assistant',turn:round,content:lines.join('\n')})
     start=end
   }
   for (const d of t.decisions ?? []) {
     append(d.afterBeat+1)
     round++
-    turns.push({role:'user',turn:round,content:sceneDialogueText(run,d.label)})
+    turns.push({role:'user',turn:round,content:filter(run,d.label)})
   }
   append(t.script.beats.length)
   return turns

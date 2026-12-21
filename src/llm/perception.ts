@@ -205,7 +205,7 @@ function hiddenWords(run: RunV3, allowPresentedItemId?: string,negative=false) {
   const lost = new Set(concealed);
   for (const item of run.items) {
     if (recognized(run,item)) {
-      if (run.cycle >= 7 && item.source === 'scene' && item.linkedNodeId && !activeStar(run.web.nodes[item.linkedNodeId]))
+      if (!negative && run.cycle >= 7 && item.source === 'scene' && item.linkedNodeId && !activeStar(run.web.nodes[item.linkedNodeId]))
         concealed.add(item.name);
       continue;
     }
@@ -238,6 +238,20 @@ function maskWriterWords(text: string, words: readonly string[]) {
     } else text=text.replaceAll(word,'……');
   }
   return text;
+}
+export function yumaPerspectiveText(run: RunV3, text: string) {
+  return maskWriterWords(text, hiddenWords(run, undefined, true));
+}
+export function yumaPerspectiveFields<T>(run: RunV3, fields: T): T {
+  const words=hiddenWords(run,undefined,true);
+  function project(value: unknown): unknown {
+    if (typeof value === 'string') return maskWriterWords(value,words);
+    if (Array.isArray(value)) return value.map(project);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k,v]) =>
+      [k, k === '已经想不起的词' || k === '上次退潮刚失去的词' ? v : project(v)]));
+    return value;
+  }
+  return project(fields) as T;
 }
 export function writerFields<T>(run: RunV3, fields: T): T {
   const words=hiddenWords(run);

@@ -1,4 +1,4 @@
-import { guardPrompt, priorRunFilter } from '../llm/perception.ts'
+import { guardPrompt, priorRunFilter, yumaPerspectiveText } from '../llm/perception.ts'
 import {twoBeat,directedStage} from '../game/endings.ts'
 import {suggestClose as maySuggestClose} from '@koma/protocol/zone'
 /// <reference types="node" />
@@ -37,7 +37,7 @@ import { sliceTimeline } from '../game/season-v3.ts'
 import { isRoom, ROOM_NAMES } from '../game/state.ts'
 import { DESTINATIONS } from '../game/outings.ts'
 import { endingSheet } from '../game/endings.ts'
-import { archiveDirection, endingDirection, openingDirection } from '../llm/prompts.ts'
+import { archiveDirection, endingDirection, endingOpeningDirection, stillWaterOpeningDirection } from '../llm/prompts.ts'
 import { currentName } from '../game/concept-graph.ts'
 import { choiceKnot, choiceKnotStage, nextKnotStage, pendingKnot } from '../game/waning.ts'
 import { hasObservationGlass } from '../game/scenes-v3.ts'
@@ -342,7 +342,9 @@ export const director: AgentExtension<WorkState> = {
       schema:z.strictObject({text:nonempty}),
       execute(s,input,event) {
         if (!s.zone || !['openScene','openEnding','respondScene'].includes(sceneAction(event.action))) return invalid()
-        const text = priorRunFilter(s.game.run, s.game.profile)(sceneDialogueText(s.game.run, nonempty.parse(input.text)))
+        const activeStage = endingSheet(s.game)
+        const yumaFinale = !!activeStage && activeStage.stageId !== 'STILL_WATER' && !!activeStage.endingGenre
+        const text = priorRunFilter(s.game.run, s.game.profile)((yumaFinale ? yumaPerspectiveText : sceneDialogueText)(s.game.run, nonempty.parse(input.text)))
         if (!text) return invalid('场记须只写本世此刻可感知的现场事实')
         return {value:{turn:s.zone.zoneTurn+1,text},mutation:{action:'appendZoneNote',payload:null,prepared:text}}
       },
@@ -369,8 +371,11 @@ export const director: AgentExtension<WorkState> = {
         z.strictObject({}).parse(event.payload)
         const stage=endingSheet(s.game)
         if (!s.game.run.pendingEnding || !stage) return invalid()
-        const style=stage.isWild ? '野生舞台只选一项演法，将 A/B/C/D 记在 brief.wildStyle。\n' : ''
-        return sceneTask(s,stage.toneGuardrail+'\n'+style+endingDirection+'\n'+openingDirection+'\nrun_writer({presetId:"opening", mode:"opening", decision:"opening", brief:{writersRoom:{rejectedDraft,privateHook,twoSides},focus,relatedStars,direction,tone}})')
+        const style=stage.isWild
+          ? '野生舞台只选一项演法，将 A/B/C/D 记在 brief.wildStyle（约定、日常习惯或具象往事类野生词首选演法 A，或实打实点出 2～3 页具体旧事的演法 B/D，严禁把演法 D 写成只剩“翻过前面字页”的空壳）。\n'
+          : ''
+        const openRule=stage.stageId==='STILL_WATER' ? stillWaterOpeningDirection : endingOpeningDirection
+        return sceneTask(s,stage.toneGuardrail+'\n'+style+endingDirection+'\n'+openRule+'\nrun_writer({presetId:"opening", mode:"opening", decision:"opening", brief:{writersRoom:{rejectedDraft,privateHook,twoSides},focus,relatedStars,direction,tone}})')
       }
       case 'openScene': {
         z.strictObject({}).parse(event.payload)
@@ -563,8 +568,9 @@ export const director: AgentExtension<WorkState> = {
     const sheet=endingSheet(s.game)
     const stage=sheet && (event.action==='openEnding' ? directedStage(sheet,sceneBrief) : sheet)
     const pending = run.pendingEnding
+    const yumaFinale = !!stage && stage.stageId !== 'STILL_WATER' && !!stage.endingGenre
     if (event.action === 'openEnding' && mode === 'opening' && pending && stage && sceneBrief) {
-      text = writerText(run,stage.title)
+      text = yumaFinale ? yumaPerspectiveText(run,stage.title) : writerText(run,stage.title)
     } else if (event.action === 'openScene' && mode === 'opening' && sceneBrief) {
       room(s.game, 'prelude')
       text = '在'+sceneSetting(run).地点+'开始这次相处。'
@@ -573,7 +579,7 @@ export const director: AgentExtension<WorkState> = {
       if (choice.mode !== mode) return invalid(choice.mode === 'close'
         ? '玩家已要求收束，导演需要委派 close 落幕'
         : '玩家仍在互动，导演只能委派 continue 并给出休止建议')
-      text = choice.freeText ? choice.text : sceneDialogueText(run,choice.text)
+      text = choice.freeText ? choice.text : yumaFinale ? yumaPerspectiveText(run,choice.text) : sceneDialogueText(run,choice.text)
       pickedKnot = choice.pickedKnot
     } else return invalid()
     const turn = pending && stage ? endingTurn(run,stage,pending.choice,pending.createdAt) : run.turn
@@ -590,10 +596,11 @@ export const director: AgentExtension<WorkState> = {
         mode,
         projected,
         context,
-        serializeHistoryTurn(run),
+        serializeHistoryTurn(run, yumaFinale),
         text, s.zone, catalog, mode==='opening' ? undefined : sceneBrief,
         s.game.profile,
         pickedKnot,
+        stage?.stageId,
       ),
 
       decode(raw) {

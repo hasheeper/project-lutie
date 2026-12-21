@@ -71,6 +71,51 @@ Positionnement des personnages :
    - 确认每幕严格使用 <beat speaker="inner|yuma|lutie|npc"><text>...</text><exp-think>...</exp-think><lutie_cue .../></beat>（仅场景确有外部来客时克制用 npc 并附 name 与可选 silhouette），旁白叙述中的第一人称「我」固定指 Yuma（对白内各角色正常自称），对面为露缇，遵循当前房间有无水池与玻璃的条件
 </planning>`;
 }
+export function buildRitualCot(opening, silent, zeroMemory = false) {
+    const perspectiveThink = zeroMemory
+        ? "- Respect absolu du silence et du retour à zéro : ne pas exhumer les vieux souvenirs ni laisser entendre qu'elle se souvient encore ; garder uniquement la lumière, l'eau et le calme."
+        : "- Distinction stricte des points de vue : Yuma et son carnet de huit ans se souviennent clairement des faits concrets, promesses et objets de cette partie (à ancrer concrètement dans la narration, sans jamais réduire la scène à un mot abstrait vide) ; Lutie, elle, reste fidèle à ses mots réellement conservés, à ses habitudes corporelles et à son palier cognitif actuel, sans prononcer ses mots oubliés.";
+    const structureThink = opening
+        ? zeroMemory
+            ? "- Construire 8 à 12 plans courts et posés (1–2 phrases par plan), puis terminer par 1 à 2 gestes physiques minimaux de clôture."
+            : "- Construire 10 à 15 plans courts et respirants (1–2 phrases par plan) en tissant 2 à 3 souvenirs concrets issus du carnet de huit ans de Yuma en regard du présent ; préparer 1 à 2 gestes finaux véritablement distincts sur le plan émotionnel (jamais deux variantes qui inversent simplement l'ordre des mêmes gestes)."
+        : `- Concrétiser fidèlement le geste choisi par le joueur en ${zeroMemory ? '4 à 6' : '5 à 8'} plans posés, laisser l'émotion se déposer par des gestes concrets sans sermon ni résumé lyrique, puis conclure par <snapshot> et <journal>.`;
+    const voiceBlock = silent
+        ? `【无声尾声校准】
+   - 确认全文严禁出现 <beat speaker="lutie">；仅用 Yuma 的第一人称旁白（inner）、克制的 yuma 轻语与 <lutie_cue> 的水波/微光响应托住情绪，绝不借旁白作弊暗示她还记得已忘之事。`
+        : `【露缇本音校准】
+   - 先写一句容易流于空泛口号或抒情腔的废案台词（如空洞复读抽象词、替读者总结八年意义），指出它为何空洞或越过她此刻的失词边界与认知阶位，再改写为贴合本局具体细节与她此刻真实说话习惯的简短本音。`;
+    const planAnchor = opening
+        ? zeroMemory
+            ? '- 终局锚点：8～12 幕静水收束，单框 1～2 句短句；不翻旧账、不塞旧物回忆；末尾只给 1～2 个极简物理收束动作选项。'
+            : '- 终局锚点：列出本场要借 Yuma 手记与回望落地的 2～3 笔本局具体旧事/旧物/约定内容（绝不写成脱离记忆的抽象空壳）；10～15 幕从容铺开，单框 1～2 句短句；末尾 1～2 个选项必须承载真正不同的情感侧重，严禁同义顺序互换。'
+        : `- 终局落幕：将玩家所选动作切实演落，${zeroMemory ? '4～6' : '5～8'} 幕把余韵放稳，不堆辞藻、不总结升华，不出 <choices>，末尾附 <snapshot> 与 <journal>。`;
+    const beatShape = silent
+        ? '<beat speaker="inner|yuma"><text>...</text><lutie_cue .../></beat>（严禁出现 speaker="lutie"）'
+        : '<beat speaker="inner|yuma|lutie"><text>...</text><exp-think>...</exp-think><lutie_cue .../></beat>';
+    return `<think_format>
+在正式创作正文前，需要使用**法语**进行以下思考
+思考内容需要使用<think> </think>包裹，随后进入 <planning>（若模型已使用原生思考通道，则直接闭合进入 <planning>）
+思维链后正文语言：简体中文
+<think>
+- Quelle est la scène finale ? (Lieu, présence ou absence de vitre, ton de la carte de scène, et style choisi si scène libre A/B/C/D)
+${perspectiveThink}
+${structureThink}
+- Vérifier <fiction_style> et <Writing_style> : rester concret, retenu, sobre et vivant, sans formule creuse ni conclusion sentencieuse.
+- Confirmer l'achèvement de la réflexion, puis rédiger <planning> et le texte principal en chinois simplifié.
+</think>
+</think_format>
+
+<planning>
+在输出正文前，在 <planning></planning> 中精炼完成终局校准（简洁落地，勿长篇展开）：
+
+${voiceBlock}
+
+【终局协议锁】
+   ${planAnchor}
+   - 确认每幕严格使用 ${beatShape}，旁白第一人称「我」固定指 Yuma，遵循当前舞台有无水池与玻璃的物理事实。
+</planning>`;
+}
 export function buildVisualNovelStyle(waning = false) {
     const toneLine = waning
         ? '- 晚年基调：不再用轻松打趣带过变小、变透或离水吃力这些变化；按眼前真实发生的事平实往下写，该安静停顿就留白，不刻意煽情，也不轻飘带过。'
