@@ -395,15 +395,45 @@
 .insight__thread[aria-pressed="true"] span { color: #fff1d1; }
 .insight__thread + .insight__memory { margin-block: 12px 20px; }
 
-.insight__concerns { margin: 12px 14px 2px 28px; color: #f6d6a1; font: 15px/1.6 var(--font-label); }
-.insight__concerns summary { cursor: pointer; }
-.insight__concerns p { color: #c6dfe8; }
-.insight__tide { flex-wrap: wrap; justify-content: flex-end; margin-left: 18px; }
-.insight__tide p { width: 100%; color: #d0e7eb; font: 16px/1.6 var(--font-label); }
+.insight__concerns {
+  margin: 10px 14px 2px 28px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(240, 206, 146, 0.24);
+  background: linear-gradient(160deg, rgba(240, 206, 146, 0.10), rgba(24, 18, 10, 0.32));
+  color: #f4d6a2;
+  font: 14px/1.55 var(--font-label);
+}
+.insight__concerns summary { cursor: pointer; letter-spacing: .04em; }
+.insight__concerns p { margin: 6px 0 0; color: #cce2ea; font-size: 13.5px; }
+.insight__tide { flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 12px; margin-left: 18px; }
+.insight__tide p { width: 100%; margin: 0 0 2px; color: #c8e3ea; font: 14.5px/1.55 var(--font-label); }
 .insight__tide .insight__control { margin-right: auto; }
 .console-frame .insight__tide .insight__guard {
-  color: #bbeee7; padding-inline: 12px; border: 1px solid #adf6ef66;
-  border-radius: 7px; font-size: 16px; background: #7fc6cb12;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(176, 238, 240, 0.42);
+  background: linear-gradient(166deg, rgba(142, 224, 232, 0.20), rgba(18, 66, 82, 0.64) 58%, rgba(8, 34, 48, 0.78));
+  box-shadow: inset 0 1px 0 rgba(228, 252, 255, 0.34), 0 2px 8px rgba(2, 12, 22, 0.28);
+  color: #e6fbff;
+  font-family: var(--console-sans);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: border-color 0.22s var(--ease), background 0.22s var(--ease), box-shadow 0.22s var(--ease), color 0.22s var(--ease);
 }
-.console-frame .insight__tide .insight__guard:hover { background: #95f5ed26; }
-.console-frame .insight__tide .insight__guard:disabled { opacity: .56; }
+.console-frame .insight__tide .insight__guard:hover:not(:disabled) {
+  color: #fff;
+  border-color: rgba(206, 248, 252, 0.68);
+  background: linear-gradient(166deg, rgba(158, 236, 244, 0.28), rgba(24, 80, 98, 0.74) 58%, rgba(10, 42, 58, 0.86));
+  box-shadow: inset 0 1px 0 rgba(244, 254, 255, 0.44), 0 0 12px rgba(120, 228, 244, 0.22);
+}
+.console-frame .insight__tide .insight__guard:disabled {
+  opacity: .52;
+  cursor: default;
+  box-shadow: none;
+}

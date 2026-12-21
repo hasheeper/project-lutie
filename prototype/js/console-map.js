@@ -1,4 +1,4 @@
-import {tideTray,tideTip} from './waning.js';
+import {tideTray, resolveTideTab} from './waning.js';
 import { outingNote, soloRoute } from './outing-panel.js';
 import { sceneArt as defaultArt } from './scene-backgrounds.js';
 import { AIR, ROOM_NAMES, ROOMS as ROOM_ACCESS, capOf } from './runtime/game/state.js';
@@ -92,6 +92,11 @@ export function installConsoleMap(L, game, {
   let lastRightKey = '';
   let lastLeftSig = '';
   let lastRightSig = '';
+  let tideTab = null;
+  let tideShowCalm = false;
+  let tideSlice = 0;
+  let lastTideTarget = null;
+  let lastTideItem = null;
 
   function ensureRooms() {
     if (!roomsBound && L.Rooms?.onChange) {
@@ -299,7 +304,25 @@ export function installConsoleMap(L, game, {
     const selectedItemId = L.Rooms?.selectedItem?.() || null;
     const activeItem = roomItems.find((i) => i.id === selectedItemId) || null;
     const waning=selecting && L.Waning?.get();
+    if (waning && run.slice !== tideSlice) {
+      tideSlice = run.slice;
+      tideTab = null;
+      tideShowCalm = false;
+      lastTideTarget = null;
+      lastTideItem = null;
+    }
     const target=waning && waning.targets.find(t=>t.id===L.Rooms.selectedTarget());
+    if (waning) {
+      const curTarget = target?.id ?? null;
+      if (selectedItemId && selectedItemId !== lastTideItem && waning.items.some(i => i.itemId === selectedItemId)) {
+        tideTab = 'relic';
+      } else if (curTarget && !selectedItemId && curTarget !== lastTideTarget) {
+        tideTab = 'thought';
+      }
+      lastTideTarget = curTarget;
+      lastTideItem = selectedItemId;
+    }
+    const activeTideTab = waning ? resolveTideTab(waning, roomKey, { tab: tideTab, selectedItemId }) : '';
     const need = ROOM_ACCESS[roomKey]?.need ?? 0;
     const lockReason = !accessible
       ? (run.vitals.hydCap < need ? '她的容器已经收窄' : '凝润过低，请先回池休养')
@@ -329,7 +352,7 @@ export function installConsoleMap(L, game, {
     const trayMeta = activeItem ? '已选 1 项' : `共 ${trayCount} 项`;
 
     const rightSig = [
-      'room', roomKey, target?.id, waning?.guardUsed,run.review?.nodeId, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0,
+      'room', roomKey, target?.id, activeTideTab, tideShowCalm, waning?.guardUsed, waning?.targets.map(t => [t.id, t.anchored, t.guarded, t.frozen, t.risk, t.knot].join(':')).join(','), run.review?.nodeId, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0,
       selectedItemId || '', roomItems.map(i => [i.id,i.name,i.iconHint,i.templateVersion].join('/')).join(','), showLookback, activeCue ? activeCue.eventId + ':' + activeCue.room : '',
     ].join('|');
     if (rightSig === lastRightSig && rightSlot.childElementCount) return;
@@ -367,7 +390,7 @@ export function installConsoleMap(L, game, {
               : '') +
             (riskText ? `<p class="cslot-room-risk">${L.Icons.ui(risk === 'overload' ? 'pressure' : 'drop')}<span>${riskText}</span></p>` : '') +
           '</div>' +
-          (waning ? tideTray(waning,target,run.items,roomKey) : trayCount
+          (waning ? tideTray(waning, target, run.items, roomKey, { tab: activeTideTab, showCalm: tideShowCalm, selectedItemId, forItem: L.Icons?.forItem }) : trayCount
             ? '<div class="cslot-tray" aria-label="室内事项与携行">' +
                 `<div class="cslot-tray__head"><span>${trayTitle}</span><em>${trayMeta}</em></div>` +
                 '<div class="cslot-tray__list">' +
@@ -410,12 +433,9 @@ export function installConsoleMap(L, game, {
         '</div>' +
       '</div>';
     if (waning) {
-      const poem=rightSlot.querySelector('.cslot-room-poem');
-      if (target) poem.textContent=(target.knot || target.frozen ? tideTip(waning,target) : '完成本场后生效')+
-        (target.changes.length?'　护住后，'+target.changes.join('、')+'。':'');
       rightSlot.querySelectorAll('.tide-list').forEach((el,i)=>el.scrollTop=scrolls[i]??0);
     }
-    const selected = rightSlot.querySelector('.cslot-tray__item.is-on,.tide-line[aria-pressed="true"]');
+    const selected = rightSlot.querySelector('.cslot-tray__item.is-on,.tide-row.is-on');
     if (selected) selected.scrollIntoView({block:'nearest', inline:'nearest'});
   }
 
@@ -469,10 +489,31 @@ export function installConsoleMap(L, game, {
     });
 
     rightSlot?.addEventListener('click', (e) => {
+      const tTab = e.target.closest('[data-tide-tab]');
+      if (tTab) {
+        tideTab = tTab.dataset.tideTab;
+        renderRight(game.get());
+        return;
+      }
+      if (e.target.closest('[data-tide-more]')) {
+        tideShowCalm = !tideShowCalm;
+        renderRight(game.get());
+        return;
+      }
+      if (e.target.closest('[data-tide-clear]')) {
+        const cur = L.Rooms?.chosen?.();
+        if (cur) L.Rooms.choose(cur.index, null, cur.key, null);
+        return;
+      }
+      const jump = e.target.closest('[data-tide-jump]');
+      if (jump) {
+        L.Rooms?.setRoom?.(jump.dataset.tideJump);
+        return;
+      }
       const guard=e.target.closest('[data-guard]');
       if (guard) { void L.Waning.guard(guard.dataset.guard); return; }
       const thought=e.target.closest('[data-thought]');
-      if (thought) { L.Rooms.selectThought(thought.dataset.thought); return; }
+      if (thought) { tideTab = 'thought'; L.Rooms.selectThought(thought.dataset.thought); return; }
       const tool = e.target.closest('[data-instrument]');
       if (tool && !tool.disabled) { claimInstrument(tool.dataset.instrument); return; }
       const roomBtn = e.target.closest('[data-scene-room]');
@@ -482,6 +523,7 @@ export function installConsoleMap(L, game, {
       }
       const relicBtn = e.target.closest('[data-relic-id]');
       if (relicBtn && !relicBtn.disabled) {
+        if (L.Waning?.get()) tideTab = 'relic';
         L.Rooms?.selectItem?.(relicBtn.dataset.relicId);
         return;
       }
@@ -517,6 +559,9 @@ export function installConsoleMap(L, game, {
           break;
         case 'lookback':
           L.Rooms?.lookback?.();
+          break;
+        case 'goto-web':
+          L.Console.open('web');
           break;
       }
     });

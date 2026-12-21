@@ -285,7 +285,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     season.querySelector('.season__slice').textContent = seasonStamp(run.slice);
     season.querySelector('.season__summary').textContent = briefAtmosphere(run.seasonBrief);
     season.querySelector('.season__forecast').innerHTML = forecastRows(run.vitals, estimate);
-    if (!root) return;
+    if (!root) { notify(); return; }
     showItems(run.items);
     const activeCue = showEventCue() && ['brief', 'choose'].includes(run.phase) ? run.activeEventCue : null;
     const cueZone = activeCue ? zoneOf(activeCue.room) : -1;

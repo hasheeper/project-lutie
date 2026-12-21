@@ -21,33 +21,173 @@ export function tideTip(view,t) {
   return '带去水边，完成本场后立锚。';
 }
 
-export function tideTray(view, selected, items, room) {
-  const available=['pool','wetdeck','office'].includes(room);
-  const anchors=view.targets.filter(t=>t.anchored);
-  const possible=view.targets.filter(t=>!t.anchored || t.knot);
-  const button=(t,guard)=>{
-    const on=!guard && selected?.id===t.id;
-    const label=guard ? t.guarded?'已护住':view.guardUsed?'已用完':t.frozen?'唤醒':'续护' : t.knot?'直面':on?'已选':'携念';
-    const detail=t.knot && guard ? '已立锚 · 心结未解' : tideStatus(view,t);
-    return '<button type="button" class="tide-line" data-'+(guard?'guard':'thought')+'="'+esc(t.id)+'"'+
-      (guard ? view.guardUsed?' disabled':'' : ' aria-pressed="'+on+'"')+'>'+
-      '<span><b>'+esc(t.name)+'</b><small>'+esc(detail)+'</small></span>'+
-      '<span class="tide-values">盾 '+t.shield+' · 附 '+t.attached+'</span><em>'+label+'</em></button>';
-  };
-  const relics=view.items.map(i=>{
-    const item=items.find(m=>m.id===i.itemId);
-    const target=view.targets.find(t=>t.id===i.nodeId);
-    return '<button class="tide-line" data-relic-id="'+esc(i.itemId)+'" type="button"'+
-      (target?' aria-pressed="'+(window.Lutie.Rooms.selectedItem()===i.itemId)+'"':' disabled')+'>'+
-      '<span><b>'+esc(item?.name)+'</b><small>'+esc(i.reason || (i.indirect?'顺延至 ':'牵挂 · ')+target.name)+'</small></span>'+
-      (target?'<em>'+(target.knot?'直面':'携物')+'</em>':'')+'</button>';
-  });
-  return '<div class="tide-tray">'+
-    '<div class="tide-head">已立锚<span>场外续护　'+(view.guardUsed?'0':'1')+' / 1</span></div>'+
-    (anchors.length?'<div class="tide-list tide-list--guard">'+anchors.map(t=>button(t,true)).join('')+'</div>':
-      '<p>携念相处一次，往后可在这里续护。</p>')+
-    (available?'<div class="tide-head">带去水边<span>任选其一</span></div>'+
-      '<div class="tide-list">'+possible.map(t=>button(t,false)).join('')+relics.join('')+'</div>':
-      '<p>前往主水池、浅水台或开放的观察室携念。</p>')+'</div>';
+function tideBadge(view, t, guard = false) {
+  if (t.guarded) return '已护住';
+  if (t.knot && guard) return '心结未解';
+  if (t.knot) return t.frozen ? '心结 · 已霜封' : '心结 · 直面';
+  if (t.frozen) return view.slice === 42 ? '最后唤醒' : '已霜封';
+  if (t.risk <= 1) return view.slice === 42 ? '终潮将熄' : t.willFade ? '本潮将熄' : '结霜预警';
+  if (t.risk === 2) return '将受潮';
+  return '安稳';
 }
 
+function tideTone(t) {
+  if (t.guarded) return 'is-guarded';
+  if (t.knot) return 'is-knot';
+  if (t.frozen) return 'is-frozen';
+  if (t.risk <= 1) return 'is-danger';
+  if (t.risk === 2) return 'is-warn';
+  return 'is-calm';
+}
+
+function tideMark(t) {
+  if (t.guarded) {
+    return '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2 13 4.2v3.6c0 3-2.1 5.1-5 6-2.9-.9-5-3-5-6V4.2L8 2.2Z"/><path d="m5.8 8.1 1.5 1.5 3-3.1"/></svg>';
+  }
+  if (t.knot) {
+    return '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.3" stroke-dasharray="10 4"/><circle cx="8" cy="8" r="1.9" fill="currentColor" stroke="none"/></svg>';
+  }
+  if (t.frozen) {
+    return '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 13.6 8 8 14.2 2.4 8 8 1.8Z"/><circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none"/></svg>';
+  }
+  if (t.risk <= 1) {
+    return '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" aria-hidden="true"><path d="M8 2.2v11.6M2.2 8h11.6M4.4 4.4l7.2 7.2M11.6 4.4l-7.2 7.2"/></svg>';
+  }
+  if (t.risk === 2) {
+    return '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="4.6" stroke-dasharray="14 6"/><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none"/></svg>';
+  }
+  return '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><circle cx="8" cy="8" r="3.6"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/></svg>';
+}
+
+export function resolveTideTab(view, room, ui = {}) {
+  const available = ['pool', 'wetdeck', 'office'].includes(room);
+  const hasRelics = view.items.length > 0;
+  const hasAnchors = view.targets.some(t => t.anchored);
+  if (ui.tab === 'guard') return 'guard';
+  if (ui.tab === 'relic' && hasRelics) return 'relic';
+  if (ui.tab === 'thought') return 'thought';
+  if (ui.selectedItemId && view.items.some(i => i.itemId === ui.selectedItemId)) return 'relic';
+  if (!available && hasAnchors) return 'guard';
+  return 'thought';
+}
+
+export function tideTray(view, selected, items, room, ui = {}) {
+  const available = ['pool', 'wetdeck', 'office'].includes(room);
+  const anchors = view.targets.filter(t => t.anchored);
+  const possible = view.targets.filter(t => !t.anchored || t.knot);
+  const selectedItemId = ui.selectedItemId ?? window.Lutie?.Rooms?.selectedItem?.() ?? null;
+  const tab = resolveTideTab(view, room, { ...ui, selectedItemId });
+  const urgent = possible.filter(t => t.knot || t.frozen || t.risk <= 2);
+  const calm = possible.filter(t => !t.knot && !t.frozen && t.risk >= 3);
+  const calmSelected = !!(selected && !selectedItemId && calm.some(t => t.id === selected.id));
+  const showCalm = Boolean(ui.showCalm || calmSelected || !urgent.length);
+  const hasUrgentThought = possible.some(t => t.knot || t.frozen);
+  const hasPendingGuard = !view.guardUsed && anchors.some(t => !t.guarded);
+  const hasFrozenGuard = !view.guardUsed && anchors.some(t => t.frozen && !t.guarded);
+  const itemIcon = (it) => ui.forItem ? ui.forItem(it) : (window.Lutie?.Icons?.forItem?.(it) ?? '');
+  const sortedItems = [...view.items].sort((a, b) => {
+    const ta = view.targets.find(t => t.id === a.nodeId);
+    const tb = view.targets.find(t => t.id === b.nodeId);
+    if (Boolean(ta) !== Boolean(tb)) return ta ? -1 : 1;
+    if (!ta || !tb) return 0;
+    return Number(tb.knot) - Number(ta.knot) || Number(tb.frozen) - Number(ta.frozen) || ta.risk - tb.risk;
+  });
+
+  const thoughtRow = (t) => {
+    const on = !selectedItemId && selected?.id === t.id;
+    const tone = tideTone(t);
+    const badge = tideBadge(view, t, false);
+    const full = `${t.name} · ${tideStatus(view, t)} · 护盾 ${t.shield} · 伴星 ${t.attached}`;
+    return `<button type="button" class="tide-row ${tone}${on ? ' is-on' : ''}" data-thought="${esc(t.id)}" aria-pressed="${on}" title="${esc(full)}">` +
+      `<span class="tide-row__ico">${tideMark(t)}</span>` +
+      `<span class="tide-row__body"><b class="tide-row__name">${esc(t.name)}</b></span>` +
+      `<span class="tide-row__state">${esc(badge)}</span>` +
+      '<i class="cslot-tray__dot" aria-hidden="true"></i>' +
+    '</button>';
+  };
+
+  const guardRow = (t) => {
+    const tone = tideTone(t);
+    const badge = tideBadge(view, t, true);
+    const disabled = view.guardUsed || t.guarded;
+    const action = t.guarded ? '已护住' : view.guardUsed ? '已用完' : t.frozen ? '唤醒' : '续护';
+    const full = `${t.name} · ${tideStatus(view, t)} · 护盾 ${t.shield} · 伴星 ${t.attached}`;
+    return `<button type="button" class="tide-row tide-row--guard ${tone}" data-guard="${esc(t.id)}"${disabled ? ' disabled' : ''} title="${esc(full)}">` +
+      `<span class="tide-row__ico">${tideMark(t)}</span>` +
+      `<span class="tide-row__body"><b class="tide-row__name">${esc(t.name)}</b><small class="tide-row__sub">${esc(badge)}</small></span>` +
+      `<em class="tide-row__pill${t.guarded ? ' is-done' : ''}">${action}</em>` +
+    '</button>';
+  };
+
+  const relicRow = (i) => {
+    const item = items.find(m => m.id === i.itemId);
+    const target = view.targets.find(t => t.id === i.nodeId);
+    const on = Boolean(target && selectedItemId === i.itemId);
+    const tone = target ? tideTone(target) : 'is-calm';
+    const sub = i.reason || ((i.indirect ? '顺延 · ' : '牵挂 · ') + target.name + '（' + tideBadge(view, target, false) + '）');
+    const full = target
+      ? `${item?.name ?? ''} → ${target.name} · 护盾 ${target.shield} · 伴星 ${target.attached}`
+      : `${item?.name ?? ''} · ${i.reason ?? ''}`;
+    return `<button type="button" class="tide-row tide-row--relic ${tone}${on ? ' is-on' : ''}" data-relic-id="${esc(i.itemId)}"${target ? ` aria-pressed="${on}"` : ' disabled'} title="${esc(full)}">` +
+      `<span class="tide-row__ico">${item ? itemIcon(item) : ''}</span>` +
+      `<span class="tide-row__body"><b class="tide-row__name">${esc(item?.name ?? '')}</b><small class="tide-row__sub">${esc(sub)}</small></span>` +
+      (target ? '<i class="cslot-tray__dot" aria-hidden="true"></i>' : '') +
+    '</button>';
+  };
+
+  let body = '';
+  if (tab === 'guard') {
+    const quota = view.guardUsed ? '0 / 1' : '1 / 1';
+    body = `<div class="tide-subbar"><span>场外续护 · 不占相处</span><em${view.guardUsed ? ' class="is-used"' : ''}>剩余 ${quota}</em></div>` +
+      (anchors.length
+        ? `<div class="tide-list tide-list--guard">${anchors.map(guardRow).join('')}</div>`
+        : '<div class="tide-empty"><p>携念或携旧物相处一次后，该星会留在此处，往后每季可场外续护一次。</p>' +
+          (available ? '<button type="button" class="tide-jump" data-tide-tab="thought">挑选本季携念</button>' : '') +
+          '</div>');
+  } else if (!available) {
+    body = '<div class="tide-empty"><p>仅水边房间可携念或携旧物入场。</p>' +
+      '<button type="button" class="tide-jump" data-tide-jump="pool">切至 01 主水池</button></div>';
+  } else if (tab === 'relic') {
+    body = `<div class="tide-list">${sortedItems.map(relicRow).join('')}</div>`;
+  } else {
+    const foldBtn = urgent.length && calm.length
+      ? `<button type="button" class="tide-more" data-tide-more aria-expanded="${showCalm}"><span>其余 ${calm.length} 颗本潮安稳</span><i>${showCalm ? '收起 ▴' : '展开 ▾'}</i></button>`
+      : '';
+    body = possible.length
+      ? `<div class="tide-list">${urgent.map(thoughtRow).join('')}${foldBtn}${showCalm && urgent.length ? calm.map(thoughtRow).join('') : (!urgent.length ? calm.map(thoughtRow).join('') : '')}</div>`
+      : '<div class="tide-empty"><p>当前所有概念均已立锚，可在「续护」中直接护持。</p>' +
+        '<button type="button" class="tide-jump" data-tide-tab="guard">查看已立锚</button></div>';
+  }
+
+  let focusHtml = '';
+  if (selected && available) {
+    const activeRelic = selectedItemId ? items.find(m => m.id === selectedItemId) : null;
+    const title = activeRelic ? `${esc(activeRelic.name)} <i>→</i> ${esc(selected.name)}` : esc(selected.name);
+    const effect = selected.knot || selected.frozen ? tideTip(view, selected) : '完成本场后立锚生效';
+    const delta = selected.changes.length ? '护住后，' + selected.changes.join('、') + '。' : '';
+    focusHtml = '<div class="tide-focus">' +
+      '<div class="tide-focus__head">' +
+        `<strong>${title}</strong>` +
+        `<span class="tide-focus__meta">护盾 ${selected.shield} · 伴星 ${selected.attached}</span>` +
+        '<button type="button" class="tide-focus__clear" data-tide-clear aria-label="取消选择">×</button>' +
+      '</div>' +
+      `<p class="tide-focus__note">${esc(effect)}${delta ? `<span class="tide-focus__delta">${esc(delta)}</span>` : ''}</p>` +
+    '</div>';
+  }
+
+  const guardLabel = anchors.length ? `续护 ${view.guardUsed ? '0/1' : '1/1'}` : '续护';
+  return '<div class="tide-tray">' +
+    '<div class="tide-bar">' +
+      '<div class="cslot-inline-seg tide-seg" role="tablist" aria-label="退潮护持分类">' +
+        `<button type="button" role="tab" class="cslot-inline-seg__btn${tab === 'thought' ? ' is-on' : ''}${hasUrgentThought ? ' has-dot has-dot--amber' : ''}" aria-selected="${tab === 'thought'}" data-tide-tab="thought">携念${possible.length ? `<em>${possible.length}</em>` : ''}</button>` +
+        (view.items.length
+          ? `<button type="button" role="tab" class="cslot-inline-seg__btn${tab === 'relic' ? ' is-on' : ''}" aria-selected="${tab === 'relic'}" data-tide-tab="relic">旧物<em>${view.items.length}</em></button>`
+          : '') +
+        `<button type="button" role="tab" class="cslot-inline-seg__btn${tab === 'guard' ? ' is-on' : ''}${hasFrozenGuard ? ' has-dot has-dot--ice' : hasPendingGuard ? ' has-dot' : ''}" aria-selected="${tab === 'guard'}" data-tide-tab="guard">${guardLabel}</button>` +
+      '</div>' +
+      '<button type="button" class="tide-chart-link" data-map-action="goto-web">星图 ↗</button>' +
+    '</div>' +
+    `<div class="tide-well">${body}</div>` +
+    focusHtml +
+  '</div>';
+}
