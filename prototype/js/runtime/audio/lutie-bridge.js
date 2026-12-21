@@ -38,10 +38,12 @@ export function soundSpace(title, room, mode, view, opening) {
     const overlay = sheet ? 'system_sheet' : terminalModes.has(mode) ? 'terminal' : 'none';
     return { base, overlay, sense: view === 'sense' };
 }
-export function soundVitals({ vitals, nodes, cycle }) {
+export function soundVitals({ vitals, nodes, cycle, slice, waning }) {
     const [low, high] = pressureRange[vitals.pressure.kind];
+    const resolvedSlice = slice ?? waning?.slice;
     return {
         cycle,
+        ...(resolvedSlice !== undefined && { slice: resolvedSlice }),
         starCount: nodes.filter((node) => node.alive).length,
         hydration: clamp(vitals.hydrationFill, 0, hydrationCeiling[vitals.hydration.kind]),
         pressure: clamp(vitals.pressureFill, low, high),

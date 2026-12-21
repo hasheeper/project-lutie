@@ -77,7 +77,12 @@ test('music deck maps the locked official OST across title, opening, window, ter
   assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'terminal', cycle: 4 }).tracks, ['terminal-quiet-ocean']);
   assert.deepEqual(resolveMusicSlot({ base: 'shore_living', overlay: 'none', cycle: 4 }).tracks, ['living-elementary']);
   assert.deepEqual(resolveMusicSlot({ base: 'shore_other', overlay: 'none', cycle: 4 }).tracks, ['living-elementary']);
-  assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'none', cycle: 7 }).tracks, ['waning-hiraeth']);
+  assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'none', cycle: 7, slice: 33 }).tracks, ['window-sleep', 'window-reverie', 'window-growing-up']);
+  assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'none', cycle: 8, slice: 39 }).tracks, ['window-sleep', 'window-reverie', 'window-growing-up']);
+  assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'none', cycle: 8, slice: 40 }).tracks, ['waning-hiraeth']);
+  assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'none', cycle: 8, slice: 41 }).tracks, ['waning-hiraeth']);
+  assert.deepEqual(resolveMusicSlot({ base: 'window', overlay: 'none', cycle: 8, slice: 42 }).tracks, ['window-sleep']);
+  assert.equal(resolveMusicSlot({ base: 'window', overlay: 'none', cycle: 8, slice: 42 }).slotKey, 'window-last');
   for (const slug of ['title-raindrop', 'opening-childhood', 'terminal-quiet-ocean', 'window-sleep', 'window-reverie', 'window-growing-up', 'living-elementary', 'waning-hiraeth']) {
     assert.ok(BGM_META[slug]?.title && BGM_META[slug]?.artist, `missing BGM_META for ${slug}`);
   }

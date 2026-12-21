@@ -350,7 +350,7 @@ export type WaningView = Readonly<{
 }>;
 export type RunView = Readonly<{
   waning?: WaningView;
-  runIndex: number; cycle: number; phase: RunV3['phase']; air: AirMode; inspiration: number;
+  runIndex: number; slice: number; cycle: number; phase: RunV3['phase']; air: AirMode; inspiration: number;
   brief: Readonly<{ title: string; note: string }>;
   vitals: Readonly<{
     hydration: Reading<'critical' | 'parched' | 'steady' | 'brim'>;

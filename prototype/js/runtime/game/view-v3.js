@@ -121,7 +121,7 @@ export function readGame(state, summarizeMemories = false) {
     const catalyzed = isEmergenceCatalyzed(run);
     const nodes = Object.values(web.nodes).map(node => readStar(web, node));
     return structuredClone({
-        runIndex: run.runIndex, cycle: run.cycle, phase: run.phase, air: run.air, inspiration: run.inspiration,
+        runIndex: run.runIndex, slice: run.slice, cycle: run.cycle, phase: run.phase, air: run.air, inspiration: run.inspiration,
         brief: { title: run.seasonBrief.title, note: readSeasonNote(run.seasonBrief.id, run.seasonBrief.summary) },
         vitals: { hydration: { kind: hyd, label: hydLabels[hyd] }, pressure: { kind: press, label: pressLabels[press] },
             hydrationFill: vitals.hyd / vitals.hydCap, pressureFill: vitals.press / vitals.pressCap },

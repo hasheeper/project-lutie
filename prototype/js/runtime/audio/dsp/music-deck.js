@@ -10,7 +10,7 @@ export const BGM_META = {
     'waning-hiraeth': { slug: 'waning-hiraeth', title: 'Hiraeth', artist: 'Scott Buckley' },
 };
 export const OPENING_BGM_TRACKS = ['opening-childhood'];
-export function resolveMusicSlot({ base, overlay, cycle }) {
+export function resolveMusicSlot({ base, overlay, slice }) {
     if (base === 'title') {
         return { slotKey: 'title', tracks: ['title-raindrop'], breathSec: 4 };
     }
@@ -23,8 +23,13 @@ export function resolveMusicSlot({ base, overlay, cycle }) {
     if (base === 'shore_living' || base === 'shore_other') {
         return { slotKey: 'living', tracks: ['living-elementary'], breathSec: 8 };
     }
-    if (cycle >= 7) {
-        return { slotKey: 'waning', tracks: ['waning-hiraeth'], breathSec: 10 };
+    if (slice !== undefined) {
+        if (slice >= 42) {
+            return { slotKey: 'window-last', tracks: ['window-sleep'], breathSec: 12 };
+        }
+        if (slice >= 40) {
+            return { slotKey: 'waning', tracks: ['waning-hiraeth'], breathSec: 10 };
+        }
     }
     return {
         slotKey: 'window',

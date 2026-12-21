@@ -25,9 +25,10 @@ export async function createKomaSound(options = {}) {
         rtpc.register(key, key === 'hydration' ? 0.8 : key === 'pointerX' ? 0.5 : 0);
     }
     rtpc.register('cycle', 2, 1, 8, 0.18);
+    rtpc.register('slice', 5, 1, 42, 0);
     rtpc.register('starCount', 6, 0, 42);
     let drag, stopBed;
-    let score, bgmEnabled = false, cycle = 2, heartbeatEnabled = true, paneCutoffScale = 1;
+    let score, bgmEnabled = false, cycle = 2, slice = 5, heartbeatEnabled = true, paneCutoffScale = 1;
     function mix(at = ctx.currentTime) {
         const space = snapshots.compose();
         const cutoff = macros.glassCutoffHz * (space.voiceGlassLpfHz < 5000 ? paneCutoffScale : 1);
@@ -97,7 +98,7 @@ export async function createKomaSound(options = {}) {
     function syncDeck(crossfadeSec = 2.1) {
         if (!bgmEnabled || !deck)
             return;
-        deck.sync({ base: snapshots.base, overlay: snapshots.overlay, cycle }, crossfadeSec);
+        deck.sync({ base: snapshots.base, overlay: snapshots.overlay, cycle, slice }, crossfadeSec);
     }
     function setSpace(base, overlay = 'none', view = false) {
         if (!Object.hasOwn(pack.snapshots.base, base) || !Object.hasOwn(pack.snapshots.overlay, overlay))
@@ -118,6 +119,13 @@ export async function createKomaSound(options = {}) {
             const changed = nextCycle !== cycle;
             cycle = nextCycle;
             rtpc.set('decaySeverity', clamp((cycle - 6) / 2), at);
+            if (changed)
+                syncDeck(2.4);
+        }
+        if (key === 'slice') {
+            const nextSlice = Math.round(clamp(value, 1, 42));
+            const changed = nextSlice !== slice;
+            slice = nextSlice;
             if (changed)
                 syncDeck(2.4);
         }
