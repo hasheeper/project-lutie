@@ -1,7 +1,7 @@
 import { EVENT_CARDS, eventBoundItem, eventById, eventPremise } from "../game/event-director.js";
 import { elapsedLabel } from "../game/season-v3.js";
 import { sceneSetting } from "./context.js";
-import { loreTextFilter, memoryBoundary, reunionFilter } from "./perception.js";
+import { loreTextFilter, memoryBoundary, reunionFilter, yumaPerspectiveText } from "./perception.js";
 // Vocabulary, never event IDs or answers. Expansions only score words present in this run.
 const families = [
     ['汽车', '轿车', '轿跑'], ['火车', '列车', '铁路', '铁轨'], ['轮船', '汽船', '客轮'],
@@ -252,9 +252,16 @@ export function searchHistory(run, input, archive = [], lens = [], catalog = [],
         const target = [heading, lines[0]?.line.text ?? content, ...notes].join('\n');
         const blurred = faded(target, episode?.paths) || (run.cycle >= 7 && clean(target) !== target);
         const visible = window.length ? window.filter(row => !faded(row.text, episode?.paths)).map(row => row.by + '：' + row.text).join('\n') : content;
+        const yumaLines = window.length ? window.map(row => row.by + '：' + row.text).join('\n') : content;
+        const yumaRaw = [heading, ...notes, yumaLines].filter(Boolean).join('\n');
+        const yumaFact = blurred && run.cycle >= 7 && run.turn?.special?.kind !== 'reunion' ? yumaPerspectiveText(run, yumaRaw).trim() : '';
+        const fallbackBlurred = '这段旧事已经模糊，只能回应眼前听到的话。';
         return { id, episodeId: episode?.episodeId, checkpointId: episode?.checkpointId, path, reasons,
             startTurn: window[0]?.turn, endTurn: window.at(-1)?.turn, ...(blurred && { blurred }),
-            text: blurred ? '这段旧事已经模糊，只能回应眼前听到的话。' :
-                clean([heading, ...notes, visible].filter(Boolean).join('\n')) };
-    }).filter((row, i, rows) => row.text && (!row.blurred || i === rows.findIndex(other => other.blurred)));
+            text: blurred
+                ? (yumaFact
+                    ? '[Yuma 记得的当年实情（露缇已模糊，仅 Yuma 旁白与回应可见；露缇台词严禁说出她已忘之词，也绝不把当年聊过的愿望或画中想象错写成亲身经历）]\n' + yumaFact
+                    : fallbackBlurred)
+                : clean([heading, ...notes, visible].filter(Boolean).join('\n')) };
+    }).filter((row, i, rows) => row.text && (!row.blurred || row.text !== '这段旧事已经模糊，只能回应眼前听到的话。' || i === rows.findIndex(other => other.blurred && other.text === row.text)));
 }

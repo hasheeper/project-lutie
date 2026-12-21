@@ -271,9 +271,7 @@ function selectChronicleSnapshots(run, focusStage, limit) {
     }
     return [...picked.values()].sort((a, b) => a.slice - b.slice);
 }
-function describeFocusStar(run, focusStage) {
-    const sealedIds = run.turn?.finale?.choice.nodeIds ?? run.pendingEnding?.choice.nodeIds ?? [];
-    const coreId = focusStage?.subtitleNode?.id ?? sealedIds[0];
+function describeStarOrigin(run, coreId) {
     if (!coreId)
         return undefined;
     const node = run.web.nodes[coreId];
@@ -296,6 +294,46 @@ function describeFocusStar(run, focusStage) {
     if (node.yumaNote?.trim())
         parts.push(`Yuma 批注：${node.yumaNote.trim()}`);
     return `「${currentName(node.name)}」（${parts.join('；')}）`;
+}
+function describeFocusStar(run, focusStage) {
+    const sealedIds = run.turn?.finale?.choice.nodeIds ?? run.pendingEnding?.choice.nodeIds ?? [];
+    return describeStarOrigin(run, focusStage?.subtitleNode?.id ?? sealedIds[0]);
+}
+export function compileAnchorYumaMemory(run, nodeId) {
+    const node = run.web.nodes[nodeId];
+    if (!node)
+        return undefined;
+    const name = currentName(node.name);
+    const coreOrigin = describeStarOrigin(run, nodeId);
+    const matches = run.snapshots.filter(s => s.quote?.trim() && (s.nodeId === nodeId ||
+        s.quote.includes(name) ||
+        s.anchorKeys.some(k => k.includes(name))));
+    const picked = matches.length <= 4
+        ? matches
+        : [matches[0], matches[Math.floor(matches.length / 2)], ...matches.slice(-2)]
+            .filter((s, i, arr) => arr.findIndex(x => x.id === s.id) === i);
+    const pages = picked.map(s => {
+        const place = s.outing ? DESTINATIONS[s.outing.dest] : isRoom(s.room) ? ROOM_NAMES[s.room] : '观察窗';
+        const star = run.web.nodes[s.nodeId] ? currentName(run.web.nodes[s.nodeId].name) : s.nodeId;
+        return `第 ${cycleOfV3(s.slice)} 年 · ${place}（星：${star}）：「${s.quote.trim()}」`;
+    });
+    const statusLabels = {
+        open: '尚未实现——只聊过/许过，切勿错写成已经亲历过',
+        echoed: '曾提起过但尚未实现——切勿错写成已经亲历过',
+        fulfilled: '已兑现实现',
+    };
+    const promises = (run.promises ?? [])
+        .filter(p => (p.kind === 'promise' || p.status === 'fulfilled' || p.status === 'echoed') &&
+        (p.summary.includes(name) || p.keywords.some(k => name.includes(k) || k.includes(name))))
+        .slice(-3)
+        .map(p => `${p.kind === 'promise' ? '玩家约定' : '心愿'}（${statusLabels[p.status] ?? p.status}）：${p.summary}`);
+    if (!coreOrigin && !pages.length && !promises.length)
+        return undefined;
+    return {
+        ...(coreOrigin && { 核心星来历: coreOrigin }),
+        ...(pages.length && { 历年旧页: pages }),
+        ...(promises.length && { 约定实录: promises }),
+    };
 }
 export function compileEndingNotebook(run, stage) {
     const coreOrigin = describeFocusStar(run, stage);

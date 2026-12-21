@@ -2,7 +2,7 @@ import {projectLore,type LoreCatalog,type LoreEntry,type ZoneState} from '@koma/
 import type {RunV3} from '../game/core-types.ts'
 import {eventById} from '../game/event-director.ts'
 import {scenePlace} from '../game/scenes-v3.ts'
-import {loreTextFilter} from '../llm/context.ts'
+import {loreTextFilter,yumaPerspectiveText} from '../llm/context.ts'
 
 type Fields=Record<string,unknown>
 export function projectBooks(catalog:LoreCatalog,run:RunV3,fields:Fields,whisper:boolean,zone?:ZoneState|null) {
@@ -13,6 +13,8 @@ export function projectBooks(catalog:LoreCatalog,run:RunV3,fields:Fields,whisper
     fields={...fields,已经想不起的词:lost.map(word=>recent.includes(word) ? word+'（上次退潮）' : word)}
   }
   const clean = loreTextFilter(run)
+  const bookClean = (text: string, field?: string) =>
+    field === undefined ? yumaPerspectiveText(run, text) : clean(text, field)
   const lens = new Map(zone?.lens?.filter(x=>x.target==='book').map(x=>[x.id,x]))
   const lights = [...(zone?.activeLore ?? [])]
   if (!whisper && run.turn?.eventId) {
@@ -32,7 +34,7 @@ export function projectBooks(catalog:LoreCatalog,run:RunV3,fields:Fields,whisper
       lights.push({bookId:book.bookId,entryId:entry.id,turn:(zone?.zoneTurn ?? 0)+1})
     }
   }
-  const books = projectLore(catalog,{place,cycle:run.cycle,slice:run.slice,air:run.air},fields,lights,clean)
+  const books = projectLore(catalog,{place,cycle:run.cycle,slice:run.slice,air:run.air},fields,lights,bookClean)
   for (const book of books) {
     const setting = lens.get(book.bookId)
     if (book.scope !== 'auxiliary' || !setting || !book.enabled) continue

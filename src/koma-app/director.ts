@@ -69,7 +69,7 @@ const writersRoom = z.strictObject({
     '从 directorSeeds、经历、未了事项、酝酿池或近期变化里挑 1 个只属于这一局的具体线索，落到当前房间',
   ),
   twoSides: nonempty.describe(
-    '仅内部构思：露缇此刻在做什么、心里在意什么；Yuma 看到这件事时卡在哪儿或手头在干什么（不要把心理描写直接抄进 direction）',
+    '仅内部构思：露缇此刻在做什么、心里在意什么；Yuma 看到这件事时卡在哪里或手头在干什么（不要把心理描写直接抄进 direction）',
   ),
 })
 const brief = z.strictObject({
@@ -389,7 +389,7 @@ export const director: AgentExtension<WorkState> = {
         const activeKnot = pendingKnot(s.game.run)
         const knotNode = activeKnot ? s.game.run.web.nodes[activeKnot.nodeId] : undefined
         const knotOpeningLead = activeKnot && knotNode
-          ? `【心结直面场】本场围绕${knotNode.frozenSlice ? '那份已模糊的牵挂（已结霜失词，简报勿说原名）' : `「${currentName(knotNode.name)}」`}的心结展开：先核查与它相连的本局真实旧物、旧承诺或留影（需要时调用 curate_scene_context 把 1～2 条本局真实线索推入写手前景，供后续周旋使用）；开场简报只立“旧记忆残影撞上当下身体吃力”的具体卡壳现场，严禁在简报里安排露缇直接问“还要不要留着/攥着”。`
+          ? `【心结直面场】本场围绕${knotNode.frozenSlice ? '那份已模糊的牵挂（已结霜失词，简报勿说原名）' : `「${currentName(knotNode.name)}」`}的退潮心结展开：核心矛盾不是今晚一时犯困、浪涌晃眼或“先回暗槽睡一觉”，而是第 7～8 年退潮正在真正冲散记忆，这颗积攒多年的大星本身太沉太满、变小的身体已经背不动了。先查清与它相连的跨年真实旧物、旧承诺或留影（需要时调用 recall_snapshots 与 curate_scene_context 核实并注意区分亲历往事与未实现愿望），开场简报只立“多年旧记忆残影撞上退潮身体背不动”的具体卡壳现场，严禁把冲突降维成“今晚先回暗槽歇会儿”，也严禁在简报里安排露缇直接问“还要不要留着/攥着”。`
           : ''
         return sceneTask(s,'玩家选定本场互动，Yuma 和露缇此刻在'+sceneSetting(s.game.run).地点+'。'+arcHint+stageCue+'。'+knotOpeningLead+roomPromptLead)
       }

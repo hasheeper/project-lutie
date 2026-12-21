@@ -14,7 +14,12 @@ export function lostWords(run) {
     if (run.cycle < 7)
         return [];
     const nodes = Object.values(run.web.nodes), satellites = Object.values(run.web.satellites);
-    const remembered = new Set([...nodes.filter(activeStar), ...satellites.filter(s => activeSatellite(run.web, s))].map(n => n.name));
+    const liveEdges = Object.values(run.web.edges).filter(e => activeEdge(run.web, e) && e.bridgeZh).map(e => e.bridgeZh);
+    const remembered = new Set([
+        ...nodes.filter(activeStar).map(n => n.name),
+        ...satellites.filter(s => activeSatellite(run.web, s)).map(s => s.name),
+        ...liveEdges,
+    ]);
     return [...new Set([...nodes.filter(n => !activeStar(n)), ...satellites.filter(s => s.status === 'lost' || (s.status === 'attached' && !activeSatellite(run.web, s)))]
             .map(n => n.name).filter(name => name && !remembered.has(name)))].sort((a, b) => b.length - a.length);
 }
@@ -30,6 +35,7 @@ const STAGE_SAFE_BIGRAMS = new Set([
     '焦糖', '银勺', '勺窝', '勺柄', '勺面', '小勺', '茶壁', '伴星', '共同', '感官', '相伴', '彼此', '安心', '安稳', '一起',
     '回音', '低语', '翻开', '身边', '第一', '另一', '小圆', '圆圆', '轻轻', '慢慢', '软软', '温温', '凉凉', '热汽', '余温',
     '呼吸', '停顿', '抬头', '低头', '靠近', '松手', '收好', '留着', '回来', '白雪', '海雾', '潮水', '退潮', '暖流',
+    '慢拍', '随水', '分辨', '辨水', '水痕', '窗沿',
 ]);
 // A detached phrase can reappear with different word order. Only withdraw
 // fragments that have no independent live support; leave the rest of the scene usable.
@@ -38,7 +44,7 @@ function fading(run, broad = true) {
     const edges = Object.values(run.web.edges);
     const live = [...nodes.filter(activeStar).map(n => n.name),
         ...satellites.filter(s => activeSatellite(run.web, s)).map(s => s.name),
-        ...edges.filter(e => activeEdge(run.web, e) && (!e.satelliteId || run.web.satellites[e.satelliteId]?.status !== 'lost'))
+        ...edges.filter(e => activeEdge(run.web, e) && (!broad || !e.satelliteId || run.web.satellites[e.satelliteId]?.status !== 'lost'))
             .map(e => e.bridgeZh),
         ...run.items.filter(item => recognized(run, item)).map(item => item.name)].filter(Boolean).join('\n');
     const fragments = new Map();

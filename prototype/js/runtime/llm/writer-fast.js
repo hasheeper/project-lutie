@@ -193,7 +193,10 @@ async function continuation(config, run, input, system, context, isEnding, signa
     const turnIndex = (turn.decisions?.length ?? 0) + 1;
     const briefFocus = briefFieldText(context, 'focus');
     const anchor = ritual ? buildRitualCot(false, turn.finale?.allowLutieSpeech === false, zeroMemory) : buildTurnAnchor({ turnIndex, direction: briefFocus, cycle: run.cycle, voice: run.turn?.voice, isCustomInput: input.kind === 'custom', isEnding });
-    messages.push({ role: 'assistant', content: serializeBeatsXml(script.beats.slice(start), visible) }, { role: 'user', content: 'Yuma 此刻的言行意图：<interactive_input>' + input.text + '</interactive_input>\n\n' + [knotStageCue, knotPrompt, glassReminder(run, input.text), anchor].filter(Boolean).join('\n') });
+    const inputLine = explicitClose && !twoBeat(turn.finale) && input.text === '合上手记'
+        ? '系统收束意图：玩家准备结束本场相处、自然离场（这是离开本场的系统指令，前后道具状态须与上一幕一致，不要机械把刚立在窗台或桌上的观察本强行合拢）。'
+        : 'Yuma 此刻的言行意图：<interactive_input>' + input.text + '</interactive_input>';
+    messages.push({ role: 'assistant', content: serializeBeatsXml(script.beats.slice(start), visible) }, { role: 'user', content: inputLine + '\n\n' + [knotStageCue, knotPrompt, glassReminder(run, input.text), anchor].filter(Boolean).join('\n') });
     const initial = await localDraft(config, run, input.text, input.kind === 'custom' ? 'free' : 'choice', system + '\n\n' + format, messages, 'writer', signal, profile);
     const { value, diagnostic } = await runWithFormatRepair(config, initial, t => parseWriterTurn(t, false, false, hasObservationGlass(run), turn.finale?.allowLutieSpeech, ritual), format, signal);
     return { value: { ...value, afterBeat: script.beats.length - 1 }, diagnostic };

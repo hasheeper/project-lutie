@@ -50,13 +50,24 @@ function sceneText(fields:Fields, briefKeys: readonly string[] = ['focus', 'dire
   if (notebook && typeof notebook === 'object' && !Array.isArray(notebook)) {
     const rec=notebook as Record<string,unknown>
     const parts=[
-      '以下为 Yuma 亲手记下的八年观测本实录（Yuma 与观测本记得清清楚楚，可在旁白翻页、动作与回望中具体落笔；露缇的台词仍须严格遵守她的失词边界与当下认知阶位，绝不让她说出已忘之词）：',
+      '【Yuma 的八年手记实录】以下为 Yuma 亲手记下的八年观测本实录（Yuma 与观测本记得清清楚楚，可在旁白翻页、动作与回望中具体落笔；露缇的台词仍须严格遵守她的失词边界与当下认知阶位，绝不让她说出已忘之词，也绝不把聊过的愿望或画中想象错写成亲身经历过）：',
       ...(sentence(rec.核心星来历) ? ['核心星来历：'+sentence(rec.核心星来历)] : []),
       ...(words(rec.历年旧页).length ? ['历年旧页：\n'+words(rec.历年旧页).map(line=>'- '+line).join('\n')] : []),
       ...(words(rec.约定实录).length ? ['约定实录：\n'+words(rec.约定实录).map(line=>'- '+line).join('\n')] : []),
       ...(words(rec.留存旧物).length ? ['留存旧物：'+words(rec.留存旧物).join('、')] : []),
     ]
     if (parts.length > 1) add('ending-notebook','Yuma 的八年手记实录',parts.join('\n'))
+  }
+  const anchorMem=fields.Yuma记得的旧事
+  if (anchorMem && typeof anchorMem === 'object' && !Array.isArray(anchorMem)) {
+    const rec=anchorMem as Record<string,unknown>
+    const parts=[
+      '【Yuma 记得的当年实情】以下为 Yuma 清楚记得的关于本场牵挂/心结的往事（仅限 Yuma 旁白与回应托底使用；露缇的台词仍须严格遵守她的失词边界与当下认知阶位，绝不让她脱口说出已忘之词，也绝不把从前聊过的愿望或画中想象错写成两人亲身经历过）：',
+      ...(sentence(rec.核心星来历) ? ['核心星来历：'+sentence(rec.核心星来历)] : []),
+      ...(words(rec.历年旧页).length ? ['历年旧页：\n'+words(rec.历年旧页).map(line=>'- '+line).join('\n')] : []),
+      ...(words(rec.约定实录).length ? ['约定实录：\n'+words(rec.约定实录).map(line=>'- '+line).join('\n')] : []),
+    ]
+    if (parts.length > 1) add('yuma-anchor-memory','Yuma 记得的当年实情',parts.join('\n'))
   }
   const bud=fields.顿悟
   if(bud && typeof bud==='object') {
@@ -251,7 +262,9 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     ] : []),
   ]
   const inputLabel = mode === 'continue' || mode === 'close' ? 'Yuma 此刻的言行意图' : '本轮互动方向'
-  const currentInput = input ? inputLabel + '：' + input : ''
+  const currentInput = mode === 'close' && !ritual && input === '合上手记'
+    ? '系统收束意图：玩家准备结束本场相处、自然离场（这是离开本场的系统指令，前后道具状态须与上一幕一致，不要机械把刚立在窗台或桌上的观察本强行合拢）。'
+    : input ? inputLabel + '：' + input : ''
   const format = ritual ? ritualFormat(mode==='opening',silent,zeroMemory) : mode === 'opening' || mode === 'continue' ? interactionFormatFor(boldHint, knotPrompt) : formats[mode]
   return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(mode==='whisper'&&{generationProfileRef:'whisper_writer'}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,
     tailLore:zone?.activeLore?.filter(entry=>entry.turn>1),

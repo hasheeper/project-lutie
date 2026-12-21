@@ -202,13 +202,14 @@ test('glass repetition stays in the last user frame and yields to the player',()
     assert.ok(plan.format.includes(groundedChoices))
     const messages=compileWriterPreset(plan).messages
     assert.equal(messages.at(-1).role,'user')
-    assert.match(messages.at(-1).content,/刚用过敲玻璃/)
-    assert.ok(!messages.slice(0,-1).some(m=>m.content.includes('刚用过敲玻璃')))
+    assert.match(messages.at(-1).content,/不必重复「[^」]*敲玻璃/)
+    assert.match(messages.at(-1).content,/严禁在正文里写“没有敲玻璃/)
+    assert.ok(!messages.slice(0,-1).some(m=>m.content.includes('不必重复「敲玻璃')))
   }
   const text=plan=>compileWriterPreset(plan).messages.map(m=>m.content).join('\n')
-  assert.doesNotMatch(text(assemble('continue','再敲一下玻璃')),/刚用过敲玻璃/)
+  assert.doesNotMatch(text(assemble('continue','再敲一下玻璃')),/不必重复「[^」]*敲玻璃/)
   run.turn.target='living'
-  assert.doesNotMatch(text(assemble('opening','听一听')),/刚用过敲玻璃/)
+  assert.doesNotMatch(text(assemble('opening','听一听')),/不必重复「[^」]*敲玻璃/)
 })
 
 test('the full directory survives six-node scene framing and uses the same qualitative grades on both sides',()=>{
