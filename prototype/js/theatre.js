@@ -1,6 +1,6 @@
 import {twoBeat} from './runtime/game/endings.js';
 import {showExposure,glimmer} from './ending-exhibit.js';
-import {choiceKnot, currentKnot} from './runtime/game/waning.js';
+import {choiceKnot, choiceKnotStage, currentKnot} from './runtime/game/waning.js';
 import { choiceHint, bindForecastIntent, tendencyPreview } from './forecast-display.js';
 import { yearStamp, seasonStamp } from './season-brief.js';
 import { renderLedger, flyLedger, skipLedgerFlight } from './settle-ledger.js';
@@ -705,8 +705,22 @@ export function installTheatre(L, game, {
     return { nodeId: id, name: raw === '我是谁' ? '自我' : raw, ...(knot.special && { special: true }) };
   }
 
-  function knotExplain(kind, meta) {
+  function knotExplain(kind, stage, meta) {
     const name = meta?.name;
+    if (stage === 'probe') {
+      if (kind === 'keep') {
+        return {
+          dir: name ? `试探 · 试着留住「${name}」` : '试探 · 试着留住这个念头',
+          tag: '尚未定案',
+          effect: '先顺着挽留的方向和她聊聊，本轮不会立刻立锚或锁定心结',
+        };
+      }
+      return {
+        dir: name ? `试探 · 试着放下「${name}」` : '试探 · 试着放下这个念头',
+        tag: '尚未定案',
+        effect: '先顺着释怀的方向听听她的顾虑，本轮不会立刻放生或锁死',
+      };
+    }
     if (kind === 'keep') {
       if (meta?.special) {
         return {
@@ -728,13 +742,15 @@ export function installTheatre(L, game, {
     };
   }
 
-  function showKnotTip(kind) {
+  function showKnotTip(kind, stage = 'commit') {
     if (!knotTipEl || (kind !== 'keep' && kind !== 'release') || phase !== 'choice' || picked >= 0 || replay) {
       hideKnotTip();
       return;
     }
-    const info = knotExplain(kind, activeKnotMeta(game.get()));
+    const resolvedStage = stage === 'probe' ? 'probe' : 'commit';
+    const info = knotExplain(kind, resolvedStage, activeKnotMeta(game.get()));
     knotTipEl.dataset.knot = kind;
+    knotTipEl.dataset.knotStage = resolvedStage;
     L.$('.knot-tip__glyph', knotTipEl).innerHTML = KNOT_EMBLEMS[kind];
     L.$('.knot-tip__dir', knotTipEl).textContent = info.dir;
     L.$('.knot-tip__tag', knotTipEl).textContent = info.tag;
@@ -761,25 +777,31 @@ export function installTheatre(L, game, {
     choicesEl.scrollTop = 0;
     hideKnotTip();
     let hasKnot = false;
+    let activeStage = '';
     drops.forEach((drop, i) => {
       const k = visibleChoices[i];
       const c = list[k];
       drop.hidden = !c;
       if (!c) {
         delete drop.dataset.knot;
+        delete drop.dataset.knotStage;
         drop.removeAttribute('aria-describedby');
         return;
       }
       if (i < 9) drop.setAttribute('aria-keyshortcuts', String(i + 1));
       const knot = choiceKnot(c);
+      const knotStage = knot ? choiceKnotStage(c) : null;
       const emblem = L.$('.choice__emblem', drop);
       if (knot) {
         hasKnot = true;
+        activeStage = knotStage || 'commit';
         drop.dataset.knot = knot;
+        drop.dataset.knotStage = activeStage;
         if (emblem) emblem.innerHTML = KNOT_EMBLEMS[knot];
         drop.setAttribute('aria-describedby', 'knotTip');
       } else {
         delete drop.dataset.knot;
+        delete drop.dataset.knotStage;
         if (emblem) emblem.replaceChildren();
         drop.removeAttribute('aria-describedby');
       }
@@ -797,6 +819,8 @@ export function installTheatre(L, game, {
       }
     });
     choicesEl.classList.toggle('has-knot', hasKnot);
+    if (activeStage) choicesEl.dataset.knotStage = activeStage;
+    else delete choicesEl.dataset.knotStage;
     choicesEl.classList.remove('is-nudge');
     choicesEl.classList.add('is-open');
     syncSceneInput();
@@ -822,6 +846,7 @@ export function installTheatre(L, game, {
 
   function closeChoices() {
     choicesEl.classList.remove('is-open', 'is-nudge', 'has-knot');
+    delete choicesEl.dataset.knotStage;
     hideKnotTip();
     if (freeForm) freeForm.hidden = true;
     showSuggestion(false);
@@ -857,7 +882,8 @@ export function installTheatre(L, game, {
   async function pick(k) {
     if (reply || L.Passage.busy() || phase !== 'choice' || picked >= 0 || !beats[fork]?.choices?.[k]) return;
     const run = game.get();
-    if (run.turn?.anchor && choiceKnot(beats[fork].choices[k])==='release') {
+    const chosenChoice = beats[fork].choices[k];
+    if (run.turn?.anchor && choiceKnot(chosenChoice)==='release' && choiceKnotStage(chosenChoice)!=='probe') {
       const epoch=hosted?.sessionEpoch;
       const meta=activeKnotMeta(run);
       const title=meta?.name ? `放下「${meta.name}」，让它随潮水离开` : '让这个念头随潮水离开';
@@ -1440,7 +1466,7 @@ export function installTheatre(L, game, {
     choicesEl.addEventListener('pointerover', e => {
       if (e.pointerType === 'touch') return;
       const btn = e.target.closest('.choice');
-      if (btn?.dataset.knot) showKnotTip(btn.dataset.knot);
+      if (btn?.dataset.knot) showKnotTip(btn.dataset.knot, btn.dataset.knotStage);
       else hideKnotTip();
     });
     choicesEl.addEventListener('pointerout', e => {
@@ -1451,7 +1477,7 @@ export function installTheatre(L, game, {
     });
     choicesEl.addEventListener('focusin', e => {
       const btn = e.target.closest('.choice');
-      if (btn?.dataset.knot) showKnotTip(btn.dataset.knot);
+      if (btn?.dataset.knot) showKnotTip(btn.dataset.knot, btn.dataset.knotStage);
       else hideKnotTip();
     });
     choicesEl.addEventListener('focusout', e => {

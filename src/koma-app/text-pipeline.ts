@@ -1,7 +1,7 @@
 import {twoBeat} from '../game/endings.ts'
 import {currentName} from '../game/concept-graph.ts'
-import {pendingKnot, type KnotAction} from '../game/waning.ts'
-import {knotChoiceRule, knotResolvedCue, ritualFormat, silentEndingRule} from '../llm/prompts.ts'
+import {nextKnotStage, pendingKnot, type KnotAction} from '../game/waning.ts'
+import {knotChoiceRule, knotOpeningRule, knotPushbackCue, knotResolvedCue, ritualFormat, silentEndingRule} from '../llm/prompts.ts'
 import type { AssemblyItem, LoreCatalog, Json, ReadingBlock, SequenceNode, WriterAssembly, ZoneState } from '@koma/protocol'
 import { cleanModelText, extractXmlBlocks, parseWhisper, parseWriterTurn } from '../llm/codec.ts'
 import { DEFAULT_WRITER_PRESET, WHISPER_ANTI_CLICHE, boldChoiceGuidance, buildTwoStepCot, buildVisualNovelStyle } from '../llm/preset.ts'
@@ -60,6 +60,10 @@ function sceneText(fields:Fields, briefKeys: readonly string[] = ['focus', 'dire
 }
 
 export type Mode = 'whisper' | 'opening' | 'continue' | 'close'
+export type PickedKnot =
+  | { stage: 'probe'; action: KnotAction }
+  | { stage: 'commit'; action: KnotAction }
+  | { stage: 'free' }
 const personaTitles: Record<string, string> = {
   base: '露缇 · 原档基础性格',
   voiceprint: '露缇 · 说话风格指纹', cognition: '理解与表达',
@@ -83,7 +87,7 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
 }
 const interactionFormatFor = (boldHint: string, knotPrompt = '') =>
   '阶段：ongoing。' + beatFormat + groundedChoices + (knotPrompt ? '\n' + knotPrompt : '') +
-  `末尾附 <choices>[{"label":"${knotPrompt ? '6～14字场景意向' : '4～10字简要意图'}","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（2～3 项，紧扣停笔处，彼此是真正不同的行动或态度，不是同一种顺从换个说法；tendency 只标对露缇心绪的力度：gentle 为放缓安抚，guide 为平常推进、顺着手头的事往下走，bold 为带点刺激或活气；气氛合适时可以有一项是${boldHint}；think 为选定该项后露缇思考回应时的情绪底色）。当眼前这件小事告一段落时，在末尾附 <suggest_close>true</suggest_close>。`
+  `末尾附 <choices>[{"label":"${knotPrompt ? '6～14字场景意向' : '4～10字简要意图'}","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（2～3 项，紧扣停笔处，彼此是真正不同的行动或态度，不是同一种顺从换个说法；tendency 只标对露缇心绪的力度：gentle 为放缓安抚，guide 为平常推进、顺着手头的事往下走，bold 为带点刺激或活气；气氛合适时可以有一项是${boldHint}；think 为选定该项后露缇思考回应时的情绪底色）。${knotPrompt ? '本场心结尚未落定，暂不附 <suggest_close>。' : '当眼前这件小事告一段落时，在末尾附 <suggest_close>true</suggest_close>。'}`
 const interactionFormat = interactionFormatFor('带点活气的回应')
 const whisperCue = '另附一个 <lutie_cue expr="calm" body="peek" glow="steady" water="none" glass="false"/>。'
 export const formats = {
@@ -92,7 +96,7 @@ export const formats = {
   continue:interactionFormat,
   close:'阶段：closing。'+beatFormat+'末尾附 <snapshot>留影原句</snapshot><journal>观察手记</journal>。',
 }
-export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown>,history:WriterAssembly['history'],input:string,zone?:ZoneState|null,catalog:LoreCatalog=[],brief?:Fields,profile?:Profile,pickedKnot?:KnotAction):WriterAssembly {
+export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown>,history:WriterAssembly['history'],input:string,zone?:ZoneState|null,catalog:LoreCatalog=[],brief?:Fields,profile?:Profile,pickedKnot?:PickedKnot):WriterAssembly {
   const relative = {kind:'sequence'} as const
   const layer = (id:string, title:string, text:string):SequenceNode => ({id,title,text,role:'system',kind:'text',placement:relative})
   const marker = (id:Extract<SequenceNode,{kind:'marker'}>['marker'], title:string, role:AssemblyItem['role']='user',
@@ -131,11 +135,24 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   }
   const completedTurns = history.filter(h => h.role === 'assistant').length
   const boldHint = boldChoiceGuidance({ tier: activeVoice.tier, cycle: run.cycle, waning: activeVoice.waning })
+  const activeKnot = !ritual && (mode === 'opening' || mode === 'continue') ? pendingKnot(run) : undefined
+  const knotNode = activeKnot ? run.web.nodes[activeKnot.nodeId] : undefined
+  const knotName = knotNode ? currentName(knotNode.name) : ''
+  const knotFrozen = !!knotNode?.frozenSlice
+  const knotResolvedNow = pickedKnot?.stage === 'commit'
+  const knotOutputStage = activeKnot && knotNode && !knotResolvedNow
+    ? (mode === 'opening'
+      ? 'probe'
+      : pickedKnot?.stage === 'probe' || pickedKnot?.stage === 'free'
+        ? 'commit'
+        : nextKnotStage(run) ?? 'probe')
+    : undefined
+  const knotPrompt = knotOutputStage ? knotChoiceRule(knotName, knotFrozen, knotOutputStage) : ''
   const whisperAnchor = '<depth_anchor>本轮指定 whisper。像平时隔窗随口搭一句短话，1 个 <lutie>…</lutie>、十来字到一小句即可，贴合此刻具体细节直白开口，另附一个 <lutie_cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
   const tailText = ritual ? ritualFormat(mode==='opening',silent) : mode === 'opening'
     ? `<depth_anchor>本轮指定 opening。按当下气氛铺开房间画面、起手小状况与露缇和 Yuma 的真实反应，单框保持 1～2 句轻快短句，整轮幕数随戏的呼吸感从容展开、把细节与情绪写饱满；停笔随戏落在自然动作、观察或随口陈述上，避免每轮机械靠露缇抛问号收尾；末尾选项紧扣眼前话题，保留不同态度，气氛合适时可有一项是${boldHint}。</depth_anchor>`
     : mode === 'continue'
-      ? completedTurns >= 3
+      ? !knotPrompt && (completedTurns >= 3 || knotResolvedNow)
         ? `<depth_anchor>本轮指定 continue。顺着本轮互动方向把眼前这段小戏演透，单框保持 1～2 句轻快短句（细节和情绪拆成多幕交错写饱满），整轮幕数与节奏随画面呼吸感灵活伸缩，不必对齐上轮长度；停笔自然落在动作、观察或随口陈述上，避免每轮机械靠露缇抛问号收尾；如果眼前这件事已经告一段落，就在末尾附 <suggest_close>true</suggest_close>，还没聊透就继续自然往下走。末尾选项紧扣当前话题，保留不同回应态度，气氛合适时可有一项是${boldHint}。</depth_anchor>`
         : `<depth_anchor>本轮指定 continue。顺着本轮互动方向把眼前这段小戏演透，单框保持 1～2 句轻快短句（细节和情绪拆成多幕交错写饱满），整轮幕数与节奏随画面呼吸感灵活伸缩，不必对齐上轮长度；停笔自然落在动作、观察或随口陈述上，避免每轮机械靠露缇抛问号收尾；末尾选项紧扣当前话题，保留不同回应态度，气氛合适时可有一项是${boldHint}。</depth_anchor>`
       : mode === 'whisper'
@@ -144,10 +161,14 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   const openingBriefKeys = mode === 'opening' ? ['focus', 'direction', 'tone', 'relatedStars'] : ['focus', 'relatedStars']
   const characterAndScene = sceneText(context, openingBriefKeys)
   const transient:string[]=[]
-  const activeKnot = !ritual && (mode === 'opening' || mode === 'continue') && !pickedKnot ? pendingKnot(run) : undefined
-  const knotNode = activeKnot ? run.web.nodes[activeKnot.nodeId] : undefined
-  const knotPrompt = activeKnot && knotNode ? knotChoiceRule(currentName(knotNode.name), !!knotNode.frozenSlice) : ''
-  if (pickedKnot && (mode === 'continue' || mode === 'close')) transient.push(knotResolvedCue(pickedKnot))
+  if (mode === 'opening' && activeKnot && knotNode) transient.push(knotOpeningRule(knotName, knotFrozen))
+  if (mode === 'continue' && activeKnot && knotNode && pickedKnot?.stage === 'probe') {
+    transient.push(knotPushbackCue(knotName, knotFrozen, pickedKnot.action))
+  } else if (mode === 'continue' && activeKnot && knotNode && pickedKnot?.stage === 'free') {
+    transient.push(knotPushbackCue(knotName, knotFrozen, 'free'))
+  } else if (knotResolvedNow && (mode === 'continue' || mode === 'close')) {
+    transient.push(knotResolvedCue(pickedKnot.action))
+  }
   if (knotPrompt) transient.push(knotPrompt)
   const reminder = (mode === 'opening' || mode === 'continue') && glassReminder(run,input)
   if (reminder) transient.push(reminder)

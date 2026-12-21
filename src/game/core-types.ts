@@ -121,7 +121,7 @@ export type EndingStageSheet = EndingPolicy & Readonly<{
   actions?:readonly string[]; caption?:string;
   fallbackBeats: readonly EndingBeat[];
 }>;
-export type SceneDecision = Readonly<{ afterBeat: number; index: number; label: string; custom?: true; knot?: 'keep' | 'release' }>;
+export type SceneDecision = Readonly<{ afterBeat: number; index: number; label: string; custom?: true; knot?: 'keep' | 'release'; knotStage?: 'probe' | 'commit' }>;
 export type RunChronicleEntry = Readonly<{
   index: number;
   keywords: readonly string[];
@@ -363,7 +363,7 @@ export type RunView = Readonly<{
     ending?:EndingPolicy & {keySnapshots:readonly StageSnapshot[]};
     knot?: Readonly<{ nodeId: Id; name: string; special?: true }>;
     target: SceneTarget; location: SceneLocation; outing: Readonly<Outing> | null;
-    choices: readonly Readonly<{ index: number; label: string; hint: string; knot?: Choice['knot']; tendency?: Choice['tendency']; think?: Choice['think']; impact: Impact }>[];
+    choices: readonly Readonly<{ index: number; label: string; hint: string; knot?: Choice['knot']; knotStage?: Choice['knotStage']; tendency?: Choice['tendency']; think?: Choice['think']; impact: Impact }>[];
   }> | null;
   nodes: readonly StarView[];
   unresolvedLoads: readonly UnresolvedLoad[];

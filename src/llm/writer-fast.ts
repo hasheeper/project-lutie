@@ -1,8 +1,8 @@
 import { guardPrompt } from './perception.ts';
 import { currentName } from '../game/concept-graph.ts';
-import { choiceKnot, pendingKnot, type KnotAction } from '../game/waning.ts';
+import { choiceKnot, choiceKnotStage, nextKnotStage, pendingKnot, type KnotAction, type KnotStage } from '../game/waning.ts';
 import {twoBeat} from '../game/endings.ts';
-import {knotChoiceRule, knotResolvedCue, ritualFormat, silentEndingRule} from './prompts.ts';
+import {knotChoiceRule, knotOpeningRule, knotPushbackCue, knotResolvedCue, ritualFormat, silentEndingRule} from './prompts.ts';
 import type { Config } from '../browser/preferences.ts';
 import type { EndingStageSheet, Frozen, GameV3, RunV3, ChoicePick } from '../game/core-types.ts';
 import type { SliceScript } from '../game/providers.ts';
@@ -121,9 +121,12 @@ async function opening(config:Config, run:RunV3, system:string, context:unknown,
     anchor:string, signal?:AbortSignal, allowGlass = true, profile?:GameV3['profile'], stage?:EndingStageSheet) {
   const activeKnot = !stage ? pendingKnot(run) : undefined;
   const knotNode = activeKnot ? run.web.nodes[activeKnot.nodeId] : undefined;
-  const knotPrompt = activeKnot && knotNode ? knotChoiceRule(currentName(knotNode.name), !!knotNode.frozenSlice) : '';
+  const knotName = knotNode ? currentName(knotNode.name) : '';
+  const knotFrozen = !!knotNode?.frozenSlice;
+  const knotOpen = activeKnot && knotNode ? knotOpeningRule(knotName, knotFrozen) : '';
+  const knotPrompt = activeKnot && knotNode ? knotChoiceRule(knotName, knotFrozen, 'probe') : '';
   const format=twoBeat(stage)?ritualFormat(true,stage?.allowLutieSpeech===false):sceneFormatFor(knotPrompt)+' 开场必须留下选项。';
-  const user=JSON.stringify(context)+'\n\n'+[knotPrompt, anchor].filter(Boolean).join('\n');
+  const user=JSON.stringify(context)+'\n\n'+[knotOpen, knotPrompt, anchor].filter(Boolean).join('\n');
   const initial=await localDraft(config,run,openingQuery(run),'opening',system+'\n\n'+format,[{role:'user',content:user}],'writer',signal,profile);
   const {value,diagnostic}=await runWithFormatRepair(config,initial,t=>parseWriterTurn(t,true,false,allowGlass,stage?.allowLutieSpeech,twoBeat(stage)),format,signal);
   if (value.kind!=='continue') throw new Error('缺少开场选项');
@@ -154,18 +157,34 @@ export function requestSceneTurn(config:Config,run:RunV3,pick:ChoicePick,signal?
   const input = turnInput(run,pick);
   return continuation(config,run,input,direction(config,run),compileRoomSceneContext(run,'',undefined,undefined,undefined,profile),false,signal,profile);
 }
-function turnInput(run:RunV3,pick:ChoicePick): { kind: 'choice' | 'custom'; text: string; knot?: KnotAction } {
-  if (typeof pick !== 'number') return pick;
+function turnInput(run:RunV3,pick:ChoicePick): { kind: 'choice' | 'custom'; text: string; knot?: KnotAction; knotStage?: KnotStage; knotFree?: true } {
+  if (typeof pick !== 'number') {
+    return nextKnotStage(run) === 'probe' ? { ...pick, knotFree: true as const } : pick;
+  }
   const option = run.turn!.script!.beats.at(-1)!.choices![pick];
   const knot = choiceKnot(option);
-  return {kind:'choice' as const, text:writerText(run,option.label), ...(knot && {knot})};
+  const knotStage = knot ? choiceKnotStage(option) : undefined;
+  return {kind:'choice' as const, text:writerText(run,option.label), ...(knot && {knot, ...(knotStage && {knotStage})})};
 }
 async function continuation(config:Config,run:RunV3,input:ReturnType<typeof turnInput>,system:string,context:unknown,isEnding:boolean,signal?:AbortSignal,profile?:GameV3['profile'],explicitClose=false) {
   const turn=run.turn!, script=turn.script!;
   const ritual=twoBeat(turn.finale) || explicitClose;
-  const activeKnot = !ritual && !isEnding && !input.knot ? pendingKnot(run) : undefined;
+  const activeKnot = !ritual && !isEnding ? pendingKnot(run) : undefined;
   const knotNode = activeKnot ? run.web.nodes[activeKnot.nodeId] : undefined;
-  const knotPrompt = activeKnot && knotNode ? knotChoiceRule(currentName(knotNode.name), !!knotNode.frozenSlice) : '';
+  const knotName = knotNode ? currentName(knotNode.name) : '';
+  const knotFrozen = !!knotNode?.frozenSlice;
+  const knotResolvedNow = input.knot && input.knotStage !== 'probe';
+  const knotStageCue = knotResolvedNow
+    ? knotResolvedCue(input.knot!)
+    : activeKnot && knotNode && input.knot && input.knotStage === 'probe'
+      ? knotPushbackCue(knotName, knotFrozen, input.knot)
+      : activeKnot && knotNode && input.knotFree
+        ? knotPushbackCue(knotName, knotFrozen, 'free')
+        : '';
+  const knotOutputStage = activeKnot && knotNode && !knotResolvedNow
+    ? (input.knotStage === 'probe' || input.knotFree ? 'commit' : nextKnotStage(run) ?? 'probe')
+    : undefined;
+  const knotPrompt = knotOutputStage ? knotChoiceRule(knotName, knotFrozen, knotOutputStage) : '';
   const format=ritual?ritualFormat(false,turn.finale?.allowLutieSpeech===false):sceneFormatFor(knotPrompt)+' 自然收尾时以 <snapshot>留影原句</snapshot><journal>观察手记</journal> 替代选项。';
   const messages:Message[]=[{role:'user',content:JSON.stringify(context)}];
   const visible=(s:string)=>writerText(run,s);
@@ -179,7 +198,7 @@ async function continuation(config:Config,run:RunV3,input:ReturnType<typeof turn
   const briefFocus = briefFieldText(context, 'focus');
   const anchor = ritual ? format : buildTurnAnchor({ turnIndex, direction: briefFocus, cycle: run.cycle, voice: run.turn?.voice, isCustomInput: input.kind === 'custom', isEnding });
   messages.push({role:'assistant',content:serializeBeatsXml(script.beats.slice(start),visible)},
-    {role:'user',content:'Yuma 此刻的言行意图：<interactive_input>' + input.text + '</interactive_input>\n\n' + [input.knot && knotResolvedCue(input.knot), knotPrompt, glassReminder(run,input.text), anchor].filter(Boolean).join('\n')});
+    {role:'user',content:'Yuma 此刻的言行意图：<interactive_input>' + input.text + '</interactive_input>\n\n' + [knotStageCue, knotPrompt, glassReminder(run,input.text), anchor].filter(Boolean).join('\n')});
   const initial=await localDraft(config,run,input.text,input.kind==='custom' ? 'free' : 'choice',system+'\n\n'+format,messages,'writer',signal,profile);
   const {value,diagnostic}=await runWithFormatRepair(config,initial,t=>parseWriterTurn(t,false,false,hasObservationGlass(run),turn.finale?.allowLutieSpeech,ritual),format,signal);
   return {value:{...value,afterBeat:script.beats.length-1},diagnostic};

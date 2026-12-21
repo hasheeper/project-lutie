@@ -4,7 +4,7 @@ import { itemTarget } from "./outings.js";
 export const knotLabels = { keep: '挽留，把这个念头留在身边', release: '释怀，让这个念头随潮水离开' };
 export const currentKnot = (run) => run.knots?.find(k => !k.outcome);
 export function decisionKnot(decision) {
-    if (decision.custom)
+    if (decision.custom || decision.knotStage === 'probe')
         return undefined;
     if (decision.knot === 'keep' || decision.knot === 'release')
         return decision.knot;
@@ -14,16 +14,28 @@ export function decisionKnot(decision) {
         return 'release';
     return undefined;
 }
+export function decisionKnotProbe(decision) {
+    if (decision.custom || decision.knotStage !== 'probe')
+        return undefined;
+    return decision.knot === 'keep' || decision.knot === 'release' ? decision.knot : undefined;
+}
 export function choiceKnot(choice) {
     if (!choice)
         return undefined;
     if (choice.knot === 'keep' || choice.knot === 'release')
         return choice.knot;
-    if (choice.id === 'knot-keep' || choice.label === knotLabels.keep)
+    if (choice.id === 'knot-keep' || choice.id === 'knot-probe-keep' || choice.label === knotLabels.keep)
         return 'keep';
-    if (choice.id === 'knot-release' || choice.label === knotLabels.release)
+    if (choice.id === 'knot-release' || choice.id === 'knot-probe-release' || choice.label === knotLabels.release)
         return 'release';
     return undefined;
+}
+export function choiceKnotStage(choice) {
+    if (!choiceKnot(choice))
+        return undefined;
+    if (choice?.knotStage === 'probe' || choice?.id?.startsWith('knot-probe-'))
+        return 'probe';
+    return 'commit';
 }
 export function pendingKnot(run, decisions = run.turn?.decisions) {
     const id = run.turn?.anchor?.nodeId;
@@ -33,6 +45,11 @@ export function pendingKnot(run, decisions = run.turn?.decisions) {
     if (decisions?.some(d => decisionKnot(d) !== undefined))
         return undefined;
     return knot;
+}
+export function nextKnotStage(run, decisions = run.turn?.decisions) {
+    if (!pendingKnot(run, decisions))
+        return undefined;
+    return decisions?.some(d => d.custom || decisionKnotProbe(d) !== undefined) ? 'commit' : 'probe';
 }
 export const isMature = (web, id) => web.nodes[id]?.role === 'fruit' && Object.hasOwn(web.fruitMaturedAt, id);
 export function knotCandidates(run) {

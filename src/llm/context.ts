@@ -71,7 +71,7 @@ export function sceneSetting(run: RunV3) {
     ...(target && target !== place && target !== 'pool' && !turn.finale && Object.hasOwn(rooms,target) && {原本想去:rooms[target as RoomId]}),
     ...(turn?.anchor && {牵挂: run.web.nodes[turn.anchor.nodeId]?.frozenSlice
       ? '只剩触感与停顿，词已模糊，不能说出原名。' : starLabel(run,turn.anchor.nodeId),
-      ...(currentKnot(run)?.nodeId===turn.anchor.nodeId && {直面:'明明还想留住，身体却越来越装不下。保留玩家最终取舍。'})}),
+      ...(currentKnot(run)?.nodeId===turn.anchor.nodeId && {直面:'这是此刻绕不开的心结：旧记忆在心里还占着分量，但退潮后的身体已明显吃力。开场只演旧记忆残影撞上身体吃力的具体卡壳现场，禁抛留放问卷，经真实周旋后再由玩家最终取舍。'})}),
     ...(bud && {顿悟:{念头:bud.fruitId ? fruitName(bud.fruitId) : bud.concept.name,主题:bud.fruitId ? fruitTheme(bud.fruitId) : bud.theme,亲星:bud.parentIds.flatMap(id => activeStar(run.web.nodes[id]) ? [starLabel(run,id)] : [])}}),
   };
 }

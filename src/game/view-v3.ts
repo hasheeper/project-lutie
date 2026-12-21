@@ -1,4 +1,4 @@
-import { anchorFor, choiceKnot, currentKnot, oldItem, riskRank } from './waning.ts';
+import { anchorFor, choiceKnot, choiceKnotStage, currentKnot, oldItem, riskRank } from './waning.ts';
 import { endingRecordId, summarizeEndingRecord } from './chronicle.ts';
 import { computeCognitiveTier } from './cognitive-tier.ts';
 import type { WaningView, DecayReport } from './core-types.ts';
@@ -70,8 +70,9 @@ function readScene(state: GameV3): RunView['scene'] {
         ? applyVitalDelta({ ...chosen, press: chosen.basePress,knotFloat:undefined }, { press: remainingFloating(turn.loadPlan, press) })
         : applyVitalDelta(chosen, legacyClimateDelta(run, turn.target));
       const knot = choiceKnot(choice);
+      const knotStage = knot ? choiceKnotStage(choice) : undefined;
       return {
-        index, label: choice.label, ...(knot ? {knot} : {}), ...(choice.tendency ? {tendency:choice.tendency} : {}), ...(choice.think ? {think:choice.think} : {}), hint: choice.hint.split('·').map(part => part.trim())
+        index, label: choice.label, ...(knot ? {knot, ...(knotStage && {knotStage})} : {}), ...(choice.tendency ? {tendency:choice.tendency} : {}), ...(choice.think ? {think:choice.think} : {}), hint: choice.hint.split('·').map(part => part.trim())
           .filter(part => !/(凝润|压力|灵感)\s*[+−-]?\d/u.test(part)).join(' · '),
         impact: readImpact(run.vitals, chosen, settled),
       };

@@ -1,4 +1,4 @@
-import { choiceKnot, nextKnot, plannedRescue, resolveWaning } from "./waning.js";
+import { choiceKnot, choiceKnotStage, nextKnot, plannedRescue, resolveWaning } from "./waning.js";
 import { withKnotChoices } from "./scenes-v3.js";
 import { assessSceneItem, placeSceneItem } from "./scene-items.js";
 import { addConcern, afterDepletion, basePressure, concern, floating, reliefFactor, interactionSurge, loadPlan, rebase, remainingFloating, incidentLoad, recognizedNowForLoad } from "./cognitive-load.js";
@@ -316,7 +316,8 @@ function applySceneResponse(state, pick, response, explicitExit = false) {
         return state;
     const label = custom ? pick.text : options[index].label;
     const knot = custom ? undefined : choiceKnot(options[index]);
-    const decisions = [...turn.decisions ?? [], { afterBeat, index, label, ...(custom && !explicitExit ? { custom: true } : {}), ...(knot ? { knot } : {}) }];
+    const knotStage = knot ? choiceKnotStage(options[index]) : undefined;
+    const decisions = [...turn.decisions ?? [], { afterBeat, index, label, ...(custom && !explicitExit ? { custom: true } : {}), ...(knot ? { knot, ...(knotStage && { knotStage }) } : {}) }];
     const beat = script.beats.length;
     if (response.kind === 'continue') {
         if (!validScript({ id: script.id, where: script.where, beats: response.beats }))
@@ -428,9 +429,10 @@ export function applyChoice(state, pick, resolution) {
     if (!turn.loadPlan && extra)
         next = changeVitals(next, { press: extra });
     const knot = custom ? undefined : choiceKnot(choice);
+    const knotStage = knot ? choiceKnotStage(choice) : undefined;
     return updateRun(next, { turn: { ...turn, script, choice: index, beat: script.beats.length,
             ...(turn.loadPlan && { choicePressure: press ?? 0, choiceAdjustment: extra, interactionSurge: surge }),
-            decisions: [{ afterBeat: script.beats.length - 1, index, label: choice.label, ...(custom ? { custom: true } : {}), ...(knot ? { knot } : {}) }],
+            decisions: [{ afterBeat: script.beats.length - 1, index, label: choice.label, ...(custom ? { custom: true } : {}), ...(knot ? { knot, ...(knotStage && { knotStage }) } : {}) }],
             ...(run.tides && resolution && validSatelliteProposal(resolution.satellite) && { choiceSatellite: resolution.satellite }),
             ...(resolution ? { growthQuota: quota } : {}), ...(resonance ? { resonance } : {}) } });
 }

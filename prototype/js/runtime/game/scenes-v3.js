@@ -1,4 +1,4 @@
-import { choiceKnot, currentKnot, decisionKnot } from "./waning.js";
+import { choiceKnot, currentKnot, decisionKnot, nextKnotStage } from "./waning.js";
 import { liveAnchors } from "./profile-v3.js";
 import { currentName, liveEdges, liveStar, liveStars, starMetrics } from "./concept-graph.js";
 import { RETURN_EVENT } from "./event-director.js";
@@ -272,9 +272,19 @@ function knotOptions(id) {
     const keep = '她把散开的微光收了回来，在我的指腹下停了很久。';
     const release = '我松开手。那点光顺着水纹慢慢散开，她也舒展开了。';
     return [
-        { id: 'knot-keep', knot: 'keep', label: '试着把这份牵挂留下来', hint: '握住眼前，守住这一段记忆', nodeId: id,
+        { id: 'knot-keep', knot: 'keep', knotStage: 'commit', label: '只留住最要紧的那一小块，一起守着', hint: '把执念收轻，定下这枚小锚点', nodeId: id,
             effects: [], snapshotQuote: keep, then: [{ speaker: 'inner', text: keep }] },
-        { id: 'knot-release', knot: 'release', label: '轻轻松开手，不再勉强记着', hint: '让它随水散开，轻快一些', nodeId: id,
+        { id: 'knot-release', knot: 'release', knotStage: 'commit', label: '把那些旧事交给我记着，你先松开手', hint: '接住她的担心，陪她真正放下', nodeId: id,
+            effects: [], snapshotQuote: release, then: [{ speaker: 'inner', text: release }] },
+    ];
+}
+function knotProbeOptions(id) {
+    const keep = '我顺着她刚才停住的地方，试着陪她再把那一小段接起来。';
+    const release = '我让她先把紧绷的手松一松，别再硬把整件事往心里塞。';
+    return [
+        { id: 'knot-probe-keep', knot: 'keep', knotStage: 'probe', label: '顺着她卡住的地方，试着陪她留住', hint: '先往留住的方向聊聊，听她怎么说', nodeId: id,
+            effects: [], snapshotQuote: keep, then: [{ speaker: 'inner', text: keep }] },
+        { id: 'knot-probe-release', knot: 'release', knotStage: 'probe', label: '劝她先停下手，不必再硬攥着', hint: '先往放下的方向试探，听听她的顾虑', nodeId: id,
             effects: [], snapshotQuote: release, then: [{ speaker: 'inner', text: release }] },
     ];
 }
@@ -284,9 +294,9 @@ export function withKnotChoices(run, script, decisions = run.turn?.decisions) {
     if (!last?.choices)
         return script;
     if (!id || currentKnot(run)?.nodeId !== id) {
-        if (!last.choices.some(c => c.knot))
+        if (!last.choices.some(c => c.knot || c.knotStage))
             return script;
-        const cleaned = last.choices.map(({ knot: _knot, ...rest }) => rest);
+        const cleaned = last.choices.map(({ knot: _knot, knotStage: _stage, ...rest }) => rest);
         return { ...script, beats: [...script.beats.slice(0, -1), { ...last, choices: cleaned }] };
     }
     const decided = decisions?.some(d => decisionKnot(d) !== undefined);
@@ -296,11 +306,16 @@ export function withKnotChoices(run, script, decisions = run.turn?.decisions) {
         const choices = rest.length ? rest : [{ label: '陪她坐一会儿', hint: '' }];
         return { ...script, beats: [...script.beats.slice(0, -1), { ...last, choices }] };
     }
-    const [fallbackKeep, fallbackRelease] = knotOptions(id);
+    const stage = nextKnotStage(run, decisions) ?? 'probe';
+    const [fallbackKeep, fallbackRelease] = stage === 'probe' ? knotProbeOptions(id) : knotOptions(id);
     const writerKeep = raw.find(c => choiceKnot(c) === 'keep');
     const writerRelease = raw.find(c => choiceKnot(c) === 'release');
-    const keep = writerKeep ? { ...writerKeep, id: 'knot-keep', knot: 'keep', nodeId: id } : fallbackKeep;
-    const release = writerRelease ? { ...writerRelease, id: 'knot-release', knot: 'release', nodeId: id } : fallbackRelease;
+    const keep = writerKeep
+        ? { ...writerKeep, id: stage === 'probe' ? 'knot-probe-keep' : 'knot-keep', knot: 'keep', knotStage: stage, nodeId: id }
+        : fallbackKeep;
+    const release = writerRelease
+        ? { ...writerRelease, id: stage === 'probe' ? 'knot-probe-release' : 'knot-release', knot: 'release', knotStage: stage, nodeId: id }
+        : fallbackRelease;
     const choices = [keep, release, ...rest.slice(0, 1)];
     return { ...script, beats: [...script.beats.slice(0, -1), { ...last, choices }] };
 }

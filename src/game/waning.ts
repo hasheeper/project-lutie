@@ -5,21 +5,31 @@ import type { Action, DecayReport, Id, Knot, RunV3, SceneDecision, SceneSettleme
 import type { Rescue } from './decay-v3.ts';
 
 export type KnotAction = 'keep' | 'release';
+export type KnotStage = 'probe' | 'commit';
 export const knotLabels = { keep:'挽留，把这个念头留在身边', release:'释怀，让这个念头随潮水离开' };
 export const currentKnot = (run: RunV3) => run.knots?.find(k=>!k.outcome);
-export function decisionKnot(decision: Pick<SceneDecision, 'custom' | 'label' | 'knot'>): KnotAction | undefined {
-  if (decision.custom) return undefined;
+export function decisionKnot(decision: Pick<SceneDecision, 'custom' | 'label' | 'knot' | 'knotStage'>): KnotAction | undefined {
+  if (decision.custom || decision.knotStage === 'probe') return undefined;
   if (decision.knot === 'keep' || decision.knot === 'release') return decision.knot;
   if (decision.label === knotLabels.keep) return 'keep';
   if (decision.label === knotLabels.release) return 'release';
   return undefined;
 }
+export function decisionKnotProbe(decision: Pick<SceneDecision, 'custom' | 'knot' | 'knotStage'>): KnotAction | undefined {
+  if (decision.custom || decision.knotStage !== 'probe') return undefined;
+  return decision.knot === 'keep' || decision.knot === 'release' ? decision.knot : undefined;
+}
 export function choiceKnot(choice?: { id?: string; label?: string; knot?: KnotAction } | null): KnotAction | undefined {
   if (!choice) return undefined;
   if (choice.knot === 'keep' || choice.knot === 'release') return choice.knot;
-  if (choice.id === 'knot-keep' || choice.label === knotLabels.keep) return 'keep';
-  if (choice.id === 'knot-release' || choice.label === knotLabels.release) return 'release';
+  if (choice.id === 'knot-keep' || choice.id === 'knot-probe-keep' || choice.label === knotLabels.keep) return 'keep';
+  if (choice.id === 'knot-release' || choice.id === 'knot-probe-release' || choice.label === knotLabels.release) return 'release';
   return undefined;
+}
+export function choiceKnotStage(choice?: { id?: string; label?: string; knot?: KnotAction; knotStage?: KnotStage } | null): KnotStage | undefined {
+  if (!choiceKnot(choice)) return undefined;
+  if (choice?.knotStage === 'probe' || choice?.id?.startsWith('knot-probe-')) return 'probe';
+  return 'commit';
 }
 export function pendingKnot(run: RunV3, decisions = run.turn?.decisions): Knot | undefined {
   const id = run.turn?.anchor?.nodeId;
@@ -27,6 +37,10 @@ export function pendingKnot(run: RunV3, decisions = run.turn?.decisions): Knot |
   if (!id || knot?.nodeId !== id) return undefined;
   if (decisions?.some(d => decisionKnot(d) !== undefined)) return undefined;
   return knot;
+}
+export function nextKnotStage(run: RunV3, decisions = run.turn?.decisions): KnotStage | undefined {
+  if (!pendingKnot(run, decisions)) return undefined;
+  return decisions?.some(d => d.custom || decisionKnotProbe(d) !== undefined) ? 'commit' : 'probe';
 }
 export const isMature = (web: WebV3, id: Id) =>
   web.nodes[id]?.role === 'fruit' && Object.hasOwn(web.fruitMaturedAt,id);

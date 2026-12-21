@@ -1123,12 +1123,32 @@
   filter: drop-shadow(0 0 9px rgba(212, 232, 248, .82));
 }
 
-/* Subordinate non-knot option slightly when paired with fateful knot choices */
-.stage[data-mode="observe"] .choices.is-open.has-knot .choice:not([data-knot]) {
+/* Exploratory Turn-0 probe buttons stay softer than final commit buttons */
+.choice[data-knot][data-knot-stage="probe"]::before { display: none; }
+.choice[data-knot][data-knot-stage="probe"] .choice__emblem { opacity: .62; }
+.choice[data-knot="keep"][data-knot-stage="probe"] .reply-film .glass__body {
+  background:
+    radial-gradient(ellipse 58% 40% at 50% 94%, rgba(236, 206, 152, .16), transparent 72%),
+    linear-gradient(176deg, rgba(42, 68, 78, .38), rgba(8, 32, 48, .58) 68%);
+}
+.choice[data-knot="keep"][data-knot-stage="probe"] .reply-film .glass__light {
+  filter: sepia(.28) saturate(1.16) hue-rotate(-10deg) brightness(1.04);
+}
+.choice[data-knot="release"][data-knot-stage="probe"] .reply-film .glass__body {
+  background:
+    radial-gradient(ellipse 58% 40% at 50% 94%, rgba(192, 218, 238, .15), transparent 72%),
+    linear-gradient(176deg, rgba(36, 62, 80, .36), rgba(8, 28, 44, .56) 68%);
+}
+.choice[data-knot="release"][data-knot-stage="probe"] .reply-film .glass__light {
+  filter: saturate(.58) brightness(1.06);
+}
+
+/* Subordinate non-knot option slightly when paired with final commit knot choices */
+.stage[data-mode="observe"] .choices.is-open.has-knot[data-knot-stage="commit"] .choice:not([data-knot]) {
   opacity: .84;
   margin-top: 4px;
 }
-.stage[data-mode="observe"] .choices.is-open.has-knot .choice:not([data-knot]):is(:hover, :focus-visible) {
+.stage[data-mode="observe"] .choices.is-open.has-knot[data-knot-stage="commit"] .choice:not([data-knot]):is(:hover, :focus-visible) {
   opacity: 1;
 }
 
@@ -1190,6 +1210,10 @@
 .knot-tip[data-knot="release"]::before {
   background: linear-gradient(180deg, rgba(214, 234, 248, .88), rgba(164, 198, 224, .48));
 }
+.knot-tip[data-knot-stage="probe"] {
+  border-color: rgba(206, 226, 238, .28);
+  box-shadow: 0 10px 26px rgba(2, 8, 14, .48), inset 0 1px 0 rgba(255, 255, 255, .10);
+}
 .knot-tip__head {
   display: flex;
   align-items: center;
@@ -1232,6 +1256,11 @@
   border-color: rgba(196, 220, 240, .32);
   background: rgba(196, 220, 240, .10);
   color: #d6e7f4;
+}
+.knot-tip[data-knot-stage="probe"] .knot-tip__tag {
+  color: rgba(218, 232, 240, .86);
+  background: rgba(188, 212, 226, .12);
+  border-color: rgba(200, 222, 236, .26);
 }
 .knot-tip__effect {
   margin: 5px 0 0 21px;

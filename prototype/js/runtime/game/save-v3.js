@@ -217,6 +217,7 @@ export function validScript(script) {
     const validChoice = (c) => record(c) &&
         typeof c.label === 'string' && !!c.label.trim() && typeof c.hint === 'string' && (c.nodeId === undefined || safeId(c.nodeId)) &&
         (c.intent === undefined || c.intent === 'close') && (c.knot === undefined || c.knot === 'keep' || c.knot === 'release') &&
+        (c.knotStage === undefined || c.knotStage === 'probe' || c.knotStage === 'commit') &&
         (c.tendency === undefined || ['gentle', 'guide', 'bold'].includes(String(c.tendency))) &&
         (c.think === undefined || ['calm', 'excited', 'sad'].includes(String(c.think))) &&
         (c.then === undefined || (Array.isArray(c.then) && c.then.every(b => validBeat(b) && b.choices === undefined))) &&
@@ -234,7 +235,8 @@ export const validPool = (pool, known) => Array.isArray(pool) && pool.every(e =>
 function validDecisions(value, count) {
     return value === undefined || (Array.isArray(value) && value.every((d, i) => record(d) && integer(d.afterBeat) && d.afterBeat < count && (i === 0 || d.afterBeat > value[i - 1].afterBeat) &&
         integer(d.index) && typeof d.label === 'string' && !!d.label.trim() && (d.custom === undefined || d.custom === true) &&
-        (d.knot === undefined || d.knot === 'keep' || d.knot === 'release')));
+        (d.knot === undefined || d.knot === 'keep' || d.knot === 'release') &&
+        (d.knotStage === undefined || d.knotStage === 'probe' || d.knotStage === 'commit')));
 }
 const growthLists = { reinforce: validName, satellites: validSatelliteProposal, links: validLinkProposal };
 function validGrowthLists(value) {

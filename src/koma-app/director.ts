@@ -38,7 +38,8 @@ import { isRoom, ROOM_NAMES } from '../game/state.ts'
 import { DESTINATIONS } from '../game/outings.ts'
 import { endingSheet } from '../game/endings.ts'
 import { archiveDirection, endingDirection, openingDirection } from '../llm/prompts.ts'
-import { choiceKnot, type KnotAction } from '../game/waning.ts'
+import { currentName } from '../game/concept-graph.ts'
+import { choiceKnot, choiceKnotStage, nextKnotStage, pendingKnot } from '../game/waning.ts'
 import { hasObservationGlass } from '../game/scenes-v3.ts'
 import { sceneChoiceIndices } from '../game/providers.ts'
 import { sceneAction, closeSceneLabel, room, decision, endingNote, runChronicleSchema, invalid, pickSchema, inputSchema, greetReasonSchema, checkedGreeting, reviewTarget, type WorkState } from './game-actions.ts'
@@ -53,6 +54,7 @@ import {
   reviewAssembly,
   displayReading,
   type Mode,
+  type PickedKnot,
 } from './text-pipeline.ts'
 
 import {openingQuery, recallFor, searchHistory} from '../llm/recall.ts'
@@ -106,7 +108,7 @@ function sceneTask(s:WorkState, goal:string) {
   return policy
 }
 function response({ game }: WorkState, event: TaskEvent): {
-  text: string; mode: 'continue' | 'close'; freeText?: boolean; fullSerial?: boolean; knot?: KnotAction
+  text: string; mode: 'continue' | 'close'; freeText?: boolean; fullSerial?: boolean; pickedKnot?: PickedKnot
 } {
   const t = room(game, 'theatre')
   const options = t.script?.beats.at(-1)?.choices
@@ -116,16 +118,21 @@ function response({ game }: WorkState, event: TaskEvent): {
   if (twoBeat(t.finale) && typeof pick!=='number') return invalid()
   if (typeof pick !== 'number') return pick.kind === 'close'
     ? { text:closeSceneLabel, mode:'close' as const, ...(serial && { fullSerial:true }) }
-    : { text:pick.text, mode:'continue' as const, freeText:true, ...(serial && { fullSerial:true }) }
+    : {
+      text:pick.text, mode:'continue' as const, freeText:true,
+      ...(nextKnotStage(game.run) === 'probe' && { pickedKnot: { stage: 'free' as const } }),
+      ...(serial && { fullSerial:true }),
+    }
   const choice = options[pick]
   if (!choice) return invalid()
   // Old receipts may reference the former explicit exit at its saved index.
   if (choice.intent !== 'close' && !sceneChoiceIndices(options,twoBeat(t.finale)).includes(pick)) return invalid()
   const knot = choiceKnot(choice)
+  const stage = knot ? choiceKnotStage(choice) : undefined
   return {
     text: choice.label,
     mode: twoBeat(t.finale) || choice.intent === 'close' ? ('close' as const) : ('continue' as const),
-    ...(knot && { knot }),
+    ...(knot && stage && { pickedKnot: { stage, action: knot } }),
     ...(serial && { fullSerial:true }),
   }
 }
@@ -374,7 +381,12 @@ export const director: AgentExtension<WorkState> = {
         const roomPromptLead = s.game.run.cycle >= 7
           ? '开场前先扫近两三场已用过的物件与动作避免复读；若有本场固定事件卡，按其现场事实结合本局经历落地；若是自由场，先翻「本季.戏剧种子」、近期经历与未了事项（需要把旧线索推入 Writer 前景或查旧细节时，可先调 curate_scene_context 或 read_episode）。调用 run_writer 时先填 writersRoom 排掉重复过场并理清双方动机，再把纯现场事实写进 direction（不替写手写情绪和生理反应，不把退潮写成轻浮玩水游戏）。'
           : '开场前先扫近两三场已用过的物件与动作避免复读，核对本场事件、在场或递出信物与可点亮的世界书词条；自由场优先从「本季.戏剧种子」、未了事项与近期具体经历里挑 1 个本局具体线索（需要查旧细节或推入 Writer 前景时，可先调 read_episode 或 curate_scene_context）。调用 run_writer 时先填 writersRoom 排掉平庸过场并理清双方动机，再把带生活感与水凝体细节的纯现场事实写进 direction。'
-        return sceneTask(s,'玩家选定本场互动，Yuma 和露缇此刻在'+sceneSetting(s.game.run).地点+'。'+arcHint+stageCue+'。'+roomPromptLead)
+        const activeKnot = pendingKnot(s.game.run)
+        const knotNode = activeKnot ? s.game.run.web.nodes[activeKnot.nodeId] : undefined
+        const knotOpeningLead = activeKnot && knotNode
+          ? `【心结直面场】本场围绕${knotNode.frozenSlice ? '那份已模糊的牵挂（已结霜失词，简报勿说原名）' : `「${currentName(knotNode.name)}」`}的心结展开：先核查与它相连的本局真实旧物、旧承诺或留影（需要时调用 curate_scene_context 把 1～2 条本局真实线索推入写手前景，供后续周旋使用）；开场简报只立“旧记忆残影撞上当下身体吃力”的具体卡壳现场，严禁在简报里安排露缇直接问“还要不要留着/攥着”。`
+          : ''
+        return sceneTask(s,'玩家选定本场互动，Yuma 和露缇此刻在'+sceneSetting(s.game.run).地点+'。'+arcHint+stageCue+'。'+knotOpeningLead+roomPromptLead)
       }
       case 'respondScene': {
         const { mode, freeText, fullSerial } = response(s, event)
@@ -385,7 +397,10 @@ export const director: AgentExtension<WorkState> = {
           tools: ['run_writer'],
         }
         const lead = freeText ? '玩家亲自输入了本轮回应。结合语境辨别告别、否定和转述，若玩家想离场，只用 gmSuggestClose 建议合书，由玩家确认。' : '当前处于全量串行调度，玩家选定了本轮行动。'
-        return sceneTask(s, lead + '先审视本场已演出的对白：流动顺畅时传 brief: null 直接交演；若发现话题打转、需补开世界书、信物命名悬而未决或访客该自然退场，先用对应工具介入，再调用 run_writer（presetId、mode、decision 均为 continue）；抵达自然落点时附 gmSuggestClose: true。')
+        const knotMidLead = nextKnotStage(s.game.run) === 'probe'
+          ? '本场正直面心结且尚未完成周旋：玩家刚亮出初步方向时，勿急着在首轮收束或附 gmSuggestClose，必要时可先用 curate_scene_context 推入 1 条本局关联旧细节供露缇反问周旋。'
+          : ''
+        return sceneTask(s, lead + knotMidLead + '先审视本场已演出的对白：流动顺畅时传 brief: null 直接交演；若发现话题打转、需补开世界书、信物命名悬而未决或访客该自然退场，先用对应工具介入，再调用 run_writer（presetId、mode、decision 均为 continue）；抵达自然落点时附 gmSuggestClose: true。')
       }
       case 'whisper':
         inputSchema.parse(event.payload)
@@ -543,7 +558,7 @@ export const director: AgentExtension<WorkState> = {
       }
     }
     let text: string
-    let pickedKnot: KnotAction | undefined
+    let pickedKnot: PickedKnot | undefined
     const lane = director.dispatch(s,event).lane
     const sheet=endingSheet(s.game)
     const stage=sheet && (event.action==='openEnding' ? directedStage(sheet,sceneBrief) : sheet)
@@ -559,7 +574,7 @@ export const director: AgentExtension<WorkState> = {
         ? '玩家已要求收束，导演需要委派 close 落幕'
         : '玩家仍在互动，导演只能委派 continue 并给出休止建议')
       text = choice.freeText ? choice.text : sceneDialogueText(run,choice.text)
-      pickedKnot = choice.knot
+      pickedKnot = choice.pickedKnot
     } else return invalid()
     const turn = pending && stage ? endingTurn(run,stage,pending.choice,pending.createdAt) : run.turn
     const projected = mode==='opening' && sceneBrief && turn ? { ...run, turn: { ...turn, sceneBrief } } : run

@@ -134,6 +134,7 @@ export type ThinkMode = (typeof THINK_MODES)[number];
 export interface Choice {
   intent?: 'close';
   knot?: 'keep' | 'release';
+  knotStage?: 'probe' | 'commit';
   id?: string;
   tendency?: 'gentle' | 'guide' | 'bold';
   think?: ThinkMode;

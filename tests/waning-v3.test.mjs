@@ -335,14 +335,14 @@ test('S42 last-chance thaw and guard round-trip into summary with zero remaining
   assert.equal(E.previewNextDecay(summary),null)
 })
 
-test('Writer paraphrased knot choices preserve intent, survive save/restore, resolve rescue, and clear after decision',()=>{
+test('Writer paraphrased knot choices enforce probe -> pushback -> commit arc, allow mind-change, and stay save-compatible',()=>{
   const s33=restore(E.advanceSlice(chart(['home']),{waningKnot:'home'}))
   const entered=E.commitAction(s33,{...pool,anchorNodeId:'home'})
   const raw=`<beat speaker="inner"><text>水光轻轻晃了一下。</text><lutie_cue expr="calm"/></beat>
 <choices>[
-  {"label":"握住她贴在窗边的指尖，记住此刻","hint":"留住眼前这一点牵挂","tendency":"gentle","think":"calm","knot":"keep"},
-  {"label":"向这份执念轻声道别，不再勉强","hint":"松开手，让心里轻一些","tendency":"gentle","think":"sad","knot":"release"},
-  {"label":"先陪她静静看一会儿水波","hint":"暂不急着决定","tendency":"guide","think":"calm"}
+  {"label":"顺着她停住的手势，试着把那截线接上","hint":"先往留住的方向聊聊","tendency":"gentle","think":"calm","knot":"keep"},
+  {"label":"叫她先松开手，不必再硬把整件事塞进心里","hint":"先往放下的方向试探","tendency":"gentle","think":"sad","knot":"release"},
+  {"label":"先陪她静静看一会儿水波","hint":"暂不急着表态","tendency":"guide","think":"calm"}
 ]</choices>`
   const parsed=parseWriterTurn(raw,true,true,true)
   assert.equal(parsed.kind,'continue')
@@ -351,50 +351,114 @@ test('Writer paraphrased knot choices preserve intent, survive save/restore, res
   assert.equal(parsed.beats.at(-1).choices[1].knot,'release')
   assert.equal(parsed.beats.at(-1).choices[2].knot,undefined)
 
+  // Turn 0 (opening): forbids opening questionnaire and asks for exploratory probe choices
   const openAssembly=writerAssembly('opening',entered.run,{},[],'在主水池开始这次相处。')
-  assert.match(openAssembly.format,/心结抉择选项/)
+  assert.match(openAssembly.format,/心结初步试探选项/)
   assert.match(openAssembly.format,/围绕「依恋」的心结/)
+  assert.ok(openAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('禁抛留放问卷')))
 
   const opened=restore(E.playScene(entered,{id:'room-pool-33',where:'观察窗',beats:parsed.beats}))
   const view=E.readGame(opened)
   assert.deepEqual(view.scene.knot,{nodeId:'home',name:'依恋'})
-  assert.equal(view.scene.choices[0].label,'握住她贴在窗边的指尖，记住此刻')
   assert.equal(view.scene.choices[0].knot,'keep')
+  assert.equal(view.scene.choices[0].knotStage,'probe')
   assert.equal(view.scene.choices[1].knot,'release')
+  assert.equal(view.scene.choices[1].knotStage,'probe')
   assert.equal(view.scene.choices[2].knot,undefined)
 
-  // Picking paraphrased release records knot on decision and instructs Writer not to re-ask knot choices
-  const nextAssembly=writerAssembly('continue',opened.run,{},[],view.scene.choices[1].label,undefined,[],undefined,undefined,'release')
-  assert.doesNotMatch(nextAssembly.format,/心结抉择选项/)
-  assert.ok(nextAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('选定了释怀方向')))
-
-  const afterRelease=restore(E.applyChoice(opened,1,{
+  // Picking Option 3 (neutral) on Turn 0 keeps the knot in probe stage
+  const afterNeutral=restore(E.applyChoice(opened,2,{
     kind:'continue',afterBeat:0,
-    beats:[{speaker:'inner',text:'水面平静下来。',choices:[{label:'陪她多坐一会儿',hint:'安静待着',knot:'keep'}]}],
+    beats:[{speaker:'inner',text:'池水静了一拍。',choices:parsed.beats.at(-1).choices}],
   }))
-  assert.equal(afterRelease.run.turn.decisions[0].knot,'release')
+  assert.equal(knotChoice(afterNeutral.run),undefined)
+  assert.equal(E.readGame(afterNeutral).scene.choices[1].knotStage,'probe')
+
+  // Turn 1 after probing release: demands reluctance/pushback with a concrete past detail + commit choices
+  const probeReleaseAssembly=writerAssembly('continue',opened.run,{},[],view.scene.choices[1].label,undefined,[],undefined,undefined,{stage:'probe',action:'release'})
+  assert.match(probeReleaseAssembly.format,/心结最终落定选项/)
+  assert.ok(probeReleaseAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('释放阻力与反问周旋') && n.text.includes('严禁露缇一秒顺从')))
+
+  // Turn 1 after probing keep: demands bodily-strain pushback & anchor-trimming negotiation + commit choices
+  const probeKeepAssembly=writerAssembly('continue',opened.run,{},[],view.scene.choices[0].label,undefined,[],undefined,undefined,{stage:'probe',action:'keep'})
+  assert.match(probeKeepAssembly.format,/心结最终落定选项/)
+  assert.ok(probeKeepAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('留存吃力与减负周旋')))
+
+  // Turn 1 after free text before probing: demands pushback and upgrades to commit choices
+  const probeFreeAssembly=writerAssembly('continue',opened.run,{},[],'先别硬撑着记了',undefined,[],undefined,undefined,{stage:'free'})
+  assert.match(probeFreeAssembly.format,/心结最终落定选项/)
+  assert.ok(probeFreeAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('必有反问周旋')))
+  const afterFree=restore(E.applyChoice(opened,{kind:'custom',text:'先别硬撑着记了'},{
+    kind:'continue',afterBeat:0,
+    beats:[{speaker:'lutie',text:'那以前画册里说好的呢？',choices:[
+      {label:'只留住那页白雪就好',hint:'把远景收轻',knot:'keep'},
+      {label:'画册和约定都由我替你收着',hint:'给你留个托底',knot:'release'},
+      {label:'再陪她聊聊画册里的事',hint:'暂不定案'},
+    ]}],
+  }))
+  assert.equal(knotChoice(afterFree.run),undefined)
+  assert.equal(E.readGame(afterFree).scene.choices[0].knotStage,'commit')
+  assert.equal(E.readGame(afterFree).scene.choices[1].knotStage,'commit')
+
+  // Probing release does NOT lock the knot; upgrades Turn 1 end choices to commit
+  const afterProbe=restore(E.applyChoice(opened,1,{
+    kind:'continue',afterBeat:0,
+    beats:[{speaker:'lutie',text:'那以前说好的，是不是就全没了？',choices:[
+      {label:'不记整张地图了，只留住这一角',hint:'减负留住核心',knot:'keep'},
+      {label:'那些旧事我替你记着，你先松手',hint:'回应她的担心',knot:'release'},
+      {label:'再和她多说几句从前的事',hint:'先不定案'},
+    ]}],
+  }))
+  assert.equal(afterProbe.run.turn.decisions[0].knot,'release')
+  assert.equal(afterProbe.run.turn.decisions[0].knotStage,'probe')
+  assert.equal(knotChoice(afterProbe.run),undefined)
+  assert.equal(E.readGame(afterProbe).scene.choices[0].knotStage,'commit')
+  assert.equal(E.readGame(afterProbe).scene.choices[1].knotStage,'commit')
+
+  // Closing early right after a probe does NOT accidentally release the star
+  const closedAfterProbe=restore(E.closeSceneWithResponse(afterProbe,'合上手记',{
+    kind:'close',afterBeat:1,beats:[{speaker:'inner',text:'我先合上了手记。'}],
+    snapshotQuote:'下次再聊。',journal:{entry:'今天没有急着定下来。'},settlement:{},
+  }))
+  assert.equal(knotChoice(closedAfterProbe.run),undefined)
+
+  // Turn 2: committing release resolves the knot with honest emptiness cue (forbidding platitudes) and strips stray knot choices
+  const commitReleaseAssembly=writerAssembly('continue',afterProbe.run,{},[],'那些旧事我替你记着，你先松手',undefined,[],undefined,undefined,{stage:'commit',action:'release'})
+  assert.doesNotMatch(commitReleaseAssembly.format,/心结最终落定选项/)
+  assert.ok(commitReleaseAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('安静的空缺感') && n.text.includes('严禁说出')))
+  const afterRelease=restore(E.applyChoice(afterProbe,1,{
+    kind:'continue',afterBeat:1,
+    beats:[{speaker:'inner',text:'水面平静下来，空出了一小块安静的余白。',choices:[{label:'陪她多坐一会儿',hint:'安静待着',knot:'keep'}]}],
+  }))
+  assert.equal(afterRelease.run.turn.decisions[1].knot,'release')
+  assert.equal(afterRelease.run.turn.decisions[1].knotStage,'commit')
   assert.equal(knotChoice(afterRelease.run),'release')
-  // Once decided, any stray knot choice from Writer is stripped
   assert.equal(afterRelease.run.turn.script.beats.at(-1).choices.some(c=>c.knot),false)
 
-  // Picking paraphrased keep resolves to keep and protects the star
-  const afterKeep=restore(E.applyChoice(opened,0,{
-    kind:'close',afterBeat:0,
-    beats:[{speaker:'inner',text:'我按住她的手背。'}],
-    snapshotQuote:'留下来了。',journal:{entry:'把这份牵挂留在了身边。'},settlement:{},
+  // Turn 2 mind-change: player probed release on Turn 0, heard pushback, then committed keep on Turn 2
+  const commitKeepAssembly=writerAssembly('continue',afterProbe.run,{},[],'不记整张地图了，只留住这一角',undefined,[],undefined,undefined,{stage:'commit',action:'keep'})
+  assert.doesNotMatch(commitKeepAssembly.format,/心结最终落定选项/)
+  assert.ok(commitKeepAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('减负留存')))
+  const afterKeep=restore(E.applyChoice(afterProbe,0,{
+    kind:'close',afterBeat:1,
+    beats:[{speaker:'inner',text:'我按住她的手背，只把那一小角留下来。'}],
+    snapshotQuote:'留下来了。',journal:{entry:'把最核心的那一小块牵挂留在了身边。'},settlement:{},
   }))
-  assert.equal(afterKeep.run.turn.decisions[0].knot,'keep')
+  assert.equal(afterKeep.run.turn.decisions[1].knot,'keep')
+  assert.equal(afterKeep.run.turn.decisions[1].knotStage,'commit')
   assert.equal(knotChoice(afterKeep.run),'keep')
-  const settled=restore(E.settleSlice(E.setBeat(afterKeep,1)))
+  const settled=restore(E.settleSlice(E.setBeat(afterKeep,2)))
   assert.equal(settled.run.knots.at(-1).outcome,'keep')
   assert.ok(settled.run.waningAnchors.some(a=>a.nodeId==='home'))
 
-  // Legacy decision without knot field still matches via knotLabels
-  const legacyRun={...opened.run,turn:{...opened.run.turn,decisions:[{afterBeat:0,index:1,label:knotLabels.release}]}}
-  assert.equal(knotChoice(legacyRun),'release')
+  // Legacy decision without knotStage still resolves via knot / knotLabels
+  const legacyByField={...opened.run,turn:{...opened.run.turn,decisions:[{afterBeat:0,index:1,label:'松开手',knot:'release'}]}}
+  assert.equal(knotChoice(legacyByField),'release')
+  const legacyByLabel={...opened.run,turn:{...opened.run.turn,decisions:[{afterBeat:0,index:1,label:knotLabels.release}]}}
+  assert.equal(knotChoice(legacyByLabel),'release')
 
-  // Non-knot scenes strip hallucinated knot fields
+  // Non-knot scenes strip hallucinated knot and knotStage fields
   const normalEntered=E.commitAction(E.advanceSlice(chart(['home']),{}),pool)
   const normalOpened=E.playScene(normalEntered,{id:'room-pool-33',where:'观察窗',beats:parsed.beats})
-  assert.equal(normalOpened.run.turn.script.beats.at(-1).choices.some(c=>c.knot),false)
+  assert.equal(normalOpened.run.turn.script.beats.at(-1).choices.some(c=>c.knot || c.knotStage),false)
 })
