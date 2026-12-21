@@ -1532,13 +1532,14 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding-top: 12px;
-  border-top: 1px solid rgba(182,220,232,.14);
-  color: #bad6df;
-  font: 16px/1.45 var(--console-sans);
+  padding-top: 10px;
+  border-top: 1px solid rgba(182, 220, 232, .14);
+  color: rgba(186, 214, 223, 0.86);
+  font: 400 12.5px/1.45 var(--console-sans);
+  letter-spacing: 0.04em;
 }
-.outing-terms b { font: 400 20px/1.4 var(--console-serif); color: var(--ice); }
-.outing-terms + .cslot-outing-desc { text-align: left; font-size: 17px; line-height: 1.65; }
+.outing-terms b { font: 400 15px/1.35 var(--console-serif); color: var(--ice); letter-spacing: 0.06em; }
+.outing-terms + .cslot-outing-desc { text-align: left; font-size: 13px; line-height: 1.58; }
 .cslot-dest:disabled { opacity: .55; cursor: default; }
 .cslot-outing-warn {
   color: #edd5b0;
@@ -2656,40 +2657,48 @@
   color: var(--archive-reading); font: 400 18.5px/1.62 var(--console-serif);
 }
 .relic-file[data-state="recorded"] .relic-hero {
-  flex-direction: row;
-  padding: 12px 6px 4px;
-  gap: 15px;
+  gap: 14px;
+  padding: 4px 10px 4px;
 }
-.relic-file[data-state="recorded"] .relic-lens .console-reticle { width: 142px; height: 142px; }
-.relic-file[data-state="recorded"] .relic-name { text-align: left; padding: 0; }
-.relic-file[data-state="recorded"] .relic-name h3 { font-size: 24px; }
-.relic-file[data-state="recorded"] .relic-name p { color: var(--archive-quote); font-size: 20px; line-height: 1.5; }
-.relic-file .relic-voice { margin: 20px 10px 0; }
-.relic-voice header { display: flex; justify-content: space-between; font: 17px/1.45 var(--console-sans); color: #a6cbd4; }
-.relic-file .relic-voice p { margin-top: 6px; font: 21px/1.48 var(--console-serif); color: #b6cdd3; }
-.relic-voice.is-known p { color: #dfebe7; }
-.console-frame .relic-trace { color: #8ce8de; font: 16px/1.5 var(--console-sans); }
-.console-frame .relic-trace:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
-.console-frame .cslot-row:is([data-relic-pick], [data-snap-idx]) { min-height: 64px; height: auto; padding-block: 8px; }
-.cslot-row[data-relic-pick] .cslot-row__title { font-size: 20px; }
-.relic-file[data-state="recorded"] .relic-fields { margin-top: 12px; }
+.relic-file[data-state="recorded"] .relic-lens .console-reticle { width: 136px; height: 136px; }
+.relic-file[data-state="recorded"] .relic-name h3 { font-size: 25px; line-height: 1.32; }
+.relic-file[data-state="recorded"] .relic-name p {
+  margin-top: 6px;
+  color: var(--archive-quote);
+  font: 400 15.5px/1.62 var(--console-serif);
+  letter-spacing: 0.02em;
+}
+.relic-file[data-state="recorded"] .relic-fields { margin-top: 14px; }
 .relic-file[data-state="recorded"] .relic-field { padding-block: 10px; }
-.relic-file[data-state="recorded"] .relic-field__sub { color: #aecbd5; font-size: 16px; }
-@media (max-width: 1450px) {
-  .relic-file[data-state="recorded"] .relic-name p, .relic-file .relic-voice p { font-size: 23px; }
-  .relic-file[data-state="recorded"] .relic-name h3 { font-size: 26px; }
-  .relic-file .relic-field dt, .relic-voice header, .console-frame .relic-trace { font-size: 19px; }
-  .relic-file .relic-field__val, .cslot-row[data-relic-pick] .cslot-row__title { font-size: 22px; }
-  .relic-file .cslot-cta .cslot-cta__zh { font-size: 22px; }
-  .console-frame #consoleMapRightSlot .cslot-cta__label { font-size: 20px; }
-  .console-frame #consoleMapRightSlot .cslot-cta--ghost .cslot-cta__label { font-size: 18px; }
-  .outing-terms + .cslot-outing-desc { font-size: 20px; line-height: 1.5; }
-  .console-frame .cslot-tray__list .cslot-tray__item[data-relic-id] { font-size: 19px; }
+.relic-file .relic-voice {
+  flex: none;
+  margin: 10px 6px 0;
+  padding: 11px 4px 2px;
+  border-top: 1px solid rgba(182, 220, 232, .13);
 }
-.cslot-row[data-relic-pick] .cslot-row__loc { font-size: 16px; }
-.console-frame .cslot-tray__item[data-relic-id] { font-size: 16px; line-height: 1.4; padding-block: 5px; }
-.cslot-tray__item[data-relic-id] .ico { width: 22px; height: 22px; }
-.cslot-tray__item[data-relic-id] .cslot-tray__tag { font-size: 14px; }
+.relic-voice header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font: 400 14px/1.4 var(--console-sans);
+  letter-spacing: 0.05em;
+  color: var(--archive-label);
+}
+.relic-file .relic-voice p {
+  margin-top: 6px;
+  font: 400 15.5px/1.62 var(--console-serif);
+  letter-spacing: 0.02em;
+  color: rgba(178, 204, 214, 0.84);
+}
+.relic-voice.is-known p { color: #dcece8; }
+.console-frame .relic-trace {
+  color: #8ce8de;
+  font: 400 13.5px/1.4 var(--console-sans);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.console-frame .relic-trace:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
 .cslot-row:is([data-relic-pick], [data-snap-idx]) .cslot-row__title,
 .cslot-tray__item[data-relic-id] .cslot-tray__name { white-space: normal; overflow-wrap: anywhere; }
 

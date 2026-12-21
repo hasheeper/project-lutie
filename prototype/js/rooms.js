@@ -182,7 +182,7 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
       mark.className = 'token token--' + item.kind;
       mark.dataset.item = item.id;
       mark.setAttribute('aria-label', '带入本季 · ' + item.name);
-      mark.innerHTML = L.Icons.forItem(item);
+      mark.innerHTML = `<svg viewBox="-9 -9 18 18" aria-hidden="true">${GLYPH[item.kind]}</svg>`;
       const label = document.createElement('span');
       label.className = 'token__name token__name--' + item.kind;
       label.textContent = item.name;
