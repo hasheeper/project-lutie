@@ -8,10 +8,10 @@ export function buildTwoStepCot(mode = 'auto') {
             ? "Où en est ce moment : si c'est l'ouverture, poser le lieu et le petit fait qui démarre la scène ; en poursuite, jusqu'où pousser la scène avant un vrai point d'arrêt naturel (ou <suggest_close>true</suggest_close> si ce moment arrive au bout) ?"
             : "Où en est ce moment, et jusqu'où le pousser avant le prochain vrai point de choix — ou bien atteint-il déjà une fin naturelle ?";
     const planEnd = mode === 'close'
-        ? '- 收束：紧接上一幕利落收尾离场，不写晚安叮嘱和夜色抒情；末尾只附 <snapshot> 与 <journal>，不出 <choices>。'
+        ? '- 收束：紧接上一幕利落收尾离场，不写晚安叮嘱和夜色抒情，前后道具状态保持一致；末尾只附 <snapshot> 与 <journal>，不出 <choices>。'
         : mode === 'ongoing'
-            ? '- 落点：开场先铺出眼前画面与起手小状况；续演停在自然动作、观察或随口陈述上（不每轮机械抛问号收尾），告一段落时可附 <suggest_close>true</suggest_close>。'
-            : '- 落点：停在自然动作、观察或随口陈述上；若本场彻底落幕则转 closing，以 <snapshot> 与 <journal> 替代 <choices>。';
+            ? '- 落点：开场铺出眼前画面与起手小状况；续演承接意图的同时让露缇顺着眼前物件或身体习惯多动半步，停在活着的微动态或 Yuma 刚起的具体察觉上（不用反复写桌角静物冻场，也不每轮机械抛问号）；只有眼前小事确实落稳、不再有未完动作时才附 <suggest_close>true</suggest_close>。'
+            : '- 落点：停在活着的微动态、具体察觉或自然陈述上；若本场彻底落幕则转 closing，以 <snapshot> 与 <journal> 替代 <choices>。';
     return `<think_format>
 在正式创作正文前，需要使用**法语**进行以下思考
 思考内容需要使用<think> </think>包裹，随后进入 <planning>（若模型已使用原生思考通道，则直接闭合进入 <planning>）
@@ -23,7 +23,7 @@ Lieu :
 Positionnement des personnages :
 - Que sait chaque personnage et qu'ignore-t-il ? Comment structurer cela de manière rationnelle afin que les personnages ne dépassent pas les limites de leur propre perception ?
 
-- Interpréter <interactive_input> de manière extrêmement concise. Ne pas faire de suppositions excessives ; quelles demandes peuvent être déduites de <interactive_input> ?
+- Interpréter <interactive_input> clairement sans décider à la place du joueur ; puis laisser Lutie réagir d'elle-même d'un demi-pas concret (un petit geste, un essai ou une attention née des objets déjà présents) pour faire avancer la scène au lieu de rester figée.
 - Revoir le contexte de la pièce (en eau / sur terre / vitre) et les souvenirs partagés ; quelles sont les informations susceptibles d'être utilisées dans cette réponse ?
 - Plutôt que de développer à partir de stéréotypes abstraits, comment rendre l'histoire et les réactions des personnages réelles et crédibles ?
 
@@ -38,7 +38,7 @@ Positionnement des personnages :
 <!-- 正文交付按下文执行。本轮允许求证且缺关键旧事时，提前闭合 </planning>，跳过废案与协议锁，只交顶层 <ask_gm> 纸条。 -->
 
 <planning>
-在输出正文前，先完成以下推演，必须逐项检查和输出，不能遗漏，并将其包裹在 <planning></planning> 中输出：
+在输出正文前，在 <planning></planning> 中精炼完成角色本音校准与停笔落点（简洁落地，勿长篇展开）：
 
 【角色演出】
 
@@ -66,7 +66,7 @@ Positionnement des personnages :
    -------------------- [END LOOP] --------------------
 
 【协议锁】
-   - 停笔点与篇幅尺度：每框保持 1～2 句轻快短句（细节多或情绪细时拆成连续多幕交错）；整轮幕数随戏的呼吸感灵活伸缩——该脆则利落短切，有戏可铺时拆成多幕从容演透、把细节与情绪写饱满，不必对齐上轮长度；停笔自然落在动作、观察、随口陈述或安静停顿上，避免每轮机械靠露缇抛问号收尾。
+   - 停笔点与篇幅尺度：每框保持 1～2 句轻快短句（细节多或情绪细时拆成连续多幕交错）；整轮幕数随戏的呼吸感灵活伸缩，不必对齐上轮长度；停笔落在露缇刚做出的半步小动作、刚冒出的小念头或 Yuma 刚起的具体察觉上（不用反复写桌面静物把戏冻死，也不每轮机械抛问号），末尾选项紧扣这处新变化推进、避免复读上轮同类选项。
    ${planEnd}
    - 确认每幕严格使用 <beat speaker="inner|yuma|lutie|npc"><text>...</text><exp-think>...</exp-think><lutie_cue .../></beat>（仅场景确有外部来客时克制用 npc 并附 name 与可选 silhouette），旁白叙述中的第一人称「我」固定指 Yuma（对白内各角色正常自称），对面为露缇，遵循当前房间有无水池与玻璃的条件
 </planning>`;
@@ -100,8 +100,8 @@ export const DEFAULT_WRITER_PRESET = [
         content: `<core_features>
 - 物理常识与在场事实：贴合当前房间的空间结构、水面或岸上条件，以及生活物件的真实物理表现。
 - 清晰人称与视角：旁白叙述中的第一人称「我」固定指研究员 Yuma（对白内各角色正常自称），对面相处的是露缇；一切描写从 Yuma 的切身所见、所闻、所触出发。
-- 露缇的自主性：露缇是有自己感官逻辑与节奏的异质生命——她顺着此刻真实感到的冷暖、光影、声音与记忆作出反应，可以有自己的留意点、停顿或主意。
-- Yuma 的主动性：Yuma 是和露缇平视相处的年轻研究员，不只是在一旁看着；旁白里可以有 Yuma 自己的观察、念头和顺手举动，关键决定留给玩家。
+- 露缇的自主性：露缇是有自己感官逻辑与节奏的异质生命——不只被动应和或复述触感，会顺着眼前已有的物件、冷暖声光或身体习惯，自然生出自己的半步小尝试、小留意或小坚持（不凭空刷出新道具，也不替 Yuma 操心研究流程）。
+- Yuma 的主动性：Yuma 是和露缇平视相处的年轻研究员，不只是旁观摄像头；旁白里自然带出 Yuma 对眼前细微变化的察觉、心里念头和顺手举动，把关键取舍留给玩家。
 </core_features>`,
     },
     {
@@ -217,7 +217,7 @@ export function buildTurnAnchor(opts) {
         '<depth_anchor>',
         `当前状态：第 ${turnIndex} 轮互动（第 ${cycle} 年${isEnding ? ' · 终局尾声' : ''}）。`,
         ...(direction ? [`本场焦点小事：${direction}`] : []),
-        `顺着本轮互动方向把眼前这段小戏演透，细节和情绪拆成多幕从容展开，整轮幕数随戏伸缩，不必对齐上轮长度；停笔自然落在动作、观察或陈述上，不每轮机械抛问号收尾。${cadenceHint}`,
+        `顺着本轮互动方向把眼前这段小戏演透，并让露缇顺着眼前物件、身体状态或习惯自然生出半步自己的尝试或留意（不凭空加新道具、不替玩家拿主意）；细节和情绪拆成多幕从容展开，整轮幕数随戏伸缩，不必对齐上轮长度；停笔落在活着的微动态或具体察觉上（不用静止静物冻场，也不每轮机械抛问号），末尾选项避免复读上轮同类选项。${cadenceHint}`,
         `格式锁：先完成两步思维链（法语 <think> → 中文 <planning> 现场直觉）；接着输出 <beat speaker="inner|yuma|lutie|npc"><text>...</text><exp-think>...</exp-think><lutie_cue .../></beat>（inner 严禁夹带引号台词；yuma/lutie/npc 严禁夹带动作描写；仅场景确有外部人物在场时克制用 npc 并附 name 与可选 silhouette；严格遵守当前房间「场景」有无水池与玻璃的物理事实）；ongoing 末尾附 2～3 个真正不同的 4～10 字简要意图 <choices>（tendency 按力度标 gentle/guide/bold，气氛合适时可有一项是${boldHint}；严禁同质化或写细碎动作），closing 末尾只附 <snapshot> 与 <journal>。`,
         '</depth_anchor>',
     ].join('\n');

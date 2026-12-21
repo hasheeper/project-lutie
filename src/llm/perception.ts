@@ -22,9 +22,23 @@ export function lostWords(run: RunV3) {
     .map(n => n.name).filter(name => name && !remembered.has(name)))].sort((a, b) => b.length - a.length);
 }
 
+// Everyday stage, habitat, anatomy and prose bigrams that must not be collateral-masked
+// merely because a lost multi-word satellite happened to contain them as a substring.
+// Explicit lost star/satellite full names in lostWords(run) are still masked unconditionally.
+const STAGE_SAFE_BIGRAMS = new Set([
+  '浅水', '静水', '温水', '池水', '水面', '水汽', '水波', '水声', '水痕', '水柱', '水里', '水边', '水下', '水膜', '水母',
+  '伞盖', '伞缘', '伞影', '伞帽', '触须', '胶质', '凝胶', '荧光', '微光', '发光', '暖光', '光影', '光球', '圆圈', '影子', '倒影',
+  '手指', '指尖', '指缝', '手心', '手背', '手腕', '掌心', '掌影', '双掌', '胸口', '颈侧', '肩头', '贴肩', '贴手',
+  '平台', '石阶', '玻璃', '观察', '隔窗', '贴窗', '窗前', '窗边', '窗外', '车窗', '恒温', '室内', '微风', '白雾', '暖风',
+  '街灯', '暗灯', '暖灯', '灯下', '纸袋', '炉温', '封皮', '便签', '手记', '门框', '门外', '脚步', '桌沿', '桌面', '杯里',
+  '焦糖', '银勺', '勺窝', '勺柄', '勺面', '小勺', '茶壁', '伴星', '共同', '感官', '相伴', '彼此', '安心', '安稳', '一起',
+  '回音', '低语', '翻开', '身边', '第一', '另一', '小圆', '圆圆', '轻轻', '慢慢', '软软', '温温', '凉凉', '热汽', '余温',
+  '呼吸', '停顿', '抬头', '低头', '靠近', '松手', '收好', '留着', '回来', '白雪', '海雾', '潮水', '退潮', '暖流',
+]);
+
 // A detached phrase can reappear with different word order. Only withdraw
 // fragments that have no independent live support; leave the rest of the scene usable.
-function fading(run:RunV3) {
+function fading(run:RunV3, broad = true) {
   const nodes=Object.values(run.web.nodes), satellites=Object.values(run.web.satellites);
   const edges=Object.values(run.web.edges);
   const live=[...nodes.filter(activeStar).map(n=>n.name),
@@ -33,18 +47,22 @@ function fading(run:RunV3) {
       .map(e=>e.bridgeZh),
     ...run.items.filter(item=>recognized(run,item)).map(item=>item.name)].filter(Boolean).join('\n');
   const fragments=new Map<string,string[]>();
-  const lost=[...lostWords(run),...edges.filter(e=>(e.status==='broken' || e.status==='live' && !activeEdge(run.web,e)) && e.bridgeZh).map(e=>e.bridgeZh!)];
+  const lost=broad
+    ? [...lostWords(run),...edges.filter(e=>(e.status==='broken' || e.status==='live' && !activeEdge(run.web,e)) && e.bridgeZh).map(e=>e.bridgeZh!)]
+    : lostWords(run);
   const shared=new Map<string,number>();
-  for (const word of lost) for (const ch of new Set(word)) shared.set(ch,(shared.get(ch) ?? 0)+1);
-  const scenes=run.snapshots.map(m=>[m.quote,...m.replay?.beats.map(b=>b.text) ?? []].join('\n'));
-  const rare=new Set([...shared].filter(([ch,count])=>count>1 && !live.includes(ch) &&
-    scenes.filter(text=>text.includes(ch)).length<=Math.max(1,scenes.length*.16)).map(([ch])=>ch));
+  if (broad) for (const word of lost) for (const ch of new Set(word)) shared.set(ch,(shared.get(ch) ?? 0)+1);
+  const scenes=broad ? run.snapshots.map(m=>[m.quote,...m.replay?.beats.map(b=>b.text) ?? []].join('\n')) : [];
+  const rare=broad ? new Set([...shared].filter(([ch,count])=>count>1 && !live.includes(ch) &&
+    scenes.filter(text=>text.includes(ch)).length<=Math.max(1,scenes.length*.16)).map(([ch])=>ch)) : new Set<string>();
   for (const word of lost) {
     const tokens=[word];
     for (let i=0;i<word.length;i++) {
       const pair=word.slice(i,i+2);
-      if (pair.length===2 && !/[的了一也又和着过个]/.test(pair) && !live.includes(pair)) tokens.push(pair);
-      if (rare.has(word[i])) tokens.push(word[i]);
+      if (pair.length===2 && !/[的了一也又和着过个]/.test(pair) && !live.includes(pair) && (broad || !STAGE_SAFE_BIGRAMS.has(pair))) {
+        tokens.push(pair);
+      }
+      if (broad && rare.has(word[i])) tokens.push(word[i]);
     }
     if (!live.includes(word)) fragments.set(word,tokens);
   }
@@ -182,7 +200,7 @@ export function loreTextFilter(run: RunV3) {
 }
 function hiddenWords(run: RunV3, allowPresentedItemId?: string,negative=false) {
   const concealed = new Set(negative ? [] : lostWords(run));
-  if (!negative && run.cycle>=7) for (const words of fading(run).values()) for (const word of words) concealed.add(word);
+  if (!negative && run.cycle>=7) for (const words of fading(run, false).values()) for (const word of words) concealed.add(word);
   if (concealed.has('我是谁') && run.web.nodes.identity?.name === '我是谁') concealed.add('自我');
   const lost = new Set(concealed);
   for (const item of run.items) {

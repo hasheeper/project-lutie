@@ -834,7 +834,7 @@ test('dual-POV presented item preserves Yuma naming in zone notes and mid-scene 
   }
   assert.match(poolAssembly.slots.character_and_scene.find(e => e.id === 'brief').text, /眼前小事：水[\s\S]*现场状况：看水波[\s\S]*气氛：轻声/);
 
-  // Continue and close turns keep focus/relatedStars in character_and_scene without resending opening direction/tone.
+  // Continue and close turns keep focus/tone/relatedStars in character_and_scene without resending verbose opening direction.
   const openPrepared = poolAssembly.decode(texts.opening).mutation.prepared;
   assert.equal('writersRoom' in openPrepared.brief, false);
   const openedPool = app.apply(poolWithRecognized, 'openScene', {}, 'open-absent', openPrepared, 'open-absent').state;
@@ -845,5 +845,6 @@ test('dual-POV presented item preserves Yuma naming in zone notes and mid-scene 
   );
   const contBriefText = contPool.slots.character_and_scene.find(e => e.id === 'brief')?.text ?? '';
   assert.match(contBriefText, /眼前小事：水/);
-  assert.doesNotMatch(contBriefText, /现场状况|看水波|气氛：轻声/);
+  assert.match(contBriefText, /气氛：轻声/);
+  assert.doesNotMatch(contBriefText, /现场状况|看水波/);
 });

@@ -263,6 +263,18 @@ test('directorSeeds stay GM-only and separate from player-facing nextSeasonMemo 
   assert.match(c7Text,/晚年基调/)
   assert.doesNotMatch(c7Text,/轻松日常基调/)
   assert.doesNotMatch(c7Text,/平庸初稿/)
+  assert.match(c7Text,/demi-pas concret/)
+  assert.match(c7Text,/不重复上一轮已给过的同类选项/)
+
+  // Continue turns drop verbose opening direction while keeping focus and tone for atmosphere continuity
+  const openRaw='<beat speaker="inner"><text>水汽温和。</text><lutie_cue expr="calm"/></beat><choices>[{"label":"陪她坐一会儿","hint":"顺着眼前"}]</choices>'
+  const openPrepared=c7Assembly.decode(openRaw).mutation.prepared
+  const afterOpen=app.apply(entered,'openScene',{},'f-open',openPrepared,'open-1').state
+  const contAssembly=writer(afterOpen,{action:'respondScene',payload:{pick:0}},{presetId:'continue',mode:'continue',decision:'continue',brief:null})
+  const contBrief=contAssembly.slots.character_and_scene.find(i=>i.id==='brief')?.text ?? ''
+  assert.match(contBrief,/眼前小事：/)
+  assert.match(contBrief,/气氛：/)
+  assert.doesNotMatch(contBrief,/现场状况：/)
 
   const roomDone=E.playScene(E.commitAction(base.game,{kind:'room',room:'pool'}))
   const webGame=E.enterWebStep(E.settleSlice(E.applyChoice(roomDone,0),[]))

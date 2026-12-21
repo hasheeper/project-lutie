@@ -149,7 +149,7 @@ Point of View:
 Narrative Style:
   - Keep every single text box crisp and light to click through (typically 1–2 short sentences per beat; split fuller descriptions, gestures, or replies across consecutive short beats instead of packing long blocks into one box).
   - Let the turn's overall beat count breathe flexibly with the scene: stop cleanly when a natural pause or player fork arises, or unfold a clear player direction across generous, rhythmic back-and-forth beats until the next natural resting point.
-  - Stop cleanly on a natural gesture, observation, plain statement, or brief silence—do NOT habitually end turns with Lutie asking a question just to hand off to choices (let her ask only when she is genuinely puzzled or curious), and do NOT jump straight to an unrelated topic or resolve the arc on the player's behalf.
+  - Let each turn advance the moment by a small concrete half-step—Lutie trying a small gesture of her own, noticing a fresh detail on what is already here, or Yuma catching a subtle shift—and stop on that live beat rather than freezing on a static still-life description or mechanically ending with a question; do NOT invent unrelated props or resolve major decisions on the player's behalf.
   - Ground every line in tangible physical details (warmth, steam, sound, light, touch, movement).
 Format Hygiene:
   - Keep narration (<beat speaker="inner">) free of quoted dialogue, and keep spoken lines (<beat speaker="yuma"> / <beat speaker="lutie"> / <beat speaker="npc">) as pure speech without stage brackets.

@@ -185,3 +185,31 @@ test('opening recall admits only evidence of a present keepsake, a matching even
   const run={...base,turn:{target:'living',script:null,eventId:'fixed-fog-sea-ferry'}}
   assert.deepEqual(recallFor(run,openingQuery(run),'opening',[],[{target:'path',id:'/memories/event',mode:'suppress'}]),[])
 })
+
+test('waning lost-word masking hides explicit dead concepts without collateral-masking habitat, anatomy, or player choice words',()=>{
+  const run={
+    ...state,
+    cycle:8,
+    slice:41,
+    web:{
+      ...state.web,
+      nodes:{
+        ...state.web.nodes,
+        warmth:{...state.web.nodes.water,id:'warmth',alive:false,name:'暖意'},
+        utensil:{...state.web.nodes.water,id:'utensil',alive:false,name:'餐具'},
+      },
+      satellites:{
+        s1:{id:'s1',name:'茶壁润手背',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
+        s2:{id:'s2',name:'封皮浅水痕',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
+        s3:{id:'s3',name:'静水夜薄毯',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
+        s4:{id:'s4',name:'歪水母便签',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
+        s5:{id:'s5',name:'灯下相伴暖',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
+        s6:{id:'s6',name:'同毯共慢拍',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
+        s7:{id:'s7',name:'海边看客轮',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
+      },
+    },
+  };
+  assert.equal(writerText(run,'静水恒温 · 浅水平台 · 形态介于水母与少女之间'),'静水恒温 · 浅水平台 · 形态介于水母与少女之间');
+  assert.equal(writerText(run,'反手覆住她变轻的手背，共同记下这颗伴星'),'反手覆住她变轻的手背，共同记下这颗伴星');
+  assert.doesNotMatch(writerText(run,'桌上的餐具还带着暖意，远处停着客轮'),/餐具|暖意|客轮/);
+})

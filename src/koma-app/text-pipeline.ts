@@ -87,7 +87,7 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
 }
 const interactionFormatFor = (boldHint: string, knotPrompt = '') =>
   '阶段：ongoing。' + beatFormat + groundedChoices + (knotPrompt ? '\n' + knotPrompt : '') +
-  `末尾附 <choices>[{"label":"${knotPrompt ? '6～14字场景意向' : '4～10字简要意图'}","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（2～3 项，紧扣停笔处，彼此是真正不同的行动或态度，不是同一种顺从换个说法；tendency 只标对露缇心绪的力度：gentle 为放缓安抚，guide 为平常推进、顺着手头的事往下走，bold 为带点刺激或活气；气氛合适时可以有一项是${boldHint}；think 为选定该项后露缇思考回应时的情绪底色）。${knotPrompt ? '本场心结尚未落定，暂不附 <suggest_close>。' : '当眼前这件小事告一段落时，在末尾附 <suggest_close>true</suggest_close>。'}`
+  `末尾附 <choices>[{"label":"${knotPrompt ? '6～14字场景意向' : '4～10字简要意图'}","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（2～3 项，紧扣停笔处新变化，彼此是真正不同的行动或态度，不重复上一轮已给过的同类选项；tendency 只标对露缇心绪的力度：gentle 为放缓安抚，guide 为平常推进、顺着手头的事往下走，bold 为带点刺激或活气；气氛合适时可以有一项是${boldHint}；think 为选定该项后露缇思考回应时的情绪底色）。${knotPrompt ? '本场心结尚未落定，暂不附 <suggest_close>。' : '只有眼前这件小事确实有了舒展落点、不再有未完动作时，才在末尾附 <suggest_close>true</suggest_close>。'}`
 const interactionFormat = interactionFormatFor('带点活气的回应')
 const whisperCue = '另附一个 <lutie_cue expr="calm" body="peek" glow="steady" water="none" glass="false"/>。'
 export const formats = {
@@ -153,12 +153,12 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     ? `<depth_anchor>本轮指定 opening。按当下气氛铺开房间画面、起手小状况与露缇和 Yuma 的真实反应，单框保持 1～2 句轻快短句，整轮幕数随戏的呼吸感从容展开、把细节与情绪写饱满；停笔随戏落在自然动作、观察或随口陈述上，避免每轮机械靠露缇抛问号收尾；末尾选项紧扣眼前话题，保留不同态度，气氛合适时可有一项是${boldHint}。</depth_anchor>`
     : mode === 'continue'
       ? !knotPrompt && (completedTurns >= 3 || knotResolvedNow)
-        ? `<depth_anchor>本轮指定 continue。顺着本轮互动方向把眼前这段小戏演透，单框保持 1～2 句轻快短句（细节和情绪拆成多幕交错写饱满），整轮幕数与节奏随画面呼吸感灵活伸缩，不必对齐上轮长度；停笔自然落在动作、观察或随口陈述上，避免每轮机械靠露缇抛问号收尾；如果眼前这件事已经告一段落，就在末尾附 <suggest_close>true</suggest_close>，还没聊透就继续自然往下走。末尾选项紧扣当前话题，保留不同回应态度，气氛合适时可有一项是${boldHint}。</depth_anchor>`
-        : `<depth_anchor>本轮指定 continue。顺着本轮互动方向把眼前这段小戏演透，单框保持 1～2 句轻快短句（细节和情绪拆成多幕交错写饱满），整轮幕数与节奏随画面呼吸感灵活伸缩，不必对齐上轮长度；停笔自然落在动作、观察或随口陈述上，避免每轮机械靠露缇抛问号收尾；末尾选项紧扣当前话题，保留不同回应态度，气氛合适时可有一项是${boldHint}。</depth_anchor>`
+        ? `<depth_anchor>本轮指定 continue。顺着本轮互动方向把眼前这段小戏演透，并让露缇顺着眼前物件、身体状态或习惯自然生出半步自己的尝试或留意（不凭空加新道具、不替玩家拿主意）；单框保持 1～2 句轻快短句，整轮幕数随戏伸缩；停笔落在活着的微动态或 Yuma 刚起的具体察觉上（不用静止静物把戏冻死，也不机械抛问号）；只有眼前这件事确实落稳、不再有未完动作时才附 <suggest_close>true</suggest_close>，还没聊透就继续自然往下走。末尾选项紧扣这处新变化推进，避免复读上一轮的同类选项，气氛合适时可有一项是${boldHint}。</depth_anchor>`
+        : `<depth_anchor>本轮指定 continue。顺着本轮互动方向把眼前这段小戏演透，并让露缇顺着眼前物件、身体状态或习惯自然生出半步自己的尝试或留意（不凭空加新道具、不替玩家拿主意）；单框保持 1～2 句轻快短句，整轮幕数随戏伸缩；停笔落在活着的微动态或 Yuma 刚起的具体察觉上（不用静止静物把戏冻死，也不机械抛问号）。末尾选项紧扣这处新变化推进，避免复读上一轮的同类选项，气氛合适时可有一项是${boldHint}。</depth_anchor>`
       : mode === 'whisper'
         ? whisperAnchor
-        : '<depth_anchor>本轮指定 close。紧接上一幕利落收尾离场，只写新的收尾动作与简短道别（跳过已描写过的环境空镜，不写晚安叮嘱和夜色抒情），单框保持 1～2 句轻快短句；每幕用 <lutie_cue/> 延续露缇的神情，有变化时填写相应属性，末尾只附 <snapshot> 与 <journal>，不出 <choices>。</depth_anchor>'
-  const openingBriefKeys = mode === 'opening' ? ['focus', 'direction', 'tone', 'relatedStars'] : ['focus', 'relatedStars']
+        : '<depth_anchor>本轮指定 close。紧接上一幕利落收尾离场，只写新的收尾动作与简短道别（跳过已描写过的环境空镜，前后物件状态与上幕保持一致，不写晚安叮嘱和夜色抒情），单框保持 1～2 句轻快短句；每幕用 <lutie_cue/> 延续露缇的神情，有变化时填写相应属性，末尾只附 <snapshot> 与 <journal>，不出 <choices>。</depth_anchor>'
+  const openingBriefKeys = mode === 'opening' ? ['focus', 'direction', 'tone', 'relatedStars'] : ['focus', 'tone', 'relatedStars']
   const characterAndScene = sceneText(context, openingBriefKeys)
   const transient:string[]=[]
   if (mode === 'opening' && activeKnot && knotNode) transient.push(knotOpeningRule(knotName, knotFrozen))
