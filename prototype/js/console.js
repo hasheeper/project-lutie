@@ -423,7 +423,11 @@
     clearTimeout(retirePlates);
     if (!on && preparedPlates.size) retirePlates = setTimeout(clearPlates, 460);
     for (const [key, page] of Object.entries(pages)) if (key !== mode) page.inert = true;
-    renderFrameSlots(mode);
+    try {
+      renderFrameSlots(mode);
+    } catch (error) {
+      console.error('Console: renderFrameSlots failed.', error);
+    }
     if (on) {
       ensureConsolePlates(mode);
     }

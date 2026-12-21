@@ -305,7 +305,7 @@ export function installConsoleMap(L, game, {
     const roomItems = run.cycle >= 7 ? [] : run.items.filter(item => canCarryItem(item, roomKey));
     const selectedItemId = L.Rooms?.selectedItem?.() || null;
     const activeItem = roomItems.find((i) => i.id === selectedItemId) || null;
-    const waning=selecting && L.Waning?.get();
+    const waning = selecting ? (L.Waning?.get() ?? null) : null;
     if (waning && run.slice !== tideSlice) {
       tideSlice = run.slice;
       tideTab = null;
@@ -313,7 +313,7 @@ export function installConsoleMap(L, game, {
       lastTideTarget = null;
       lastTideItem = null;
     }
-    const target=waning && waning.targets.find(t=>t.id===L.Rooms.selectedTarget());
+    const target = waning ? (waning.targets.find(t => t.id === L.Rooms.selectedTarget()) ?? null) : null;
     if (waning) {
       const curTarget = target?.id ?? null;
       if (selectedItemId && selectedItemId !== lastTideItem && waning.items.some(i => i.itemId === selectedItemId)) {
@@ -354,7 +354,7 @@ export function installConsoleMap(L, game, {
     const trayMeta = activeItem ? '已选 1 项' : `共 ${trayCount} 项`;
 
     const rightSig = [
-      'room', roomKey, tideOpen, target?.id, activeTideTab, tideShowCalm, waning?.guardUsed, waning?.targets.map(t => [t.id, t.anchored, t.guarded, t.frozen, t.risk, t.knot].join(':')).join(','), run.review?.nodeId, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0,
+      'room', roomKey, tideOpen, target?.id, activeTideTab, tideShowCalm, waning?.guardUsed, waning?.targets?.map(t => [t.id, t.anchored, t.guarded, t.frozen, t.risk, t.knot].join(':')).join(','), run.review?.nodeId, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0,
       selectedItemId || '', roomItems.map(i => [i.id,i.name,i.iconHint,i.templateVersion].join('/')).join(','), showLookback, activeCue ? activeCue.eventId + ':' + activeCue.room : '',
     ].join('|');
     if (rightSig === lastRightSig && rightSlot.childElementCount) return;

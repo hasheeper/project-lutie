@@ -462,3 +462,43 @@ test('Writer paraphrased knot choices enforce probe -> pushback -> commit arc, a
   const normalOpened=E.playScene(normalEntered,{id:'room-pool-33',where:'观察窗',beats:parsed.beats})
   assert.equal(normalOpened.run.turn.script.beats.at(-1).choices.some(c=>c.knot || c.knotStage),false)
 })
+
+test('ConsoleMap renders cleanly during web_step without throwing on false waning optional chain', async () => {
+  const { installConsoleMap } = await import('../prototype/js/console-map.js')
+  const webStepRun = { ...chart(['home']).run, phase: 'web_step' }
+  const stubSlot = () => ({
+    innerHTML: '',
+    get childElementCount() { return this.innerHTML ? 1 : 0 },
+    addEventListener() {},
+    querySelector() { return null },
+    querySelectorAll() { return [] },
+    firstElementChild: null,
+  })
+  const left = stubSlot()
+  const right = stubSlot()
+  const L = {
+    store: { get: k => (k === 'mode' ? 'map' : ''), on() {} },
+    Icons: { ui: () => '', forItem: () => '' },
+    Rooms: {
+      ROOMS: [],
+      shut: () => [false, false, false, false],
+      chosen: () => ({ key: 'pool', index: 0 }),
+      roomKeys: () => ['pool'],
+      selectedItem: () => null,
+      selectedTarget: () => null,
+      outingForecast: () => null,
+    },
+    Waning: { get: () => ({ slice: 37, guardUsed: false, targets: [{ id: 'home', name: '依恋', anchored: false, guarded: false, frozen: false, risk: 1, knot: false, shield: 4, attached: 0, changes: [] }], items: [] }) },
+    Vitals: { paintPreview() {} },
+  }
+  installConsoleMap(L, { get: () => webStepRun, subscribe() {} }, {
+    canVisit: () => true,
+    forecast: () => ({ hydAt: 25, impact: {} }),
+    checkOuting: () => ({ allowed: false }),
+    outingForecast: () => ({ allowed: false }),
+  })
+  L.ConsoleMap.attach(left, right)
+  assert.doesNotThrow(() => L.ConsoleMap.render())
+  assert.ok(left.innerHTML.includes('本季调度已完成'))
+  assert.ok(right.innerHTML.includes('本季行动已结束'))
+})
