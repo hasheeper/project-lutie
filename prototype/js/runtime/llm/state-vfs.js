@@ -414,7 +414,8 @@ export function* lutieState(run, scope = {}) {
         }
     }
 }
-// Reserve one shared budget before Lens moves emphasized words to the foreground.
+// Keep Writer's naked impression tags minimal (<=4 total, <=2 per star) so they act as quiet color
+// without encouraging menu-reciting or contextless confabulation.
 function writerImpressions(run, scope, paths, lens) {
     const { web } = run;
     const roots = focusIds(run, scope);
@@ -428,6 +429,8 @@ function writerImpressions(run, scope, paths, lens) {
         const id = path.split('/').at(-1);
         const sat = web.satellites[id];
         const edge = sat?.attachment.kind === 'edge' ? web.edges[sat.attachment.edgeId] : web.edges[id];
+        if (!sat && edge?.bridgeZh === '一同想起' && mode !== 'emphasize')
+            return [];
         const hosts = sat?.attachment.kind === 'star' ? [sat.attachment.starId] : edge?.ends ?? [];
         const rank = mode === 'de_emphasize' ? 0 : carried && hosts.includes(carried) ? 4 :
             mode === 'emphasize' ? 3 : hosts.some(host => roots.has(host)) ? 2 : 1;
@@ -437,13 +440,13 @@ function writerImpressions(run, scope, paths, lens) {
     entries.sort((a, b) => b.rank - a.rank || b.slice - a.slice || b.index - a.index);
     const selected = new Set(), seen = new Set(), counts = new Map();
     for (const { path, hosts, key } of entries) {
-        if (seen.has(key) || hosts.some(id => (counts.get(id) ?? 0) >= 5))
+        if (seen.has(key) || hosts.some(id => (counts.get(id) ?? 0) >= 2))
             continue;
         seen.add(key);
         selected.add(path);
         for (const id of hosts)
             counts.set(id, (counts.get(id) ?? 0) + 1);
-        if (selected.size === 15)
+        if (selected.size === 4)
             break;
     }
     return selected;

@@ -187,9 +187,9 @@ test('the actual Writer frame budgets old losses and impressions across the fore
   assert.doesNotMatch(writerText(run,'雾滴29'),/雾滴29/)
   const seen=sent.match(/微澜[a-z]+\d/g)
   assert.ok(seen.includes(focus.name))
-  assert.equal(seen.length,15)
+  assert.equal(seen.length,4)
   assert.equal(new Set(seen).size,seen.length)
-  for(const id of ['water','glass','light','touch']) assert.ok(seen.filter(w=>w.includes(id)).length<=5)
+  for(const id of ['water','glass','light','touch']) assert.ok(seen.filter(w=>w.includes(id)).length<=2)
   assert.equal(readMemory(run,{},'gm').common.已经想不起的词.length,31)
 })
 
@@ -203,7 +203,7 @@ test('glass repetition stays in the last user frame and yields to the player',()
     const messages=compileWriterPreset(plan).messages
     assert.equal(messages.at(-1).role,'user')
     assert.match(messages.at(-1).content,/不必重复「[^」]*敲玻璃/)
-    assert.match(messages.at(-1).content,/严禁在正文里写“没有敲玻璃/)
+    assert.match(messages.at(-1).content,/不要在正文里写“没有敲玻璃/)
     assert.ok(!messages.slice(0,-1).some(m=>m.content.includes('不必重复「敲玻璃')))
   }
   const text=plan=>compileWriterPreset(plan).messages.map(m=>m.content).join('\n')

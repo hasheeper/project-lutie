@@ -389,7 +389,7 @@ export const director: AgentExtension<WorkState> = {
         const activeKnot = pendingKnot(s.game.run)
         const knotNode = activeKnot ? s.game.run.web.nodes[activeKnot.nodeId] : undefined
         const knotOpeningLead = activeKnot && knotNode
-          ? `【心结直面场】本场围绕${knotNode.frozenSlice ? '那份已模糊的牵挂（已结霜失词，简报勿说原名）' : `「${currentName(knotNode.name)}」`}的退潮心结展开：核心矛盾不是今晚一时犯困、浪涌晃眼或“先回暗槽睡一觉”，而是第 7～8 年退潮正在真正冲散记忆，这颗积攒多年的大星本身太沉太满、变小的身体已经背不动了。先查清与它相连的跨年真实旧物、旧承诺或留影（需要时调用 recall_snapshots 与 curate_scene_context 核实并注意区分亲历往事与未实现愿望），开场简报只立“多年旧记忆残影撞上退潮身体背不动”的具体卡壳现场，严禁把冲突降维成“今晚先回暗槽歇会儿”，也严禁在简报里安排露缇直接问“还要不要留着/攥着”。`
+          ? `【心结直面场】本场围绕${knotNode.frozenSlice ? '那份已模糊的牵挂（已结霜失词，简报勿说原名）' : `「${currentName(knotNode.name)}」`}的心结展开：露缇此刻神志清醒，知道自己身在何处。开场只借眼前 1 件具体小事起手（如看见一件旧物或刚想照旧做某件小习惯，却发觉退潮后力不从心、心里发紧）——既不降维成“今晚先回暗槽睡一觉”的临时犯困，也严禁把多件旧事混在一起写失智报菜名或额头死抵玻璃；开场不抛留放问卷。`
           : ''
         return sceneTask(s,'玩家选定本场互动，Yuma 和露缇此刻在'+sceneSetting(s.game.run).地点+'。'+arcHint+stageCue+'。'+knotOpeningLead+roomPromptLead)
       }

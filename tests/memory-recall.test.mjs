@@ -218,11 +218,13 @@ test('waning lost-word masking hides explicit dead concepts without collateral-m
   assert.doesNotMatch(writerText(run,'桌上的餐具还带着暖意，远处停着客轮'),/餐具|暖意|客轮/);
 })
 
-test('live edge bridgeZh survives lost duplicate satellite, static habitat stays unshredded, and C7-C8 recall/anchor preserves Yuma factual memory',()=>{
+test('live edge bridgeZh survives lost duplicate satellite, static habitat stays unshredded, and unified Yuma ground truth + choice recall + slimmed prompts work across cycles',()=>{
   const catalog=readLoreBooks(fileURLToPath(new URL('../dist-koma/lutie.koma-app/lorebooks/',import.meta.url)));
   const replay={...action('答应以后一起去远方看灯塔',true),
     beats:[{speaker:'lutie',text:'想看那艘客轮。'},{speaker:'yuma',text:'答应以后一起去远方看灯塔'}]};
+  const snowReplay={beats:[{speaker:'yuma',text:'画册里山顶盖着的白色叫雪。'},{speaker:'lutie',text:'以后去远方亲眼看看。'}],decisions:[]};
   const photo={...memory({...state,slice:12},replay),id:'memory-1-12',slice:12,nodeId:'home',quote:'那年晚上一起钻进同一条薄毯听鼓点。',anchorKeys:['依恋']};
+  const snowPhoto={...memory({...state,slice:16},snowReplay),id:'memory-1-16',slice:16,nodeId:'freedom',quote:'画册里的雪山和列车都收进画册里了。',anchorKeys:['远方','白雪']};
   const run={
     ...state,
     cycle:7,
@@ -231,12 +233,16 @@ test('live edge bridgeZh survives lost duplicate satellite, static habitat stays
       ...state.web,
       nodes:{
         ...state.web.nodes,
-        home:{...state.web.nodes.water,id:'home',name:'依恋',alive:true,bornSlice:12,isInstinctBase:false,role:'fruit',parentIds:['water','touch']},
+        home:{...state.web.nodes.water,id:'home',name:'依恋',alive:true,bornSlice:12,isInstinctBase:false,role:'fruit',parentIds:['water','touch'],
+          yumaNote:'在卧室里钻进同一条薄毯听鼓点，此后一直偏心守在身边。'},
+        freedom:{...state.web.nodes.water,id:'freedom',name:'远方',alive:true,bornSlice:16,isInstinctBase:false,role:'fruit',parentIds:['water','glass'],
+          yumaNote:'暖灯下翻看画册认出白雪，约好以后一起去远方亲眼看看。'},
         book:{...state.web.nodes.water,id:'book',name:'绘本',alive:false,bornSlice:6,isInstinctBase:false,role:'dynamic'},
         pain:{...state.web.nodes.water,id:'pain',name:'痛',alive:false,bornSlice:8,isInstinctBase:false,role:'dynamic'},
       },
       edges:{
         e1:{id:'e1',ends:['home','touch'],bridgeZh:'同毯贴肩暖',status:'live',satelliteId:'sat-lost'},
+        e2:{id:'e2',ends:['home','water'],bridgeZh:'一同想起',status:'live'},
       },
       satellites:{
         'sat-lost':{id:'sat-lost',name:'同毯贴肩暖',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'edge',edgeId:'e1'}},
@@ -244,13 +250,15 @@ test('live edge bridgeZh survives lost duplicate satellite, static habitat stays
       },
     },
     items:[{id:'secret-float',templateId:'glass-float',templateVersion:2,name:'套着旧麻绳的玻璃浮球',kind:'touch',room:'pool',source:'outing',dest:'shoal',mode:'solo',slice:12,tags:['float'],at:[0,0,0]}],
-    snapshots:[photo],
+    snapshots:[photo,snowPhoto],
     knots:[{nodeId:'home',slice:35,core:true}],
     turn:{target:'pool',script:null,anchor:{nodeId:'home',kind:'concept',boundSlice:36}},
   };
-  // 1. Live edge bridgeZh is not masked by its own lost duplicate satellite
+  // 1. Live edge bridgeZh is not masked by its own lost duplicate satellite, and generic '一同想起' is excluded from Writer impressions
   assert.ok(!lostWords(run).includes('同毯贴肩暖'));
   assert.equal(writerText(run,'依恋 — 触碰：同毯贴肩暖'),'依恋 — 触碰：同毯贴肩暖');
+  const ctx=compileRoomSceneContext(run);
+  assert.ok(!ctx.相连的印象.some(line=>line.includes('一同想起')));
 
   // 2. Waning searchHistory keeps blurred:true while exposing Yuma's factual memory (still masking unrecognized items)
   const source={episodeId:'ref',title:'海边',checkpointId:'a',startTurn:1,endTurn:2,summary:'靠岸',digest:'灯塔与玻璃浮球',quote:photo.quote,
@@ -258,31 +266,41 @@ test('live edge bridgeZh survives lost duplicate satellite, static habitat stays
   const recalled=searchHistory(run,'轮船',[source]);
   assert.equal(recalled.length,1);
   assert.equal(recalled[0].blurred,true);
-  assert.match(recalled[0].text,/Yuma 记得的当年实情/);
+  assert.match(recalled[0].text,/事实核对 · Yuma 记得的原事/);
   assert.match(recalled[0].text,/想看那艘客轮/);
   assert.doesNotMatch(recalled[0].text,/玻璃浮球/);
 
-  // 3. Static habitat lorebook is not shredded by lostWords ('绘本'/'痛'), while dynamic memory still reflects lostWords
-  const ctx=compileRoomSceneContext(run);
-  assert.ok(ctx.Yuma记得的旧事,'C7-C8 anchor/knot scene includes Yuma anchor memory');
-  assert.ok(ctx.Yuma记得的旧事.历年旧页.some(line=>line.includes('钻进同一条薄毯听鼓点')));
+  // 3. Choice recall triggers for distinctive learned star names ('远方') even without '以前/还记得'
+  const choiceRecall=recallFor(run,'顺着她的话头继续聊远方的雪','choice');
+  assert.ok(choiceRecall.length>=1 && choiceRecall.some(r=>r.text.includes('画册')));
+
+  // 4. Static habitat & norrens lorebooks stay unshredded and include snowless-coast hard boundary
+  assert.ok(ctx.Yuma记得的旧事,'Room context includes concise Yuma star ground truth');
+  assert.ok(ctx.Yuma记得的旧事.来历.some(line=>line.includes('钻进同一条薄毯听鼓点')));
   const projectedBooks=projectBooks(catalog,run,ctx,false);
   const senses=projectedBooks.find(b=>b.bookId==='habitat').entries.find(e=>e.id==='senses');
+  const coast=projectedBooks.find(b=>b.bookId==='norrens').entries.find(e=>e.id==='coast');
   assert.match(senses.content,/绘本插画/);
   assert.match(senses.content,/痛觉/);
+  assert.match(coast.content,/从未亲眼见过或亲手触碰过真雪/);
 
-  // 4. Writer assembly injects Yuma anchor memory, frames 合上手记 as system exit intent, and carries anti-slogan + anti-erhua + knot stakes
+  // 5. C4 growth-year room with relatedStars=['远方'] also gets freedom yumaNote ground truth
+  const growthRun={...run,cycle:4,slice:18,knots:[],turn:{target:'wetdeck',script:null,sceneBrief:{focus:'看海雾',direction:'海雾很低',tone:'轻',relatedStars:['远方']}}};
+  const growthCtx=compileRoomSceneContext(growthRun);
+  assert.ok(growthCtx.Yuma记得的旧事?.来历.some(line=>line.includes('暖灯下翻看画册认出白雪')));
+
+  // 6. Writer assembly deduplicates knotChoiceRule (only in format, not direction), drops English galgameStyle, and frames 合上手记
   const openAsm=writerAssembly('opening',run,ctx,[],'在主水池开始这次相处。',undefined,catalog);
   const openSent=compileWriterPreset(openAsm).messages.map(m=>m.content).join('\n');
-  assert.match(openSent,/Yuma 记得的当年实情/);
-  assert.match(openSent,/钻进同一条薄毯听鼓点/);
+  assert.match(openSent,/Yuma 记得的来历/);
   assert.match(openSent,/禁念词牌经/);
-  assert.match(openSent,/北方儿化音/);
-  assert.match(openSent,/严禁把聊过的向往|绝不把聊过的向往/);
+  assert.match(openSent,/不晓得/);
+  const dirNode=openAsm.preset.sequence.find(n=>n.id==='direction');
+  assert.ok(dirNode && dirNode.kind==='text' && !dirNode.text.includes('心结初步试探选项'),'knotChoiceRule is not duplicated into direction');
 
   const closeAsm=writerAssembly('close',run,ctx,[],'合上手记',undefined,catalog);
   const closeSent=compileWriterPreset(closeAsm).messages.map(m=>m.content).join('\n');
   assert.match(closeSent,/系统收束意图：玩家准备结束本场相处/);
-  assert.match(knotChoiceRule('依恋',false,'commit'),/随晚潮永久淡忘/);
-  assert.match(knotResolvedCue('release'),/严禁 Yuma 承诺“不会散/);
+  assert.match(knotChoiceRule('依恋',false,'commit'),/随晚潮慢慢淡忘/);
+  assert.match(knotResolvedCue('release'),/严禁说出“不会散/);
 })

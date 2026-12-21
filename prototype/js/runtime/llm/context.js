@@ -1,5 +1,5 @@
 import { activeStar, activeSatellite } from "../game/concept-graph.js";
-import { compileAnchorYumaMemory, compileEndingNotebook, compileRunFactSummary } from "../game/chronicle.js";
+import { compileEndingNotebook, compileRunFactSummary, compileStarGroundTruth } from "../game/chronicle.js";
 import { currentKnot, knotCandidates } from "../game/waning.js";
 import { sceneItemBudget } from "../game/scene-items.js";
 import { liveAnchors, sealCandidates } from "../game/profile-v3.js";
@@ -10,7 +10,7 @@ import { hasObservationGlass, sceneBeats, sceneLocation, scenePlace, sceneSelect
 import { endingLocation } from "../game/endings.js";
 import { readStar } from "../game/view-v3.js";
 import { eventById, eventPremise } from "../game/event-director.js";
-import { DESTINATIONS, OUTING_MODES } from "../game/outings.js";
+import { DESTINATIONS, itemTarget, OUTING_MODES } from "../game/outings.js";
 import { gmReliefLimit } from "../game/cognitive-load.js";
 import { fruitDirection, fruitName, fruitTheme } from "../game/fruits.js";
 import { budCadenceStatus } from "../game/loops.js";
@@ -44,7 +44,7 @@ export function glassReminder(run, input = '') {
         (pattern.test(current) || lines.length === 2 && lines.every(line => pattern.test(line))));
     const avoid = repeated.slice(0, 2).map(([word]) => word);
     return avoid.length
-        ? '本轮优先顺着眼前的具体话题、旧事或光线变化推进，不必重复「' + avoid.join('、') + '」（也严禁在正文里写“没有敲玻璃 / 不用再贴掌”这类刻意说明没做的句子；玩家主动要求重复时优先响应）。'
+        ? '本轮优先顺着眼前的具体话题或光线变化推进，不必重复「' + avoid.join('、') + '」（也不要在正文里写“没有敲玻璃”这类反向交代；玩家主动要求时优先）。'
         : '';
 }
 export function scenePerformance(run) {
@@ -66,7 +66,7 @@ export function sceneSetting(run) {
         ...(target && target !== place && target !== 'pool' && !turn.finale && Object.hasOwn(rooms, target) && { 原本想去: rooms[target] }),
         ...(turn?.anchor && { 牵挂: run.web.nodes[turn.anchor.nodeId]?.frozenSlice
                 ? '只剩触感与停顿，词已模糊，不能说出原名。' : starLabel(run, turn.anchor.nodeId),
-            ...(currentKnot(run)?.nodeId === turn.anchor.nodeId && { 直面: '这是此刻绕不开的退潮心结：这颗积攒多年的念头在退潮期越来越沉，变小的身体已装不下整团分量——它关乎“减负硬守最核心的一小点”还是“允许这份念头随晚潮真正淡去”，不是今晚一时累了回暗槽歇会儿就能解决的小事。开场只演多年旧记忆撞上退潮身体装不下的具体卡壳现场，禁抛留放问卷，经真实周旋后再由玩家最终取舍。' }) }),
+            ...(currentKnot(run)?.nodeId === turn.anchor.nodeId && { 直面: '这是此刻绕不开的心结：露缇神志清醒，只是退潮后力不从心，眼前这件记挂多年的事越想紧紧守着越吃力。开场只借眼前 1 件具体小事自然起手，禁抛留放问卷，也不把多件旧事堆在一起报菜名。' }) }),
         ...(bud && { 顿悟: { 念头: bud.fruitId ? fruitName(bud.fruitId) : bud.concept.name, 主题: bud.fruitId ? fruitTheme(bud.fruitId) : bud.theme, 亲星: bud.parentIds.flatMap(id => activeStar(run.web.nodes[id]) ? [starLabel(run, id)] : []) } }),
     };
 }
@@ -120,16 +120,30 @@ export function writerSceneBrief(run, value, profile, drafts) {
         relatedStars: brief.relatedStars.filter(name => live.includes(name)),
     };
 }
+function roomFocusStarIds(run, relatedStars = []) {
+    const ids = [];
+    if (run.turn?.anchor?.nodeId)
+        ids.push(run.turn.anchor.nodeId);
+    const presented = run.items.find(i => i.id === run.turn?.presentedItemId);
+    const target = presented && itemTarget(presented);
+    if (target && activeStar(run.web.nodes[target]))
+        ids.push(target);
+    for (const label of relatedStars) {
+        const match = Object.values(run.web.nodes).find(n => activeStar(n) && (n.id === label || currentName(n.name) === label));
+        if (match)
+            ids.push(match.id);
+    }
+    return [...new Set(ids)];
+}
 export function compileRoomSceneContext(run, input = '', recent, lens, coveredScenePaths, profile) {
     const memory = readMemory(run, { input, recent, lens, coveredScenePaths, profile }, 'writer');
     const writerBrief = writerSceneBrief(run, run.turn?.sceneBrief, profile);
     const premise = eventPremise(run);
-    const anchorMemory = run.cycle >= 7 && run.turn?.anchor?.nodeId
-        ? compileAnchorYumaMemory(run, run.turn.anchor.nodeId)
-        : undefined;
+    const focusIds = roomFocusStarIds(run, writerBrief?.relatedStars);
+    const starOrigin = focusIds.length ? compileStarGroundTruth(run, focusIds) : undefined;
     return {
         ...writerFields(run, { ...sceneSetting(run), 起手: writerBrief, ...(premise && { 现场: premise }) }),
-        ...(anchorMemory && { Yuma记得的旧事: yumaPerspectiveFields(run, anchorMemory) }),
+        ...(starOrigin && { Yuma记得的旧事: yumaPerspectiveFields(run, starOrigin) }),
         ...writerMemory(memory),
     };
 }

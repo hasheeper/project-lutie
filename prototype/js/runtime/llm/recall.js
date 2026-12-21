@@ -1,7 +1,8 @@
+import { currentName } from "../game/concept-graph.js";
 import { EVENT_CARDS, eventBoundItem, eventById, eventPremise } from "../game/event-director.js";
 import { elapsedLabel } from "../game/season-v3.js";
 import { sceneSetting } from "./context.js";
-import { loreTextFilter, memoryBoundary, reunionFilter, yumaPerspectiveText } from "./perception.js";
+import { loreTextFilter, memoryBoundary, recognized, reunionFilter, yumaPerspectiveText } from "./perception.js";
 // Vocabulary, never event IDs or answers. Expansions only score words present in this run.
 const families = [
     ['汽车', '轿车', '轿跑'], ['火车', '列车', '铁路', '铁轨'], ['轮船', '汽船', '客轮'],
@@ -190,10 +191,30 @@ function openingEvidence(run, input) {
         return false;
     };
 }
+// Allow choice-triggered fact-check recall when the choice either explicitly reaches back
+// or names a distinctive learned star, recognized keepsake, or open/echoed promise keyword.
+function namesDistinctRunTopic(run, input) {
+    for (const node of Object.values(run.web.nodes)) {
+        if (node.isInstinctBase)
+            continue;
+        const name = currentName(node.name);
+        if (name.length >= 2 && input.includes(name))
+            return true;
+    }
+    for (const item of run.items) {
+        if (recognized(run, item) && item.name.length >= 2 && input.includes(item.name))
+            return true;
+    }
+    for (const p of run.promises ?? []) {
+        if ((p.status === 'open' || p.status === 'echoed') && p.keywords.some(k => k.length >= 2 && input.includes(k)))
+            return true;
+    }
+    return false;
+}
 // Default view already carries the shared background. Only the player's own words, an
-// option that names the past, or a concrete opening cue reaches the foreground.
+// option that reaches back or names a learned star/keepsake/promise, or a concrete opening cue reaches the foreground.
 export function recallFor(run, input, cue, archive = [], lens = [], catalog = [], profile) {
-    if (cue === 'choice' && !reachBack.test(input))
+    if (cue === 'choice' && !reachBack.test(input) && !namesDistinctRunTopic(run, input))
         return [];
     return searchHistory(run, input, archive, lens, catalog, false, cue === 'opening', profile);
 }
@@ -260,7 +281,7 @@ export function searchHistory(run, input, archive = [], lens = [], catalog = [],
             startTurn: window[0]?.turn, endTurn: window.at(-1)?.turn, ...(blurred && { blurred }),
             text: blurred
                 ? (yumaFact
-                    ? '[Yuma 记得的当年实情（露缇已模糊，仅 Yuma 旁白与回应可见；露缇台词严禁说出她已忘之词，也绝不把当年聊过的愿望或画中想象错写成亲身经历）]\n' + yumaFact
+                    ? '[事实核对 · Yuma 记得的原事（露缇已模糊，仅作事实参考不强迫翻旧账）]\n' + yumaFact
                     : fallbackBlurred)
                 : clean([heading, ...notes, visible].filter(Boolean).join('\n')) };
     }).filter((row, i, rows) => row.text && (!row.blurred || row.text !== '这段旧事已经模糊，只能回应眼前听到的话。' || i === rows.findIndex(other => other.blurred && other.text === row.text)));

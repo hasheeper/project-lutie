@@ -11,7 +11,7 @@ import { parsePresentation } from '../src/koma-app/text-pipeline.ts';
 import { DEFAULT_WRITER_PRESET, buildTwoStepCot } from '../src/llm/preset.ts';
 import { compileDirectorContext, compileSeasonIncrement, compileRoomSceneContext, compileWhisperContext } from '../src/llm/context.ts';
 import { guardSceneDelivery } from '../src/koma-app/scene-settlement.ts';
-import { galgameStyle, roomVoice } from '../src/llm/prompts.ts';
+import { galgameStyle, roomPerspective } from '../src/llm/prompts.ts';
 
 const testWritersRoom = {
   rejectedDraft: '平庸初稿：直接发呆看水，毫无反差，毙掉。',
@@ -440,8 +440,8 @@ test('Only the current turn can suggest a pause, with independent GM concurrence
   }
   assert.ok(!system.includes(buildTwoStepCot('ongoing')));
   assert.ok(lastMessages.at(-1).role === 'user' && lastMessages.at(-1).content.includes(buildTwoStepCot('ongoing')));
-  assert.ok(system.includes(galgameStyle));
-  assert.ok(system.includes(roomVoice.split('\n').slice(0,3).join('\n')));
+  assert.ok(!system.includes(galgameStyle));
+  assert.ok(system.includes(roomPerspective));
   assert.match(system.join('\n'), /gentle 为放缓安抚，guide 为平常推进/);
   assert.doesNotMatch(system.join('\n'), /6～9|300～500|4～6 轮|当前为第 5 轮|<scene_example>/);
 });
@@ -493,7 +493,8 @@ for(const notesFirst of [false,true]) test('餐厨同一决定跨反序列化汇
   const closeSys = messages.slice(0, firstNonSystem).map(m=>m.content).join('\n');
   assert.ok(!closeSys.includes(buildTwoStepCot('close')));
   assert.ok(messages.at(-1).role === 'user' && messages.at(-1).content.includes(buildTwoStepCot('close')));
-  assert.ok(closeSys.includes(galgameStyle));
+  assert.ok(!closeSys.includes(galgameStyle));
+  assert.ok(closeSys.includes(roomPerspective));
   assert.doesNotMatch(closeSys, /<scene_example>/);
   assert.doesNotMatch(closeSys, /<suggest_close>/);
   const payload={decisionId:'bye'};

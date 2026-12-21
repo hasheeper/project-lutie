@@ -299,40 +299,53 @@ function describeFocusStar(run, focusStage) {
     const sealedIds = run.turn?.finale?.choice.nodeIds ?? run.pendingEnding?.choice.nodeIds ?? [];
     return describeStarOrigin(run, focusStage?.subtitleNode?.id ?? sealedIds[0]);
 }
-export function compileAnchorYumaMemory(run, nodeId) {
-    const node = run.web.nodes[nodeId];
-    if (!node)
-        return undefined;
-    const name = currentName(node.name);
-    const coreOrigin = describeStarOrigin(run, nodeId);
-    const matches = run.snapshots.filter(s => s.quote?.trim() && (s.nodeId === nodeId ||
-        s.quote.includes(name) ||
-        s.anchorKeys.some(k => k.includes(name))));
-    const picked = matches.length <= 4
-        ? matches
-        : [matches[0], matches[Math.floor(matches.length / 2)], ...matches.slice(-2)]
-            .filter((s, i, arr) => arr.findIndex(x => x.id === s.id) === i);
-    const pages = picked.map(s => {
-        const place = s.outing ? DESTINATIONS[s.outing.dest] : isRoom(s.room) ? ROOM_NAMES[s.room] : '观察窗';
-        const star = run.web.nodes[s.nodeId] ? currentName(run.web.nodes[s.nodeId].name) : s.nodeId;
-        return `第 ${cycleOfV3(s.slice)} 年 · ${place}（星：${star}）：「${s.quote.trim()}」`;
-    });
+// Compact Yuma-side factual grounding for 1-2 focused learned stars across all cycles (C2-C8).
+// Supplies each star's concise origin (yumaNote or 1 key quote) + matching promise status so
+// Writer never guesses from naked satellite labels and never receives a menu-reciting dump.
+export function compileStarGroundTruth(run, candidateIds) {
+    const notes = [];
+    const seenIds = new Set();
+    const pickedNames = [];
+    for (const id of candidateIds) {
+        if (seenIds.has(id) || notes.length >= 2)
+            continue;
+        const node = run.web.nodes[id];
+        if (!node || node.isInstinctBase)
+            continue;
+        const name = currentName(node.name);
+        const bornYear = cycleOfV3(node.bornSlice);
+        const yumaNote = node.yumaNote?.trim();
+        if (yumaNote) {
+            notes.push(`「${name}」（第 ${bornYear} 年）：${yumaNote}`);
+            seenIds.add(id);
+            pickedNames.push(name);
+            continue;
+        }
+        const snap = run.snapshots.find(s => s.quote?.trim() && (s.nodeId === id || s.anchorKeys.includes(name)));
+        if (snap) {
+            const place = snap.outing ? DESTINATIONS[snap.outing.dest] : isRoom(snap.room) ? ROOM_NAMES[snap.room] : '观察窗';
+            notes.push(`「${name}」（第 ${cycleOfV3(snap.slice)} 年 · ${place}）：「${snap.quote.trim()}」`);
+            seenIds.add(id);
+            pickedNames.push(name);
+        }
+    }
     const statusLabels = {
-        open: '尚未实现——只聊过/许过，切勿错写成已经亲历过',
-        echoed: '曾提起过但尚未实现——切勿错写成已经亲历过',
-        fulfilled: '已兑现实现',
+        open: '尚未实现',
+        echoed: '曾再提过、尚未实现',
+        fulfilled: '已兑现',
     };
-    const promises = (run.promises ?? [])
-        .filter(p => (p.kind === 'promise' || p.status === 'fulfilled' || p.status === 'echoed') &&
-        (p.summary.includes(name) || p.keywords.some(k => name.includes(k) || k.includes(name))))
-        .slice(-3)
-        .map(p => `${p.kind === 'promise' ? '玩家约定' : '心愿'}（${statusLabels[p.status] ?? p.status}）：${p.summary}`);
-    if (!coreOrigin && !pages.length && !promises.length)
+    const promises = pickedNames.length
+        ? (run.promises ?? [])
+            .filter(p => (p.kind === 'promise' || p.status === 'fulfilled' || p.status === 'echoed') &&
+            pickedNames.some(name => p.summary.includes(name) || p.keywords.some(k => name.includes(k) || k.includes(name))))
+            .slice(-2)
+            .map(p => `${p.kind === 'promise' ? '约定' : '心愿'}（${statusLabels[p.status] ?? p.status}）：${p.summary}`)
+        : [];
+    if (!notes.length && !promises.length)
         return undefined;
     return {
-        ...(coreOrigin && { 核心星来历: coreOrigin }),
-        ...(pages.length && { 历年旧页: pages }),
-        ...(promises.length && { 约定实录: promises }),
+        ...(notes.length && { 来历: notes }),
+        ...(promises.length && { 约定: promises }),
     };
 }
 export function compileEndingNotebook(run, stage) {
