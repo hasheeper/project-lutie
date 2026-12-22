@@ -61,13 +61,19 @@ test('native observation window, settings recovery, load/title cancellation and 
   const waitForCount=n=>page.waitForFunction(n=>(JSON.parse(localStorage.getItem('lutie.game.core.v3'))?.run.whispersThisSlice??[]).length===n,n);
   await go(page);
   const long='  还记得水贴着玻璃时是什么声音吗？'.repeat(9)+'  ';
+  // The first paragraph is the input frame. Recalled passages and the query hint follow it.
+  const checkInput = text => {
+    assert.equal(JSON.parse(text.split('\n\n', 1)[0]).Yuma, long);
+    assert.match(text, /<ask_gm>/);
+  };
   queue.push({status:503});
   await send(long);
   await button(modal,'重新尝试').waitFor();
   await page.keyboard.press('Escape');
   assert.equal(await modal.isVisible(),true);
   assert.equal(await dialog.getAttribute('data-whisper'),'error_frozen');
-  assert.equal(JSON.parse(calls[0].body.messages[1].content).Yuma,long);
+  checkInput(calls[0].body.messages[1].content);
+  assert.match(calls[0].body.messages[0].content, /神情延续时只写台词/);
   await settings();
   const card=page.getByRole('region',{name:'低语调试'});
   assert.match(await card.innerText(),/HTTP 503/);
@@ -109,7 +115,7 @@ test('native observation window, settings recovery, load/title cancellation and 
   await waitForCount(1);
   assert.deepEqual(await read(),[{source:'player',input:long,reply:'听见声音。'}]);
   assert.match(calls[1].path,/\/mock\/new\/v1beta\/models\/echo:generateContent$/);
-  assert.equal(JSON.parse(calls[1].body.contents[0].parts[0].text).Yuma,long);
+  checkInput(calls[1].body.contents[0].parts[0].text);
 
   queue.push({status:429},{status:500});
   await send('暂时放弃');

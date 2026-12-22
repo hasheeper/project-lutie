@@ -1,5 +1,5 @@
 import { NODES } from './catalog.ts';
-import type { Beat } from './providers.ts';
+import type { Beat, BEAT_GLOWS } from './providers.ts';
 import type { HydBand, PressBand } from './readings.ts';
 
 export interface WhisperStar {
@@ -19,10 +19,10 @@ export interface WhisperContext {
 export interface WhisperReply {
   text: string;
   followUp?: string;
-  expression: NonNullable<Beat['expression']>;
+  expression?: Beat['expression'];
   body?: Beat['body'];
   glassTouch?: boolean;
-  glow?: 'pulse' | 'steady' | 'flicker';
+  glow?: (typeof BEAT_GLOWS)[number];
   water?: 'ripple' | 'warm' | 'none';
 }
 export interface WhisperProvider {

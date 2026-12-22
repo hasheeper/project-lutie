@@ -1,3 +1,4 @@
+import { activeExpression, fleetingFace } from './runtime/game/providers.js';
 import { growthProfile, growingPerformance, portraitContact } from './portrait-growth.js';
 
 /* Reveal the human-view character after Koma Live draws its first frame. */
@@ -41,13 +42,13 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     if (THINK_MODES.has(opts.think)) return opts.think;
     const mood = normalizeMood(opts.mood ?? L.store.get('mood'));
     if (opts.closing) {
-      return ['teary', 'hollow', 'overload'].includes(mood) ? 'sad' : 'calm';
+      return ['teary', 'blank', 'overload'].includes(mood) ? 'sad' : 'calm';
     }
     const press = readings?.press ?? 0;
     const pressCap = readings?.pressCap ?? 100;
     const hyd = readings?.hyd ?? 100;
     const hydCap = readings?.hydCap ?? 100;
-    if (['teary', 'hollow', 'overload'].includes(mood) || press >= pressCap * 0.95 || hyd <= Math.min(20, hydCap * 0.25)) return 'sad';
+    if (['teary', 'blank', 'overload'].includes(mood) || press >= pressCap * 0.95 || hyd <= Math.min(20, hydCap * 0.25)) return 'sad';
     if (['happy', 'sparkle', 'yummy', 'squeeze'].includes(mood)) return 'excited';
     return 'calm';
   };
@@ -76,9 +77,11 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     if (payload.active) L.Audio?.paneContact(true);
   };
   L.setExpression = (name, opts) => {
-    const key = normalizeMood(name);
+    const face = activeExpression(name);
+    const accent = fleetingFace(face) ? face : opts?.accent;
+    const key = normalizeMood(face && face !== accent ? face : L.store.get('mood'));
     const { glassTouch, pulse, ...rest } = opts || {};
-    const payload = { ...rest, name: key };
+    const payload = { ...rest, name: key, accent };
     clearHoverWatch();
     if (pointerId !== null) clearPointer();
     if (!payload.keepThinking) {
@@ -93,7 +96,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
     if (!isVisible()) payload.quietBody = true;
     if (live) {
       live.trigger('expr', payload);
-      if (pulse && !payload.quietBody) live.trigger('pulse');
+      if (pulse && !payload.quietBody && !payload.flash && payload.glow !== 'pulse') live.trigger('pulse');
     } else if (payload.holdMs > 0) pendingReaction = { payload, until: performance.now() + payload.holdMs };
     else {
       pendingExpression = payload;
@@ -104,8 +107,7 @@ import { growthProfile, growingPerformance, portraitContact } from './portrait-g
   };
   L.replyGesture = (body) => {
     if (!isVisible() || motion.matches) return;
-    if (body === 'nod') live?.trigger('nod');
-    if (body === 'shake') live?.trigger('no');
+    if (body === 'nod' || body === 'agree' || body === 'shake') live?.trigger(body);
   };
   L.setSpeaking = (active) => {
     if (speaking === Boolean(active)) return;

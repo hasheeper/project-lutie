@@ -223,7 +223,7 @@
         ctx.fill(cut);
 
         if (mode === 'map') {
-          // Soften the bright hull arc behind the controls at the foot of each wing.
+          // Keep the original water tint along the lower lip.
           const shade = ctx.createLinearGradient(0, h * .59, 0, h);
           shade.addColorStop(0, 'rgba(5,22,34,0)');
           shade.addColorStop(.64, 'rgba(5,22,34,.63)');
@@ -248,7 +248,34 @@
     return entry;
   }
 
+  // Project the glass perimeter onto the fixed stage once, before the page slides in.
+  // A mask leaves the bevel's own clip-path intact and lets the water show through.
+  function wingSilhouette(wing, outer) {
+    const cockpit = getComputedStyle(wing.parentElement);
+    const depth = parseFloat(cockpit.perspective);
+    const [cx, cy] = cockpit.perspectiveOrigin.split(' ').map(parseFloat);
+    const style = getComputedStyle(wing);
+    const [ox, oy] = style.transformOrigin.split(' ').map(parseFloat);
+    const rotation = new DOMMatrixReadOnly(style.transform);
+    const left = wing.offsetLeft + ox;
+    const top = wing.offsetTop + oy;
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', outer);
+    const length = path.getTotalLength();
+    const points = [];
+    for (let distance = 0; distance < length; distance += 8) {
+      const p = path.getPointAtLength(distance);
+      const q = rotation.transformPoint({ x: p.x - ox, y: p.y - oy });
+      const scale = depth / (depth - q.z);
+      points.push({ x: cx + (left + q.x - cx) * scale, y: cy + (top + q.y - cy) * scale });
+    }
+    return L.geometry.toPath(points);
+  }
+
   function layoutWings(mode) {
+    const maskName = `--${mode}-wing-mask`;
+    const needMask = mode !== 'archive' && !stage.style.getPropertyValue(maskName);
+    const cutouts = [];
     for (const wing of pages[mode].querySelectorAll('.console-wing')) {
       const left = wing.classList.contains('console-wing--left');
       const { w, h, sillInset } = left ? { w: 398, h: 704 } : rightWingSizes[wing.dataset.wingMode];
@@ -257,6 +284,13 @@
       wing.style.height = h + 'px';
       wing.style.setProperty('--wing-outline', `path('${outer}')`);
       wing.prepend(canvas);
+      if (needMask) cutouts.push(wingSilhouette(wing, outer));
+    }
+    if (cutouts.length) {
+      const { width, height } = platePort;
+      const outline = `M0 0H${width}V${height}H0Z` + cutouts.join('');
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><path fill-rule="evenodd" d="${outline}"/></svg>`;
+      stage.style.setProperty(maskName, `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
     }
   }
 
@@ -492,6 +526,8 @@
   function fit(port) {
     if (platePort !== port) {
       platePort = port;
+      stage.style.removeProperty('--map-wing-mask');
+      stage.style.removeProperty('--web-wing-mask');
       clearPlates();
     }
     const { webInner } = backplanePaths(port);

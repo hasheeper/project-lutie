@@ -5,6 +5,8 @@ import {settlePromises,validPromises} from '../src/game/promises.ts';
 import {openingQuery,recallFor,searchHistory} from '../src/llm/recall.ts';
 import {elapsedLabel} from '../src/game/season-v3.ts';
 import {readMemory} from '../src/llm/state-vfs.ts';
+import {briefOf, capOf} from '../src/game/state.ts';
+import {eventById} from '../src/game/event-director.ts';
 import {startNewRun} from '../src/game/engine-v3.ts';
 import {readLoreBooks} from '@koma/protocol/lore-files';
 import {fileURLToPath} from 'node:url';
@@ -102,7 +104,8 @@ test('retrieves performed lines across paraphrases and blocks duplicate Lens and
   assert.deepEqual(searchHistory(run,'轮船',[source],[{target:'episode',mode:'suppress',id:'ref'}]),[]);
   const waning={...run,cycle:8,web:{...run.web,satellites:{a:{name:'海边看客轮',status:'lost'}}}};
   assert.equal(searchHistory(waning,'轮船',[source])[0].blurred,true);
-  assert.doesNotMatch(writerText(waning,'停靠的客轮'),/客轮/);
+  assert.doesNotMatch(writerText(waning,'海边看客轮'),/海边看客轮/);
+  assert.equal(writerText(waning,'停靠的客轮'),'停靠的客轮');
   assert.deepEqual(searchHistory(run,'未曾发生的野餐'),[]);
 });
 
@@ -210,12 +213,18 @@ test('waning lost-word masking hides explicit dead concepts without collateral-m
         s5:{id:'s5',name:'灯下相伴暖',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
         s6:{id:'s6',name:'同毯共慢拍',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
         s7:{id:'s7',name:'海边看客轮',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
+        s8:{id:'s8',name:'温水拢手掌',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
+        s9:{id:'s9',name:'铅笔小伞帽',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
+        s10:{id:'s10',name:'暗槽映灯影',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
+        s11:{id:'s11',name:'漏拍二十四下',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
+        s12:{id:'s12',name:'贴窗听水声',status:'lost',shield:0,contribution:{p:1,k:0,m:0},attachment:{kind:'star',starId:'water'}},
       },
     },
   };
   assert.equal(writerText(run,'静水恒温 · 浅水平台 · 形态介于水母与少女之间'),'静水恒温 · 浅水平台 · 形态介于水母与少女之间');
   assert.equal(writerText(run,'反手覆住她变轻的手背，共同记下这颗伴星'),'反手覆住她变轻的手背，共同记下这颗伴星');
-  assert.doesNotMatch(writerText(run,'桌上的餐具还带着暖意，远处停着客轮'),/餐具|暖意|客轮/);
+  assert.equal(writerText(run,'薄下来的手掌把发光的小伞帽挪向灯影，跟到第四下隔窗听见细响'),'薄下来的手掌把发光的小伞帽挪向灯影，跟到第四下隔窗听见细响');
+  assert.doesNotMatch(writerText(run,'桌上的餐具还带着暖意，远处是海边看客轮'),/餐具|暖意|海边看客轮/);
 })
 
 test('live edge bridgeZh survives lost duplicate satellite, static habitat stays unshredded, and unified Yuma ground truth + choice recall + slimmed prompts work across cycles',()=>{
@@ -240,6 +249,7 @@ test('live edge bridgeZh survives lost duplicate satellite, static habitat stays
         book:{...state.web.nodes.water,id:'book',name:'绘本',alive:false,bornSlice:6,isInstinctBase:false,role:'dynamic'},
         pain:{...state.web.nodes.water,id:'pain',name:'痛',alive:false,bornSlice:8,isInstinctBase:false,role:'dynamic'},
       },
+      fruitMaturedAt:{home:12,freedom:16},
       edges:{
         e1:{id:'e1',ends:['home','touch'],bridgeZh:'同毯贴肩暖',status:'live',satelliteId:'sat-lost'},
         e2:{id:'e2',ends:['home','water'],bridgeZh:'一同想起',status:'live'},
@@ -277,6 +287,8 @@ test('live edge bridgeZh survives lost duplicate satellite, static habitat stays
   // 4. Static habitat & norrens lorebooks stay unshredded and include snowless-coast hard boundary
   assert.ok(ctx.Yuma记得的旧事,'Room context includes concise Yuma star ground truth');
   assert.ok(ctx.Yuma记得的旧事.来历.some(line=>line.includes('钻进同一条薄毯听鼓点')));
+  assert.equal(ctx.Yuma记得的旧事.来历.length,1);
+  assert.ok(ctx.Yuma记得的旧事.备查.some(line=>line.includes('暖灯下翻看画册认出白雪')));
   const projectedBooks=projectBooks(catalog,run,ctx,false);
   const senses=projectedBooks.find(b=>b.bookId==='habitat').entries.find(e=>e.id==='senses');
   const coast=projectedBooks.find(b=>b.bookId==='norrens').entries.find(e=>e.id==='coast');
@@ -292,8 +304,9 @@ test('live edge bridgeZh survives lost duplicate satellite, static habitat stays
   // 6. Writer assembly deduplicates knotChoiceRule (only in format, not direction), drops English galgameStyle, and frames 合上手记
   const openAsm=writerAssembly('opening',run,ctx,[],'在主水池开始这次相处。',undefined,catalog);
   const openSent=compileWriterPreset(openAsm).messages.map(m=>m.content).join('\n');
-  assert.match(openSent,/Yuma 记得的来历/);
-  assert.match(openSent,/禁念词牌经/);
+  assert.match(openSent,/Yuma 记得的本场相关旧事/);
+  assert.match(openSent,/Yuma 记得的其他旧事/);
+  assert.match(openSent,/避免口号式收束/);
   assert.match(openSent,/不晓得/);
   const dirNode=openAsm.preset.sequence.find(n=>n.id==='direction');
   assert.ok(dirNode && dirNode.kind==='text' && !dirNode.text.includes('心结初步试探选项'),'knotChoiceRule is not duplicated into direction');
@@ -301,6 +314,75 @@ test('live edge bridgeZh survives lost duplicate satellite, static habitat stays
   const closeAsm=writerAssembly('close',run,ctx,[],'合上手记',undefined,catalog);
   const closeSent=compileWriterPreset(closeAsm).messages.map(m=>m.content).join('\n');
   assert.match(closeSent,/系统收束意图：玩家准备结束本场相处/);
-  assert.match(knotChoiceRule('依恋',false,'commit'),/随晚潮慢慢淡忘/);
-  assert.match(knotResolvedCue('release'),/严禁说出“不会散/);
+  assert.doesNotMatch(closeSent,/自然离场|收尾离场/);
+  assert.match(closeSent,/原位定格收尾/);
+  assert.match(closeSent,/从本场前文露缇对白中摘一句/);
+  assert.match(openSent,/不从旁观者视角描述自己身上的光效/);
+  assert.match(openSent,/单条只用台词或意图其中一种/);
+  assert.match(openSent,/安静留白等她先动/);
+  assert.doesNotMatch(dirNode.text,/轻轻逗她/);
+  const contRun={...run,knots:[],turn:{...run.turn,script:{id:'s1',where:'主水池',beats:[
+    {speaker:'lutie',text:'水波在晃。',choices:[{label:'「今天水流挺稳的」',hint:'随口搭话'},{label:'把坐垫铺在窗根',hint:'换个姿势陪她'}]},
+  ]}}};
+  const contAsm=writerAssembly('continue',contRun,ctx,[],'把坐垫铺在窗根',undefined,catalog);
+  const contDir=contAsm.preset.sequence.find(n=>n.id==='direction');
+  assert.ok(contDir && contDir.kind==='text' && contDir.text.includes('上一轮已给出的选项：「今天水流挺稳的」 / 把坐垫铺在窗根'));
+  assert.match(knotChoiceRule('依恋',false,'commit'),/随晚潮淡忘/);
+  assert.match(knotResolvedCue('release'),/安静的空缺感/);
+  assert.match(knotResolvedCue('release'),/不让露缇直接用嘴汇报心理变化/);
 })
+
+test('C8 direct choices retain one line per living core and recall the outing wish only for travel intent',()=>{
+  const base=app.initial();
+  const slice=38, cap=capOf(slice);
+  const card=eventById('fixed-light-brass-case');
+  const star={...state.web.nodes.water,alive:true,isInstinctBase:false,bornSlice:16,parentIds:['water','light']};
+  const freedom={...star,id:'freedom',name:'远方',role:'fruit',yumaNote:'第一次在画册里认出白雪。'};
+  const wild={...star,id:'wild',name:'耐心',role:'dynamic',intrinsic:{p:0,k:0,m:25},yumaNote:'她等到灯塔亮了。'};
+  const anchor={...star,id:'page',name:'书页',role:'dynamic',intrinsic:{p:6,k:0,m:0}};
+  const snow={...memory({...state,slice:16},{beats:[{speaker:'lutie',text:'以后去远方亲眼看看。'}],decisions:[]}),
+    nodeId:'freedom',quote:'以后去远方亲眼看看。'};
+  const page={...memory({...state,slice:17}),nodeId:'water',anchorKeys:['page'],quote:'把那页折起来，下次接着看。'};
+  const run={...state,cycle:8,slice,phase:'brief',seasonBrief:briefOf(slice),
+    vitals:{...state.vitals,hydCap:cap,pressCap:cap,hyd:cap,press:0,basePress:0},
+    activeEventCue:{eventId:card.id,room:'wetdeck',kind:card.kind,teaser:card.teaser},
+    web:{...state.web,nodes:{...state.web.nodes,freedom,wild,page:anchor},fruitMaturedAt:{freedom:16}},
+    waningAnchors:[{nodeId:'page',kind:'concept',boundSlice:35}],snapshots:[snow,page]};
+  const entered=app.apply({...base,game:{...base.game,run}},'enterScene',{room:'wetdeck'},'enter',undefined,'enter').state;
+  const brief={focus:'扶住手腕',relatedStars:['水'],direction:'她借腕起身。',tone:'迟疑',
+    writersRoom:{rejectedDraft:'排除草稿甲',privateHook:'留在后台乙',twoSides:'双方构思丙'}};
+  const opening=app.agent.projectWriter(entered,{action:'openScene',payload:{}},{presetId:'opening',mode:'opening',decision:'opening',brief});
+  const options=['拿起便携玻璃盒带她出门','说起远方的雪','把玻璃盒擦干净'];
+  const raw='<beat speaker="inner"><text>她游了过来。</text></beat><choices>'+JSON.stringify(options.map(label=>({label,hint:'试试看'})))+'</choices>';
+  const opened=app.apply(entered,'openScene',{},'open',opening.decode(raw).mutation.prepared,'open').state;
+  assert.equal(opened.game.run.turn.eventId,card.id);
+  const frames=options.map((_,pick)=>{
+    const event={action:'respondScene',payload:{pick}};
+    const policy=app.agent.dispatch(opened,event);
+    assert.equal(policy.lane,'direct_writer');
+    const assembly=app.agent.projectWriter(opened,event,policy.writer);
+    return {facts:assembly.slots.character_and_scene,recall:app.agent.searchMemory(opened,event,[],[])};
+  });
+  assert.deepEqual(frames[0].facts,frames[2].facts);
+  const sent=JSON.stringify(frames[0].facts);
+  assert.match(sent,/Yuma 记得的其他旧事.*第一次在画册里认出白雪/);
+  assert.match(sent,/她等到灯塔亮了/);
+  assert.match(sent,/把那页折起来/);
+  assert.match(sent,/不必每场重复描写外貌/);
+  assert.doesNotMatch(sent,/推进与收气|留在后台乙|她借腕起身/);
+  assert.deepEqual(frames.map(f=>f.recall.length),[1,1,0]);
+  assert.match(frames[0].recall[0].text,/以后去远方亲眼看看/);
+  const lens=[{target:'path',id:'/graph/nodes/freedom',mode:'suppress'},{target:'path',id:'/memories/'+page.id,mode:'suppress'}];
+  assert.deepEqual(recallFor(run,options[0],'choice',[],lens),[]);
+  const filtered=compileRoomSceneContext(opened.game.run,'',[],lens).Yuma记得的旧事;
+  assert.doesNotMatch(JSON.stringify(filtered),/画册|把那页折起来/);
+  const frozen={...run,web:{...run.web,nodes:{...run.web.nodes,freedom:{...freedom,frozenSlice:37},wild:{...wild,alive:false}}}};
+  assert.deepEqual(recallFor(frozen,options[0],'choice'),[]);
+  assert.doesNotMatch(JSON.stringify(compileRoomSceneContext(frozen).Yuma记得的旧事),/远方|耐心/);
+  const prop={...memory({...state,slice:19}),nodeId:'glass',quote:'拿起便携玻璃盒，看见里面一条很细的裂纹。'};
+  const busy={...run,snapshots:[...run.snapshots,prop]};
+  assert.deepEqual(recallFor(busy,options[0],'choice').map(hit=>hit.path),['/memories/'+snow.id]);
+  assert.deepEqual(recallFor(busy,options[2],'choice'),[]);
+  const old={...run,snapshots:[{...snow,quote:'窗子外头还有很远很远的地方。',replay:undefined}]};
+  assert.match(recallFor(old,'带她出去看看','choice')[0].text,/很远很远/);
+});

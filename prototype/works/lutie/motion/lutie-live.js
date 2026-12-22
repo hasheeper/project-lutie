@@ -16,31 +16,39 @@ const EXPRESSIONS = {
   teary: expression('teary', 'sad', 'sad', .22, .32, 'deep', 'tear'),
   drowsy: expression('drowsy', 'drowsy', 'drowsy_o', .05, .08, 'deep', 'bubble'),
   blank: expression('blank', 'flat', 'flat', 0, .18, 'deep'),
-  overload: expression('blank', 'sad', 'flat', 0, .78, 'strained', 'stress', .30),
-  hollow: expression('blank', 'flat', 'flat', 0, .52, 'deep', '', .15),
+  overload: expression('blank', 'sad', 'flat', 0, .68, 'strained', 'stress', .12),
   pout: expression('live', 'serious', 'pout_puff', .30, 0, 'bloom', 'puff', .30),
   deadpan: expression('jitome_flat', 'flat', 'flat', 0, 0, 'drift', '', .85),
   serious: expression('live', 'serious', 'flat', 0, 0, 'drift', '', .85),
-  huff: expression('serious_bite', 'serious', 'bite', .23, 0, 'bloom', 'huff'),
   weary: expression('drowsy', 'sad', 'flat', 0, .24, 'deep', 'sigh', .25),
   closed: expression('happy', 'live', 'smile_soft', .20, 0, 'deep'),
-  gentle: expression('live', 'happy', 'smile_soft', .15, 0, 'drift'),
   shy: expression('live', 'worried', 'awawa', .90, 0, 'bloom', 'fluster', .10),
-  sleepy: expression('sleepy_slit', 'drowsy', 'huh', .08, .06, 'deep', 'bubble', .42),
   wink: expression('live', 'raised', 'laugh_soft', .26, 0, 'bloom', 'glint', .40),
   humble: expression('live', 'soft_droop', 'smile_soft', .28, 0, 'drift', 'ripple', .36),
   sheepish: expression('live', 'worried', 'wavy', .33, .08, 'drift', 'sweat', .38),
-
-  // Available to the workbench and directed interactions, outside the Writer vocabulary.
-  closed_chill: expression('closed_chill', 'flat', 'smile_soft', .08, 0, 'deep'),
   stunned: expression('comic_circle', 'high', 'flat', 0, 0, 'bloom', 'exclaim'),
   cry_panic: expression('squeeze_cry', 'sad', 'panic_open', .16, .18, 'strained', 'splash'),
+}
+// Historical pose fixtures remain addressable by old recordings, outside the Live palette.
+const PALETTE = Object.keys(EXPRESSIONS)
+Object.assign(EXPRESSIONS, {
+  gentle: expression('live', 'happy', 'smile_soft', .15, 0, 'drift'),
+  cat_plump: expression('happy', 'happy', 'cat_plump', .30, 0, 'bloom', 'note'),
+  huff: expression('serious_bite', 'serious', 'bite', .23, 0, 'bloom', 'huff'),
+  sleepy: expression('sleepy_slit', 'drowsy', 'huh', .08, .06, 'deep', 'bubble', .42),
+  closed_chill: expression('closed_chill', 'flat', 'smile_soft', .08, 0, 'deep'),
+  hollow: expression('blank', 'flat', 'flat', 0, .52, 'deep', '', .15),
   heart: expression('live', 'happy', 'laugh_soft', .38, 0, 'bloom', 'heart'),
   drool: expression('wet', 'soft_droop', 'drool', .24, 0, 'bloom', 'gold'),
   chu: expression('live', 'question', 'chu', .18, 0, 'drift', 'kiss'),
-  cat_plump: expression('happy', 'happy', 'cat_plump', .30, 0, 'bloom', 'note'),
-}
+})
 const ALIASES = { drift: 'calm', bloom: 'curious', deep: 'drowsy' }
+const ACCENT_SECONDS = { wink: .82, stunned: .95, cry_panic: 1.08 }
+const LIGHTS = ['steady', 'warm', 'bright', 'soft', 'pulse', 'flicker']
+const BODY_CUES = new Set([
+  'rest', 'open', 'peek', 'pause', 'bounce', 'nod', 'double', 'droop', 'flinch',
+  'sway', 'nestle', 'sleep', 'shake', 'brace', 'agree', 'hands_back', 'turn_away', 'freeze',
+])
 const MOUTHS = ['default', ...new Set(Object.values(EXPRESSIONS).map(e => e.mouth).filter(m => m !== 'default'))]
 const SPEECH_REST = {
   smile_open: 'default', small_o: 'default', yummy: 'default', gasp_o: 'small_o',
@@ -393,12 +401,12 @@ function paintMark(g, kind, age) {
       g.beginPath()
       for (let i = 0; i <= 56; i++) {
         const u = i / 56
-        const a = u * 2.55 * Math.PI + age * 1.75
+        const a = u * 2.10 * Math.PI + age * 1.35
         const r = 1 + 14 * u
         g.lineTo(Math.cos(a) * r, Math.sin(a) * r * .84)
       }
       gel(g, LILAC, 3.5)
-      pearl(g, 14 * Math.cos(age * 1.75 + 3), 13 * Math.sin(age * 1.75 + 3), 2.3, HONEY)
+      pearl(g, 14 * Math.cos(age * 1.35 + 3), 13 * Math.sin(age * 1.35 + 3), 2.3, HONEY)
       break
     case 'bubble': {
       // The little Zs drift up in the wake of the breathing sleep bubble.
@@ -511,10 +519,11 @@ function paintMark(g, kind, age) {
 // closer to the temple, closed eye or cheek that starts the motion.
 const MARK_ANCHORS = {
   sweat: [1041, 538, 3.25],
-  splash: [1015, 588, 2.85],
+  splash: [1012, 588, 2.28],
   fluster: [1043, 490, 2.65],
-  glint: [1058, 576, 2.65],
-  stress: [1038, 510, 3.1],
+  glint: [1034, 578, 2.12],
+  spiral: [1115, 480, 2.22],
+  stress: [1030, 520, 2.58],
   puff: [1139, 645, 2.65],
   sigh: [1125, 674, 2.25],
   kiss: [1128, 634, 2.75],
@@ -544,9 +553,10 @@ export function canPlay(mood, vitals) {
 export const meta = {
   format: 'koma-rig.performance.v1',
   title: 'Lutie · 水母浮游活立绘',
-  states: Object.keys(EXPRESSIONS),
+  states: PALETTE,
   triggers: [
-    'pulse', 'blink', 'nod', 'agree', 'no', 'glass_touch',
+    'pulse', 'blink', ...BODY_CUES, 'glass_touch',
+    ...LIGHTS.map(light => 'glow_' + light),
     'greet', 'think_calm', 'think_excited', 'think_sad', 'think',
     'tap', 'pat_bell', 'poke_cheek', 'expr', 'speak', 'vitals', 'fx',
   ],
@@ -653,14 +663,8 @@ function jellyPulse(phase) {
 
 const PULSE_MEAN = 0.135
 
-const BODY_BY_MOOD = {
-  happy: 'open', sparkle: 'bounce', curious: 'peek', yummy: 'peek', puzzled: 'pause',
-  squeeze: 'nestle', shock: 'flinch', teary: 'droop', drowsy: 'sleep', overload: 'brace', dizzy: 'sway',
-  pout: 'puff', deadpan: 'pause', serious: 'pause', huff: 'peek', weary: 'droop', shy: 'nestle',
-  sleepy: 'sleep', wink: 'peek', stunned: 'flinch', cry_panic: 'brace', drool: 'peek', heart: 'bounce',
-  humble: 'pause', sheepish: 'pause',
-}
-const BODY_CUES = new Set(['rest', 'double', 'nod', 'agree', 'shake', ...Object.values(BODY_BY_MOOD)])
+// Only involuntary reactions have an automatic cue. The rest is posture, not an action.
+const BODY_BY_MOOD = { shock: 'flinch', stunned: 'freeze', cry_panic: 'brace', sleepy: 'sleep' }
 
 // The shoulders open by mirrored local angles. Pelvis and chest counterrotate around the float axis.
 const POSTURE_KEYS = [
@@ -687,18 +691,18 @@ function moodPostureTarget(name, dir, t, still) {
       p.handR = 2.8; p.handL = 3.2
       break
     case 'happy':
-      p.floatY = -20 + breath * 3.0; p.chestY = -3.6; p.pelvisRot = 0.45; p.chestRot = -0.85
+      p.floatY = -9 + breath * 2; p.chestY = -1.8; p.pelvisRot = 0.45; p.chestRot = -0.85
       p.neckRot = -1.4; p.headRot = -4.8 + breath * 1.4; p.tuck = -1.6
       p.yawBias = -0.14; p.pitchBias = -0.18
       p.shRY = -3.6; p.shLY = -4.2
-      p.armUR = 8.4; p.armUL = 9.2; p.armFR = 5.8; p.armFL = 6.4
+      p.armUR = 5; p.armUL = 5.4; p.armFR = 3.5; p.armFL = 4
       p.handR = 7.8; p.handL = 8.4
       p.bellTilt = 2.6; p.bellOpen = -0.20; p.wingSpread = 3.4; p.legSpread = 1.6
       p.tideScale = 1.15; p.armWaveScale = 1.08
       break
     case 'sparkle':
       // Buoyant joyful lift + lively jellyfish bounce accent; follows gaze side cleanly.
-      p.floatY = -16 + breath * 3.2; p.chestY = -4.0; p.pelvisRot = -dir * 0.5; p.chestRot = dir * 0.9
+      p.floatY = -10 + breath * 2.4; p.chestY = -2.8; p.pelvisRot = -dir * 0.5; p.chestRot = dir * 0.9
       p.neckRot = dir * 1.6; p.headRot = dir * 5.2 + breath * 1.4; p.tuck = -1.8
       p.yawBias = dir * 0.20; p.pitchBias = -0.24
       p.shRY = -4.0; p.shLY = -4.8
@@ -761,9 +765,9 @@ function moodPostureTarget(name, dir, t, still) {
       p.tideScale = 0.75; p.armWaveScale = 0.75
       break
     case 'teary':
-      p.floatY = 22; p.chestY = 5.8; p.chestRot = -0.6; p.tuck = 7.5
-      p.neckRot = -1.1; p.headRot = -3.8; p.pitchBias = 0.52
-      p.shRY = 5.8; p.shLY = 6.2
+      p.floatY = 9; p.chestY = 2.9; p.chestRot = -0.4; p.tuck = 3.8
+      p.neckRot = -1.1; p.headRot = -2.8; p.pitchBias = 0.24
+      p.shRY = 3.2; p.shLY = 3.5
       p.armUR = -1.6; p.armUL = -1.4; p.armFR = -1.0; p.armFL = -0.8
       p.handR = -4.8; p.handL = -4.4
       p.bellTilt = 1.8; p.bellOpen = 0.16; p.wingSpread = -3.6
@@ -814,20 +818,25 @@ function moodPostureTarget(name, dir, t, still) {
       p.handR = -4 + cozy * 1.8; p.handL = -4 - cozy * 1.8
       p.armWaveScale = .38
       break
+    case 'deadpan':
+      p.armUR = p.armUL = 3.4
+      p.armFR = p.armFL = 2
+      p.armWaveScale = .52
+      break
     case 'shy':
       p.tuck = 3.4
       p.yawBias = -dir * .16
       p.pitchBias = .22
       p.headRot = -dir * 3.2
       p.shRY = p.shLY = -2.6
-      // Draw the whole arm in so the wrist can slip behind the skirt with a soft elbow.
-      p.armUR = -2.4; p.armUL = -2.6
-      p.armFR = -13 + dir * .8; p.armFL = -13 - dir * .8
-      p.handR = p.handL = -5.5
-      p.armWaveScale = .25
+      // Keep the wrists near the hem. Only hands_back tucks them behind the skirt.
+      p.armUR = 1.2; p.armUL = 1
+      p.armFR = -3.6 + dir * .8; p.armFL = -3.6 - dir * .8
+      p.handR = p.handL = -3
+      p.armWaveScale = .35
       break
     case 'wink':
-      p.headRot = 5 + breath * .6
+      p.headRot = 3.6 + breath * .45
       p.bellTilt = -2
       p.floatY = -6
       break
@@ -847,7 +856,7 @@ function moodPostureTarget(name, dir, t, still) {
       break
     }
     case 'dizzy': {
-      const sway = still ? 0 : Math.sin(t * 1.4 - .9)
+      const sway = still ? 0 : Math.sin(t * 1.24 - .9) * .64
       const bob = still ? 0 : Math.sin(t * 2.4)
       p.floatY = 5 + bob * 6.5; p.chestY = 2.4; p.pelvisRot = breath * 0.75
       p.chestRot = sway * 0.9
@@ -866,11 +875,10 @@ function moodPostureTarget(name, dir, t, still) {
       p.shRY = p.shLY = -3.8
       p.armUR = -1.4; p.armUL = -1.2; p.armFR = -1.0; p.armFL = -0.9
       p.handR = -4.0; p.handL = -3.6
-      p.bellOpen = 0.22; p.wingSpread = -2.6
+      p.bellOpen = 0.32; p.wingSpread = -3.2
       p.tideScale = 0.5; p.armWaveScale = 0.42
       break
     case 'weary':
-    case 'blank':
       p.floatY = 15; p.chestY = 3.4; p.tuck = 3.2; p.pitchBias = 0.18
       p.shRY = p.shLY = 3.8
       p.armUR = p.armUL = -0.4; p.armFR = p.armFL = -0.8
@@ -1206,6 +1214,9 @@ export default function createPerformance(ctx) {
   let state = 'calm'
   let baseOverrides = {}
   let reaction = null
+  let accentFace = null
+  let gesture = null
+  let light = initialLight()
   let speaking = 0
   let hostPointer = false
   let still = false
@@ -1349,8 +1360,22 @@ export default function createPerformance(ctx) {
     return true
   }
 
-  function stepPosture(name, dir, t, dt, strength) {
-    const target = moodPostureTarget(name, dir, t, still)
+  function stepPosture(name, dir, t, dt, strength, cue) {
+    const poseName = name === 'blank' && vitals.cycle >= 7 ? 'hollow' : name
+    const target = moodPostureTarget(poseName, dir, t, still)
+    if (cue === 'hands_back' && !glassTouch.active) {
+      // Ease the wrists behind the skirt independently of the expression.
+      const reach = still ? 1 : 1 - smoothstep((body.age - 1.15) / .85)
+      const arms = { armUR: -2.4, armUL: -2.6, armFR: -13 + dir * .8, armFL: -13 - dir * .8,
+        handR: -5.5, handL: -4.8, shRY: -4, shLY: -4, armWaveScale: .25 }
+      for (const k of Object.keys(arms)) target[k] += reach * (arms[k] - target[k])
+    }
+    if (cue === 'shake' || cue === 'turn_away') target.yawBias *= .24
+    if (cue === 'freeze') {
+      const settle = .1 + .9 * smoothstep((body.age - .68) / .56)
+      target.tideScale *= settle
+      target.armWaveScale *= settle
+    }
     const rate = name === 'shock' ? 16 : name === 'sparkle' || name === 'happy' ? 8.5 : name === 'curious' || name === 'puzzled' || name === 'yummy' || name === 'squeeze' ? 7.5 : 5.5
     const alpha = still || face.first ? 1 : dt > 0 ? 1 - Math.exp(-rate * dt) : 0
     for (const k of POSTURE_KEYS) {
@@ -1382,23 +1407,124 @@ export default function createPerformance(ctx) {
     if (BROWS.has(payload.brow)) out.brow = payload.brow
     if (MOUTHS.includes(payload.mouth)) out.mouth = payload.mouth
     if (BODY_CUES.has(payload.body)) out.body = payload.body
+    if (LIGHTS.includes(payload.glow) && payload.glow !== 'pulse' && payload.glow !== 'flicker') out.glow = payload.glow
     for (const key of ['blush', 'strain']) {
       if (Number.isFinite(payload[key])) out[key] = clamp(payload[key], 0, 1)
     }
     return out
   }
 
+  // Sustained colour and short signals share the same material, but run on separate clocks.
+  function initialLight() {
+    return { age: Infinity, flash: '', warm: 0, bright: 0, soft: 0, shimmer: 0 }
+  }
+
+  function startFlash(kind) {
+    if (still) return
+    light.flash = kind
+    light.age = 0
+  }
+
+  function stepLight(glow, name, dt) {
+    light.age += dt
+    const ease = still || face.first ? 1 : 1 - Math.exp(-dt * 5)
+    for (const key of ['warm', 'bright', 'soft']) {
+      light[key] += ((key === glow ? 1 : 0) - light[key]) * ease
+    }
+    const strain = name === 'overload' ? .48 : 0
+    const wobble = light.flash === 'flicker' ? accent(light.age, 0, .17, 1.28) : 0
+    const ripple = still ? 0 : .31 * Math.sin(simTimeSec * 12) + .15 * Math.sin(simTimeSec * 19)
+    light.shimmer = Math.max(strain, wobble) * (.54 + ripple)
+  }
+
+  function pulseAt(delay) {
+    if (light.flash !== 'pulse' || still) return 0
+    const t = light.age - delay
+    return accent(t, 0, .19, .67) + .38 * accent(t, .40, .58, 1.06)
+  }
+
+  // Fade the assembled body once. Per-slice alpha exposes the hidden ends of joints.
+  function fadeBody(amount) {
+    const style = puppet.canvas?.style
+    if (!style) return
+    if (amount < .004) {
+      if (style.maskImage) style.maskImage = ''
+      return
+    }
+    const [, chin] = puppet.projectRestPoint('face', [844, 770])
+    const neck = Math.round(chin * 100 / size.height)
+    const chest = (1 - .18 * amount).toFixed(3)
+    const hem = (1 - .24 * amount).toFixed(3)
+    const mask = `linear-gradient(#000 ${neck}%, rgba(0,0,0,${chest}) ${neck + 9}%, rgba(0,0,0,${hem}) 64%)`
+    if (style.maskImage !== mask) style.maskImage = mask
+  }
+
+  function gelLight(breath) {
+    const warm = light.warm
+    const bright = light.bright
+    if (warm + bright + light.shimmer < .004 && !(light.flash === 'pulse' && light.age < 1.5)) return
+    const power = face.light * (1 - .26 * light.soft)
+    // The pulse reaches the rim, skirt and fingertips in sequence.
+    const wave = (delay, gain) => {
+      const swell = still ? 0 : Math.sin(simTimeSec * 2.3 - delay * 4)
+      const base = warm * (.52 + .04 * breath) + bright * (.54 + .07 * swell)
+      return clamp(power * (gain * (base + .44 * light.shimmer) + .68 * pulseAt(delay)), 0, 1)
+    }
+    const crown = wave(0, 1)
+    const rim = wave(.14, .92)
+    const skirt = wave(.24, .87)
+    const tips = wave(.36, .65)
+    const color = [108 + 147 * warm, 243 - 44 * warm, 234 - 109 * warm].map(Math.round)
+    // Lighten the painted membranes in their own UVs, under the hair and face.
+    const gloss = (strength, y) => ({
+      dirX: 1, shadeOpacity: 0, specularShift: 0,
+      specularColor: (color[0] << 16) | (color[1] << 8) | color[2],
+      specularCenter: [.5, y], specularRadius: [.72, .68], specularOpacity: .39 * strength,
+    })
+    const shading = { bell_ribs: gloss(crown, .49), bell_rim: gloss(rim, .45), skirt: gloss(skirt, .52) }
+    return { crown, rim, skirt, tips, color: color.join(','), shading }
+  }
+
+  function drawInnerLight(g, glass, emission) {
+    if (!emission || typeof puppet.projectRestPoint !== 'function') return
+    const { crown, rim, skirt, tips, color } = emission
+    const scale = vitals.cycle >= 8 ? .84 : vitals.cycle === 7 ? .92 : vitals.cycle === 2 ? .88 : 1
+    function glowAt(layer, point, rx, ry, strength) {
+      if (strength < .004) return
+      const [x, y] = puppet.projectRestPoint(layer, point)
+      g.save()
+      g.translate(x, y)
+      g.scale(rx * scale, ry * scale)
+      g.globalAlpha = strength
+      const grad = g.createRadialGradient(0, 0, 0, 0, 0, 1)
+      grad.addColorStop(0, 'rgba(254,255,235,.95)')
+      grad.addColorStop(.32, 'rgba(' + color + ',.69)')
+      grad.addColorStop(.7, 'rgba(' + color + ',.22)')
+      grad.addColorStop(1, 'rgba(' + color + ',0)')
+      g.fillStyle = grad
+      g.fillRect(-1, -1, 2, 2)
+      g.restore()
+    }
+    glowAt('bell_ribs', [844, 266], 346, 175, crown * .81)
+    glowAt('bell_rim', [496, 515], 184, 226, rim * .69)
+    glowAt('bell_rim', [1192, 515], 184, 226, rim * .69)
+    glowAt('skirt', [844, 1250], 271, 284, skirt * .74)
+    glowAt('arm_l_hand', [1280, 1462], 107, 93, tips)
+    glowAt('arm_r_hand', [408, 1482], 107, 93, tips * (1 - glass))
+    glowAt('arm_r_glass_hand', GLASS_ARM.palmRest, 106, 110, tips * glass)
+  }
+
   function stepBody(cue, temporary, aimX, name, dt, strength) {
     if (body.cue !== cue || body.temporary !== temporary || body.quiet || still) {
       const resume = body.temporary && !temporary
-      body.age = still || body.quiet || resume ? 2 : 0
+      body.age = still || body.quiet || resume ? 3 : 0
       body.cue = cue
       body.temporary = temporary
       body.aimX = aimX
     }
     const direction = reaction?.aimX ?? body.aimX
     if (body.age === 0 && dt > 0) {
-      const push = { bounce: .85, double: .55, flinch: .85, agree: .38, shake: .25 }[cue]
+      const push = { bounce: .85, double: .55, flinch: .85, shake: .25 }[cue]
       if (push && impulses.length < 4 && !impulses.some(i => i.age < .16)) {
         impulses.push({ age: 0, strength: push * strength, bodyLift: true })
       }
@@ -1409,7 +1535,6 @@ export default function createPerformance(ctx) {
         }
       } else if (cue === 'nod' || cue === 'agree') {
         if (face.eye === 'live' && face.phase === 'idle') requestBlink(.26)
-        if (cue === 'agree') springs.tapGlow.vel += 1.1
       } else if (cue === 'shake') {
         if (face.eye === 'live' && face.phase === 'idle') requestBlink(.19)
       }
@@ -1462,7 +1587,7 @@ export default function createPerformance(ctx) {
         break
       }
       case 'agree': {
-        // Warm affirming double-nod ("嗯嗯！"): earnest first nod -> buoyant cheerful second nod + canopy follow-through
+        // Two nods. The second is softer, with a delayed canopy dip.
         const n1 = accent(t, 0, .15, .38)
         const n2 = accent(t, .34, .50, .78)
         const lift = accent(t, .36, .62, 1.05)
@@ -1470,9 +1595,8 @@ export default function createPerformance(ctx) {
         nodPitch = .78 * n1 + .58 * n2 - .14 * accent(t, .68, .86, 1.08)
         gazeY = .30 * n1 + .22 * n2
         chestY = 2.2 * n1 - 2.0 * lift
-        floatY = 2.5 * n1 - 9.5 * lift
-        lean = 2.2 * n2
-        armBloom = 6.2 * lift
+        floatY = 1.6 * n1 - 1.3 * lift
+        lean = .6 * n2
         bellNod = .65 * accent(t, .09, .26, .52) + .52 * accent(t, .43, .61, .95)
         rate = 30
         break
@@ -1509,6 +1633,9 @@ export default function createPerformance(ctx) {
       }
       case 'open': chestY = -2.8; tuck = -1.6; nodPitch = -.06; armBloom = 2.2 * accent(t, .06, .45, 1.2); rate = 13; break
       case 'brace': shoulderY = -4.2; tuck = 4.0; nodPitch = .12; break
+      case 'rest':
+        if (name !== 'drowsy') { rate = 13; break }
+        // The resting face occasionally dips once. Explicit sleep adds a second, deeper dip.
       case 'sleep': {
         if (name !== 'sleepy' && name !== 'drowsy') {
           const settle = accent(t, .05, .48, 1.12)
@@ -1517,12 +1644,12 @@ export default function createPerformance(ctx) {
           break
         }
         // The lids lead the chin. A second, slower dip catches her mid-recovery.
-        const deep = name === 'sleepy'
-        const phase = (face.age + dt) % (deep ? 4.4 : 5.2)
+        const deep = name === 'sleepy' || cue === 'sleep'
+        const phase = deep ? t : (face.age + dt) % 5.2
         const dip = deep
           ? accent(phase, .42, .71, 1.43) + .84 * accent(phase, 1.30, 1.59, 2.62)
           : accent(phase, .83, 1.12, 1.74)
-        const nod = still || thinking.active ? 0 : dip * (deep ? 1 : .52)
+        const nod = still || thinking.active || body.quiet ? 0 : dip * (deep ? 1 : .52)
         tuck = 3.2 + 12 * nod
         chestY = 2.2 + 3 * nod
         gazeY = .18 + .28 * nod
@@ -1536,22 +1663,34 @@ export default function createPerformance(ctx) {
         break
       }
       case 'nestle': lean = direction * 2.4; shoulderY = -2.4; tuck = 2.8; break
-      case 'puff': {
-        // Draw in, then turn the chin away as the cheeks fill.
-        const inhale = accent(t, 0, .11, .28)
-        const turn = accent(t, .09, .32, .87)
-        shoulderY = -3.5 * inhale - 1.6 * turn
-        chestY = -2.6 * inhale
-        tuck = 2.8 * inhale - 1.7 * turn
-        nodPitch = .11 * inhale - .13 * turn
-        shakeYaw = -face.tiltDir * .28 * turn
-        lean = -face.tiltDir * 1.4 * turn
-        bellNod = .14 * inhale - .16 * accent(t, .21, .46, .96)
-        rate = 24
+      case 'turn_away': {
+        const turn = accent(t, 0, .34, 1.54)
+        shakeYaw = -face.tiltDir * .58 * turn
+        bellShake = -face.tiltDir * .46 * accent(t, .08, .47, 1.64)
+        lean = -face.tiltDir * 1.7 * turn
+        break
+      }
+      case 'freeze': {
+        const halt = accent(t, 0, .10, .85)
+        tuck = 2.6 * halt
+        shoulderY = -2.8 * halt
+        rate = 36
         break
       }
       case 'pause': lean = direction * 1.4; break
       case 'sway': lean = 2.8 * accent(t, 0, .23, .69) - 1.2 * accent(t, .39, .67, 1.0); break
+    }
+    // Filling the cheeks belongs to the face, even during a pause or a reply.
+    if (name === 'pout' && !still && !body.quiet && !thinking.active) {
+      const inhale = accent(face.age, 0, .11, .28)
+      shoulderY -= 3.5 * inhale
+      chestY -= 2.6 * inhale
+      if (!['shake', 'turn_away', 'nod', 'agree'].includes(cue)) {
+        const turn = accent(face.age, .09, .32, .87)
+        tuck += 2.8 * inhale - 1.7 * turn
+        shakeYaw -= face.tiltDir * .20 * turn
+        lean -= face.tiltDir * .9 * turn
+      }
     }
     // Sparkle and tap share one hop. Keep the underlying gesture and its clock running.
     body.tapAge += dt
@@ -1761,12 +1900,14 @@ export default function createPerformance(ctx) {
       if (key !== 'default') slots['mouth_' + key] = 'on'
       opacity[id] = alpha
       const purse = key === 'pout_puff' ? face.puff : 0
-      const sx = 1 - .32 * envelope - .08 * purse
-      const sy = (1 - .46 * envelope) * (activeSpeak > 0 && key === openMouth ? .80 + .26 * voice : 1)
+      const sx = (1 - .32 * envelope - .08 * purse) * (key === 'panic_open' ? .79 : 1)
+      const sy = (1 - .46 * envelope) * (key === 'panic_open' ? .74 : 1) * (activeSpeak > 0 && key === openMouth ? .80 + .26 * voice : 1)
       // Keep a slight tilt in the soft laugh and level the two lobes of the cat mouth.
+      const tremble = key === 'sad' && face.name === 'teary' && !still
+        ? Math.sin(face.age * 21) * Math.exp(-face.age * 1.25) * 1.4 : 0
       const slope = key === 'laugh_soft' ? .045 : key === 'cat_plump' ? .043 : 0
       deform[id] = { grid: [4, 3], field: (_u, _v, x, y) =>
-        [(x - 846.5) * (sx - 1), (y - 704) * (sy - 1) + slope * (x - 846.5) - 1.8 * purse] }
+        [(x - 846.5) * (sx - 1), (y - 704) * (sy - 1) + slope * (x - 846.5) - 1.8 * purse + tremble] }
     }
     if (u < 1) {
       const out = smoothstep(u / .52)
@@ -1791,11 +1932,12 @@ export default function createPerformance(ctx) {
       g.lineCap = g.lineJoin = 'round'
       if (kind === 'tear') {
         const [x, y] = puppet.projectRestPoint('expr_eyes_teary', [968, 656])
-        const u = age % 1.85 / 1.85
-        g.translate(x + 3 * u, y + 60 * u * u)
-        const grow = .74 + .39 * smoothstep(u / .38)
-        g.scale(grow, grow)
-        g.globalAlpha *= smoothstep(u / .20) * (1 - smoothstep((u - .76) / .24))
+        const u = age % 3.45 / 3.45
+        const fall = smoothstep((u - .58) / .42)
+        g.translate(x + 2 * fall, y + 51 * fall)
+        const grow = .34 + .48 * smoothstep(u / .58)
+        g.scale(grow, grow * (1 + .18 * fall))
+        g.globalAlpha *= .82 * smoothstep(u / .24) * (1 - smoothstep((u - .78) / .22))
         if (face.eye !== 'teary') g.globalAlpha = 0
         else g.globalAlpha *= 1 - face.close
       } else {
@@ -1937,7 +2079,8 @@ export default function createPerformance(ctx) {
     greeting = initialGreeting()
     thinking = initialThinking()
     hoverGlass = initialHoverGlass()
-    reaction = null
+    reaction = accentFace = gesture = null
+    light = initialLight()
     baseOverrides = {}
     speaking = 0
     vitals = { hyd: 100, press: 0, cycle: 1 }
@@ -2030,8 +2173,15 @@ export default function createPerformance(ctx) {
   return {
     setState(next) {
       endInteraction()
-      state = validName(next)
-      baseOverrides = {}
+      const name = validName(next)
+      if (!still && Object.hasOwn(ACCENT_SECONDS, name)) {
+        accentFace = { name, remaining: ACCENT_SECONDS[name] }
+      } else {
+        state = name
+        accentFace = null
+      }
+      gesture = null
+      baseOverrides = { glow: baseOverrides.glow }
       if (reaction) body.temporary = false
       reaction = null
       thinking.active = false
@@ -2042,7 +2192,15 @@ export default function createPerformance(ctx) {
       if (name === 'expr') {
         endInteraction()
         const opts = payload ?? {}
-        const key = validName(opts.name ?? state)
+        const requested = opts.accent ?? opts.name
+        const transient = Object.hasOwn(ACCENT_SECONDS, requested)
+        const key = validName(transient && !opts.accent ? state : opts.name ?? state)
+        accentFace = transient && !opts.quietBody && !still
+          ? { name: requested, remaining: ACCENT_SECONDS[requested] } : null
+        gesture = null
+        const flash = opts.flash ?? opts.glow
+        if (opts.quietBody || still) light.age = Infinity
+        else if (flash === 'pulse' || flash === 'flicker') startFlash(flash)
         if (!opts.keepThinking) {
           thinking.active = false
           if (still) { thinking.weight = 0; thinking.mode = null }
@@ -2056,7 +2214,8 @@ export default function createPerformance(ctx) {
         }
         body.quiet = opts.quietBody === true
         body.speechPulse = opts.speechPulse === true
-        if (opts.body === 'nod' || opts.body === 'shake') body.cue = ''
+        // A repeated line may arrive mid-bounce. Let the current stroke land first.
+        if (opts.body === body.cue && (body.age >= 1.2 || ['nod', 'agree', 'shake'].includes(opts.body))) body.cue = ''
       } else if (name === 'greet') {
         startGreeting(payload)
       } else if (name === 'think') {
@@ -2111,18 +2270,17 @@ export default function createPerformance(ctx) {
         }
       } else if (name === 'blink') {
         requestBlink(.22)
-      } else if (name === 'nod') {
-        // Earnest single nod in the current mood (replays cleanly if pressed repeatedly!)
+      } else if (BODY_CUES.has(name) || name === 'no') {
+        // A delayed answer never replaces the face, light or palm contact.
         body.cue = ''
-        react(state, 1.0, { body: 'nod' })
-      } else if (name === 'agree') {
-        // Warm agreeing combination: smiling happy expression + buoyant double-nod + canopy follow-through!
-        body.cue = ''
-        react('happy', 1.75, { body: 'agree' })
-      } else if (name === 'no') {
-        // Three-stroke 2.5D head-shake in current mood (combine freely with calm / puzzled / teary / squeeze!)
-        body.cue = ''
-        react(state, 1.15, { body: 'shake' })
+        gesture = { cue: name === 'no' ? 'shake' : name, remaining: name === 'sleep' ? 3.1 : 1.65 }
+      } else if (name.startsWith('glow_')) {
+        const glow = name.slice(5)
+        if (glow === 'pulse' || glow === 'flicker') startFlash(glow)
+        else if (LIGHTS.includes(glow)) {
+          baseOverrides.glow = glow
+          light.age = Infinity
+        }
       } else if (name === 'glass_touch') {
         // Gentle palm-against-glass gesture (toggle in Koma Live, or { active, holdMs, press } from theatre.js)
         const opts = payload && typeof payload === 'object' ? payload : null
@@ -2164,6 +2322,11 @@ export default function createPerformance(ctx) {
       simTimeSec += dt
 
       if (reaction && (reaction.remaining -= dt) <= 0) reaction = null
+      if (accentFace && (accentFace.remaining -= dt) <= 0) {
+        accentFace = null
+        body.quiet = true
+      }
+      if (gesture && (gesture.remaining -= dt) <= 0) gesture = null
       const down = Boolean(pointer?.inside && pointer.down)
       if (!down) contact.waitForLift = false
       if (down && !contact.down && !hostPointer) {
@@ -2302,7 +2465,7 @@ export default function createPerformance(ctx) {
       const thinkSpec = thinking.mode ? THINK_MODES[thinking.mode] : null
       const thinkW = thinkSpec ? thinking.weight : 0
 
-      const name = reaction?.name ?? state
+      const name = accentFace?.name ?? reaction?.name ?? state
       const mood = { ...EXPRESSIONS[name], ...(reaction?.overrides ?? baseOverrides) }
       if (name === 'overload' && vitals.press > 70) { mood.eye = 'worried'; mood.mouth = 'wavy' }
       if (thinking.active && thinkSpec) {
@@ -2320,15 +2483,14 @@ export default function createPerformance(ctx) {
       if ((face.name !== name || directedAim !== undefined) && Math.abs(aimX) > .14) face.tiltDir = Math.sign(aimX)
       if (face.name !== name) {
         face.name = name
-        face.age = 0
+        face.age = body.quiet ? 2 : 0
       }
-      const cue = name === 'hollow' ? 'rest' : (mood.body ?? BODY_BY_MOOD[name] ?? 'rest')
+      const cue = name === 'hollow' ? 'rest' : (gesture?.cue ?? mood.body ?? BODY_BY_MOOD[name] ?? 'rest')
       const strength = name === 'hollow' ? 1 : (reaction?.strength ?? 1)
-      const doze = stepBody(cue, !!reaction && name !== 'hollow', aimX, name, dt, strength)
-      stepPosture(name, face.tiltDir, t, dt, strength)
+      const doze = stepBody(cue, !!(gesture || reaction) && name !== 'hollow', aimX, name, dt, strength)
+      stepPosture(name, face.tiltDir, t, dt, strength, cue)
       // Speech uses the ordinary bell pulse only on neutral, unchoreographed lines.
-      if (body.speechPulse && !body.quiet && !still && !reaction && name !== 'hollow' &&
-          !mood.body && (cue === 'rest' || cue === 'open')) this.trigger('pulse')
+      if (body.speechPulse && !body.quiet && !still && !reaction && name === 'calm' && !mood.body && cue === 'rest') this.trigger('pulse')
       body.quiet = body.speechPulse = false
       face.age += dt
       const ease = (rate) => still || face.first ? 1 : 1 - Math.exp(-rate * dt)
@@ -2358,7 +2520,7 @@ export default function createPerformance(ctx) {
       face.focus += ((focusing ? 1 : 0) - face.focus) * ease(10)
       face.heart += ((liveMood && name === 'heart' ? 1 : 0) - face.heart) * ease(15)
       const wink = liveMood && name === 'wink' ? 1 : 0
-      face.wink += clamp(wink - face.wink, -dt / .19, dt / .145)
+      face.wink += clamp(wink - face.wink, -dt / .21, dt / .16)
       if (still || face.first) face.wink = wink
       const passiveStrain = BRIGHT_SMILE_MOODS.has(name)
         ? pressure * (vitals.press >= 95 ? .24 : .08)
@@ -2366,8 +2528,10 @@ export default function createPerformance(ctx) {
       face.strain += (Math.max(mood.strain, dry * .22, passiveStrain) - face.strain) * ease(5)
       const desiredGaze = name === 'hollow' ? .17 : name === 'blank' ? .25 : 1
       face.gaze += (desiredGaze - face.gaze) * ease(4)
-      const desiredLight = (name === 'hollow' ? .42 : 1) * (vitals.cycle >= 8 ? .88 : vitals.cycle >= 7 ? .94 : 1) * (1 - .22 * dry) * (thinkSpec ? 1 + (thinkSpec.lightScale - 1) * thinkW : 1)
+      const faded = name === 'hollow' || (name === 'blank' && vitals.cycle >= 7)
+      const desiredLight = (faded ? .42 : 1) * (vitals.cycle >= 8 ? .88 : vitals.cycle >= 7 ? .94 : 1) * (1 - .22 * dry) * (thinkSpec ? 1 + (thinkSpec.lightScale - 1) * thinkW : 1)
       face.light += (desiredLight - face.light) * ease(3)
+      stepLight(mood.glow ?? baseOverrides.glow ?? 'steady', name, dt)
       updateEyes(mood, dt)
       const lowered = listening ? .17 : focusing ? .05 : 0
       const squint = mood.eye === 'live' ? Math.max(lowered, dry * .19) : 0
@@ -2403,7 +2567,8 @@ export default function createPerformance(ctx) {
         const a = impulses[i].age
         liftBoost += impulses[i].strength * Math.sin(clamp(a / 0.9, 0, 1) * Math.PI) * Math.exp(-a * 1.1) * 14
       }
-      const pLift = jellyLift(pulsePhase - 0.08) * blend.floatPx + liftBoost
+      const suspension = cue === 'freeze' ? 1 - .92 * accent(body.age, 0, .12, 1.15) : 1
+      const pLift = jellyLift(pulsePhase - 0.08) * blend.floatPx * suspension + liftBoost
 
       for (const ev of tapEvents) ev.age += dt
       while (tapEvents.length && tapEvents[0].age >= tapEvents[0].duration) tapEvents.shift()
@@ -2713,7 +2878,7 @@ export default function createPerformance(ctx) {
         // Interior dome weight: 1 at center cavity behind head, strictly 0 along entire outer silhouette rim!
         const rDome = Math.hypot(rx * 1.02, (ry - 0.48) * 1.35)
         const interiorW = smoothstep((0.88 - rDome) / 0.42)
-        const pOuter = clamp(sampleWave(ry * 0.16) + posture.bellOpen + thinkBellOpen, -0.68, 1.48)
+        const pOuter = clamp(sampleWave(ry * 0.16) + posture.bellOpen + light.shimmer * .10 + thinkBellOpen, -0.68, 1.48)
         const pInner = clamp(sampleWave(ry * 0.16 + phaseLag) * ampScale + posture.bellOpen + thinkBellOpen, -0.68, 1.48)
         const pLocal = pOuter * (1 - interiorW) + pInner * interiorW
         const dragUse = 0.54 * (1 - interiorW) + dragScale * interiorW
@@ -3382,6 +3547,11 @@ export default function createPerformance(ctx) {
         opacity.arm_r_forearm = glassOldArmAlpha
         opacity.arm_r_hand = glassOldArmAlpha
       }
+      // The host already fades the entire portrait during the last two cycles.
+      const thinning = light.soft * (vitals.cycle >= 8 ? .55 : vitals.cycle === 7 ? .75 : 1)
+      if (thinning >= .004) {
+        opacity.bell_rim = opacity.bell_ribs = 1 - .12 * thinning
+      }
       const clipPolygons = []
       const eye = face.eye
       const eyeId = 'expr_eyes_' + eye
@@ -3433,7 +3603,7 @@ export default function createPerformance(ctx) {
 
       // The spiral turns inside the drawn iris. The lash, white and outline stay registered.
       if (eye === 'dizzy' && face.phase === 'idle' && !still && face.age > .55) {
-        const angle = .16 * Math.sin((face.age - .55) * 2.1) * smoothstep((face.age - .55) / .5)
+        const angle = .135 * Math.sin((face.age - .55) * 1.85) * smoothstep((face.age - .55) / .5)
         deform[eyeId] = { grid: EYE_DETAIL_GRID, field: (_u, _v, x, y) => {
           const rx = x - (x < 844 ? 768 : 925), ry = y - 635
           const twist = angle * (1 - smoothstep((rx / 26) ** 2 + (ry / 24) ** 2))
@@ -3444,10 +3614,15 @@ export default function createPerformance(ctx) {
       if (CLOSED.has(eye)) {
         const bounce = Math.exp(-face.age * 7) * Math.sin(face.age * 24)
         deform[eyeId] = { grid: [10, 4], field: u => [0, Math.sin(u * 2 * Math.PI) ** 2 * (1.4 * pBellApex + 2 * bounce)] }
+        if (eye === 'comic_circle') {
+          deform[eyeId] = { grid: [16, 4], field: (_u, _v, x, y) =>
+            [-.18 * (x - (x < 844 ? 764 : 927)), -.19 * (y - 625)] }
+          opacity[eyeId] = .86
+        }
         if (face.close > 0) {
           slots.eye_closure = 'on'
           opacity.expr_blink_lashes = face.close
-          opacity[eyeId] = 1 - face.close
+          opacity[eyeId] = (opacity[eyeId] ?? 1) * (1 - face.close)
         }
         if (face.closedFrom) {
           const f = smoothstep(face.closedU)
@@ -3695,7 +3870,9 @@ export default function createPerformance(ctx) {
         })
       }
 
-      const pose = puppet.setPose({ timeMs, parameters: { headYaw, headPitch }, bones, deform, slots, slotMix, opacity, clipTo, clipPolygons, shadows })
+      const emission = gelLight(pBellApex)
+      const pose = puppet.setPose({ timeMs, parameters: { headYaw, headPitch }, bones, deform, slots, slotMix, opacity, shading: emission?.shading, clipTo, clipPolygons, shadows })
+      fadeBody(thinning)
 
       // 9. Underwater bioluminescence, buoyant gel pearls & glass acoustic ripples
       const boneMap = new Map((pose.bones ?? []).map((b) => [b.boneId, b]))
@@ -3706,8 +3883,9 @@ export default function createPerformance(ctx) {
       const bellBone = boneMap.get('bell')
       const bellCx = bellBone ? (bellBone.start[0] + bellBone.end[0]) * 0.5 : 844
       const bellCy = bellBone ? bellBone.start[1] * 0.65 + bellBone.end[1] * 0.35 : 360
+      const canopyLight = face.light * (1 - .45 * light.soft - .42 * light.shimmer)
       const glowPulse = clamp(
-        (blend.glowBase + Math.max(0, pBellApex) * blend.glowPulse + tapGlow * 0.36) * face.light + (name === 'overload' ? .045 * Math.sin(t * 15) : 0),
+        (blend.glowBase + Math.max(0, pBellApex) * blend.glowPulse + tapGlow * 0.36) * canopyLight,
         0.08,
         0.82,
       )
@@ -3803,7 +3981,7 @@ export default function createPerformance(ctx) {
         } else {
           // Embedded mode: keep ONLY tight, clip-free close-body canopy pulse (scene owns ambient aura/motes)
           const tightPulse = clamp(
-            (Math.max(0, pBellApex) * blend.glowPulse * .62 + tapGlow * .38) * face.light,
+            (Math.max(0, pBellApex) * blend.glowPulse * .62 + tapGlow * .38) * canopyLight,
             0,
             0.44,
           )
@@ -3827,6 +4005,8 @@ export default function createPerformance(ctx) {
         const g = front.ctx2d
         g.clearRect(0, 0, size.width, size.height)
         g.save()
+
+        drawInnerLight(g, glassArmAlpha, emission)
 
         // 9a. Buoyant bioluminescent gel pearls (plump slightly flattened orbs with soft cyan glow)
         for (const d of droplets) {

@@ -6,6 +6,10 @@ import { ROOMS } from "./state.js";
 export { EVENT_CARDS } from "./event-catalog.js";
 export const FIXED_EVENT_COOLDOWN = 1;
 export const INCIDENT_COOLDOWN = 2;
+// The two late table scenes share one draw and one use per run. Only the performed ID is saved.
+const shoreCard = 'fixed-shore-too-far';
+const creaseCard = 'fixed-paper-crease';
+const fixedSlot = (id) => id === creaseCard ? shoreCard : id;
 const firstAirCards = {
     mist: 'fixed-mist-window-canvas',
     tide: 'fixed-tide-rogue-glow',
@@ -86,12 +90,14 @@ export function matchesEventCard(state, card, options) {
         return false;
     if (card.kind === 'fixed') {
         if (card.scope === 'run') {
-            if (run.seenRunEventIds?.includes(card.id))
+            const slot = fixedSlot(card.id);
+            const matchesSlot = (id) => fixedSlot(id) === slot;
+            if (run.seenRunEventIds?.some(matchesSlot))
                 return false;
-            if (run.history.some((row) => row.eventId === card.id))
+            if (run.history.some(row => fixedSlot(row.eventId) === slot))
                 return false;
             // Legacy pre-Batch-6 saves recorded formerly profile-scoped cards only in profile.seenEventIds.
-            if (profile.seenEventIds?.includes(card.id))
+            if (profile.seenEventIds?.some(matchesSlot))
                 return false;
         }
         else if (profile.seenEventIds?.includes(card.id)) {
@@ -223,7 +229,7 @@ export function rollSliceCue(state) {
     const canFixed = lastFixed === undefined || run.slice - lastFixed > FIXED_EVENT_COOLDOWN;
     const canIncident = lastIncident === undefined || run.slice - lastIncident > INCIDENT_COOLDOWN;
     const rawFixed = canFixed
-        ? EVENT_CARDS.filter((card) => card.kind === 'fixed' && matchesEventCard(state, card))
+        ? EVENT_CARDS.filter((card) => card.kind === 'fixed' && card.id !== creaseCard && matchesEventCard(state, card))
         : [];
     const fixedEligible = preferFreshCards(run, rawFixed);
     const incidentEligible = canIncident
@@ -261,7 +267,15 @@ export function rollSliceCue(state) {
     if (!chosen)
         return undefined;
     const room = pickCardRoom(run, chosen, seed >>> 4);
-    return room ? { eventId: chosen.id, room, kind: chosen.kind, teaser: chosen.teaser } : undefined;
+    if (!room)
+        return;
+    // Choose the variant after room selection so the other late cards keep their windows.
+    if (chosen.id === shoreCard && room === 'wetdeck' && (seed >>> 8 & 1)) {
+        const crease = eventById(creaseCard);
+        if (crease && matchesEventCard(state, crease, { room }))
+            chosen = crease;
+    }
+    return { eventId: chosen.id, room, kind: chosen.kind, teaser: chosen.teaser };
 }
 export function itemEventCue(state, templateId, room) {
     if (!templateId)

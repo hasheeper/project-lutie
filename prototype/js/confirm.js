@@ -4,7 +4,10 @@ import { symbol } from './feedback-notes.js';
 const L = window.Lutie;
 const stage = document.querySelector('#stage'), layer = document.querySelector('#actionConfirm');
 const sheet = layer.querySelector('.confirm-sheet');
-const buttons = [...layer.querySelectorAll('button')], metrics = layer.querySelector('dl');
+const keys = [...sheet.querySelectorAll('.confirm-key')];
+const tools = [...sheet.querySelectorAll('.confirm-tools button')];
+const primary = sheet.querySelector('.confirm-key--accept');
+const metrics = layer.querySelector('dl');
 const previewBox = layer.querySelector('.confirm-preview');
 const chipsBox = layer.querySelector('.confirm-chips');
 const alertBox = layer.querySelector('.confirm-alert');
@@ -23,18 +26,22 @@ const CAPTION_BY_EN = {
   'REUNION': '星线重逢',
 };
 
-// The same closed curve cuts the surface, its bevel, and the passing highlight.
-function mountPlate(h) {
-  const d = 'M 67 10 C 172 4 386 7 481 11 C 533 13 563 27 572 55 Q 581 82 575 ' + (h*.45) +
-    ' C 570 ' + (h*.65) + ' 559 ' + (h-49) + ' 534 ' + (h-29) +
-    ' Q 510 ' + (h-10) + ' 459 ' + (h-10) + ' C 325 ' + (h-8) + ' 149 ' + (h-4) + ' 65 ' + (h-13) +
-    ' Q 16 ' + (h-18) + ' 12 ' + (h-55) + ' C 7 ' + (h*.57) + ' 9 86 17 53 Q 25 19 67 10 Z';
-  if (!plates.has(h)) {
+// Anchor each shoulder to its edge so a short question keeps the same bevel as a report.
+function mountPlate() {
+  const w = sheet.offsetWidth, h = sheet.offsetHeight;
+  const key = `${w}x${h}`;
+  if (plates.get(key)?.parentElement === sheet) return;
+  const d = `M 67 10 C 172 4 ${w-198} 7 ${w-103} 11
+    C ${w-51} 13 ${w-21} 27 ${w-12} 55 Q ${w-3} 82 ${w-9} ${h*.45}
+    C ${w-14} ${h*.65} ${w-25} ${h-49} ${w-50} ${h-29}
+    Q ${w-74} ${h-10} ${w-125} ${h-10} C ${w-259} ${h-8} 149 ${h-4} 65 ${h-13}
+    Q 16 ${h-18} 12 ${h-55} C 7 ${h*.57} 9 86 17 53 Q 25 19 67 10 Z`;
+  if (!plates.has(key)) {
     const plate = L.ConsoleOptics.bakePlate({
-      w: 584, h, ratio: 2, outer: d,
-      tint: ['rgba(20,58,72,.90)','rgba(9,37,50,.93)','rgba(6,28,40,.93)'],
+      w, h, ratio: 2, outer: d,
+      tint: ['rgba(20,58,72,.97)','rgba(9,37,50,.99)','rgba(6,28,40,.98)'],
       drawInterior(ctx, outer) {
-        const wall = ctx.createLinearGradient(28, 12, 540, h - 20);
+        const wall = ctx.createLinearGradient(28, 12, w - 44, h - 20);
         wall.addColorStop(0, 'rgba(196,240,248,.22)');
         wall.addColorStop(.24, 'rgba(196,240,248,.04)');
         wall.addColorStop(.56, 'transparent');
@@ -48,20 +55,43 @@ function mountPlate(h) {
       shadow: [18, 2, 8, .42], rimWidth: 1.15, scatterWidth: 3.4, scatterStrength: .66,
       hotspots: [
         { x: 86, y: 11, r: 146, width: 1.75, alpha: .92, glow: .32 },
-        { x: 512, y: Math.max(40, h - 22), r: 78, width: 1.15, alpha: .44, color: '192,234,242' },
+        { x: w - 72, y: Math.max(40, h - 22), r: 78, width: 1.15, alpha: .44, color: '192,234,242' },
       ],
     });
     plate.className = 'optics-canvas';
     plate.setAttribute('aria-hidden', 'true');
-    plates.set(h, plate);
+    plates.set(key, plate);
   }
   sheet.querySelector(':scope > .optics-canvas')?.remove();
-  sheet.prepend(plates.get(h));
+  sheet.prepend(plates.get(key));
   sheet.querySelector('.confirm-rim path').setAttribute('d', d);
 }
 new ResizeObserver(() => {
-  if (!layer.hidden && layer.dataset.placement === 'center' && plates.get(sheet.offsetHeight)?.parentElement !== sheet) mountPlate(sheet.offsetHeight);
+  if (!layer.hidden && layer.dataset.placement === 'center') mountPlate();
 }).observe(sheet);
+
+// As in the dialogue choices, size the glass to the text without scaling the type.
+const keyGlass = new ResizeObserver(entries => {
+  // The title menu can ask about the prologue before the chamber loads its glass.
+  if (!L.Glass || layer.dataset.placement !== 'center') return;
+  for (const {target, borderBoxSize} of entries) {
+    const {inlineSize, blockSize} = borderBoxSize[0];
+    if (!inlineSize || !blockSize) continue;
+    let film = target.querySelector('.reply-film');
+    if (!film) {
+      film = document.createElement('i');
+      film.className = 'glass reply-film';
+      film.dataset.glass = 'confirmAccept';
+      film.setAttribute('aria-hidden', 'true');
+      target.prepend(film);
+      L.Glass.mount(film);
+    }
+    const {w, h} = L.Shapes.confirmAccept;
+    film.style.transform = `scale(${inlineSize / w}, ${blockSize / h})`;
+  }
+});
+keys.forEach(key => keyGlass.observe(key));
+
 const hydLevels = ['critical', 'parched', 'steady', 'brim'];
 const pressLevels = ['calm', 'lively', 'strained', 'overload'];
 function levelAt(kind, n, cap) {
@@ -168,8 +198,55 @@ function renderAlert(alertText) {
   alertBox.append(mark, text);
   alertBox.hidden = false;
 }
+
+// Wrap between sentences first, e.g. the save summary and the effect of loading it.
+function renderNote(note, onWing) {
+  const copy = layer.querySelector('#confirmNote');
+  if (onWing || !note) {
+    copy.textContent = note;
+    return;
+  }
+  copy.replaceChildren(...note.split(/(?<=[。！？])/u).map(sentence => {
+    const span = document.createElement('span');
+    span.textContent = sentence;
+    return span;
+  }));
+}
+
+function renderActions(actions, onWing, dismissible) {
+  // The two decisions stay together. Only a dismissible cancel can become a close key.
+  const alternatives = actions.slice(0, -1);
+  const paired = alternatives.findLast(action => action.id !== 'settings') ?? alternatives[0];
+  const extras = alternatives.filter(action => action !== paired);
+  layer.toggleAttribute('data-multiple', actions.length > 2);
+  const choices = [paired, actions.at(-1)];
+  keys.forEach((button, index) => {
+    button.disabled = false;
+    button.dataset.answer = choices[index].id;
+    const copy = button.querySelector('span');
+    copy.textContent = choices[index].label;
+    if (onWing && button === primary) copy.insertAdjacentHTML('beforeend', L.Icons.ui('next'));
+  });
+  tools.forEach((button, index) => {
+    const action = extras[index];
+    button.hidden = !action;
+    if (!action) {
+      delete button.dataset.answer;
+      return;
+    }
+    button.disabled = false;
+    button.dataset.answer = action.id;
+    button.setAttribute('aria-label', action.label);
+    button.title = action.label;
+    if (action.id === 'settings') button.innerHTML = L.Icons.ui('settings');
+    else if (action.id === 'cancel' && dismissible) {
+      button.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use class="mc-core" href="#mcfcp"/></svg>';
+    } else button.textContent = action.label;
+  });
+  return [...tools.slice(0, extras.length), ...keys];
+}
 function choose({
-  title, en = '', caption, stamp, note, icon = 'cognition', actions, dismissible = true, signal,
+  title, en = '', caption, stamp, note, icon = stage.dataset.mode === 'folio' ? 'archive' : 'cognition', actions, dismissible = true, signal,
   rows = [], warning = false, artKey = '', badge = '', chips = [], alert = '',
 }) {
   if (current || signal?.aborted || stage.hasAttribute('data-ceremony')) return Promise.resolve(null);
@@ -181,23 +258,26 @@ function choose({
   layer.dataset.placement = onWing ? 'wing' : ashore ? 'shore' : 'center';
   sheet.dataset.tone = warning ? 'amber' : 'mint';
 
+  const hasPreview = (onWing || stage.dataset.mode === 'web') && renderPreview(artKey, badge);
+  if (!hasPreview) { previewBox.replaceChildren(); previewBox.hidden = true; }
+  sheet.dataset.preview = hasPreview ? 'on' : 'off';
+
   const resolvedCaption = caption || CAPTION_BY_EN[en] || en;
-  const resolvedStamp = stamp || (resolvedCaption !== en ? en : '');
+  const resolvedStamp = stamp || (onWing && resolvedCaption !== en ? en : '');
   const tag = layer.querySelector('.confirm-caption');
   tag.textContent = resolvedCaption;
   tag.lang = resolvedCaption === en ? 'en' : 'zh-CN';
   stampEl.textContent = resolvedStamp;
   stampEl.hidden = !resolvedStamp;
-
-  const hasPreview = (onWing || stage.dataset.mode === 'web') && renderPreview(artKey, badge);
-  if (!hasPreview) { previewBox.replaceChildren(); previewBox.hidden = true; }
-  sheet.dataset.preview = hasPreview ? 'on' : 'off';
+  const showContext = onWing || hasPreview || !dismissible || resolvedStamp;
+  layer.querySelector('.confirm-index').hidden = !showContext || !(resolvedCaption || resolvedStamp);
 
   layer.querySelector('h2').textContent = title;
-  layer.querySelector('#confirmNote').textContent = note;
-  layer.querySelector('.confirm-seal').innerHTML = hasPreview
-    ? ''
-    : L.Icons.reticle(L.Icons.ui(icon), { seed: en || title, tone: warning ? 'amber' : 'mint' });
+  renderNote(note, onWing);
+  const seal = layer.querySelector('.confirm-seal');
+  seal.title = showContext ? '' : resolvedCaption;
+  const mark = hasPreview ? '' : L.Icons.ui(icon);
+  seal.innerHTML = onWing && mark ? L.Icons.reticle(mark, { seed: en || title, tone: warning ? 'amber' : 'mint' }) : mark;
 
   const quiet = motion.matches;
   const wavePairs = [];
@@ -211,19 +291,7 @@ function choose({
   renderChips(chips);
   renderAlert(alert);
 
-  layer.toggleAttribute('data-multiple',actions.length >= 3);
-  layer.toggleAttribute('data-four-actions',actions.length === 4);
-  buttons.filter(b => b.hasAttribute('data-extra-action')).forEach((button,index)=>{
-    button.hidden = index >= actions.length - 2;
-  });
-  const visible = buttons.filter(b => !b.hidden);
-  for (const [i, action] of actions.entries()) {
-    const button = visible[i], copy = button.querySelector('span');
-    button.disabled = false;
-    button.dataset.answer = action.id;
-    copy.textContent = action.label;
-    if (button === visible.at(-1)) copy.insertAdjacentHTML('beforeend', L.Icons.ui('next'));
-  }
+  const visible = renderActions(actions, onWing, dismissible);
   const cancel = () => finish(null);
   const result = new Promise(resolve => {
     current = { resolve, previous, siblings, parentModal: stage.dataset.modal, closing: false, visible, dismissible, signal, cancel };
@@ -232,7 +300,7 @@ function choose({
   stage.dataset.modal = 'confirm';
   siblings.forEach(el => { el.inert = true; });
   layer.hidden = false;
-  if (layer.dataset.placement === 'center') mountPlate(sheet.offsetHeight);
+  if (layer.dataset.placement === 'center') mountPlate();
   const print = onWing ? sheet.querySelector('.confirm-print') : sheet;
   print.animate([quiet ? { opacity: 0 } : { opacity: 0, transform: onWing ? 'translateY(5px)' : 'scale(.965)' }, { opacity: 1, transform: 'none' }],
     { duration: 260, easing: 'cubic-bezier(.22,.8,.24,1)' });
@@ -244,7 +312,7 @@ function choose({
       for (const [el, row] of wavePairs) finishMetric(el, row);
     }));
   }
-  visible.at(-1).focus({ preventScroll: true });
+  primary.focus({ preventScroll: true });
   return result;
 }
 function ask({accept, cancel = '再想想', ...options}) {
@@ -290,7 +358,7 @@ window.addEventListener('keydown', e => {
     visible[(i + (e.shiftKey ? -1 : 1) + visible.length) % visible.length].focus({ preventScroll: true });
   } else if (e.key === 'Escape') {
     if (dismissible) answer(null);
-  } else answer((visible.includes(document.activeElement) ? document.activeElement : visible.at(-1)).dataset.answer);
+  } else answer((visible.includes(document.activeElement) ? document.activeElement : primary).dataset.answer);
 }, true);
 function restart(cancel, demoStart = false) {
   return ask({ title: '重新开始一轮？', en: 'NEW OBSERVATION', caption: '重新开始观测', icon: 'archive',

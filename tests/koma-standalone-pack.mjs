@@ -488,6 +488,7 @@ test('standalone .koma-app boots offline via --app only, loads all runtime asset
   const close = page.waitForResponse(r => r.url().endsWith('/api/command') &&
     r.request().postDataJSON()?.payload?.pick?.kind === 'close');
   await frame.getByRole('button', { name: '主动合上手记' }).click();
+  await frame.locator('#actionConfirm [data-answer="accept"]').click();
   assert.equal((await close).status(), 200);
   assert.ok((await readHostView()).view.chamber.turn.closingDecisionId);
 

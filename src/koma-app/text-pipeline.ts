@@ -7,11 +7,10 @@ import { cleanModelText, extractXmlBlocks, parseWhisper, parseWriterTurn } from 
 import { DEFAULT_WRITER_PRESET, WHISPER_ANTI_CLICHE, boldChoiceGuidance, buildRitualCot, buildTwoStepCot, buildVisualNovelStyle } from '../llm/preset.ts'
 import { personaText } from '../llm/persona-tiers.ts'
 import { priorRunFilter, reunionFilter, yumaPerspectiveText } from '../llm/perception.ts'
-import { expRule, groundedChoices, beatFormat, statusGuidance, roomPerspective, whisperPrompt,
+import { expRule, performanceReminder, whisperCue, groundedChoices, beatFormat, statusGuidance, roomPerspective, whisperPrompt,
   reviewDirection, budDirection, reunionDirection, endingDirection } from '../llm/prompts.ts'
 import type { Profile, RunV3 } from '../game/core-types.ts'
 import { sceneVoice } from '../game/cognitive-tier.ts'
-import { lutiePerformance } from '../game/providers.ts'
 import { eventPremise } from '../game/event-director.ts'
 import {projectBooks} from './lorebooks.ts'
 import { glassReminder, compileItemSensory, compileWordContext, loreTextFilter, presentedUnrecognizedItem, sceneDialogueText, scenePerformance } from '../llm/context.ts'
@@ -25,6 +24,7 @@ function sceneText(fields:Fields, briefKeys: readonly string[] = ['focus', 'dire
   const rows:{id:string;title:string;role:'user';text:string}[]=[]
   function add(id:string,title:string,text:string) {if(text) rows.push({id,title,text,role:'user'})}
   add('body','身体读数',words(fields.身体).join(''))
+  add('waning-body','第八年',sentence(fields.眼下的她))
   add('air','舱内工况',sentence(fields.工况))
   add('anchor','此刻牵挂',[sentence(fields.牵挂),sentence(fields.直面)].filter(Boolean).join(' '))
   const brief=fields.起手
@@ -50,7 +50,7 @@ function sceneText(fields:Fields, briefKeys: readonly string[] = ['focus', 'dire
   if (notebook && typeof notebook === 'object' && !Array.isArray(notebook)) {
     const rec=notebook as Record<string,unknown>
     const parts=[
-      '【Yuma 的八年手记实录】以下为 Yuma 亲手记下的八年观测本实录（Yuma 与观测本记得清清楚楚，可在旁白翻页、动作与回望中具体落笔；露缇的台词仍须严格遵守她的失词边界与当下认知阶位，绝不让她说出已忘之词，也绝不把聊过的愿望或画中想象错写成亲身经历过）：',
+      '【Yuma 的八年手记实录】以下为 Yuma 亲手记下的八年观测本实录（Yuma 与观测本记得清清楚楚，可在旁白翻页、动作与回望中具体落笔；露缇的台词只使用她还记得的词与当前认知阶位，不要让她说出已忘的词，也不要把聊过的愿望或画中想象写成亲身经历过）：',
       ...(sentence(rec.核心星来历) ? ['核心星来历：'+sentence(rec.核心星来历)] : []),
       ...(words(rec.历年旧页).length ? ['历年旧页：\n'+words(rec.历年旧页).map(line=>'- '+line).join('\n')] : []),
       ...(words(rec.约定实录).length ? ['约定实录：\n'+words(rec.约定实录).map(line=>'- '+line).join('\n')] : []),
@@ -61,12 +61,16 @@ function sceneText(fields:Fields, briefKeys: readonly string[] = ['focus', 'dire
   const anchorMem=fields.Yuma记得的旧事
   if (anchorMem && typeof anchorMem === 'object' && !Array.isArray(anchorMem)) {
     const rec=anchorMem as Record<string,unknown>
-    const parts=[
-      '【Yuma 记得的来历（仅作事实校对，未问起不必翻旧账；露缇台词守住失词边界）】',
-      ...words(rec.来历).map(line=>'- '+line),
-      ...words(rec.约定).map(line=>'- '+line),
-    ]
-    if (parts.length > 1) add('yuma-anchor-memory','Yuma 记得的来历',parts.join('\n'))
+    const focusLines=[...words(rec.来历), ...words(rec.约定)].map(line=>'- '+line)
+    const bgLines=[...words(rec.备查), ...words(rec.备查约定)].map(line=>'- '+line)
+    const blocks:string[]=[]
+    if (focusLines.length) {
+      blocks.push(['Yuma 记得的本场相关旧事（供 Yuma 视角参考，不要让露缇说出她已忘的词）：', ...focusLines].join('\n'))
+    }
+    if (bgLines.length) {
+      blocks.push(['Yuma 记得的其他旧事（只在对方主动问及时参考，没有聊到时不要主动提起）：', ...bgLines].join('\n'))
+    }
+    if (blocks.length) add('yuma-anchor-memory','Yuma 记得的来历',blocks.join('\n\n'))
   }
   const bud=fields.顿悟
   if(bud && typeof bud==='object') {
@@ -109,14 +113,13 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
 }
 const interactionFormatFor = (boldHint: string, knotPrompt = '') =>
   '阶段：ongoing。' + beatFormat + groundedChoices + (knotPrompt ? '\n' + knotPrompt : '') +
-  `末尾附 <choices>[{"label":"${knotPrompt ? '6～14字场景意向' : '4～10字简要意图'}","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（2～3 项，紧扣停笔处新变化，彼此是真正不同的行动或态度，不重复上一轮已给过的同类选项；tendency 只标对露缇心绪的力度：gentle 为放缓安抚，guide 为平常推进、顺着手头的事往下走，bold 为带点刺激或活气；气氛合适时可以有一项是${boldHint}；think 为选定该项后露缇思考回应时的情绪底色）。${knotPrompt ? '本场心结尚未落定，暂不附 <suggest_close>。' : '只有眼前这件小事确实有了舒展落点、不再有未完动作时，才在末尾附 <suggest_close>true</suggest_close>。'}`
+  `末尾附 <choices>[{"label":"${knotPrompt ? '6～14字带「」短台词或场景意向' : '带「」的6～14字短台词，或不带「」的4～10字简要意图'}","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（2～3 项，单条只用台词或意图其中一种，不把台词与动作叠在一起写长，每轮可自然混搭；随此刻气氛从轻缓陪伴、顺势追问、借助眼前环境或实物、安静留白等她先动、${boldHint}等方向中自由组合，不重复上一轮已给过的同类选项；hint 与 label 一致；tendency 只按写好后的力度归类（gentle 为放缓安抚，guide 为顺着眼前的事自然推进，bold 为带点活气或新意），不必强行凑齐三种；think 为选定该项后露缇思考回应时的情绪倾向）。${knotPrompt ? '本场心结尚未落定，暂不附 <suggest_close>。' : '眼前这件小事告一段落、没有未完动作时在末尾附 <suggest_close>true</suggest_close>，此时优先只给 2 项自然延伸。'}`
 const interactionFormat = interactionFormatFor('带点活气的回应')
-const whisperCue = '另附一个 <lutie_cue expr="calm" body="peek" glow="steady" water="none" glass="false"/>。'
 export const formats = {
   whisper:'用 1 个 <lutie>放露缇随口说的一小句短轻语</lutie>（简短自然，仅话头确有自然续句时最多拆 2 个 <lutie>；绝不写旁白、舞台动作或替 Yuma 说话）。' + whisperCue,
   opening:interactionFormat,
   continue:interactionFormat,
-  close:'阶段：closing。'+beatFormat+'末尾附 <snapshot>留影原句</snapshot><journal>观察手记</journal>。',
+  close:'阶段：closing。'+beatFormat+'末尾附 <snapshot>从本场前文露缇对白中摘一句最鲜活的原话（无合适原话则写一句本场具体画面）</snapshot><journal>观察手记</journal>。',
 }
 export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown>,history:WriterAssembly['history'],input:string,zone?:ZoneState|null,catalog:LoreCatalog=[],brief?:Fields,profile?:Profile,pickedKnot?:PickedKnot,stageId?:string):WriterAssembly {
   const relative = {kind:'sequence'} as const
@@ -172,25 +175,25 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
         : nextKnotStage(run) ?? 'probe')
     : undefined
   const knotPrompt = knotOutputStage ? knotChoiceRule(knotName, knotFrozen, knotOutputStage) : ''
-  const whisperAnchor = '<depth_anchor>本轮指定 whisper。像平时隔窗随口搭一句短话，1 个 <lutie>…</lutie>、十来字到一小句即可，贴合此刻具体细节直白开口，另附一个 <lutie_cue expr="..." body="..." glow="..." water="..." glass="..."/>。</depth_anchor>'
+  const whisperAnchor = '<depth_anchor>本轮指定 whisper。像平时隔窗随口搭一句短话，1 个 <lutie>…</lutie>、十来字到一小句即可，贴合此刻具体细节直白开口，演出只写变化。</depth_anchor>'
   const ritualAnchor = mode === 'opening'
     ? zeroMemory
-      ? '<depth_anchor>本轮指定终局开场（静水归零）。安静铺出 8～12 幕，不翻旧账、不硬塞旧回忆；单框 1～2 句短句，末尾只留 1～2 个极简物理收束动作选项。</depth_anchor>'
-      : '<depth_anchor>本轮指定终局开场。从「Yuma 的八年手记实录」与现场起手里具体织入本局 2～3 笔真实旧事、旧物或约定内容，与第 8 年水边形成对照，从容铺足 10～15 幕（单框保持 1～2 句轻快短句，绝不写脱离记忆的抽象空壳；记住忘词的是露缇不是 Yuma，露缇台词严守失词边界与当下认知阶位）；末尾只给 1～2 个情感侧重真正不同的收束动作选项，严禁同义顺序互换。</depth_anchor>'
+      ? '<depth_anchor>本轮指定终局开场（静水归零）。安静铺出 8～12 幕，不提旧事与旧记忆；单框 1～2 句短句，末尾只留 1～2 个极简物理收尾动作选项。</depth_anchor>'
+      : '<depth_anchor>本轮指定终局开场。从「Yuma 的八年手记实录」与现场起手里具体带出本局 2～3 笔真实旧事、旧物或约定内容，与第 8 年水边形成对照，安静铺出 10～15 幕（单框保持 1～2 句轻快短句，避免脱离记忆的空洞描写；记住忘词的是露缇不是 Yuma，露缇台词只使用她还记得的词与当前认知阶位）；末尾只给 1～2 个情感侧重真正不同的收尾动作选项，不要同义互换。</depth_anchor>'
     : zeroMemory
-      ? '<depth_anchor>本轮指定终局落幕（静水归零）。切实落实玩家所选物理动作，安静输出 4～6 幕落幕，不总结升华、不出选项，末尾附 <snapshot> 与 <journal>。</depth_anchor>'
-      : '<depth_anchor>本轮指定终局落幕。切实落实玩家所选动作，从容输出 5～8 幕把情感与余韵稳稳落透，不空泛抒情、不出选项，末尾附 <snapshot> 与 <journal>。</depth_anchor>'
+      ? '<depth_anchor>本轮指定终局落幕（静水归零）。把玩家选的物理动作完整演出来，安静输出 4～6 幕落幕，不总结意义、不出选项，末尾附 <snapshot> 与 <journal>。</depth_anchor>'
+      : '<depth_anchor>本轮指定终局落幕。把玩家选的动作完整演出来，5～8 幕安静落幕，不刻意抒情、不总结意义、不出选项，末尾附 <snapshot> 与 <journal>。</depth_anchor>'
+  const considerClose = !knotPrompt && (completedTurns >= 2 || knotResolvedNow)
   const tailText = ritual ? ritualAnchor : mode === 'opening'
-    ? `<depth_anchor>本轮指定 opening。先铺房间画面与起手小事再自然展开互动；末尾给 2～3 个不同方向选项（合适时可有一项是${boldHint}）。</depth_anchor>`
+    ? '<depth_anchor>本轮指定 opening。先铺房间画面与起手小事再自然展开互动；末尾结合本场在场事物给 2～3 个不同走向的选项（单条只用带「」短台词或简要意图其一）。</depth_anchor>'
     : mode === 'continue'
-      ? !knotPrompt && (completedTurns >= 3 || knotResolvedNow)
-        ? `<depth_anchor>本轮指定 continue。顺着眼前方向把这段小戏演活，停在自然微动态或新察觉处；末尾选项不复读上轮（合适时可有一项是${boldHint}）；小事确实落稳时附 <suggest_close>true</suggest_close>。</depth_anchor>`
-        : `<depth_anchor>本轮指定 continue。顺着眼前方向把这段小戏演活，停在自然微动态或新察觉处；末尾选项不复读上轮（合适时可有一项是${boldHint}）。</depth_anchor>`
+      ? `<depth_anchor>本轮指定 continue。接住玩家刚才的行动，写清它让对方有了什么新反应。玩家另起话题就跟过去。结合本场在场事物给 2～3 个不同走向的选项（单条只用带「」短台词或简要意图其一），别靠挪动物件或逐页看图拖轮数。${considerClose ? '双方已经接住这件事、没有新方向时附 <suggest_close>true</suggest_close>（此时优先只给 2 项）。' : ''}</depth_anchor>`
       : mode === 'whisper'
         ? whisperAnchor
-        : '<depth_anchor>本轮指定 close。紧接上幕利落收尾离场，每幕用 <lutie_cue/> 延续露缇的神情，前后道具状态一致，不写晚安叮嘱和夜色抒情，末尾附 <snapshot> 与 <journal>。</depth_anchor>'
-  const openingBriefKeys = mode === 'opening' ? ['focus', 'direction', 'tone', 'relatedStars'] : ['focus', 'tone', 'relatedStars']
-  const characterAndScene = sceneText(context, openingBriefKeys)
+        : '<depth_anchor>本轮指定 close。紧接上幕状态，用 2～4 幕简短画面原位定格收尾（可以只留光线、水面或细小动作，露缇不必强行再开口，Yuma 也不必起身离场）；延续露缇的神情时省略指令，前后物件状态一致，不写晚安叮嘱或抒情总结，末尾附 <snapshot>（优先直接摘取本场前文露缇的一句原话）与 <journal>。</depth_anchor>'
+  const briefKeys = ['focus', 'tone', 'relatedStars']
+  if (mode === 'opening') briefKeys.push('direction')
+  const characterAndScene = sceneText(context, briefKeys)
   const transient:string[]=[]
   if (mode === 'opening' && activeKnot && knotNode) transient.push(knotOpeningRule(knotName, knotFrozen))
   if (mode === 'continue' && activeKnot && knotNode && pickedKnot?.stage === 'probe') {
@@ -206,9 +209,18 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     transient.push(yumaFinale ? yumaPerspectiveText(run,row.text) : sceneDialogueText(run,row.text))
   }
   const previous = run.turn?.script?.beats
+  if (mode === 'continue' && !ritual && !knotPrompt && previous?.length) {
+    const prevChoices = previous.at(-1)?.choices
+    if (prevChoices?.length) {
+      const filter = yumaFinale ? yumaPerspectiveText : sceneDialogueText
+      const labels = prevChoices.map(c => filter(run, c.label).trim()).filter(Boolean)
+      if (labels.length) {
+        transient.push('上一轮已给出的选项：' + labels.join(' / ') + '（本轮避开同类重复）。')
+      }
+    }
+  }
   if ((mode === 'continue' || mode === 'close') && previous?.length) {
-    const { expression } = lutiePerformance(previous, previous.length - 1)
-    if (expression) transient.push('上一幕结束时露缇的神情为 ' + expression + '。神情延续时省略 expr。')
+    transient.push(performanceReminder(previous))
   }
   if (mode !== 'whisper' && !run.turn?.finale) {
     const carried=run.turn?.anchor?.itemId && run.items.find(i=>i.id===run.turn?.presentedItemId)
@@ -254,14 +266,14 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     {kind:'text',id:'direction',title:'本轮尾锚',text:[...transient,tailText].join('\n'),
       role:'user',placement:{kind:'user_suffix'}},
     ...(mode !== 'whisper' ? [
-      {kind:'text' as const,id:'twoStepCot',title:'两步思维链（法语思考 + 微调度与本音落点）',
+      {kind:'text' as const,id:'twoStepCot',title:'两步思维链（法语思考 + 动作与台词校准）',
         text:ritual ? buildRitualCot(mode === 'opening', silent, zeroMemory) : buildTwoStepCot(mode === 'close' ? 'close' : 'ongoing'),
         role:'user' as const,placement:{kind:'user_suffix' as const}},
     ] : []),
   ]
   const inputLabel = mode === 'continue' || mode === 'close' ? 'Yuma 此刻的言行意图' : '本轮互动方向'
   const currentInput = mode === 'close' && !ritual && input === '合上手记'
-    ? '系统收束意图：玩家准备结束本场相处、自然离场（这是离开本场的系统指令，前后道具状态须与上一幕一致，不要机械把刚立在窗台或桌上的观察本强行合拢）。'
+    ? '系统收束意图：玩家准备结束本场相处。直接顺着上一幕的状态安静切幕收尾，保持眼前物件与位置不变，不必另找事务起身离开、道别，也不要机械合拢原本摊开或立着的观察本。'
     : input ? inputLabel + '：' + input : ''
   const format = ritual ? ritualFormat(mode==='opening',silent,zeroMemory) : mode === 'opening' || mode === 'continue' ? interactionFormatFor(boldHint, knotPrompt) : formats[mode]
   return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(mode==='whisper'&&{generationProfileRef:'whisper_writer'}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,

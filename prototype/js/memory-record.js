@@ -1,6 +1,6 @@
-import { BODY_CUES, EXPRESSIONS } from './runtime/game/providers.js';
+import { BODY_CUES, activeExpression } from './runtime/game/providers.js';
 
-const speakers = new Set(['inner', 'yuma', 'lutie']);
+const speakers = new Set(['inner', 'yuma', 'lutie', 'npc']);
 
 export function formatBeatText(text, { cycle, where, hydCap }) {
   return text.replace('{cycle}', String(cycle).padStart(2, '0'))
@@ -14,7 +14,8 @@ function presentation(beat) {
   const touch = typeof glassTouch === 'boolean' ? glassTouch : typeof glassTouch?.active === 'boolean'
     ? { active: glassTouch.active, ...(Number.isFinite(glassTouch.press) ? { press: glassTouch.press } : {}) }
     : undefined;
-  return { speaker, text, ...(expression && { expression }),
+  return { speaker, text, ...(beat.name && {name: beat.name}), ...(beat.silhouette && {silhouette: beat.silhouette}),
+    ...(expression && { expression }),
     ...(BODY_CUES.includes(body) ? { body } : {}),
     ...(typeof glow === 'string' ? { glow } : {}),
     ...(pulse === true ? { pulse } : {}),
@@ -45,7 +46,7 @@ export function captureMemory(run) {
 
 function validBeat(beat) {
   return beat && typeof beat.text === 'string' && speakers.has(beat.speaker) &&
-    (beat.expression === undefined || EXPRESSIONS.includes(beat.expression));
+    (beat.expression === undefined || !!activeExpression(beat.expression));
 }
 
 export function readMemory(entry, run, place) {

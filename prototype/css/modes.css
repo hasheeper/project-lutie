@@ -210,9 +210,7 @@
 
 /* ── The ways in and out ──────────────────────────────── */
 
-/* Three small bubbles follow the curve of the port's upper-right corner, one
-   for each use. Each shows its own mark at rest and a cross while its use is
-   open; touching the other goes straight across. They never leave. */
+/* The scene exit joins the upper-right arc between music and the folio. */
 .entry {
   --bob: -1.5s;
 }
@@ -225,14 +223,36 @@
   --r: 30px;
 }
 
-.entry--folio {
+.entry--folio, .entry--leave {
   right: 138px; top: 16px; width: 60px; height: 60px;
   --cx: 30px; --cy: 30px; --r: 26px; --bob: -4.2s;
 }
 
+.entry--leave {
+  right: 212px;
+  top: 12px;
+  --bob: -2.8s;
+  animation: none;
+}
+/* Float the glass and glyph together while keeping the close target steady. */
+.stage:not([data-place="shore"]) .entry--leave > :is(.glass__body, .glass__light, .bubble__icon) {
+  animation: bob 9s ease-in-out var(--bob) infinite, film 7s ease-in-out var(--bob) infinite;
+}
+.entry--leave[hidden],
+.stage:is([data-memory-replay], [data-opening], [data-presence], [data-ceremony], :not([data-mode="observe"])) .entry--leave {
+  display: none;
+}
+.hud .entry--leave:disabled { opacity: .5; cursor: default; }
+
 .entry--music {
   right: 214px; top: 11px; width: 54px; height: 54px;
   --cx: 27px; --cy: 27px; --r: 23px; --bob: -6.4s;
+}
+
+/* Keep music outermost so the track title always opens into empty space. */
+.stage[data-mode="observe"]:not([data-place="shore"]) .entry--music:has(+ .entry--leave:not([hidden])) {
+  right: 286px;
+  transition-property: transform;
 }
 
 .entry--music[data-can-skip="false"] {
@@ -245,7 +265,7 @@
 }
 
 /* The baked rim also works on engines without SVG backdrop displacement. */
-:is(.entry--music,.entry--folio,.entry--system) > .glass__body {
+.hud__entries .entry > .glass__body {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -282,6 +302,7 @@
 }
 
 .entry--folio .bubble__icon,
+.entry--leave .bubble__icon,
 .entry--map .bubble__icon,
 .entry--web .bubble__icon {
   width: 28px;

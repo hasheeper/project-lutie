@@ -148,7 +148,6 @@ function restore(giveFocus = false) {
   if (touchingGlass) L.setGlassTouch?.(false);
   touchingGlass = false;
   L.setThinking?.(false);
-  delete stage.dataset.whisperGlow;
   field.value = '';
   composing = false;
   line.textContent = previousLine;
@@ -292,7 +291,6 @@ function replyToProactive() {
   if (touchingGlass) L.setGlassTouch?.(false);
   touchingGlass = false;
   L.setThinking?.(false);
-  delete stage.dataset.whisperGlow;
   slice = game.get().slice;
   place = L.Shore.place();
   previousFocus = dock || document.activeElement;
@@ -339,7 +337,6 @@ function drainQueue() {
     proactiveActive = false;
     if (touchingGlass) L.setGlassTouch?.(false);
     touchingGlass = false;
-    delete stage.dataset.whisperGlow;
     session++;
     slice = game.get().slice;
     place = L.Shore.place();
@@ -370,11 +367,12 @@ function playReply(result, live, holdMs = 3600) {
   if (!queueCompose) name.textContent = 'LUTIE';
   change('responding');
   L.setThinking?.(false);
-  stage.dataset.whisperGlow = motion.matches ? 'steady' : result.glow || 'steady';
   touchingGlass = !place && !!result.glassTouch;
-  L.setExpression?.(result.expression, {body:result.body, glassTouch:touchingGlass,
-    pulse:!motion.matches && result.glow==='pulse', quietBody:motion.matches, holdMs:2500});
-  if (!place && !motion.matches && result.water && result.water!=='none') L.Water.whisper(result.water);
+  L.setExpression?.(result.expression, {
+    body: result.body, glassTouch: touchingGlass, glow: result.glow,
+    quietBody: motion.matches, holdMs: 2500,
+  });
+  if (!place && !motion.matches && result.water && result.water !== 'none') L.Water.whisper(result.water);
   const finishAll = () => {
     waitingFollowUp = false;
     if (!live()) return;

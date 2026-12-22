@@ -117,22 +117,38 @@
 .confirm-layer { position: absolute; inset: 0; z-index: 14; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 43%, rgba(6,30,39,.26), rgba(3,18,28,.52) 57%, rgba(2,14,22,.72)); }
 .confirm-layer[hidden] { display: none; }
 .stage[data-modal][data-mode="observe"] .scene { filter: brightness(.65) saturate(.9); }
-.confirm-sheet { position: relative; width: 584px; translate: 0 -24px; color: var(--ice); --seal-color: var(--mint); font-family: var(--font-label); }
-.confirm-sheet[data-tone="amber"] { --seal-color: var(--amber); }
+.confirm-sheet {
+  position: relative;
+  width: 532px;
+  font-family: var(--font-label);
+  color: var(--ice);
+  --confirm-light: 136, 231, 230;
+  --confirm-copy: #c4dfe6;
+}
+.confirm-layer[data-multiple] .confirm-sheet,
+.stage[data-mode="folio"] .confirm-sheet,
+.confirm-sheet[data-preview="on"],
+.confirm-sheet:has(.confirm-metrics:not(:empty)) {
+  width: 584px;
+}
+.confirm-sheet[data-tone="amber"] { --confirm-light: 255, 204, 144; }
 .confirm-rim { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; pointer-events: none; }
 .confirm-rim path { stroke: #dcfbff; stroke-width: 1.8px; stroke-dasharray: .15 .85; opacity: 0; }
-.confirm-print { position: relative; box-sizing: border-box; padding: 30px 40px 26px 42px; display: flex; flex-direction: column; }
+.confirm-print { position: relative; box-sizing: border-box; padding: 40px 48px 33px; display: flex; flex-direction: column; }
 
-/* Graduated top index header — unified with the Settlement Ledger (.notes__index) */
+/* Place and activity captions only need a line of their own on detailed sheets. */
 .confirm-index { display: flex; align-items: center; gap: 12px; min-height: 20px; }
-.confirm-index::before {
+.confirm-index[hidden] { display: none; }
+.confirm-layer:not([data-placement="wing"]) .confirm-index { margin-bottom: 12px; color: rgb(var(--confirm-light)); }
+.confirm-layer:not([data-placement="wing"]) .confirm-caption { font: 400 16px/1.4 var(--font-label); letter-spacing: .06em; }
+.confirm-layer:not([data-placement="wing"]) .confirm-stamp { margin-left: auto; }
+.confirm-layer[data-placement="wing"] .confirm-index::before {
   content: ''; order: 1; height: 5px; flex: 1;
   background:
     repeating-linear-gradient(90deg, var(--ice-3) 0 1px, transparent 1px 7px) right center / 36px 100% no-repeat,
     linear-gradient(90deg, transparent, var(--ice-4)) left center / 100% 1px no-repeat;
 }
-.confirm-caption { flex: none; color: #d6eaec; font: 500 11.5px/1.2 var(--font-label); letter-spacing: .18em; }
-.confirm-caption:lang(zh-CN) { font-size: 13.5px; letter-spacing: .12em; }
+.confirm-layer[data-placement="wing"] .confirm-caption { flex: none; color: #d6eaec; font: 500 13.5px/1.2 var(--font-label); letter-spacing: .12em; }
 .confirm-stamp {
   order: 2; flex: none; color: #9ebbc2;
   font: 400 10.5px/1.2 var(--font-label); letter-spacing: .14em; font-variant-numeric: tabular-nums;
@@ -140,9 +156,9 @@
 }
 .confirm-stamp[hidden] { display: none; }
 
-/* Option A framed glass destination preview (wing mode) */
+/* Framed destination previews on the map and the star chart. */
 .confirm-preview {
-  position: relative; height: 144px; margin-top: 14px; border-radius: 14px; overflow: hidden;
+  position: relative; height: 144px; border-radius: 14px; overflow: hidden;
   border: 1px solid rgba(188, 236, 244, .26);
   background: rgba(4, 18, 30, .62);
   box-shadow: inset 0 1px 0 rgba(232, 252, 255, .28), 0 8px 20px rgba(2, 12, 22, .40);
@@ -161,8 +177,7 @@
   text-shadow: 0 1px 4px rgba(2, 12, 20, .88);
 }
 
-#stage[data-mode="web"] .confirm-sheet[data-preview="on"] { scale: 1.22; }
-#stage[data-mode="web"] .confirm-sheet[data-preview="on"] .confirm-key { font-size: 18px; }
+#stage[data-mode="web"] .confirm-sheet[data-preview="on"] { scale: 1.12; }
 #stage[data-mode="web"] .confirm-sheet[data-preview="on"] .confirm-preview {
   height: 168px;
 }
@@ -173,20 +188,26 @@
   color: var(--ice);
   letter-spacing: .06em;
 }
-#stage[data-mode="web"] .confirm-sheet[data-preview="on"] .confirm-title-row { gap: 0; }
-#stage[data-mode="web"] .confirm-sheet[data-preview="on"] #confirmNote {
-  font-size: 19px;
-  color: #d4e7ea;
-}
-.confirm-title-row { display: flex; align-items: flex-start; gap: 14px; margin-top: 18px; }
-.confirm-seal { flex: none; margin-top: 2px; }
+.confirm-preview:not([hidden]) + .confirm-title-row { margin-top: 18px; }
+.confirm-title-row { display: flex; align-items: flex-start; gap: 14px; }
+.confirm-seal { flex: none; margin-top: 3px; color: rgb(var(--confirm-light)); }
+.confirm-seal > .ico { width: 29px; height: 29px; filter: drop-shadow(0 0 6px rgba(var(--confirm-light), .26)); }
 .confirm-seal:empty { display: none; }
 .confirm-seal .console-reticle { width: 52px; height: 52px; margin: 0; }
 .confirm-seal .console-reticle__core { width: 22px; height: 22px; }
 .confirm-seal .console-reticle__core .ico { width: 15px; height: 15px; }
-.confirm-title-copy { min-width: 0; flex: 1; }
-.confirm-print h2 { margin: 0; max-width: 100%; font: 400 25px/1.34 var(--font-journal); letter-spacing: .035em; color: #eef7f3; }
-#confirmNote { margin: 7px 0 0; color: rgba(196, 222, 228, .86); font: 400 14px/1.68 var(--font-label); letter-spacing: .02em; }
+.confirm-title-copy { min-width: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.confirm-print h2 { margin: 0; font: 400 25px/1.4 var(--font-journal); letter-spacing: .04em; color: #f2fcfa; }
+#confirmNote { grid-column: 1 / -1; margin: 8px 0 0; color: var(--confirm-copy); font: 400 17px/1.65 var(--font-label); letter-spacing: .025em; }
+#confirmNote:empty { display: none; }
+.confirm-layer:not([data-placement="wing"]) .confirm-title-copy {
+  text-align: left;
+  word-break: keep-all;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  #confirmNote { max-height: 360px; overflow-y: auto; }
+  #confirmNote span { display: inline-block; vertical-align: top; max-width: 100%; }
+}
 
 .confirm-body { display: flex; flex-direction: column; }
 
@@ -216,12 +237,23 @@
 @keyframes metric-current { to { transform: translateX(32px); } }
 @media (prefers-reduced-motion: reduce) { .metric-wave path { animation: none; } .metric-wave g { transition: none; } }
 
-/* Settlement-grade recessed optical well inside Confirm sheets */
-.confirm-sheet .confirm-metrics:not(:empty) {
-  margin-top: 20px; padding: 14px 18px; gap: 11px;
-  border-radius: 17px 15px 22px 15px / 18px 16px 24px 14px;
-  background: linear-gradient(163deg, rgba(2, 19, 27, .52), rgba(2, 19, 27, .26) 60%, rgba(2, 19, 27, .14));
-  box-shadow: inset 1px 2px 4px rgba(2, 19, 27, .64), inset -1px -1px 0 rgba(188, 236, 244, .21);
+/* A single reading sits between the question and its answers. */
+.confirm-layer:not([data-placement="wing"]) .confirm-metrics:not(:empty) {
+  margin: 15px 17px 0 43px;
+  color: rgb(var(--confirm-light));
+  dt { font-size: 16px; color: var(--confirm-copy); }
+  dt .ico { width: 20px; height: 20px; }
+  [data-kind="text"] {
+    grid-template-columns: auto 1fr auto;
+    &::before {
+      content: '';
+      grid-area: 1 / 2;
+      height: 1px;
+      background: currentColor;
+      opacity: .24;
+    }
+    dd { color: inherit; font-size: 19px; }
+  }
 }
 .confirm-sheet .confirm-metrics > div + div {
   padding-top: 10px;
@@ -267,13 +299,32 @@
 .confirm-alert__mark { flex: none; width: 14px; height: 14px; margin-top: 2px; display: inline-grid; place-items: center; color: #e2be8a; }
 .confirm-alert__mark .ico { width: 14px; height: 14px; }
 
-/* Tight concentric recessed dock hugging ONLY the two action buttons */
+/* The prompt and its controls share a baseline, leaving the bottom row for decisions. */
+.confirm-tools { display: flex; gap: 12px; align-items: center; margin-left: 12px; }
+.confirm-layer:not([data-multiple]) .confirm-tools { display: none; }
+.confirm-tools button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--confirm-copy);
+  font: 400 16px/1.4 var(--font-label);
+  white-space: nowrap;
+}
+.confirm-tools .ico { width: 23px; height: 23px; margin: auto; }
+.confirm-tools button:is(:hover, :focus-visible) {
+  color: var(--ice);
+  background: radial-gradient(ellipse closest-side, rgba(var(--confirm-light), .17), transparent);
+}
+.confirm-tools button:focus-visible { outline: 1px solid rgb(var(--confirm-light)); outline-offset: 1px; border-radius: 12px; }
+
 .confirm-foot {
-  align-self: flex-end; width: fit-content; max-width: 100%;
-  margin: 22px 0 0; padding: 5px; border-radius: 999px;
-  display: inline-flex; justify-content: flex-end; align-items: center; gap: 8px;
-  background: linear-gradient(180deg, rgba(2, 18, 27, .38), rgba(5, 24, 35, .20) 68%, rgba(188, 236, 244, .05));
-  box-shadow: inset 0 1px 3px rgba(2, 14, 22, .54), inset 0 -1px 0 rgba(188, 236, 244, .20);
+  margin: 23px 7px 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
 }
 
 /* In MAP the ink changes on the existing projected wing. The map sustains
@@ -287,13 +338,22 @@
   position: absolute; width: var(--map-wing-width); height: var(--map-wing-height); translate: none;
 }
 .confirm-layer[data-placement="wing"] :is(.confirm-rim,.optics-canvas) { display: none; }
+.confirm-layer:not([data-placement="center"]) .confirm-key .reply-film { display: none; }
+.confirm-layer[data-placement="center"] .confirm-key:not(:has(.reply-film)) {
+  background: radial-gradient(ellipse closest-side, rgba(var(--confirm-light), .12), transparent);
+}
 .confirm-layer[data-placement="wing"] .confirm-print { height: 100%; }
+.confirm-layer[data-placement="wing"] .confirm-preview { margin-top: 14px; }
 .confirm-layer[data-placement="wing"] .confirm-title-row { margin-top: 14px; gap: 12px; }
 .confirm-layer[data-placement="wing"] .confirm-sheet[data-preview="on"] .confirm-title-row { gap: 0; }
 .confirm-layer[data-placement="wing"] h2 { font-size: 23px; line-height: 1.3; }
-.confirm-layer[data-placement="wing"] #confirmNote { margin-top: 5px; font-size: 13.5px; line-height: 1.62; }
+.confirm-layer[data-placement="wing"] #confirmNote { margin-top: 5px; font-size: 13.5px; line-height: 1.62; color: rgba(196, 222, 228, .86); }
 .confirm-layer[data-placement="wing"] .confirm-body { flex: 1 1 auto; min-height: 0; margin-top: 16px; }
-.confirm-layer[data-placement="wing"] .confirm-metrics:not(:empty) { margin-top: 0; padding: 13px 14px; gap: 10px; border-radius: 16px; }
+.confirm-layer[data-placement="wing"] .confirm-metrics:not(:empty) {
+  padding: 13px 14px; gap: 10px; border-radius: 16px;
+  background: linear-gradient(163deg, rgba(2, 19, 27, .52), rgba(2, 19, 27, .26) 60%, rgba(2, 19, 27, .14));
+  box-shadow: inset 1px 2px 4px rgba(2, 19, 27, .64), inset -1px -1px 0 rgba(188, 236, 244, .21);
+}
 .confirm-layer[data-placement="wing"] .confirm-metrics > div { grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
 .confirm-layer[data-placement="wing"] .confirm-metrics dt { font-size: 13.5px; gap: 6px; }
 .confirm-layer[data-placement="wing"] .confirm-metrics dd { gap: 9px; font-size: 14.5px; }
@@ -302,6 +362,8 @@
   align-self: stretch; width: auto;
   margin: auto 0 0; padding: 6px; border-radius: 26px;
   display: flex; flex-direction: column-reverse; align-items: stretch; gap: 7px;
+  background: linear-gradient(180deg, rgba(2, 18, 27, .38), rgba(5, 24, 35, .20) 68%, rgba(188, 236, 244, .05));
+  box-shadow: inset 0 1px 3px rgba(2, 14, 22, .54), inset 0 -1px 0 rgba(188, 236, 244, .20);
 }
 
 /* Base .confirm-key preserved for Settlement Ledger (#ledgerEnter) and Run Summary (#restartRun) */
@@ -315,136 +377,125 @@
 .confirm-key:focus-visible > span::after { content: ''; height: 1px; position: absolute; left: 0; right: 0; bottom: -4px; background: var(--mint); }
 .confirm-key:active { scale: .98; }
 
-/* Upgraded optical pill buttons inside #actionConfirm (both Wing and Center modes) */
-.confirm-layer .confirm-key {
-  border-radius: 999px; box-sizing: border-box;
-  transition: border-color .24s var(--ease), background .24s var(--ease), box-shadow .24s var(--ease), color .24s var(--ease), scale .16s var(--ease);
-}
-.confirm-layer .confirm-key:focus-visible > span::after { display: none; }
-.confirm-layer .confirm-key[hidden] { display: none; }
-.confirm-layer[data-multiple] .confirm-foot { flex-wrap: wrap; justify-content: center; }
-.confirm-layer[data-multiple] .confirm-key { min-width: 0; padding-inline: 14px; }
-.confirm-layer[data-four-actions] .confirm-foot {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: 100%;
-  border-radius: 24px;
-}
-.confirm-layer[data-four-actions] .confirm-foot .confirm-key { min-width: 0; padding-inline: 6px; }
-.confirm-layer .confirm-key--accept {
-  min-width: 156px; height: 42px; padding: 0 24px;
-  border: 1px solid rgba(178, 238, 248, .38);
-  background: linear-gradient(166deg, rgba(142, 220, 234, .28) 0%, rgba(22, 78, 94, .74) 50%, rgba(9, 40, 56, .86) 100%);
-  box-shadow: inset 0 1px 0 rgba(228, 250, 255, .44), inset 0 -1px 0 rgba(3, 18, 28, .55), 0 6px 16px rgba(2, 12, 22, .38);
-  color: #eefaff; font: 400 15px/1 var(--font-label); letter-spacing: .1em;
-}
-.confirm-layer .confirm-key--accept .ico { color: #b8f1f4; transition: transform .22s var(--ease); }
-.confirm-layer .confirm-key--accept:is(:hover,:focus-visible) {
-  border-color: rgba(212, 248, 255, .64);
-  background: linear-gradient(166deg, rgba(164, 234, 246, .34) 0%, rgba(28, 92, 110, .80) 50%, rgba(11, 48, 66, .90) 100%);
-  box-shadow: inset 0 1px 0 rgba(238, 253, 255, .58), inset 0 -1px 0 rgba(3, 18, 28, .55), 0 8px 20px rgba(2, 14, 26, .46), 0 0 16px rgba(146, 228, 244, .18);
-}
-.confirm-layer .confirm-key--accept:is(:hover,:focus-visible) .ico { transform: translateX(2px); }
-
-.confirm-layer .confirm-sheet[data-tone="amber"] .confirm-key--accept {
-  border-color: rgba(232, 198, 144, .42);
-  background: linear-gradient(166deg, rgba(232, 194, 138, .24) 0%, rgba(56, 62, 62, .74) 52%, rgba(20, 32, 38, .88) 100%);
-  box-shadow: inset 0 1px 0 rgba(248, 226, 186, .40), inset 0 -1px 0 rgba(12, 16, 20, .58), 0 6px 16px rgba(2, 12, 22, .38);
-  color: #f8eedc;
-}
-.confirm-layer .confirm-sheet[data-tone="amber"] .confirm-key--accept .ico { color: #ebd0a2; }
-.confirm-layer .confirm-sheet[data-tone="amber"] .confirm-key--accept:is(:hover,:focus-visible) {
-  border-color: rgba(244, 214, 164, .66);
-  background: linear-gradient(166deg, rgba(242, 204, 148, .32) 0%, rgba(68, 72, 68, .80) 52%, rgba(24, 38, 44, .92) 100%);
-  box-shadow: inset 0 1px 0 rgba(252, 236, 204, .54), 0 8px 20px rgba(2, 14, 24, .44), 0 0 14px rgba(234, 196, 138, .18);
+/* The map uses the controls built into its right wing. */
+.confirm-layer[data-placement="wing"] {
+  .confirm-key {
+    box-sizing: border-box;
+    border-radius: 999px;
+    transition: color .24s var(--ease), border-color .24s var(--ease), background .24s var(--ease);
+  }
+  .confirm-key--accept {
+    height: 44px;
+    border: 1px solid rgba(178, 238, 248, .38);
+    background: linear-gradient(166deg, rgba(142, 220, 234, .28), rgba(22, 78, 94, .74) 50%, rgba(9, 40, 56, .86));
+    box-shadow: inset 0 1px 0 rgba(228, 250, 255, .44), inset 0 -1px 0 rgba(3, 18, 28, .55), 0 6px 16px rgba(2, 12, 22, .38);
+    color: #eefaff;
+    letter-spacing: .1em;
+    .ico { color: #b8f1f4; transition: transform .22s var(--ease); }
+  }
+  .confirm-sheet[data-tone="amber"] .confirm-key--accept {
+    border-color: rgba(232, 198, 144, .42);
+    background: linear-gradient(166deg, rgba(232, 194, 138, .24), rgba(56, 62, 62, .74) 52%, rgba(20, 32, 38, .88));
+    color: #f8eedc;
+    .ico { color: #ebd0a2; }
+  }
+  .confirm-key--back {
+    border: 1px solid rgba(182, 232, 244, .18);
+    background: linear-gradient(180deg, rgba(12, 42, 58, .32), rgba(5, 22, 34, .42));
+    box-shadow: inset 0 1px 0 rgba(212, 244, 252, .12);
+    color: rgba(196, 224, 232, .84);
+    font-size: 13.5px;
+  }
+  .confirm-key:is(:hover, :focus-visible) {
+    color: #fff;
+    border-color: rgba(212, 248, 255, .64);
+    filter: brightness(1.2);
+    .ico { transform: translateX(2px); }
+  }
 }
 
-.confirm-layer .confirm-key--back {
-  min-width: 112px; height: 42px; padding: 0 20px;
-  border: 1px solid rgba(182, 232, 244, .18);
-  background: linear-gradient(180deg, rgba(12, 42, 58, .32), rgba(5, 22, 34, .42));
-  box-shadow: inset 0 1px 0 rgba(212, 244, 252, .12);
-  color: rgba(196, 224, 232, .84); font: 400 14px/1 var(--font-label); letter-spacing: .08em;
+/* Use the scene's glass or ink for both choices, including the highlight. */
+.confirm-layer:not([data-placement="wing"]) {
+  .confirm-key {
+    min-width: 0;
+    min-height: 61px;
+    padding: 12px 24px;
+    font: 400 18px/1.45 var(--font-choice);
+    letter-spacing: .06em;
+    color: var(--confirm-copy);
+  }
+  .confirm-key > span {
+    white-space: normal;
+    text-wrap: balance;
+    text-shadow: 0 1px 3px rgba(2, 9, 14, .46);
+  }
+  .confirm-key > span::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 10px);
+    width: 6px;
+    height: 6px;
+    translate: 0 -50%;
+    rotate: 45deg;
+    background: rgb(var(--confirm-light));
+    box-shadow: 0 0 7px rgba(var(--confirm-light), .6);
+    opacity: 0;
+  }
+  .confirm-key:focus-visible > span::after { background: rgb(var(--confirm-light)); }
+  .reply-film, .confirm-key shore-ink {
+    opacity: .65;
+    transition: opacity .2s var(--ease), filter .2s var(--ease);
+  }
+  .reply-film .glass__body {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: linear-gradient(170deg, rgba(var(--confirm-light), .09), rgba(4, 23, 36, .3));
+    transition: none;
+  }
+  .confirm-key:hover,
+  .confirm-foot:not(:has(button:hover)) .confirm-key:focus {
+    color: var(--ice);
+    span::after { display: none; }
+    span::before, .reply-film, shore-ink { opacity: 1; }
+    .glass__body {
+      background:
+        radial-gradient(ellipse 56% 34% at 66% 84%, rgba(var(--confirm-light), .16), transparent),
+        linear-gradient(170deg, rgba(var(--confirm-light), .3), rgba(var(--confirm-light), .08) 76%);
+    }
+    shore-ink { filter: brightness(1.43); }
+  }
 }
-.confirm-layer .confirm-key--back:is(:hover,:focus-visible) {
-  border-color: rgba(196, 242, 252, .40);
-  background: linear-gradient(180deg, rgba(18, 56, 76, .44), rgba(8, 30, 44, .54));
-  color: #eefaff;
-}
-.confirm-layer .confirm-key--back:is(:hover,:focus-visible) > span { text-shadow: none; }
 
-.confirm-layer[data-placement="wing"] .confirm-key--accept { width: 100%; min-width: 0; height: 44px; }
-.confirm-layer[data-placement="wing"] .confirm-key--back { width: 100%; min-width: 0; height: 36px; font-size: 13.5px; }
-
-/* Centre sheets in a room pick up the same light as its reading sill. */
 .confirm-layer[data-placement="shore"] {
   --paper: color-mix(in srgb, rgb(var(--room-light)) 26%, white);
-  --muted: color-mix(in srgb, rgb(var(--room-light)) 53%, #abb3b4);
   background: radial-gradient(ellipse at center, rgba(var(--pad), .4), rgba(var(--pad), .71));
 
-  shore-ink { display: block; }
+  .confirm-sheet {
+    --confirm-light: var(--room-light);
+    --confirm-copy: color-mix(in srgb, rgb(var(--room-light)) 56%, #d1d4d5);
+    --ice: var(--paper);
+  }
+  .confirm-sheet[data-tone="amber"] { --confirm-light: 255, 206, 152; }
   .confirm-sheet > :is(.optics-canvas, .confirm-rim) { display: none; }
-  .confirm-sheet > shore-ink { filter: drop-shadow(0 12px 24px rgba(5, 9, 13, .35)); }
-  .confirm-print { padding: 32px 43px 28px; }
-  .confirm-caption { color: rgb(var(--room-light)); }
-  .confirm-stamp { color: var(--muted); }
-  .confirm-index::before {
-    height: 1px;
-    background: linear-gradient(90deg, rgba(var(--room-light), .38), transparent);
+  .confirm-key shore-ink { display: block; inset: 3px 0; }
+  .confirm-sheet > shore-ink {
+    display: block;
+    filter: drop-shadow(0 12px 24px rgba(5, 9, 13, .35));
   }
-  .confirm-index:has(.confirm-caption:empty):has(.confirm-stamp[hidden]) {
-    display: none;
-    & ~ .confirm-title-row { margin-top: 4px; }
-  }
-  .confirm-seal .console-reticle { --reticle-rgb: var(--room-light); }
-  .confirm-sheet[data-tone="amber"] .console-reticle { --reticle-rgb: 241, 186, 129; }
+  .confirm-stamp { color: var(--confirm-copy); }
   .confirm-print h2 { color: var(--paper); font-family: var(--font-dialog); }
-  #confirmNote { color: var(--muted); font-size: 15px; text-wrap: pretty; }
-  .confirm-metrics:not(:empty) {
-    background: rgba(var(--pad), .26);
-    box-shadow: none;
-    --reading: var(--paper);
-    --ice-2: var(--muted);
-  }
+  .confirm-metrics { --reading: var(--paper); }
   .confirm-chip {
     background: rgba(var(--room-light), .07);
     border-color: rgba(var(--room-light), .19);
     color: var(--paper);
     box-shadow: none;
   }
-  .confirm-foot {
-    padding: 0;
-    gap: 12px;
-    background: none;
-    box-shadow: none;
-  }
-  &[data-multiple] .confirm-key { min-width: 90px; padding-inline: 17px; }
-  .confirm-sheet[data-tone] .confirm-key {
-    height: 48px;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    color: var(--muted);
-    font: 400 16px/1 var(--font-choice);
-    letter-spacing: .08em;
+}
 
-    shore-ink { opacity: .62; }
-    .ico { color: rgb(var(--room-light)); }
-    span { text-shadow: none; }
-    &:is(:hover, :focus-visible) {
-      color: white;
-      shore-ink { opacity: 1; filter: brightness(1.46); }
-    }
-    &:focus-visible span::after {
-      display: block;
-      background: linear-gradient(90deg, transparent, rgb(var(--room-light)), transparent);
-    }
-    &.confirm-key--accept {
-      color: var(--paper);
-      shore-ink { opacity: 1; filter: brightness(1.24); }
-    }
-  }
-  .confirm-sheet[data-tone="amber"] .confirm-key--accept { color: #ffdaac; }
+@media (prefers-reduced-motion: reduce) {
+  .confirm-layer .confirm-key :is(.reply-film, shore-ink) { transition: none; }
 }
 
 @media (prefers-reduced-motion: reduce) { .confirm-seal .reticle__spin { animation: none; } }

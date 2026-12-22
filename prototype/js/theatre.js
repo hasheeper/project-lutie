@@ -49,7 +49,7 @@ export function installTheatre(L, game, {
   /* ── State ────────────────────────────────────────────── */
 
   let auto = false, autoTimer = 0;
-  let backlog, lines, restoreScreen, logKey, autoKey, hideKey, leaveKey;
+  let backlog, lines, restoreScreen, logKey, autoKey, hideKey, leaveKey, closeKey, restoreKey;
   let hideOrigin, saveOrigin;
   let wakeKey = '';
   const streamedLines = new Map();
@@ -64,7 +64,7 @@ export function installTheatre(L, game, {
       L.Passage.busy() || L.SaveFolio?.isOpen();
   }
   function readingControlsAvailable() {
-    return (phase === 'act' || phase === 'choice') && !replay && !reply && !theatreBlocked() && !backlog.open && !restoreScreen.open;
+    return (phase === 'act' || phase === 'choice') && !replay && !theatreBlocked() && !backlog.open && !restoreScreen.open;
   }
   function scheduleAuto() {
     clearTimeout(autoTimer);
@@ -150,7 +150,7 @@ export function installTheatre(L, game, {
     scheduleAuto();
   }
   function openSave() {
-    if (!readingControlsAvailable()) return;
+    if (reply || !readingControlsAvailable()) return;
     setAuto(false);
     saveOrigin = readingFocus();
     L.SaveFolio?.open('save');
@@ -641,16 +641,19 @@ export function installTheatre(L, game, {
     setSpeaker(beat.speaker, beat.name);
     setGuest(resolveGuest(sequence, at), beat.speaker === 'npc');
     const cue = lutiePerformance(sequence, at);
-    stage.dataset.glow = cue.glow || 'steady';
-    const expression = cue.expression ?? (replay ? 'calm' : L.store.get('mood'));
-    if (L.setExpression) L.setExpression(expression, {
+    const skip = !!instant || L.reducedMotion;
+    stage.dataset.glow = cue.glow;
+    if (L.setExpression) L.setExpression(cue.expression, {
+      accent: skip ? undefined : cue.accent,
+      glow: cue.glow,
+      flash: skip ? undefined : cue.flash,
       body: cue.body,
-      quietBody: !!instant || (!beat.expression && !cue.body && !beat.pulse),
-      speechPulse: beat.speaker === 'lutie' && !instant,
+      quietBody: skip || (!beat.expression && !cue.body && !cue.flash && !beat.pulse),
+      speechPulse: beat.speaker === 'lutie' && !skip && !cue.flash && !beat.pulse,
       glassTouch: beat.glassTouch ?? false,
-      pulse: !!beat.pulse,
+      pulse: !!beat.pulse && !cue.flash,
     });
-    else L.store.set('mood', expression);
+    else L.store.set('mood', cue.expression);
 
     say(beat.text, instant, () => {
       if (cue.afterLine && !instant && !L.reducedMotion) L.replyGesture?.(cue.afterLine);
@@ -718,7 +721,7 @@ export function installTheatre(L, game, {
       return {
         dir: name ? `试探 · 试着放下「${name}」` : '试探 · 试着放下这个念头',
         tag: '尚未定案',
-        effect: '先顺着释怀的方向听听她的顾虑，本轮不会立刻放生或锁死',
+        effect: '先陪她试着松一松。确认前还可以改主意',
       };
     }
     if (kind === 'keep') {
@@ -865,18 +868,38 @@ export function installTheatre(L, game, {
     return run.phase === 'theatre' && !run.turn?.outing && run.turn?.choice === null;
   }
 
+  async function requestSceneClose() {
+    if (leaveKey.disabled || hostedFlow?.busy || L.AgentPresence?.isActive() || !canLeaveScene() || !readingControlsAvailable()) return;
+    const { turn } = game.get();
+    const controller = new AbortController();
+    const unsubscribe = game.records?.onSessionReset(() => controller.abort());
+    const confirmed = await L.Confirm.ask({
+      caption: turn.finale ? '尾声' : '本季手记',
+      title: turn.finale ? '让故事在这里落幕？' : '结束这次相处？',
+      note: turn.finale ? '看完最后一幕，这段故事就会收进档案。' : '合上手记后，看完最后一段就会进入本季结算。',
+      icon: 'archive', accept: '合上手记', cancel: '继续相处', signal: controller.signal,
+    });
+    unsubscribe?.();
+    if (confirmed && !controller.signal.aborted && game.get().turn === turn) {
+      await chooseOnline({kind:'close'});
+    }
+  }
+
   async function chooseOnline(choice, lookback = false) {
-    if (replay || hostedFlow?.busy || L.Passage.busy()) return;
+    if (replay || reply || hostedFlow?.busy || L.Passage.busy()) return;
     if (choice?.kind === 'close' ? !canLeaveScene() || !readingControlsAvailable()
       : phase !== 'choice' || !choicesEl.classList.contains('is-open')) return;
     closeChoices();
     freeField.blur();
-    if (hosted) {
+    leaveKey.disabled = true;
+    try {
+      if (!hosted) return await seasonFlow.pick(choice, lookback);
       const outing = game.get().turn?.outing;
       const payload = outing ? { pick: choice } : { pick: choice, ...(hosted.settings?.fullSerial && { fullSerial: true }) };
-      return hostedAction(outing ? 'chooseOuting' : 'respondScene', payload);
+      return await hostedAction(outing ? 'chooseOuting' : 'respondScene', payload);
+    } finally {
+      leaveKey.disabled = false;
     }
-    else await seasonFlow.pick(choice, lookback);
   }
 
   async function pick(k) {
@@ -938,7 +961,7 @@ export function installTheatre(L, game, {
     setReady(false);
     paintHead();
     stage.dataset.glow = 'steady';
-    L.setGlassTouch?.(false);
+    L.setExpression?.(L.store.get('mood'), { quietBody: true, glow: 'steady' });
 
     const run = game.get();
     renderLedger(run, [play.journal.entry].flat().map(fill), instant, later, () => setReady(true), gains?.(run));
@@ -1255,20 +1278,73 @@ export function installTheatre(L, game, {
     skipMotion = false;
   }
 
+  function onBacklogKey(e) {
+    e.stopPropagation();
+    if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Escape' || e.key.toLowerCase() === 'l') {
+      e.preventDefault();
+      if (!e.repeat) closeKey.click();
+    } else if (e.key === 'Tab') {
+      const stops = [closeKey, lines];
+      const idx = stops.indexOf(document.activeElement);
+      e.preventDefault();
+      stops[(idx < 0 ? 0 : idx + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus({ preventScroll: true });
+    }
+  }
+
+  function onRestoreKey(e) {
+    if (!restoreScreen.open || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.stopPropagation();
+    if (['h', ' ', 'escape', 'enter'].includes(e.key.toLowerCase())) {
+      e.preventDefault();
+      if (!e.repeat) { wakeKey = e.key; restoreKey.click(); }
+    }
+  }
+
+  function onDialogWheel(e) {
+    if (e.deltaY < 0 && !e.ctrlKey && readingControlsAvailable()) { e.preventDefault(); logKey.click(); }
+  }
+
+  function releaseWakeKey(e) {
+    if (e.key === wakeKey) wakeKey = '';
+  }
+
+  function readDuringWait(e) {
+    if (!stage || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || theatreBlocked()) return;
+    if (e.type === 'keyup') {
+      releaseWakeKey(e);
+      if (backlog.open || restoreScreen.open) e.stopImmediatePropagation();
+    } else if (e.type === 'keydown') {
+      if (backlog.open || restoreScreen.open) {
+        // Keep native scrolling and button activation inside the reading overlay.
+        e.stopImmediatePropagation();
+        if (backlog.open) onBacklogKey(e);
+        else onRestoreKey(e);
+      } else if (['l', 'h'].includes(e.key.toLowerCase())) {
+        onKey(e);
+      }
+    } else if (e.type === 'wheel' && dialogEl.contains(e.target)) {
+      onDialogWheel(e);
+    } else if (e.type === 'click') {
+      if (logKey.contains(e.target)) openBacklog();
+      if (hideKey.contains(e.target)) setHudHidden(true);
+    }
+  }
+
   function initReadingControls() {
     backlog = L.$('.dialog-backlog');
     lines = backlog.querySelector('.dialog-backlog__lines');
     restoreScreen = L.$('.dialog-restore');
-    const closeKey = backlog.querySelector('button');
-    const restoreKey = restoreScreen.querySelector('button');
+    closeKey = backlog.querySelector('button');
+    restoreKey = restoreScreen.querySelector('button');
     logKey = L.$('[data-dialog-log]', dialogEl);
     autoKey = L.$('[data-dialog-auto]', dialogEl);
     hideKey = L.$('[data-dialog-hide]', dialogEl);
-    leaveKey = L.$('[data-dialog-leave]', dialogEl);
+    leaveKey = L.$('[data-dialog-leave]', stage);
     logKey.addEventListener('click', e => { e.stopPropagation(); openBacklog(); });
     autoKey.addEventListener('click', () => { if (readingControlsAvailable()) setAuto(!auto); });
     hideKey.addEventListener('click', () => setHudHidden(true));
-    leaveKey.addEventListener('click', () => void chooseOnline({kind:'close'}));
+    leaveKey.addEventListener('click', requestSceneClose);
 
     closeKey.addEventListener('click', closeBacklog);
     backlog.addEventListener('cancel', e => { e.preventDefault(); closeKey.click(); });
@@ -1279,19 +1355,7 @@ export function installTheatre(L, game, {
     window.addEventListener('click', e => {
       if (backlog.open && !backlog.contains(e.target) && !e.target?.closest?.('[data-dialog-log]')) closeKey.click();
     });
-    backlog.addEventListener('keydown', e => {
-      e.stopPropagation();
-      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === 'Escape' || e.key.toLowerCase() === 'l') {
-        e.preventDefault();
-        if (!e.repeat) closeKey.click();
-      } else if (e.key === 'Tab') {
-        const stops = [closeKey, lines];
-        const idx = stops.indexOf(document.activeElement);
-        e.preventDefault();
-        stops[(idx < 0 ? 0 : idx + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus({ preventScroll: true });
-      }
-    });
+    backlog.addEventListener('keydown', onBacklogKey);
     window.addEventListener('keydown', e => {
       if (!backlog.open || backlog.contains(e.target) || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'Escape' || e.key.toLowerCase() === 'l') {
@@ -1302,9 +1366,7 @@ export function installTheatre(L, game, {
     }, true);
     lines.addEventListener('scroll', backlogEdges, { passive: true });
     new ResizeObserver(() => { if (backlog.open) backlogEdges(); }).observe(lines);
-    dialogEl.addEventListener('wheel', e => {
-      if (e.deltaY < 0 && !e.ctrlKey && readingControlsAvailable()) { e.preventDefault(); logKey.click(); }
-    }, { passive: false });
+    dialogEl.addEventListener('wheel', onDialogWheel, { passive: false });
 
     // Keep the modal up through pointerup. Dismissing on pointerdown lets the
     // trailing click hit a choice or the dialogue underneath the pointer.
@@ -1316,16 +1378,9 @@ export function installTheatre(L, game, {
     restoreScreen.addEventListener('contextmenu', e => {
       e.preventDefault(); e.stopPropagation(); restoreKey.click();
     });
-    restoreScreen.addEventListener('keydown', e => {
-      if (!restoreScreen.open || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
-      e.stopPropagation();
-      if (['h', ' ', 'escape', 'enter'].includes(e.key.toLowerCase())) {
-        e.preventDefault();
-        if (!e.repeat) { wakeKey = e.key; restoreKey.click(); }
-      }
-    });
+    restoreScreen.addEventListener('keydown', onRestoreKey);
     restoreScreen.addEventListener('cancel', e => { e.preventDefault(); restoreKey.click(); });
-    window.addEventListener('keyup', e => { if (e.key === wakeKey) wakeKey = ''; });
+    window.addEventListener('keyup', releaseWakeKey);
     stage.addEventListener('contextmenu', e => {
       if (!readingControlsAvailable() || e.target.closest('input, textarea, [contenteditable="true"]')) return;
       e.preventDefault();
@@ -1364,7 +1419,7 @@ export function installTheatre(L, game, {
     choicesEl = L.$('#choices');
     knotTipEl = L.$('#knotTip');
     suggestion = L.$('#sceneSuggestion');
-    suggestion.querySelector('button').addEventListener('click', () => void chooseOnline({kind:'close'}));
+    suggestion.querySelector('button').addEventListener('click', requestSceneClose);
     freeForm = L.$('#sceneInputForm');
     freeField = freeForm.querySelector('input');
     freeSend = freeForm.querySelector('button[type="submit"]');
@@ -1400,6 +1455,7 @@ export function installTheatre(L, game, {
       if (phase==='choice' && choicesEl.classList.contains('is-open')) syncSceneInput();
     });
     game.records?.onSessionReset(()=>{
+      closeReadingOverlays();
       freeField.value='';composing=false;frame=null;waitingForJournal=false;
       journalDialog?.abort();journalDialog=undefined;journalFailure=undefined;
       hideKnotTip();
@@ -1541,6 +1597,7 @@ export function installTheatre(L, game, {
 
   L.Theatre = {
     init,
+    readDuringWait,
     begin,
     revealOpening: () => render(false),
     scene,

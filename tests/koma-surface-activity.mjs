@@ -36,6 +36,7 @@ function createMockProvider() {
     failNextOpenScene: 0,
     failNextSeason: 0,
     holdOpenScene: null, // { arrived: () => void, gate: Promise<void> }
+    heldWriterReply: null,
     gmTurnIndex: new Map(), // key -> count
     requests: [],
   };
@@ -160,6 +161,11 @@ function createMockProvider() {
     }
 
     // Writer model
+    if (state.heldWriterReply) {
+      const pending = state.heldWriterReply;
+      state.heldWriterReply = null;
+      return reply(await pending);
+    }
     if (state.writerDelayMs > 0) await pause(state.writerDelayMs);
     if (lastUserText.includes('本轮指定 close')) {
       return reply(
@@ -552,17 +558,69 @@ test('play mode streams real Surface Activity without raw execution, holds for s
   const typingUnderPresence = openProbe.frames.filter(f => !f.presenceHidden && f.whisperText.length > 0);
   assert.equal(typingUnderPresence.length, 0, `opening line must not start typing behind presence screen: ${JSON.stringify(typingUnderPresence.slice(0, 3))}`);
 
-  // --- 1b. Close scene -> verify background settlement does not leak activity -> season failure cancel -> slow season reveal & 0 web flashback ---
+  // --- 1b. Read the transcript while a continuation is pending, including across its arrival. ---
   mock.state.openSceneTools = [];
   mock.state.openSceneDelayMs = 0;
   mock.state.writerDelayMs = 40;
 
-  // Advance beats to choices and click the explicit leave-scene button.
   await frame.locator('#dialog.is-ready').waitFor({ timeout: 10_000 });
   await frame.locator('#dialog').click();
   await frame.locator('#choices.is-open').waitFor({ timeout: 10_000 });
-  await frame.getByRole('button', { name: '主动合上手记' }).click();
+  const pending = Promise.withResolvers();
+  mock.state.heldWriterReply = pending.promise;
+  const backlog = frame.locator('.dialog-backlog');
+  const leave = frame.getByRole('button', { name: '主动合上手记' });
+  const loading = frame.locator('#dialog[data-agent-loading]');
+  let transcript;
+  try {
+    await frame.locator('#choices.is-open .choice').filter({ hasText: '递给她温水' }).click();
+    await loading.waitFor();
+    assert.ok(await leave.isDisabled());
+    await frame.locator('[data-dialog-log]').click();
+    await backlog.waitFor({ timeout: 3000 });
+    assert.match(await backlog.innerText(), /这里的光，和窗外不太一样/);
+    await page.keyboard.press('Escape');
+    await backlog.waitFor({ state: 'hidden' });
+    await frame.locator('[data-dialog-hide]').click();
+    await frame.locator('.dialog-restore[open]').waitFor({ timeout: 3000 });
+    await page.keyboard.press('h');
+    await frame.locator('.dialog-restore').waitFor({ state: 'hidden' });
+    await frame.locator('#dialog').click();
+    await page.keyboard.press('1');
+    await page.keyboard.press('l');
+    await backlog.waitFor({ timeout: 3000 });
+    transcript = await backlog.innerText();
+    assert.ok(await loading.isVisible());
+  } finally {
+    pending.resolve('<beat speaker="inner">我把温水递了过去。</beat>' +
+      '<beat speaker="lutie">暖暖的。</beat><choices>[{"label":"再坐一会儿","hint":"继续聊聊"}]</choices>');
+  }
+  await loading.waitFor({ state: 'detached' });
+  await frame.locator('#dialog.is-ready').waitFor({ timeout: 10_000 });
+  assert.equal(commandCounts.get('respondScene'), 1);
+  assert.ok(await backlog.evaluate(el => el.open && el.contains(document.activeElement)));
+  assert.equal(await backlog.innerText(), transcript);
+  await page.keyboard.press('l');
+  await backlog.waitFor({ state: 'hidden' });
+  assert.equal(await frame.locator('#whisper').innerText(), '我把温水递了过去。');
+
+  // --- 1c. Close scene -> verify background settlement does not leak activity -> season failure cancel -> slow season reveal & 0 web flashback ---
+  await frame.locator('#dialog').click();
+  await frame.locator('#choices.is-open').waitFor({ timeout: 10_000 });
+  const draft = frame.locator('#sceneInputForm input');
+  await draft.fill('还想再坐一会儿。');
+  await leave.click();
+  const confirmation = frame.getByRole('alertdialog', { name: '结束这次相处？' });
+  await confirmation.getByRole('button', { name: '继续相处' }).click();
+  await confirmation.waitFor({ state: 'hidden' });
+  assert.equal(await draft.inputValue(), '还想再坐一会儿。');
+  assert.ok(await frame.locator('#choices.is-open').isVisible());
+  assert.equal(commandCounts.get('respondScene'), 1);
+  await leave.click();
+  await confirmation.getByRole('button', { name: '合上手记' }).click();
   await frame.locator('#whisper').filter({ hasText: '我轻声收拾好茶杯' }).waitFor({ timeout: 15_000 });
+  assert.equal(commandCounts.get('respondScene'), 2);
+  assert.ok(await leave.isHidden());
   await frame.locator('#dialog.is-ready').waitFor({ timeout: 10_000 });
   await frame.locator('#dialog').click();
   await frame.locator('#whisper').filter({ hasText: '明天再来看光吧' }).waitFor({ timeout: 10_000 });

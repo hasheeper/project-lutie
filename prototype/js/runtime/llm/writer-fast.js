@@ -6,9 +6,9 @@ import { knotChoiceRule, knotOpeningRule, knotPushbackCue, knotResolvedCue, ritu
 import { sceneVoice } from "../game/cognitive-tier.js";
 import { hasObservationGlass, scenePlace } from "../game/scenes-v3.js";
 import { glassReminder, scenePerformance, writerText, compileEndingContext, compileWhisperContext, compileWordContext, compileRoomSceneContext } from "./context.js";
-import { parseReviewWord, parseWriterTurn, parseWhisper, runWithFormatRepair, WATERS, WHISPER_GLOWS } from "./parser.js";
+import { parseReviewWord, parseWriterTurn, parseWhisper, runWithFormatRepair } from "./parser.js";
 import { buildOpeningAnchor, buildRitualCot, buildTurnAnchor } from "./preset.js";
-import { groundedChoices, beatFormat, performanceMatrix, budDirection, endingDirection, reunionDirection, reviewDirection, whisperPrompt, roomPrompt } from "./prompts.js";
+import { groundedChoices, beatFormat, performanceMatrix, performanceReminder, whisperCue, budDirection, endingDirection, reunionDirection, reviewDirection, whisperPrompt, roomPrompt } from "./prompts.js";
 import { personaText } from "./persona-tiers.js";
 import habitat from './habitat.generated.json' with { type: 'json' };
 import { requestModel } from "./providers.js";
@@ -38,8 +38,6 @@ async function localDraft(config, run, input, cue, system, messages, role, signa
     writerQuestion(draft.raw);
     return draft;
 }
-const whisperCue = '表演可另附 <lutie_cue>{"expr":"curious","glow":"steady","water":"none","glass":false}</lutie_cue>，可选 body。' +
-    'glow 可用 ' + WHISPER_GLOWS.join('/') + '；water 可用 ' + WATERS.join('/') + '。';
 export async function requestWhisperReply(config, run, place, input, signal) {
     const context = compileWhisperContext(run, place, input);
     const persona = personaText(run, true);
@@ -69,7 +67,7 @@ export async function requestReviewWord(config, run, nodeId, signal) {
     return runWithFormatRepair(config, initial, parseReviewWord, format, signal);
 }
 const sceneFormatFor = (knotPrompt = '') => beatFormat + groundedChoices + (knotPrompt ? '\n' + knotPrompt : '') +
-    `互动时最后附 <choices>[{"label":"${knotPrompt ? '6～14字场景意向' : '回应'}","hint":"提示","tendency":"gentle|guide|bold"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（tendency 只标对露缇心绪的力度：gentle 放缓安抚、guide 平常推进、bold 带点刺激或活气）。`;
+    `互动时最后附 <choices>[{"label":"${knotPrompt ? '6～14字带「」短台词或场景意向' : '带「」的6～14字短台词，或不带「」的4～10字简要意图'}","hint":"4～10字侧重","tendency":"gentle|guide|bold"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（单条只用台词或意图其一，不混在一起写长；tendency 只按写好后的力度归类：gentle 放缓安抚、guide 平常推进、bold 带点活气或新意）。`;
 export function serializeBeatsXml(beats, visible = (s) => s) {
     const blocks = beats.map(beat => {
         const glass = typeof beat.glassTouch === 'object' ? beat.glassTouch.active : beat.glassTouch;
@@ -85,7 +83,8 @@ export function serializeBeatsXml(beats, visible = (s) => s) {
             ...(beat.pulse !== undefined ? ['pulse="' + beat.pulse + '"'] : []),
             ...(glass !== undefined ? ['glass="' + glass + '"'] : []),
         ].join(' ');
-        return '<beat ' + beatAttrs + '>\n<text>' + visible(beat.text) + '</text>\n<lutie_cue' + (cueAttrs ? ' ' + cueAttrs : '') + '/>\n</beat>';
+        const cue = cueAttrs ? '\n<lutie_cue ' + cueAttrs + '/>' : '';
+        return '<beat ' + beatAttrs + '>\n<text>' + visible(beat.text) + '</text>' + cue + '\n</beat>';
     });
     const lastChoices = beats.at(-1)?.choices;
     if (lastChoices?.length) {
@@ -182,7 +181,10 @@ async function continuation(config, run, input, system, context, isEnding, signa
         ? (input.knotStage === 'probe' || input.knotFree ? 'commit' : nextKnotStage(run) ?? 'probe')
         : undefined;
     const knotPrompt = knotOutputStage ? knotChoiceRule(knotName, knotFrozen, knotOutputStage) : '';
-    const format = ritual ? ritualFormat(false, turn.finale?.allowLutieSpeech === false, zeroMemory) : sceneFormatFor(knotPrompt) + ' 自然收尾时以 <snapshot>留影原句</snapshot><journal>观察手记</journal> 替代选项。';
+    const cadence = knotPrompt
+        ? ' 心结尚未落定，除非玩家明确离场，本轮保留选项供玩家确认或改主意。'
+        : ' 自然收尾时以 <snapshot>从本场前文露缇对白中摘一句最鲜活的原话（无合适原话则写一句本场具体画面）</snapshot><journal>观察手记</journal> 替代选项。';
+    const format = ritual ? ritualFormat(false, turn.finale?.allowLutieSpeech === false, zeroMemory) : sceneFormatFor(knotPrompt) + cadence;
     const messages = [{ role: 'user', content: JSON.stringify(context) }];
     const visible = (s) => (yumaFinale ? yumaPerspectiveText : writerText)(run, s);
     let start = 0;
@@ -194,9 +196,9 @@ async function continuation(config, run, input, system, context, isEnding, signa
     const briefFocus = briefFieldText(context, 'focus');
     const anchor = ritual ? buildRitualCot(false, turn.finale?.allowLutieSpeech === false, zeroMemory) : buildTurnAnchor({ turnIndex, direction: briefFocus, cycle: run.cycle, voice: run.turn?.voice, isCustomInput: input.kind === 'custom', isEnding });
     const inputLine = explicitClose && !twoBeat(turn.finale) && input.text === '合上手记'
-        ? '系统收束意图：玩家准备结束本场相处、自然离场（这是离开本场的系统指令，前后道具状态须与上一幕一致，不要机械把刚立在窗台或桌上的观察本强行合拢）。'
+        ? '系统收束意图：玩家准备结束本场相处。直接顺着上一幕的状态安静切幕收尾，保持眼前物件与位置不变，不必另找事务起身离开、道别，也不要机械合拢原本摊开或立着的观察本。'
         : 'Yuma 此刻的言行意图：<interactive_input>' + input.text + '</interactive_input>';
-    messages.push({ role: 'assistant', content: serializeBeatsXml(script.beats.slice(start), visible) }, { role: 'user', content: inputLine + '\n\n' + [knotStageCue, knotPrompt, glassReminder(run, input.text), anchor].filter(Boolean).join('\n') });
+    messages.push({ role: 'assistant', content: serializeBeatsXml(script.beats.slice(start), visible) }, { role: 'user', content: inputLine + '\n\n' + [knotStageCue, knotPrompt, glassReminder(run, input.text), performanceReminder(script.beats), anchor].filter(Boolean).join('\n') });
     const initial = await localDraft(config, run, input.text, input.kind === 'custom' ? 'free' : 'choice', system + '\n\n' + format, messages, 'writer', signal, profile);
     const { value, diagnostic } = await runWithFormatRepair(config, initial, t => parseWriterTurn(t, false, false, hasObservationGlass(run), turn.finale?.allowLutieSpeech, ritual), format, signal);
     return { value: { ...value, afterBeat: script.beats.length - 1 }, diagnostic };

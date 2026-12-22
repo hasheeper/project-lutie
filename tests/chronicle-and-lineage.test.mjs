@@ -295,6 +295,7 @@ test('G6 Memory Isolation: forked branches, Run 1->2->3 drill-down, newObservati
   };
   const briefClean = writerSceneBrief(roomRun, dirtyBrief, run2A.profile);
   const briefStr = JSON.stringify(briefClean);
+  assert.equal('arc' in briefClean, false);
   assert.ok(!briefStr.includes(quoteA), 'priorRunFilter strips prior-run private quote from Writer brief');
   assert.ok(!/上一世|前世|二周目|轮回/.test(briefStr), 'priorRunFilter strips meta reincarnation words');
   assert.ok(briefStr.includes('顺着灯光往前凑了半步'), 'safe in-scene sensory note survives');

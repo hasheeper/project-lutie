@@ -415,7 +415,7 @@
         <div id="sceneSuggestion" class="scene-suggestion glass reply-film" inert>
           <shore-ink></shore-ink>
           <button type="button" aria-label="合上手记（休止建议）" aria-describedby="sceneSuggestionText">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#dialog-book"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#scene-exit-mark"/></svg>
             <span id="sceneSuggestionText">水波渐平，此刻可以稍歇。</span>
             <strong>合上手记</strong>
           </button>
@@ -465,9 +465,6 @@
           </button>
           <button type="button" data-dialog-hide aria-keyshortcuts="H" title="隐屏（H）">
             <svg class="is-glyph" viewBox="0 0 24 24" aria-hidden="true"><defs><path id="mchdp" d="m15.528 15.302l.414 1.547l.034.259c.001.872-1.09 1.324-1.707.707c-.142-.142-.195-.26-.258-.448l-.41-1.528a10 10 0 0 1-3.202 0l-.41 1.528c-.063.188-.116.306-.258.448c-.617.617-1.708.165-1.708-.707l.035-.259l.414-1.547c-1.009-.376-1.884-.97-2.704-1.657l-1.193 1.194c-.149.13-.254.206-.448.258c-.843.226-1.561-.71-1.125-1.466l.159-.207l1.272-1.272c-.595-.865-1.1-1.806-1.379-2.826l-.052-.256c-.052-.754.757-1.3 1.436-.969c.514.251.569.822.758 1.301l.284.635q.296.592.696 1.12c1.368 1.809 3.572 2.816 5.824 2.816s4.456-1.007 5.824-2.816q.399-.528.696-1.12l.284-.635c.189-.479.244-1.05.757-1.301c.68-.331 1.489.215 1.436.969c-.018.265-.296.972-.317 1.025c-.281.739-.667 1.409-1.113 2.057l1.272 1.272l.159.207c.436.756-.282 1.692-1.125 1.466c-.194-.052-.299-.128-.448-.258l-1.193-1.194c-.82.687-1.696 1.281-2.704 1.657"/><mask id="mchdm" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><use href="#mchdp" fill="#fff" stroke="#000" stroke-width="0.38" stroke-linejoin="round" stroke-linecap="round"/></mask></defs><use class="mc-core" href="#mchdp" mask="url(#mchdm)"/></svg>隐屏
-          </button>
-          <button type="button" data-dialog-leave aria-label="主动合上手记" title="合上手记" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path id="dialog-book" d="M6 4h12v16H6a2 2 0 0 1 0-4h12M6 4a2 2 0 0 0-2 2v12m5-10h6"/></svg>
           </button>
         </div>
         <p class="w-dialog__line" id="line" aria-live="polite" data-human></p>
@@ -541,6 +538,12 @@
             <span class="music-toast__next" aria-hidden="true">· 下一首</span>
           </span>
         </span>
+      </button>
+      <button class="w bubble entry entry--leave glass" type="button" data-dialog-leave data-glass="entryFolio" aria-label="退出场景（主动合上手记）" aria-haspopup="dialog" aria-controls="actionConfirm" hidden>
+        <svg class="bubble__icon is-glyph" viewBox="0 0 24 24" aria-hidden="true" data-human>
+          <path id="scene-exit-mark" stroke="currentColor" d="M13 6.5V5.4A2.4 2.4 0 0 0 10.6 3H5.4A2.4 2.4 0 0 0 3 5.4v13.2A2.4 2.4 0 0 0 5.4 21h5.2a2.4 2.4 0 0 0 2.4-2.4v-1.1M9 12h12m-4.5-4.5L21 12l-4.5 4.5"/>
+        </svg>
+        <span class="bubble__label" data-human>退出场景</span>
       </button>
       <button class="w bubble entry entry--folio glass" type="button" id="folioEntry" data-glass="entryFolio" aria-controls="saveFolio" aria-label="留影" aria-expanded="false">
         <svg class="bubble__icon is-glyph" viewBox="0 0 24 24" aria-hidden="true" data-human>
@@ -642,6 +645,10 @@
             <div class="confirm-seal" aria-hidden="true"></div>
             <div class="confirm-title-copy">
               <h2 id="confirmTitle"></h2>
+              <div class="confirm-tools">
+                <button type="button" hidden></button>
+                <button type="button" hidden></button>
+              </div>
               <p id="confirmNote"></p>
             </div>
           </div>
@@ -653,8 +660,6 @@
         </div>
         <footer class="confirm-foot">
           <button type="button" class="confirm-key confirm-key--back" data-answer="cancel"><shore-ink profile="key"></shore-ink><span></span></button>
-          <button type="button" class="confirm-key confirm-key--back" data-extra-action hidden><shore-ink profile="key"></shore-ink><span></span></button>
-          <button type="button" class="confirm-key confirm-key--back" data-extra-action hidden><shore-ink profile="key"></shore-ink><span></span></button>
           <button type="button" class="confirm-key confirm-key--accept" data-answer="accept"><shore-ink profile="key"></shore-ink><span></span></button>
         </footer>
       </div>

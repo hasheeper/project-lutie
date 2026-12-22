@@ -1,6 +1,6 @@
 import type { RegexRule } from '../browser/preferences.ts';
 import { validateChronicleProposal } from '../game/chronicle.ts';
-import { BODY_CUES, EXPRESSIONS, GUEST_SILHOUETTE_STATES, isSceneExitChoice, MAX_SCENE_CHOICES, THINK_MODES, type Beat } from '../game/providers.ts';
+import { BODY_CUES, activeExpression, BEAT_GLOWS, GUEST_SILHOUETTE_STATES, isSceneExitChoice, MAX_SCENE_CHOICES, THINK_MODES, type Beat } from '../game/providers.ts';
 import { nodeWord, validName } from '../game/concept-graph.ts';
 import type { WhisperReply } from '../game/whisper.ts';
 
@@ -31,9 +31,11 @@ export function parseLooseJson(source: string): unknown {
 function member<T extends string>(values: readonly T[], value: unknown): T | undefined {
   return values.find(v => v === value);
 }
-export const WHISPER_GLOWS = ['steady', 'pulse', 'flicker'] as const;
+export const WHISPER_GLOWS = BEAT_GLOWS;
+function readGlow(value: unknown) {
+  return value === 'gentle' ? 'soft' : member(BEAT_GLOWS, value);
+}
 export const WATERS = ['none', 'ripple', 'warm'] as const;
-const beatGlows = [...WHISPER_GLOWS, 'soft', 'warm', 'bright'];
 
 function parseTagAttrs(raw: string): Record<string, string> {
   return Object.fromEntries([...raw.matchAll(/([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"'/]+))/g)]
@@ -67,8 +69,8 @@ export function normalizeBeat(attrs: Record<string, string>, text: string): Beat
   const name = speaker === 'npc' ? ([...(rawName || '来客')].slice(0, 24).join('')) : undefined;
   const silhouette = member(GUEST_SILHOUETTE_STATES, attrs.silhouette ?? attrs.guest);
   const body = member(BODY_CUES, attrs.body);
-  const glow = member(beatGlows, attrs.glow);
-  const expression = member(EXPRESSIONS, attrs.expr ?? attrs.expression);
+  const glow = readGlow(attrs.glow);
+  const expression = activeExpression(attrs.expr ?? attrs.expression);
   const glass = attrs.glass ?? attrs.glasstouch;
   return { speaker, ...(name && { name }), ...(silhouette && { silhouette }), text: text.trim(),
     ...(expression && { expression }),
@@ -101,14 +103,16 @@ export function parseWhisper(text: string): WhisperReply {
   if (!body || badTag.test(body) || (followUp && badTag.test(followUp))) throw new SyntaxError('低语正文缺失或损坏。');
   const cue = cueMatch ? readCue(cueMatch) : {};
   const movement = member(BODY_CUES, cue.body);
+  const glow = readGlow(cue.glow);
+  const expression = activeExpression(cue.expr ?? cue.expression);
   const glass = cue.glass ?? cue.glasstouch;
   return {
     text: body,
     ...(followUp ? { followUp } : {}),
-    expression: member(EXPRESSIONS, cue.expr ?? cue.expression) ?? 'calm',
+    ...(expression && { expression }),
     ...(movement && { body: movement }),
-    glow: member(WHISPER_GLOWS, cue.glow) ?? 'steady',
-    water: member(WATERS, cue.water) ?? 'none',
+    ...(glow && { glow }),
+    water: member(WATERS, cue.water) ?? (glass === 'true' || cue.glow === 'pulse' ? 'ripple' : 'none'),
     glassTouch: glass === 'true',
   };
 }

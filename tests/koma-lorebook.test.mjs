@@ -203,7 +203,7 @@ test('glass repetition stays in the last user frame and yields to the player',()
     const messages=compileWriterPreset(plan).messages
     assert.equal(messages.at(-1).role,'user')
     assert.match(messages.at(-1).content,/不必重复「[^」]*敲玻璃/)
-    assert.match(messages.at(-1).content,/不要在正文里写“没有敲玻璃/)
+    assert.match(messages.at(-1).content,/无需在正文里反向强调未做该动作/)
     assert.ok(!messages.slice(0,-1).some(m=>m.content.includes('不必重复「敲玻璃')))
   }
   const text=plan=>compileWriterPreset(plan).messages.map(m=>m.content).join('\n')

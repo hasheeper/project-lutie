@@ -1,7 +1,7 @@
 import { NODES, LINKS, RECIPES, THEMES } from "./catalog.js";
 import { DESTINATIONS, OUTING_MODES, INSTITUTE_YEARS } from "./outings.js";
 import { readProgress } from "./progress.js";
-import { BODY_CUES, EXPRESSIONS } from "./providers.js";
+import { BODY_CUES, activeExpression } from "./providers.js";
 import { AIR, ROOMS, basePressure, briefOf, capOf, cycleOf, startNewRun, withWeb } from "./state.js";
 function record(x) {
     return typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -68,7 +68,7 @@ function effect(v) {
 function line(v) {
     if (!record(v) || !str(v.text) || !v.text.trim() || !['inner', 'yuma', 'lutie'].includes(String(v.speaker)))
         return false;
-    if (!opt(v.expression, (e) => EXPRESSIONS.some((x) => x === e)) || !opt(v.body, (b) => BODY_CUES.some((x) => x === b)))
+    if (!opt(v.expression, (e) => !!activeExpression(e)) || !opt(v.body, (b) => BODY_CUES.some((x) => x === b)))
         return false;
     const glass = v.glassTouch;
     return (opt(v.glow, str) &&

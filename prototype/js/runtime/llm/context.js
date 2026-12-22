@@ -1,9 +1,8 @@
-import { activeStar, activeSatellite } from "../game/concept-graph.js";
 import { compileEndingNotebook, compileRunFactSummary, compileStarGroundTruth } from "../game/chronicle.js";
-import { currentKnot, knotCandidates } from "../game/waning.js";
+import { currentKnot, isMature, knotCandidates } from "../game/waning.js";
 import { sceneItemBudget } from "../game/scene-items.js";
 import { liveAnchors, sealCandidates } from "../game/profile-v3.js";
-import { currentName, liveStars } from "../game/concept-graph.js";
+import { activeStar, activeSatellite, currentName, liveStars, starMetrics } from "../game/concept-graph.js";
 import { previewNextDecay } from "../game/decay-v3.js";
 import { sliceTimeline } from "../game/season-v3.js";
 import { hasObservationGlass, sceneBeats, sceneLocation, scenePlace, sceneSelection } from "../game/scenes-v3.js";
@@ -24,8 +23,10 @@ export { lostWords, writerText, sceneDialogueText, yumaPerspectiveText, presente
 function publicBrief(brief) {
     if (!brief)
         return;
-    return { focus: typeof brief.focus === 'string' ? brief.focus : undefined, direction: typeof brief.direction === 'string' ? brief.direction : undefined,
-        tone: typeof brief.tone === 'string' ? brief.tone : undefined, relatedStars: Array.isArray(brief.relatedStars) ? brief.relatedStars.filter(s => typeof s === 'string') : [] };
+    return {
+        focus: typeof brief.focus === 'string' ? brief.focus : undefined, direction: typeof brief.direction === 'string' ? brief.direction : undefined,
+        tone: typeof brief.tone === 'string' ? brief.tone : undefined, relatedStars: Array.isArray(brief.relatedStars) ? brief.relatedStars.filter(s => typeof s === 'string') : []
+    };
 }
 const gestures = [
     ['贴掌', /贴掌|叠掌|(?:手掌|掌心|手心).{0,6}(?:贴|叠|按)|(?:贴|叠|按).{0,6}(?:手掌|掌心|手心)/u],
@@ -44,13 +45,11 @@ export function glassReminder(run, input = '') {
         (pattern.test(current) || lines.length === 2 && lines.every(line => pattern.test(line))));
     const avoid = repeated.slice(0, 2).map(([word]) => word);
     return avoid.length
-        ? '本轮优先顺着眼前的具体话题或光线变化推进，不必重复「' + avoid.join('、') + '」（也不要在正文里写“没有敲玻璃”这类反向交代；玩家主动要求时优先）。'
+        ? '本轮优先顺着眼前的具体话题或光线变化推进，不必重复「' + avoid.join('、') + '」（也无需在正文里反向强调未做该动作；玩家主动要求时优先）。'
         : '';
 }
 export function scenePerformance(run) {
-    const matrix = performanceMatrixFor(run.turn?.voice ?? sceneVoice(run));
-    return hasObservationGlass(run) ? matrix
-        : matrix.replace(/^  glass:.*$/m, '  当前镜头中露缇与 Yuma 之间没有观察窗，省略 glass 并让双手自然放松。');
+    return performanceMatrixFor(run.turn?.voice ?? sceneVoice(run), hasObservationGlass(run));
 }
 export function sceneSetting(run) {
     const turn = run.turn, target = turn?.target;
@@ -62,11 +61,14 @@ export function sceneSetting(run) {
     return {
         地点: shot?.kind === 'outing' ? DESTINATIONS[shot.dest] : isRoom(place) ? rooms[place] : '观察窗',
         ...(shot?.kind === 'outing' && { 舱外: true }),
+        ...(run.cycle === 8 && turn && !turn.finale && { 眼下的她: (turn.voice ?? sceneVoice(run)).tier >= 2
+                ? '第 8 年她的身形与双手比从前明显轻薄。日常照常相处，不必每场重复描写外貌；只在对话自然涉及将来或旧习惯时，借细节呈现这份变化，不要主动把话题引向旧愿望。'
+                : '第 8 年她的身形与双手更加轻薄，仍会做出熟悉的举动。不必每场重复描写外貌，按眼前能理解的小事回应。' }),
         隔窗: acrossGlass, 同室: !acrossGlass && shot?.kind === 'room',
         ...(target && target !== place && target !== 'pool' && !turn.finale && Object.hasOwn(rooms, target) && { 原本想去: rooms[target] }),
         ...(turn?.anchor && { 牵挂: run.web.nodes[turn.anchor.nodeId]?.frozenSlice
                 ? '只剩触感与停顿，词已模糊，不能说出原名。' : starLabel(run, turn.anchor.nodeId),
-            ...(currentKnot(run)?.nodeId === turn.anchor.nodeId && { 直面: '这是此刻绕不开的心结：露缇神志清醒，只是退潮后力不从心，眼前这件记挂多年的事越想紧紧守着越吃力。开场只借眼前 1 件具体小事自然起手，禁抛留放问卷，也不把多件旧事堆在一起报菜名。' }) }),
+            ...(currentKnot(run)?.nodeId === turn.anchor.nodeId && { 直面: '开场时露缇神志清醒，只是退潮后力不从心，越想紧紧守着这件事越吃力。只借眼前一件小事起手。后续以玩家的实际选择为准，已经解决的心结别再演一遍。' }) }),
         ...(bud && { 顿悟: { 念头: bud.fruitId ? fruitName(bud.fruitId) : bud.concept.name, 主题: bud.fruitId ? fruitTheme(bud.fruitId) : bud.theme, 亲星: bud.parentIds.flatMap(id => activeStar(run.web.nodes[id]) ? [starLabel(run, id)] : []) } }),
     };
 }
@@ -135,12 +137,38 @@ function roomFocusStarIds(run, relatedStars = []) {
     }
     return [...new Set(ids)];
 }
+function roomStarOrigins(run, relatedStars, lens = []) {
+    const suppressed = lens.filter(entry => entry.mode === 'suppress');
+    if (suppressed.some(entry => entry.target === 'book' && entry.id === 'memory'))
+        return;
+    const hidden = new Set(suppressed.filter(entry => entry.target === 'path').map(entry => entry.id));
+    const visible = (id) => !hidden.has('/graph/nodes/' + id);
+    const focus = roomFocusStarIds(run, relatedStars).filter(visible);
+    const cores = new Set();
+    if (run.cycle >= 7 && !run.turn?.finale && run.turn?.special?.kind !== 'reunion') {
+        const anchors = new Set(run.waningAnchors?.map(anchor => anchor.nodeId));
+        for (const node of liveStars(run.web)) {
+            if (node.isInstinctBase || !visible(node.id))
+                continue;
+            if (anchors.has(node.id) || isMature(run.web, node.id) ||
+                (node.role === 'dynamic' && starMetrics(run.web, node.id).isMind))
+                cores.add(node.id);
+        }
+    }
+    if (!focus.length && !cores.size)
+        return;
+    const source = hidden.size ? {
+        ...run,
+        snapshots: run.snapshots.filter(m => !hidden.has('/memories/' + m.id)),
+        promises: run.promises?.filter(p => !hidden.has('/promises/' + p.id)),
+    } : run;
+    return compileStarGroundTruth(source, focus, cores);
+}
 export function compileRoomSceneContext(run, input = '', recent, lens, coveredScenePaths, profile) {
     const memory = readMemory(run, { input, recent, lens, coveredScenePaths, profile }, 'writer');
     const writerBrief = writerSceneBrief(run, run.turn?.sceneBrief, profile);
     const premise = eventPremise(run);
-    const focusIds = roomFocusStarIds(run, writerBrief?.relatedStars);
-    const starOrigin = focusIds.length ? compileStarGroundTruth(run, focusIds) : undefined;
+    const starOrigin = roomStarOrigins(run, writerBrief?.relatedStars, lens);
     return {
         ...writerFields(run, { ...sceneSetting(run), 起手: writerBrief, ...(premise && { 现场: premise }) }),
         ...(starOrigin && { Yuma记得的旧事: yumaPerspectiveFields(run, starOrigin) }),

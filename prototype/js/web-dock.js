@@ -50,12 +50,32 @@ function traceTrack(port, track) {
   return {width: track.width, top, rail, stations, boundary, clip};
 }
 
-export function createWebDock(foot, field) {
+// Both the canvas and the star names live in field. Cut the status glass from
+// that same layer so its transparency reveals the water, even when zoomed.
+function statusCutout(status, note) {
+  if (!note.offsetWidth) return '';
+  const x = status.offsetLeft + note.offsetLeft;
+  const y = status.offsetTop + note.offsetTop;
+  const right = x + note.offsetWidth;
+  const bottom = y + note.offsetHeight;
+  const r = Math.min(parseFloat(getComputedStyle(note).borderTopLeftRadius), note.offsetHeight / 2);
+  return `M${x+r} ${y}H${right-r}a${r} ${r} 0 0 1 ${r} ${r}V${bottom-r}a${r} ${r} 0 0 1 -${r} ${r}` +
+    `H${x+r}a${r} ${r} 0 0 1 -${r} -${r}V${y+r}a${r} ${r} 0 0 1 ${r} -${r}Z`;
+}
+
+export function createWebDock(foot, field, status, note) {
   const controls = [...foot.querySelectorAll('.web__count'), foot.querySelector('.web__record'),
     foot.querySelector('.web-budget'), foot.querySelector('.web__finish')];
   const cache = new Map();
   let port, current;
   let mode = 'browse';
+  function clip() {
+    if (!current) return;
+    field.style.clipPath = `path(evenodd, '${current.clip}${statusCutout(status, note)}')`;
+  }
+  const observer = new ResizeObserver(clip);
+  observer.observe(status);
+  observer.observe(note);
   function place() {
     if (!port) return;
     if (!cache.has(mode)) cache.set(mode, traceTrack(port, TRACKS[mode]));
@@ -66,7 +86,7 @@ export function createWebDock(foot, field) {
     foot.prepend(next.rail);
     foot.style.width = next.width + 'px';
     foot.style.top = next.top + 'px';
-    field.style.clipPath = `path('${next.clip}')`;
+    clip();
     next.stations.forEach((p, i) => {
       const style = controls[i].style;
       style.left = p.x.toFixed(2) + 'px';

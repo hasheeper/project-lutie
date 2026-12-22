@@ -1,5 +1,5 @@
 import { validateChronicleProposal } from "../game/chronicle.js";
-import { BODY_CUES, EXPRESSIONS, GUEST_SILHOUETTE_STATES, isSceneExitChoice, MAX_SCENE_CHOICES, THINK_MODES } from "../game/providers.js";
+import { BODY_CUES, activeExpression, BEAT_GLOWS, GUEST_SILHOUETTE_STATES, isSceneExitChoice, MAX_SCENE_CHOICES, THINK_MODES } from "../game/providers.js";
 import { nodeWord, validName } from "../game/concept-graph.js";
 export function cleanModelText(raw, rules) {
     // Strip properly closed <think>...</think> blocks first so inline tag mentions
@@ -28,9 +28,11 @@ export function parseLooseJson(source) {
 function member(values, value) {
     return values.find(v => v === value);
 }
-export const WHISPER_GLOWS = ['steady', 'pulse', 'flicker'];
+export const WHISPER_GLOWS = BEAT_GLOWS;
+function readGlow(value) {
+    return value === 'gentle' ? 'soft' : member(BEAT_GLOWS, value);
+}
 export const WATERS = ['none', 'ripple', 'warm'];
-const beatGlows = [...WHISPER_GLOWS, 'soft', 'warm', 'bright'];
 function parseTagAttrs(raw) {
     return Object.fromEntries([...raw.matchAll(/([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"'/]+))/g)]
         .map(a => [a[1].toLowerCase(), a[2] ?? a[3] ?? a[4]]));
@@ -68,8 +70,8 @@ export function normalizeBeat(attrs, text) {
     const name = speaker === 'npc' ? ([...(rawName || '来客')].slice(0, 24).join('')) : undefined;
     const silhouette = member(GUEST_SILHOUETTE_STATES, attrs.silhouette ?? attrs.guest);
     const body = member(BODY_CUES, attrs.body);
-    const glow = member(beatGlows, attrs.glow);
-    const expression = member(EXPRESSIONS, attrs.expr ?? attrs.expression);
+    const glow = readGlow(attrs.glow);
+    const expression = activeExpression(attrs.expr ?? attrs.expression);
     const glass = attrs.glass ?? attrs.glasstouch;
     return { speaker, ...(name && { name }), ...(silhouette && { silhouette }), text: text.trim(),
         ...(expression && { expression }),
@@ -104,14 +106,16 @@ export function parseWhisper(text) {
         throw new SyntaxError('低语正文缺失或损坏。');
     const cue = cueMatch ? readCue(cueMatch) : {};
     const movement = member(BODY_CUES, cue.body);
+    const glow = readGlow(cue.glow);
+    const expression = activeExpression(cue.expr ?? cue.expression);
     const glass = cue.glass ?? cue.glasstouch;
     return {
         text: body,
         ...(followUp ? { followUp } : {}),
-        expression: member(EXPRESSIONS, cue.expr ?? cue.expression) ?? 'calm',
+        ...(expression && { expression }),
         ...(movement && { body: movement }),
-        glow: member(WHISPER_GLOWS, cue.glow) ?? 'steady',
-        water: member(WATERS, cue.water) ?? 'none',
+        ...(glow && { glow }),
+        water: member(WATERS, cue.water) ?? (glass === 'true' || cue.glow === 'pulse' ? 'ripple' : 'none'),
         glassTouch: glass === 'true',
     };
 }

@@ -199,7 +199,7 @@ function specialScene(state: GameV3): AuthoredScript | null {
       snapshotQuote: '你刚才……也停了一下。', effects: [],
       then: [
         { speaker:'yuma', text:'露缇？' },
-        { speaker:'lutie', text:'你刚才……也停了一下。', expression:'gentle', body:'nod', glow:'bright' },
+        { speaker:'lutie', text:'你刚才……也停了一下。', expression:'humble', body:'nod', glow:'bright' },
       ],
     },
   ];
@@ -265,7 +265,7 @@ export function localCare(run: RunV3) {
 
 function knotOptions(id:string): Choice[] {
   const keep = '她把散开的微光收了回来，在我的指腹下停了很久。';
-  const release = '我松开手。那点光顺着水纹慢慢散开，她也舒展开了。';
+  const release = '我松开手。那点光顺着水纹慢慢散开，水面安静下来。';
   return [
     {id:'knot-keep', knot:'keep', knotStage:'commit', label:'只留住最要紧的那一小块，一起守着', hint:'把执念收轻，定下这枚小锚点', nodeId:id,
       effects:[], snapshotQuote:keep, then:[{speaker:'inner',text:keep}]},

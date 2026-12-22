@@ -23,10 +23,13 @@ test('all expression and body cues round trip; damaged optional cues require no 
     assert.equal(parseWhisper(`<lutie>嗯</lutie><cue expr="${expr}"/>`).expression, expr);
     assert.ok(validBeat({speaker:'lutie',text:'嗯',expression:expr}));
   }
-  const defaults={text:'水',expression:'calm',glow:'steady',glassTouch:false,water:'none'};
-  for (const expr of ['heart', 'cry_panic', 'stunned', 'drool', 'closed_chill', 'chu', 'cat_plump']) {
-    assert.deepEqual(parseWhisper(`<cue expr="${expr}"/><lutie>水</lutie>`), defaults);
-    assert.equal(validBeat({speaker:'lutie',text:'水',expression:expr}), false);
+  const defaults={text:'水',glassTouch:false,water:'none'};
+  const old = { heart:'squeeze', drool:'yummy', closed_chill:'closed', chu:'pout', cat_plump:'happy',
+    gentle:'humble', sleepy:'drowsy', hollow:'blank', huff:'pout' };
+  for (const [expr, current] of Object.entries(old)) {
+    assert.deepEqual(parseWhisper(`<cue expr="${expr}"/><lutie>水</lutie>`), {...defaults,expression:current});
+    assert.ok(validBeat({speaker:'lutie',text:'水',expression:expr}));
+    assert.ok(!EXPRESSIONS.includes(expr));
   }
   for(const cue of ['','<cue>坏</cue>','<cue>{"expr":"bad","water":9}</cue>']) assert.deepEqual(parseWhisper(cue+'<lutie>水</lutie>'),defaults);
   assert.throws(()=>parseWhisper('<lutie>没有结束'),SyntaxError);
@@ -57,7 +60,7 @@ test('Lutie cues keep the speaker separate, hold the face and reserve nods and s
   assert.doesNotMatch(xml, /<cue\b|undefined/);
   assert.deepEqual(parseWriterTurn(xml + '<snapshot>嗯。</snapshot><journal>记下来了。</journal>').beats, beats);
   assert.equal(parseWhisper('<lutie>嗯。</lutie><lutie_cue body="nod"/>').body, 'nod');
-  assert.equal(parseWhisper('<lutie_cue>{"expr":"gentle"}</lutie_cue>听到了。').expression, 'gentle');
+  assert.equal(parseWhisper('<lutie_cue>{"expr":"gentle"}</lutie_cue>听到了。').expression, 'humble');
 });
 
 test('repair uses fast or the initiating slot, traces both attempts and stops on transport failure',async t=>{
@@ -142,32 +145,33 @@ test('text-first beats strip exp-think/planning, parse pulse and cues, reject un
   const roundTrip = parseWriterTurn(xml, true);
   assert.deepEqual(roundTrip.beats, turn.beats);
 
-  for (const retired of ['gentle', 'sleepy']) {
-    assert.ok(!performanceMatrix.includes(`  ${retired}:`), 'retired Writer key should be absent: ' + retired);
+  for (const retired of ['gentle', 'sleepy', 'huff', 'hollow', 'heart', 'drool', 'chu', 'cat_plump', 'closed_chill']) {
+    assert.ok(!performanceMatrix.includes(`${retired}:`), 'retired Writer key should be absent: ' + retired);
   }
-  for (const key of [...EXPRESSIONS.filter(k => k !== 'gentle' && k !== 'sleepy'), ...BODY_CUES]) {
+  for (const key of [...EXPRESSIONS, ...BODY_CUES]) {
     assert.ok(performanceMatrix.includes(key + ':'), 'performanceMatrix missing key: ' + key);
   }
   const t2 = writerExpressionsFor({ tier: 2, waning: false, archetype: 'none' });
-  assert.equal(t2.length, 16);
+  assert.equal(t2.length, 17);
+  assert.ok(t2.includes('cry_panic') && !t2.includes('stunned'));
   for (const locked of ['gentle', 'sleepy', 'humble', 'shy', 'huff', 'sheepish', 'pout', 'deadpan', 'wink', 'hollow']) {
     assert.ok(!t2.includes(locked), 'tier 2 should not include ' + locked);
   }
   const t3None = writerExpressionsFor({ tier: 3, waning: false, archetype: 'none' });
-  for (const key of ['humble', 'shy', 'huff', 'sheepish', 'pout', 'deadpan']) assert.ok(t3None.includes(key));
-  assert.ok(!t3None.includes('wink') && !t3None.includes('hollow'));
+  for (const key of ['humble', 'shy', 'stunned', 'sheepish', 'pout', 'deadpan']) assert.ok(t3None.includes(key));
+  assert.ok(t3None.includes('wink') && !t3None.includes('hollow'));
   const t3Clingy = writerExpressionsFor({ tier: 3, waning: false, archetype: 'clingy' });
   assert.ok(t3Clingy.includes('pout') && !t3Clingy.includes('deadpan') && !t3Clingy.includes('wink'));
   const t3Candid = writerExpressionsFor({ tier: 3, waning: false, archetype: 'candid' });
   assert.ok(t3Candid.includes('deadpan') && t3Candid.includes('wink') && !t3Candid.includes('pout'));
   const t3Waning = writerExpressionsFor({ tier: 3, waning: true, archetype: 'candid' });
-  assert.ok(t3Waning.includes('hollow') && t3Waning.includes('humble') && !t3Waning.includes('wink') && !t3Waning.includes('deadpan'));
-  assert.ok(!performanceMatrixFor({ tier: 2, waning: false, archetype: 'none' }).includes('  wink:'));
+  assert.ok(!t3Waning.includes('hollow') && t3Waning.includes('humble') && !t3Waning.includes('wink') && !t3Waning.includes('deadpan'));
+  assert.ok(!performanceMatrixFor({ tier: 2, waning: false, archetype: 'none' }).includes('wink:'));
 });
 
 test('layered writer preset, Depth-0 cadence anchors, scene_plan parsing, and clean ST preset extractor',()=>{
   const compiled = compileWriterPreset();
-  for (const marker of ['Identity Confirmation:', '<core_features>', '<Writing_style>', '<anti_cliche>', '<event_cadence>', '<think_format>', 'Quelle est la situation actuelle ?', 'éviter les éléments liés aux relations de domination', '<planning>', '<fiction_style>', '[直觉废案与枪毙]', '[微调度与本音落点]', '【协议锁】']) {
+  for (const marker of ['Identity Confirmation:', '<core_features>', '<Writing_style>', '<anti_cliche>', '<event_cadence>', '<think_format>', 'Quelle est la situation actuelle ?', 'éviter les éléments liés aux relations de domination', '<planning>', '<fiction_style>', '[直觉废案与排除]', '[动作与台词校准]', '[格式检查]']) {
     assert.ok(compiled.includes(marker), 'compiled preset missing: ' + marker);
   }
   assert.doesNotMatch(compiled, /RESET ROLE|违禁事项|nsfw|色情|<Interaction_history>|<character_knowledge>|<scene_example>|<galgame_style>|客服腔/i);
@@ -267,7 +271,7 @@ test('choices parse optional think tone and silently ignore invalid values witho
   // Cue-accompanied whisper tolerates omitted <lutie> wrapper while preserving strict errors on bare or broken tags
   assert.deepEqual(
     parseWhisper('<cue expr="curious" body="nestle"/>Yuma。……手，在等什么？'),
-    { text: 'Yuma。……手，在等什么？', expression: 'curious', body: 'nestle', glow: 'steady', water: 'none', glassTouch: false },
+    { text: 'Yuma。……手，在等什么？', expression: 'curious', body: 'nestle', water: 'none', glassTouch: false },
   );
   assert.throws(() => parseWhisper('纯裸文本缺少任何标签'), SyntaxError);
   assert.throws(() => parseWhisper('<cue expr="calm"/><lutie>未闭合'), SyntaxError);
@@ -341,3 +345,25 @@ test('parseWhisper supports up to two breathing lutie segments, deduplicates ide
 
 
 
+
+
+test('sparse cues keep a stable face and colour through consecutive accents, a jump and an explicit reset', () => {
+  const sequence = [
+    {}, {expression:'teary',glow:'warm'}, {expression:'wink',glow:'pulse'},
+    {expression:'stunned',glow:'flicker'}, {expression:'cry_panic'},
+    {speaker:'yuma',body:'agree'}, {}, {expression:'calm'}, {glow:'steady'},
+  ].map(frame => ({speaker:'inner',text:'…', ...frame}));
+  assert.deepEqual(lutiePerformance(sequence,0), {expression:'calm',glow:'steady',body:undefined});
+  assert.deepEqual(lutiePerformance(sequence,3), {expression:'teary',glow:'warm',accent:'stunned',flash:'flicker',body:undefined});
+  assert.deepEqual(lutiePerformance(sequence,5), {expression:'teary',glow:'warm',afterLine:'agree'});
+  assert.deepEqual(lutiePerformance(sequence,6), {expression:'teary',glow:'warm',body:undefined});
+  assert.deepEqual(lutiePerformance(sequence,7), {expression:'calm',glow:'warm',body:undefined});
+  assert.equal(lutiePerformance(sequence,8).glow,'steady');
+  for (const glow of ['steady', 'soft', 'bright', 'warm', 'pulse', 'flicker']) {
+    const reply=parseWhisper(`<lutie>……嗯。</lutie><lutie_cue body="agree" glow="${glow}"/>`);
+    assert.equal(reply.expression, undefined);
+    assert.equal(reply.glow, glow);
+  }
+  assert.equal(parseWhisper('<lutie>嗯。</lutie><lutie_cue expr="calm"/>').expression, 'calm');
+  assert.equal(parseWhisper('<lutie>嗯。</lutie><cue glow="gentle"/>').glow, 'soft');
+});

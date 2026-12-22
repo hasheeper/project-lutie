@@ -61,13 +61,13 @@ import { hydBand } from './runtime/game/readings.js';
     'calm-sea': ['……水，安静了。', 'calm'],
     dry: ['……干干的。想回水里。', 'drowsy'],
     year: ['……又过了，好久。', 'calm'],
-    silent: ['……', 'hollow'],
+    silent: ['……', 'blank'],
   };
 
   function seasonReaction(run, newYear) {
     const key = !run.web.litNodes.length ? 'silent' : hydBand(run.vitals) === 'critical' ? 'dry' : newYear ? 'year' : run.seasonBrief.id;
     const [, face] = SEASON_LINES[key] || SEASON_LINES['calm-sea'];
-    if (L.setExpression) L.setExpression(face, { quietBody: L.reducedMotion });
+    if (L.setExpression) L.setExpression(face, { quietBody: L.reducedMotion, glow: key === 'silent' ? 'soft' : 'steady' });
     else stir(face, 4);
     pulseWhisperDock();
   }

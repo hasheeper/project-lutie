@@ -335,9 +335,9 @@ test('S42 last-chance thaw and guard round-trip into summary with zero remaining
   assert.equal(E.previewNextDecay(summary),null)
 })
 
-test('Writer paraphrased knot choices enforce probe -> pushback -> commit arc, allow mind-change, and stay save-compatible',()=>{
+test('Writer paraphrased knot choices enforce probe -> confirmation -> commit arc, allow mind-change, and stay save-compatible',()=>{
   const s33=restore(E.advanceSlice(chart(['home']),{waningKnot:'home'}))
-  const entered=E.commitAction(s33,{...pool,anchorNodeId:'home'})
+  const entered=E.commitAction(s33,{...pool,anchorNodeId:'home'},'narrative')
   const raw=`<beat speaker="inner"><text>水光轻轻晃了一下。</text><lutie_cue expr="calm"/></beat>
 <choices>[
   {"label":"顺着她停住的手势，试着把那截线接上","hint":"先往留住的方向聊聊","tendency":"gentle","think":"calm","knot":"keep"},
@@ -358,6 +358,15 @@ test('Writer paraphrased knot choices enforce probe -> pushback -> commit arc, a
   assert.ok(openAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('禁抛留放问卷')))
 
   const opened=restore(E.playScene(entered,{id:'room-pool-33',where:'观察窗',beats:parsed.beats}))
+  function suggestRelease(game) {
+    const state={game:E.setBeat(game,game.run.turn.script.beats.length-1),prologueSeen:true}
+    const event={action:'respondScene',payload:{pick:1}}
+    const policy=app.agent.dispatch(state,event)
+    assert.equal(policy.lane,'direct_writer')
+    const writer=app.agent.projectWriter(state,event,policy.writer)
+    return writer.decode(raw+'<suggest_close>true</suggest_close>').mutation.prepared.suggestClose
+  }
+  assert.equal(suggestRelease(opened),false)
   const view=E.readGame(opened)
   assert.deepEqual(view.scene.knot,{nodeId:'home',name:'依恋'})
   assert.equal(view.scene.choices[0].knot,'keep')
@@ -377,7 +386,10 @@ test('Writer paraphrased knot choices enforce probe -> pushback -> commit arc, a
   // Turn 1 after probing release: demands reluctance/pushback with a concrete past detail + commit choices
   const probeReleaseAssembly=writerAssembly('continue',opened.run,{},[],view.scene.choices[1].label,undefined,[],undefined,undefined,{stage:'probe',action:'release'})
   assert.match(probeReleaseAssembly.format,/心结最终落定选项/)
-  assert.ok(probeReleaseAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('释放阻力与反问周旋') && n.text.includes('严禁露缇一秒顺从')))
+  const trial=probeReleaseAssembly.preset.sequence.find(n=>n.id==='direction').text
+  assert.match(trial,/释放阻力与反问周旋/)
+  assert.match(trial,/露缇不应立刻顺从/)
+  assert.match(probeReleaseAssembly.format,/暂不附 <suggest_close>/)
 
   // Turn 1 after probing keep: demands bodily-strain pushback & anchor-trimming negotiation + commit choices
   const probeKeepAssembly=writerAssembly('continue',opened.run,{},[],view.scene.choices[0].label,undefined,[],undefined,undefined,{stage:'probe',action:'keep'})
@@ -412,6 +424,7 @@ test('Writer paraphrased knot choices enforce probe -> pushback -> commit arc, a
   assert.equal(afterProbe.run.turn.decisions[0].knot,'release')
   assert.equal(afterProbe.run.turn.decisions[0].knotStage,'probe')
   assert.equal(knotChoice(afterProbe.run),undefined)
+  assert.equal(suggestRelease(afterProbe),true)
   assert.equal(E.readGame(afterProbe).scene.choices[0].knotStage,'commit')
   assert.equal(E.readGame(afterProbe).scene.choices[1].knotStage,'commit')
 
@@ -422,10 +435,13 @@ test('Writer paraphrased knot choices enforce probe -> pushback -> commit arc, a
   }))
   assert.equal(knotChoice(closedAfterProbe.run),undefined)
 
-  // Turn 2: committing release resolves the knot with honest emptiness cue (forbidding platitudes) and strips stray knot choices
+  // Turn 2: committing release resolves the knot with honest emptiness cue (forbidding platitudes and paper-crease self-mockery) and strips stray knot choices
   const commitReleaseAssembly=writerAssembly('continue',afterProbe.run,{},[],'那些旧事我替你记着，你先松手',undefined,[],undefined,undefined,{stage:'commit',action:'release'})
   assert.doesNotMatch(commitReleaseAssembly.format,/心结最终落定选项/)
-  assert.ok(commitReleaseAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('安静的空缺感') && n.text.includes('严禁说出')))
+  const release=commitReleaseAssembly.preset.sequence.find(n=>n.id==='direction').text
+  assert.match(release,/讲通后的真正放手.*安静的空缺感/)
+  assert.match(release,/不让露缇直接用嘴汇报心理变化/)
+  assert.doesNotMatch(release,/干巴巴地吐槽|自嘲/)
   const afterRelease=restore(E.applyChoice(afterProbe,1,{
     kind:'continue',afterBeat:1,
     beats:[{speaker:'inner',text:'水面平静下来，空出了一小块安静的余白。',choices:[{label:'陪她多坐一会儿',hint:'安静待着',knot:'keep'}]}],

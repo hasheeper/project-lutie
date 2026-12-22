@@ -2,6 +2,7 @@ import { seasonStamp } from './season-brief.js';
 import { chargeReading } from './runtime/game/readings.js';
 import { seasonDiscoveries } from './settlement-record.js';
 import { createWebDock } from './web-dock.js';
+import { tideMark } from './waning.js';
 import { arrangeThreads, placeStars, overviewThreads, byArcLength, threadTangents } from './web-layout.js';
 import { associationFor } from './runtime/game/connections.js';
 import { addLink, contextFor, inspirationBudget, lightNode, revealWeb } from './runtime/game/state.js';
@@ -3342,9 +3343,11 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     frameInspection();
   }
 
+  const chartControls = '.w, .lobes, .entry, .console-tabs-crest, .console-wing, .web__foot, .web__status, .web__word-notice, [data-bud]';
+
   function onDown(e) {
     if (L.store.get('mode') !== 'web' || e.button) return;
-    if (e.target.closest('.w, .lobes, .entry, .console-tabs-crest, .console-wing, .web__foot, .web__word-notice, [data-bud]')) return;
+    if (e.target.closest(chartControls)) return;
     endSeasonTour(false);
     const el = e.target.closest('.web__node');
     const n = el ? nodes[Number(el.dataset.i)] : null;
@@ -3449,7 +3452,7 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
 
   function onWheel(e) {
     if (L.store.get('mode') !== 'web') return;
-    if (e.target.closest('.w, .lobes, .entry, .web__foot')) return;
+    if (e.target.closest(chartControls)) return;
     e.preventDefault();
     const s = toStage(e);
     endSeasonTour(false);
@@ -3547,7 +3550,6 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     keyGlass.className = 'optics-canvas glass__light';
     keyGlass.setAttribute('aria-hidden', 'true');
     finishButton.prepend(keyGlass);
-    dock = createWebDock(foot, L.$('.web__field', webEl));
     decayNote = document.createElement('p');
     decayNote.className = 'web__decay';
     decayNote.setAttribute('role', 'status');
@@ -3558,6 +3560,13 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     loadNote.hidden = true;
     status.append(decayNote, loadNote);
     webEl.append(status);
+    dock = createWebDock(foot, L.$('.web__field', webEl), status, loadNote);
+    loadNote.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !loadNote.open) return;
+      event.stopPropagation();
+      loadNote.open = false;
+      loadNote.querySelector('summary').focus({preventScroll:true});
+    });
     if (actions?.words) {
       const notice = document.createElement('button');
       notice.type = 'button'; notice.className = 'web__word-notice';
@@ -3607,32 +3616,51 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
             if (load.anchorNodeId && !loads.some(item => item.id === load.id)) released.add(load.anchorNodeId);
           }
         } else if (next.phase !== 'web_step') released.clear();
-        const frozen = next.topology.waning?.targets.filter(t=>t.frozen) ?? [];
-        const entries = frozen.map(t=>({id:t.id, label:t.name+' · 已霜封', hint:next.topology.waning.canAct?
-          (next.topology.waning.slice===42?'最后唤醒机会':'本季可唤醒'):'下一季可唤醒'}));
+        const waning = next.topology.waning;
+        const frozen = waning?.targets.filter(t => t.frozen) ?? [];
+        const entries = frozen.map(t => ({
+          id: t.id, label: t.name + ' · 已霜封', frozen: true,
+          hint: waning.canAct ? (waning.slice === 42 ? '最后唤醒机会' : '本季可唤醒')
+            : (waning.slice === 42 ? '终潮已过' : '下一季可唤醒'),
+        }));
         for (const load of loads) {
           const id=load.anchorNodeId;
-          const entry=id && entries.find(e=>e.id===id);
-          if (entry) entry.hint+='　'+load.label;
+          const entry=id && entries.find(e=>e.id===id && e.frozen);
+          if (entry) entry.hint += ' · ' + (load.source === 'waning_knot' ? '心结未解' : load.label);
           else entries.push({id,label:load.label,hint:load.reliefHint});
         }
         loadNote.hidden=!entries.length;
         loadNote.replaceChildren();
         if (entries.length) {
           const summary=document.createElement('summary');
-          summary.textContent=entries[0].label+(entries.length>1?'　+'+(entries.length-1):'');
+          const first = entries[0];
+          const brief = document.createElement('span');
+          brief.className = 'web__load-brief';
+          brief.innerHTML = tideMark(first);
+          brief.append(first.label + (entries.length > 1 ? '　+' + (entries.length - 1) : ''));
+          const counts = document.createElement('span');
+          counts.className = 'web__load-counts';
+          counts.textContent = [frozen.length && '霜封 ' + frozen.length, loads.length && '心事 ' + loads.length].filter(Boolean).join('　');
+          summary.append(brief, counts);
+          loadNote.classList.toggle('has-frost', Boolean(frozen.length));
           loadNote.append(summary);
           const list=document.createElement('div');
-          for (const {id,label,hint} of entries) {
+          for (const entry of entries) {
+            const {id,label,hint} = entry;
             const host=byId[id];
             const row=document.createElement(host?.lit?'button':'p');
+            row.className = entry.frozen ? 'is-frozen' : 'is-knot';
+            row.innerHTML = tideMark(entry);
             if (host?.lit) {
               row.type='button';
-              row.onclick=()=>{ loadNote.open=false; focusOn(host); };
+              row.onclick=()=>{ loadNote.open=false; endSeasonTour(false); focusOn(host); };
             }
+            const title=document.createElement('span');
+            title.textContent=label;
             const sub=document.createElement('small');
             sub.textContent=hint;
-            row.append(label,sub);
+            row.append(title,sub);
+            if (host?.lit) row.insertAdjacentHTML('beforeend',L.Icons.ui('locate'));
             list.append(row);
           }
           loadNote.append(list);

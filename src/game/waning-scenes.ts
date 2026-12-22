@@ -164,8 +164,9 @@ export function waningScript(ctx: SliceContext): SliceScript {
       {
         speaker: 'lutie',
         text: voice,
-        expression: ctx.knownWhitelist.length ? 'teary' : 'hollow',
-        body: 'nestle',
+        ...(ctx.knownWhitelist.length
+          ? { expression: 'teary' as const, body: 'nestle' as const }
+          : { expression: 'blank' as const, body: 'droop' as const, glow: 'soft' }),
       },
     ],
   }));
@@ -183,8 +184,9 @@ export function waningScript(ctx: SliceContext): SliceScript {
       {
         speaker: 'lutie',
         text: e.notice,
-        expression: ctx.knownWhitelist.length ? 'puzzled' : 'hollow',
-        body: 'pause',
+        ...(ctx.knownWhitelist.length
+          ? { expression: 'puzzled' as const, body: 'pause' as const }
+          : { expression: 'blank' as const, body: 'droop' as const, glow: 'soft' }),
       },
       { speaker: 'inner', text: e.prompt, expression: 'teary', body: 'droop', choices },
     ],

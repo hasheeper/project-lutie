@@ -152,8 +152,9 @@ export function waningScript(ctx) {
             {
                 speaker: 'lutie',
                 text: voice,
-                expression: ctx.knownWhitelist.length ? 'teary' : 'hollow',
-                body: 'nestle',
+                ...(ctx.knownWhitelist.length
+                    ? { expression: 'teary', body: 'nestle' }
+                    : { expression: 'blank', body: 'droop', glow: 'soft' }),
             },
         ],
     }));
@@ -172,8 +173,9 @@ export function waningScript(ctx) {
             {
                 speaker: 'lutie',
                 text: e.notice,
-                expression: ctx.knownWhitelist.length ? 'puzzled' : 'hollow',
-                body: 'pause',
+                ...(ctx.knownWhitelist.length
+                    ? { expression: 'puzzled', body: 'pause' }
+                    : { expression: 'blank', body: 'droop', glow: 'soft' }),
             },
             { speaker: 'inner', text: e.prompt, expression: 'teary', body: 'droop', choices },
         ],

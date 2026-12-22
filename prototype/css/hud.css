@@ -1161,8 +1161,6 @@
   [data-whisper="listening"] .w-dialog__dots i { animation: voice-listen .75s ease-in-out infinite alternate; }
   [data-whisper="listening"] .w-dialog__dots i:nth-child(2) { animation-delay: -.24s; }
   [data-whisper="listening"] .w-dialog__dots i:nth-child(3) { animation-delay: -.48s; }
-  .stage[data-whisper-glow="pulse"] .lutie__flare { animation: flare-pulse 2.6s ease-in-out infinite; }
-  .stage[data-whisper-glow="flicker"] .lutie__flare { animation: flare-flicker 3.4s linear infinite; }
 }
 @keyframes voice-ring { 0%,82% { transform: scale(.55); opacity: 0; } 86% { opacity: .4; } 100% { transform: scale(1.2); opacity: 0; } }
 @keyframes voice-listen { to { opacity: .2; } }

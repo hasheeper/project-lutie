@@ -176,7 +176,7 @@
   100% { translate: 0 800px; opacity: 0; }
 }
 
-/* Her fluorescence, as the play calls for it: steady | pulse | flicker | ebb. */
+/* The scene-wide ebb stays behind the rig. Local light comes from the puppet. */
 .lutie__flare {
   position: absolute;
   left: 50%;
@@ -194,26 +194,7 @@
   pointer-events: none;
 }
 
-.stage[data-glow="pulse"] .lutie__flare   { animation: flare-pulse 2.6s ease-in-out infinite; }
-.stage[data-glow="flicker"] .lutie__flare { animation: flare-flicker 3.4s linear infinite; }
 .stage[data-glow="ebb"] .lutie__flare     { animation: flare-ebb 6s ease-in-out infinite; }
-
-@keyframes flare-pulse {
-  0%, 100% { opacity: 0.12; scale: 0.94; }
-  50%      { opacity: 0.78; scale: 1.05; }
-}
-
-@keyframes flare-flicker {
-  0%, 100% { opacity: 0.1; }
-  5%   { opacity: 0.72; }
-  8%   { opacity: 0.14; }
-  13%  { opacity: 0.6; }
-  21%  { opacity: 0.18; }
-  47%  { opacity: 0.24; }
-  51%  { opacity: 0.82; }
-  54%  { opacity: 0.12; }
-  79%  { opacity: 0.3; }
-}
 
 @keyframes flare-ebb {
   0%, 100% { opacity: 0.05; scale: 0.9; }
@@ -1431,9 +1412,6 @@
   outline-offset: 6px;
 }
 .dialog-tools button:disabled { opacity: .45; cursor: default; }
-.dialog-tools [data-dialog-leave][hidden] { display: none; }
-.dialog-tools [data-dialog-leave] { width: 32px; }
-.dialog-tools:has([data-dialog-leave]:not([hidden])) button:not([data-dialog-leave]) { width: 62px; }
 .dialog-tools [aria-pressed="true"] {
   color: rgb(var(--reading-accent));
   background: rgba(var(--reading-accent), .14);
@@ -1668,7 +1646,7 @@
   backdrop-filter: none !important;
 }
 
-.stage:has(#runSummary[open]) :is(.entry--music,.entry--folio,.entry--system) { visibility: hidden; }
+.stage:has(#runSummary[open]) .hud__entries .entry { visibility: hidden; }
 
 .scene-input {
   position: relative;

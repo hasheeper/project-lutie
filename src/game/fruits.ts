@@ -116,7 +116,7 @@ export function fruitScene(bud: Bud, id: FruitId, place: InsightLocation, voice?
     label, hint: '', effects: [], nodeId: bud.parentIds[0], snapshotQuote: reply,
     then: [
       { speaker: 'inner', text: action },
-      { speaker: 'lutie', text: reply, expression: 'gentle', body: 'sway', glow: 'warm' },
+      { speaker: 'lutie', text: reply, expression: 'humble', body: 'sway', glow: 'warm' },
     ],
   }));
   return {

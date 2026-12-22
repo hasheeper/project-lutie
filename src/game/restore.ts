@@ -1,7 +1,7 @@
 import { NODES, LINKS, RECIPES, THEMES } from './catalog.ts';
 import { DESTINATIONS, OUTING_MODES, INSTITUTE_YEARS } from './outings.ts';
 import { readProgress } from './progress.ts';
-import { BODY_CUES, EXPRESSIONS } from './providers.ts';
+import { BODY_CUES, activeExpression } from './providers.ts';
 import { AIR, ROOMS, basePressure, briefOf, capOf, cycleOf, startNewRun, withWeb } from './state.ts';
 import type { RunState } from './state.ts';
 
@@ -76,7 +76,7 @@ function effect(v: unknown): boolean {
 }
 function line(v: unknown): v is O {
   if (!record(v) || !str(v.text) || !v.text.trim() || !['inner', 'yuma', 'lutie'].includes(String(v.speaker))) return false;
-  if (!opt(v.expression, (e) => EXPRESSIONS.some((x) => x === e)) || !opt(v.body, (b) => BODY_CUES.some((x) => x === b)))
+  if (!opt(v.expression, (e) => !!activeExpression(e)) || !opt(v.body, (b) => BODY_CUES.some((x) => x === b)))
     return false;
   const glass = v.glassTouch;
   return (

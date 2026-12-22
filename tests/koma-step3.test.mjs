@@ -442,7 +442,7 @@ test('Only the current turn can suggest a pause, with independent GM concurrence
   assert.ok(lastMessages.at(-1).role === 'user' && lastMessages.at(-1).content.includes(buildTwoStepCot('ongoing')));
   assert.ok(!system.includes(galgameStyle));
   assert.ok(system.includes(roomPerspective));
-  assert.match(system.join('\n'), /gentle 为放缓安抚，guide 为平常推进/);
+  assert.match(system.join('\n'), /gentle 为放缓安抚，guide 为顺着眼前的事自然推进/);
   assert.doesNotMatch(system.join('\n'), /6～9|300～500|4～6 轮|当前为第 5 轮|<scene_example>/);
 });
 test('自由输入交给 GM 理解，只有合书动作能确认离场',async()=>{
@@ -835,16 +835,18 @@ test('dual-POV presented item preserves Yuma naming in zone notes and mid-scene 
   }
   assert.match(poolAssembly.slots.character_and_scene.find(e => e.id === 'brief').text, /眼前小事：水[\s\S]*现场状况：看水波[\s\S]*气氛：轻声/);
 
-  // Continue and close turns keep focus/tone/relatedStars in character_and_scene without resending verbose opening direction.
+  // Continue and close turns keep focus/tone/relatedStars in character_and_scene without resending verbose opening direction or public arc.
   const openPrepared = poolAssembly.decode(texts.opening).mutation.prepared;
   assert.equal('writersRoom' in openPrepared.brief, false);
+  assert.equal('arc' in openPrepared.brief, false);
   const openedPool = app.apply(poolWithRecognized, 'openScene', {}, 'open-absent', openPrepared, 'open-absent').state;
   const contPool = app.agent.projectWriter(
-    openedPool,
+    JSON.parse(JSON.stringify(openedPool)),
     { action: 'respondScene', payload: { pick: 0 } },
     { presetId: 'continue', mode: 'continue', decision: 'continue', brief: null },
   );
   const contBriefText = contPool.slots.character_and_scene.find(e => e.id === 'brief')?.text ?? '';
+  assert.doesNotMatch(contBriefText, /推进与收气/);
   assert.match(contBriefText, /眼前小事：水/);
   assert.match(contBriefText, /气氛：轻声/);
   assert.doesNotMatch(contBriefText, /现场状况|看水波/);

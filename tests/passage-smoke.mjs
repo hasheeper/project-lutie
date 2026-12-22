@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { paidCarry, withCarrier } from './carrier-fixture.mjs';
 
 let server, browser, url;
 before(async () => {
@@ -286,42 +287,44 @@ test('leaving the map during decode cancels the pending room and its cost', asyn
   assert.deepEqual(await readRun(page), before);
 });
 
-for (const [mode, dest, query, room] of [
-  ['carry', 'shoal', '?preview=v3-play&scenario=carrier', 'shoal'],
-  ['solo', 'street', '', 'dining'],
-  ['carry', 'institute', '?preview=v3-play&scenario=carrier', 'institute'],
-]) {
-  const label = mode === 'solo' ? 'solo street errand selects the purchase on the same map and slice'
-    : `${mode} to ${dest} uses the scripted camera (${room}) with reduced motion`;
-  test(label, async t => {
-    const page = await openMap(t, 'reduce', query);
-    const before = mode === 'solo' && await readRun(page);
-    await page.locator('[data-map-action="open-outing"]').click();
-    if (mode === 'solo') assert.equal(await page.locator('[data-outing-mode="carry"]').isVisible(), false);
-    await page.locator(`[data-outing-mode="${mode}"]`).click();
-    await page.locator(`[data-outing-dest="${dest}"]`).click();
-    await page.locator('[data-map-action="depart-outing"]').click();
-    await page.locator('[data-answer="accept"]').click();
-    if (mode === 'solo') {
-      const enter = page.locator('[data-map-action="enter-room"]');
-      await enter.waitFor();
-      const run = await readRun(page);
-      assert.equal(run.slice, before.slice);
-      assert.equal(run.turn, null);
-      assert.equal(run.items.length, before.items.length + 1);
-      const item = run.items.at(-1);
-      assert.deepEqual([item.templateId, item.room], ['caramel-cup', room]);
-      assert.ok((await enter.innerText()).includes('携「' + item.name + '」'));
-      assert.equal(run.firstSolo, 'pending');
-      assert.match(await page.locator('.cslot-room-cue').innerText(), /门重新打开的时候/);
-      await page.locator('[data-console-tab="web"]').press('Enter');
-      await page.locator('.web__node.has-concern').first().waitFor({state:'attached'});
-      assert.match(await page.locator('.web__loads').innerText(), /门外的空荡/);
-      return;
-    }
-    await assertShot(page, 'prelude', room);
+test('solo street errand selects the purchase on the same map and slice', async t => {
+  const page = await openMap(t, 'reduce');
+  const before = await readRun(page);
+  await page.locator('[data-map-action="open-outing"]').click();
+  assert.equal(await page.locator('[data-outing-mode="carry"]').isVisible(), false);
+  await page.locator('[data-outing-mode="solo"]').click();
+  await page.locator('[data-outing-dest="street"]').click();
+  await page.locator('[data-map-action="depart-outing"]').click();
+  await page.locator('[data-answer="accept"]').click();
+  const enter = page.locator('[data-map-action="enter-room"]');
+  await enter.waitFor();
+  const run = await readRun(page);
+  assert.equal(run.slice, before.slice);
+  assert.equal(run.turn, null);
+  assert.equal(run.items.length, before.items.length + 1);
+  const item = run.items.at(-1);
+  assert.deepEqual([item.templateId, item.room], ['caramel-cup', 'dining']);
+  assert.ok((await enter.innerText()).includes('携「' + item.name + '」'));
+  assert.equal(run.firstSolo, 'pending');
+  assert.match(await page.locator('.cslot-room-cue').innerText(), /门重新打开的时候/);
+  await page.locator('[data-console-tab="web"]').press('Enter');
+  await page.locator('.web__node.has-concern').first().waitFor({state:'attached'});
+  assert.match(await page.locator('.web__loads').innerText(), /门外的空荡/);
+});
+
+for (const dest of ['shoal', 'institute']) {
+  test(`restored carry to ${dest} uses the scripted camera and expression with reduced motion`, async t => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    t.after(() => page.close());
+    const saved = paidCarry(withCarrier(), dest);
+    await page.addInitScript(save => localStorage.setItem('lutie.game.core.v3', save), JSON.stringify(saved));
+    await page.goto(url + '?skipTitle=1', { waitUntil: 'domcontentloaded' });
+    await assertShot(page, 'prelude', dest);
     await page.locator('#dialog').click();
-    await assertShot(page, 'act', room);
+    await assertShot(page, 'act', dest);
+    const run = await readRun(page);
+    assert.equal(await page.evaluate(() => Lutie.store.get('mood')), run.turn.script.beats[0].expression);
+    assert.deepEqual(run.vitals, saved.run.vitals);
   });
 }
 
@@ -333,23 +336,27 @@ test('a staged finale goes from the sealing folio through two choices into a rep
     contentType:'text/javascript',
     body:`
       import { playSample as offline } from ${JSON.stringify(route.request().url() + '?offline')};
-      const line = text => ({ speaker:'lutie', expression:'calm', text });
+      const line = text => ({ speaker:'lutie', text });
       const fork = (text, labels) => ({ ...line(text), choices:labels.map(label => ({label, hint:''})) });
       export function playSample() {
-        return { ...offline('finale-still'),
-          endingOpening: sheet => ({ id:'last-window', where:sheet.title, beats:[fork('在吗？', ['在这里'])] }),
+        return { ...offline('finale'),
+          endingOpening: sheet => ({ id:'last-window', where:sheet.title,
+            beats:[{...fork('在吗？', ['在这里']), expression:'teary', glow:'warm'}] }),
           prepareReply: async (_signal, _index, run) => run.turn.decisions?.length
             ? { kind:'close', afterBeat:1, beats:[line('我也听到了。')], snapshotQuote:'我也听到了。', journal:{entry:'听了一会儿雨。'} }
             : { kind:'continue', afterBeat:0, beats:[fork('听到什么？', ['风', '水', '脚步', '雨'])] }
         };
       }`,
   }));
-  await page.goto(url + '?preview=v3-play&scenario=finale-still', {waitUntil:'domcontentloaded'});
+  await page.goto(url + '?preview=v3-play&scenario=finale', {waitUntil:'domcontentloaded'});
+  await page.locator('[data-intent="keep"]').click();
   await page.locator('#restartRun').click();
   await page.locator('#choices.is-open button').filter({hasText:'在这里'}).click();
   await page.locator('#choices.is-open button').filter({hasText:'雨'}).click();
   await page.waitForFunction(() => Lutie.V3Preview.inspect().view.scene?.beat === 2 &&
     document.querySelector('#dialog').classList.contains('is-ready'));
+  const performance = () => page.evaluate(() => [Lutie.store.get('mood'), document.querySelector('#stage').dataset.glow]);
+  assert.deepEqual(await performance(), ['teary', 'warm']);
   await page.locator('#dialog').press('ArrowRight');
   await page.waitForFunction(() => !!Lutie.V3Preview.inspect().view.finale?.ending);
   const ending = await page.evaluate(() => Lutie.V3Preview.inspect().view.finale.ending);
@@ -361,4 +368,5 @@ test('a staged finale goes from the sealing folio through two choices into a rep
   await page.locator('#dialog').press('ArrowRight');
   assert.equal(await page.locator('#memoryReplayDecision').isVisible(), true);
   assert.equal(await page.locator('#whisper').innerText(), '在这里');
+  assert.deepEqual(await performance(), ['teary', 'warm']);
 });

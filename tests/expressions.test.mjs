@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import createPerformance, { meta, touchRegion } from '../prototype/works/lutie/motion/lutie-live.js';
 import { growthProfile, growingPerformance, portraitContact } from '../prototype/js/portrait-growth.js';
-import { EXPRESSIONS } from '../src/game/providers.ts';
+import { BODY_CUES, EXPRESSIONS } from '../src/game/providers.ts';
 import { commitAction, playScene, startNewRun } from '../src/game/engine-v3.ts';
 import { parseGame } from '../src/game/save-v3.ts';
 
@@ -104,9 +104,10 @@ test('canopy, cheek and chest contacts round-trip through a moving, turned portr
 });
 
 test('expression slots have a return path and hidden defaults preserve the reference', () => {
-  assert.equal(EXPRESSIONS.length, 26);
-  assert.deepEqual(meta.states.slice(0, EXPRESSIONS.length), EXPRESSIONS);
-  assert.equal(meta.states.length, 33);
+  assert.equal(EXPRESSIONS.length, 24);
+  assert.deepEqual(meta.states, EXPRESSIONS);
+  assert.equal(BODY_CUES.length, 18);
+  for (const body of BODY_CUES) assert.ok(meta.triggers.includes(body));
   assert.equal(rig.semantics.slots.length, 28);
   assert.equal(manifest.layers.length, 115);
   assert.equal(manifest.layers.find(l => l.layerId === 'face_cheek_default').visible, true);
@@ -495,8 +496,8 @@ test('painted eyes close under the travelling seam and return to their own ink',
 test('wink keeps one eye tracking, gentle lifts both lower lids, and heart follows iris occlusion', () => {
   const { driver, run } = harness();
   driver.setState('wink');
-  const left = run(500, { inside: true, nx: -1, ny: 0 });
-  const right = run(500, { inside: true, nx: 1, ny: 0 });
+  const left = run(370, { inside: true, nx: -1, ny: 0 });
+  const right = run(370, { inside: true, nx: 1, ny: 0 });
   assert.equal(right.opacity.iris_l, 0);
   assert.equal(right.opacity.iris_r ?? 1, 1);
   assert.ok(right.bones.iris_r.y > left.bones.iris_r.y + 8);
@@ -538,7 +539,7 @@ test('cheek warmth responds to blush, fatigue and vitals and returns after a hel
   assert.ok(Math.abs(weary.opacity.face_cheek_default - .25) < .01);
   // A scripted overload can arrive before the next pressure reading.
   driver.setState('overload');
-  assert.ok(Math.abs(run(900).opacity.face_cheek_default - .30) < .01);
+  assert.ok(Math.abs(run(900).opacity.face_cheek_default - .12) < .01);
   driver.setState('calm');
   driver.trigger('expr', {name:'shy', holdMs:1200});
   const shy = run(850);
@@ -814,4 +815,37 @@ test('middle-glass pointer hover dwells into palm-press, releases after 1.5s, co
   shore.driver.trigger('vitals', { cycle: 3, hyd: 85, press: 20 });
   shore.driver.trigger('fx', { hoverGlass: false });
   assert.ok(shore.run(5000, midGlass).opacity.arm_r_glass_hand < 0.05, 'shore disables hoverGlass');
+});
+
+
+test('a two-nod reply preserves distress, short faces expire and the held light recovers', () => {
+  const { driver, run } = harness(16);
+  driver.trigger('expr', {name:'teary', glow:'soft'});
+  const held = run(900);
+  assert.ok(held.opacity.bell_rim < .95);
+  assert.equal(held.opacity.face,undefined);
+  driver.trigger('agree');
+  for (const ms of [190, 190, 180, 900]) assert.equal(run(ms).slots.eye_expr,'teary');
+  for (const [name,eye] of [['wink','live'], ['stunned','comic_circle'], ['cry_panic','squeeze_cry']]) {
+    driver.trigger('expr', {name:'teary', accent:name, glow:'soft', flash:'pulse'});
+    assert.equal(run(420).slots.eye_expr,eye);
+    assert.equal(run(1200).slots.eye_expr,'teary');
+  }
+  driver.trigger('expr', {name:'teary',accent:'stunned',glow:'steady',quietBody:true});
+  assert.equal(run(500).slots.eye_expr,'teary');
+  assert.equal(run(700).opacity.bell_rim,undefined);
+});
+
+test('hands behind the back and looking away are independent gestures, while puff survives a pause', () => {
+  const h = harness(16);
+  h.driver.setState('deadpan');
+  const neutral = h.run(600);
+  h.driver.trigger('hands_back');
+  const tucked = h.run(700);
+  assert.equal(tucked.slots.eye_expr,'jitome_flat');
+  assert.ok(Math.abs(tucked.bones.forearm_l.rotation - neutral.bones.forearm_l.rotation) > 4);
+  h.driver.trigger('turn_away');
+  assert.ok(Math.abs(h.run(360).parameters.headYaw) > .35);
+  h.driver.trigger('expr', {name:'pout',body:'pause'});
+  assert.ok(h.run(380).opacity.expr_fx_puff > .8);
 });

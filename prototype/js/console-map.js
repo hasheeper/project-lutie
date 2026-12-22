@@ -94,7 +94,6 @@ export function installConsoleMap(L, game, {
   let lastRightSig = '';
   let tideOpen = false;
   let tideTab = null;
-  let tideShowCalm = false;
   let tideSlice = 0;
   let lastTideTarget = null;
   let lastTideItem = null;
@@ -309,7 +308,6 @@ export function installConsoleMap(L, game, {
     if (waning && run.slice !== tideSlice) {
       tideSlice = run.slice;
       tideTab = null;
-      tideShowCalm = false;
       lastTideTarget = null;
       lastTideItem = null;
     }
@@ -354,34 +352,55 @@ export function installConsoleMap(L, game, {
     const trayMeta = activeItem ? '已选 1 项' : `共 ${trayCount} 项`;
 
     const rightSig = [
-      'room', roomKey, tideOpen, target?.id, activeTideTab, tideShowCalm, waning?.guardUsed, waning?.targets?.map(t => [t.id, t.anchored, t.guarded, t.frozen, t.risk, t.knot].join(':')).join(','), run.review?.nodeId, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0,
+      'room', roomKey, tideOpen, target?.id, activeTideTab, JSON.stringify(waning), run.review?.nodeId, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0,
       selectedItemId || '', roomItems.map(i => [i.id,i.name,i.iconHint,i.templateVersion].join('/')).join(','), showLookback, activeCue ? activeCue.eventId + ':' + activeCue.room : '',
     ].join('|');
     if (rightSig === lastRightSig && rightSlot.childElementCount) return;
     lastRightSig = rightSig;
 
-    const scrolls=[...rightSlot.querySelectorAll('.tide-list')].map(e=>e.scrollTop);
     if (waning && tideOpen) {
+      const previousList = rightSlot.querySelector('.tide-list');
+      const scroll = previousList?.dataset.list === activeTideTab ? previousList.scrollTop : 0;
+      const carryTab = selectedItemId ? 'relic' : 'thought';
+      const returnToPick = target && activeTideTab !== carryTab;
+      const action = returnToPick ? `data-tide-tab="${carryTab}"` : 'data-map-action="enter-room"';
+      const label = returnToPick ? '返回已选 · ' + target.name : ctaZh;
+      const showEntry = returnToPick || activeTideTab !== 'guard';
       rightSlot.innerHTML =
         '<div class="cslot-zone cslot-zone--right is-waning-drawer">' +
           '<div class="cslot-section cslot-section--tide">' +
-            '<div class="cslot-index cslot-index--ctrl">' +
-              `<b>退潮护持 · ${esc(meta.name)}</b>` +
-              '<button type="button" class="cslot-mini-btn" data-map-action="close-tide">返回详情</button>' +
+            '<div class="cslot-index">' +
+              `<button type="button" class="tide-link" data-map-action="close-tide" aria-label="返回${esc(meta.name)}详情">${L.Icons.ui('back')}${esc(meta.name)}</button>` +
+              `<button type="button" class="tide-link" data-map-action="goto-web">${L.Icons.ui('cognition')}星图</button>` +
             '</div>' +
-            tideTray(waning, target, run.items, roomKey, { tab: activeTideTab, showCalm: tideShowCalm, selectedItemId, forItem: L.Icons?.forItem }) +
+            `<div class="cslot-thumb"><img src="${shownArt}" alt="" decoding="async" draggable="false"></div>` +
+            tideTray(waning, target, run.items, roomKey, { tab: activeTideTab, selectedItemId }) +
           '</div>' +
-          '<div class="cslot-cta-stack">' +
-            `<button type="button" class="cslot-cta" data-map-action="enter-room"${selecting && accessible ? '' : ' disabled'}>` +
-              L.Icons.ui('enter') +
-              `<span class="cslot-cta__label">${esc(ctaZh)}</span>` +
-              L.Icons.ui('next') +
+          (showEntry ? '<div class="cslot-cta-stack">' +
+            `<button type="button" class="cslot-cta${returnToPick ? ' cslot-cta--ghost' : ''}" ${action}${returnToPick || accessible ? '' : ' disabled'}>` +
+              L.Icons.ui(returnToPick ? 'back' : 'enter') +
+              `<span class="cslot-cta__label">${esc(label)}</span>` +
+              (returnToPick ? '' : L.Icons.ui('next')) +
             '</button>' +
-          '</div>' +
+          '</div>' : '') +
         '</div>';
-      rightSlot.querySelectorAll('.tide-list').forEach((el,i)=>el.scrollTop=scrolls[i]??0);
-      const selected = rightSlot.querySelector('.tide-row.is-on');
-      if (selected) selected.scrollIntoView({block:'nearest', inline:'nearest'});
+      const list = rightSlot.querySelector('.tide-list');
+      // The room subscribes before the chart. Let the same change reach the
+      // star painter before sampling its frost and protection marks.
+      queueMicrotask(() => {
+        if (!list.isConnected) return;
+        for (const canvas of list.querySelectorAll('[data-specimen]')) {
+          L.Web.paintSpecimen(canvas, canvas.dataset.specimen, 0, 0, 0);
+        }
+      });
+      list.scrollTop = scroll;
+      list.querySelector('.is-on')?.scrollIntoView({block:'nearest', inline:'nearest'});
+      function shadeEdges() {
+        list.classList.toggle('has-above', list.scrollTop > 1);
+        list.classList.toggle('has-below', list.scrollTop + list.clientHeight < list.scrollHeight - 1);
+      }
+      shadeEdges();
+      list.addEventListener('scroll', shadeEdges, { passive: true });
       return;
     }
     rightSlot.innerHTML =
@@ -415,7 +434,7 @@ export function installConsoleMap(L, game, {
               : '') +
             (riskText ? `<p class="cslot-room-risk">${L.Icons.ui(risk === 'overload' ? 'pressure' : 'drop')}<span>${riskText}</span></p>` : '') +
           '</div>' +
-          (waning ? tideDock(waning, target, run.items, roomKey, { selectedItemId, forItem: L.Icons?.forItem }) : trayCount
+          (waning ? tideDock(waning, target, run.items, roomKey, { selectedItemId }) : trayCount
             ? '<div class="cslot-tray" aria-label="室内事项与携行">' +
                 `<div class="cslot-tray__head"><span>${trayTitle}</span><em>${trayMeta}</em></div>` +
                 '<div class="cslot-tray__list">' +
@@ -457,10 +476,7 @@ export function installConsoleMap(L, game, {
               '</button>') +
         '</div>' +
       '</div>';
-    if (waning) {
-      rightSlot.querySelectorAll('.tide-list').forEach((el,i)=>el.scrollTop=scrolls[i]??0);
-    }
-    const selected = rightSlot.querySelector('.cslot-tray__item.is-on,.tide-row.is-on');
+    const selected = rightSlot.querySelector('.cslot-tray__item.is-on');
     if (selected) selected.scrollIntoView({block:'nearest', inline:'nearest'});
   }
 
@@ -517,11 +533,6 @@ export function installConsoleMap(L, game, {
       const tTab = e.target.closest('[data-tide-tab]');
       if (tTab) {
         tideTab = tTab.dataset.tideTab;
-        renderRight(game.get());
-        return;
-      }
-      if (e.target.closest('[data-tide-more]')) {
-        tideShowCalm = !tideShowCalm;
         renderRight(game.get());
         return;
       }
@@ -583,7 +594,7 @@ export function installConsoleMap(L, game, {
         case 'open-tide':
           tideOpen = true;
           outingOpen = false;
-          if (act.dataset.openTab) tideTab = act.dataset.openTab;
+          tideTab = act.dataset.openTab || 'thought';
           lastRightSig = '';
           render();
           break;

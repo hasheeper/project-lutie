@@ -462,6 +462,7 @@ test('C7-C8 late-game fixed cards stay reachable under shrinking caps, honor sli
     'fixed-doorframe-below-mark',
     'fixed-institute-cycle-notice',
     'fixed-shore-too-far',
+    'fixed-paper-crease',
     'fixed-light-brass-case',
     'fixed-before-the-last-tide',
   ];
@@ -507,6 +508,31 @@ test('C7-C8 late-game fixed cards stay reachable under shrinking caps, honor sli
   assert.equal(matchesEventCard(mkState(39), lastTide), false);
   assert.equal(matchesEventCard(mkState(40), lastTide), true);
   assert.equal(matchesEventCard(mkState(41), lastTide), true);
+
+  // Cards 27 and 43 share a draw, even after a load. Card 28 still gets the next free slot.
+  const crease = eventById('fixed-paper-crease');
+  const shore = eventById('fixed-shore-too-far');
+  assert.deepEqual(crease.rooms, ['wetdeck']);
+  assert.match(crease.writerContext, /那道印子就平了/);
+  assert.doesNotMatch(crease.writerContext, /冷幽默|泡一下呢|需要接受治疗/);
+  assert.match(crease.brief, /需要接受治疗/);
+  const variants = new Set();
+  for (const runIndex of [1, 4]) {
+    const state = mkState(37);
+    state.run = {...state.run, runIndex, seenRunEventIds:lateIds.slice(0,2)};
+    const cue = rollSliceCue(state);
+    assert.equal(cue.room, 'wetdeck');
+    variants.add(cue.eventId);
+    state.run.activeEventCue = cue;
+    const loaded = parseGame(E.serializeGame(settleNarrativeRoom(state, cue.room)));
+    assert.deepEqual(loaded.run.seenRunEventIds, [...lateIds.slice(0,2), cue.eventId]);
+    assert.equal(matchesEventCard(loaded, shore), false);
+    assert.equal(matchesEventCard(loaded, crease), false);
+    const next = mkState(39, 37);
+    next.run.seenRunEventIds = loaded.run.seenRunEventIds;
+    assert.equal(rollSliceCue(next).eventId, brass.id);
+  }
+  assert.deepEqual(variants, new Set([shore.id, crease.id]));
 
   // Simulate S33..S41 both without and with an S32 event: must fire 4-5 late cards with zero deadlocks
   for (const hadS32Event of [false, true]) {
@@ -585,19 +611,19 @@ test('C7-C8 late-game fixed cards stay reachable under shrinking caps, honor sli
   assert.equal(matchesEventCard(run2At33, eventById(cue33.eventId)), true);
 });
 
-test('Batch 6 catalog groupings (40+7), zero jargon, minRunIndex gating, urgency protection & legacy seenEventIds migration', async () => {
+test('Batch 6 catalog groupings (41+7), zero jargon, minRunIndex gating, urgency protection & legacy seenEventIds migration', async () => {
   const { isJargonConcept } = await import('../src/llm/cognition-guard.ts');
   const { matchesEventCard } = await import('../src/game/event-director.ts');
   const fixed = EVENT_CARDS.filter((c) => c.kind === 'fixed');
   const incidents = EVENT_CARDS.filter((c) => c.kind === 'incident');
-  assert.equal(EVENT_CARDS.length, 47);
-  assert.equal(fixed.length, 40);
+  assert.equal(EVENT_CARDS.length, 48);
+  assert.equal(fixed.length, 41);
   assert.equal(incidents.length, 7);
 
   const growthFixed = fixed.filter((c) => c.cycleRange[0] < 7);
   const waningFixed = fixed.filter((c) => c.cycleRange[0] >= 7);
   assert.equal(growthFixed.length, 35);
-  assert.equal(waningFixed.length, 5);
+  assert.equal(waningFixed.length, 6);
   assert.equal(growthFixed.filter((c) => (c.scope ?? 'profile') === 'profile' && !c.trigger).length, 17);
   assert.equal(growthFixed.filter((c) => c.scope === 'run' && !c.trigger && !c.minRunIndex).length, 14);
   assert.equal(growthFixed.filter((c) => c.scope === 'run' && (c.minRunIndex ?? 1) >= 2).length, 3);

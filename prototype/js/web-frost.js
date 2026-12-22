@@ -81,76 +81,108 @@ export function frostPrint(ctx,id,x,y,r,heavy,opacity=1) {
   ctx.restore();
 }
 
-// Unit-scale plates are shared by the chart and its magnifying lens.
-function icePlate(diamond) {
-  const key=diamond?'ice/diamond':'ice/round';
+// The map, chart and loupe share these unit-scale finishes. Keep the light
+// through the core, the warm thread inside the rim and the ice on the outside.
+function icePlate(diamond, small) {
+  const key = 'ice/' + diamond + '/' + small;
   if (prints.has(key)) return prints.get(key);
-  const plate=document.createElement('canvas');
-  plate.width=plate.height=size;
-  const g=plate.getContext('2d');
-  g.translate(mid,mid);
-  g.scale(radius,radius);
-  const count=diamond?12:16;
-  const outline=(i,scale)=>{
-    const a=i*tau/count;
-    const x=Math.sin(a), y=-Math.cos(a);
-    const k=diamond?scale/(Math.abs(x)+Math.abs(y)):scale;
-    return [x*k*(diamond ? .66:1),y*k];
-  };
-  const polygon=(points,color)=>{
+  const plate = document.createElement('canvas');
+  plate.width = plate.height = size;
+  const g = plate.getContext('2d');
+  g.translate(mid, mid);
+  g.scale(radius, radius);
+  const count = diamond ? 12 : small ? 12 : 18;
+  function point(i, scale) {
+    const a = i * tau / count;
+    const x = Math.sin(a), y = -Math.cos(a);
+    const k = diamond ? scale / (Math.abs(x) + Math.abs(y)) : scale;
+    return [x * k * (diamond ? .66 : 1), y * k];
+  }
+  function polygon(points, color) {
     g.beginPath();
     for (const p of points) g.lineTo(...p);
     g.closePath();
-    g.fillStyle=color;
+    g.fillStyle = color;
     g.fill();
-  };
-  const corners=Array.from({length:count},(_,i)=>outline(i,1));
-  polygon(corners,'#0b3452aa');
-  g.lineWidth=.045;
-  g.strokeStyle='#dfffff';
-  g.stroke();
-  const colors=['#e9ffff','#abdbed','#80b4cf','#f3fdff','#9aceea'];
-  for (let i=0;i<count;i++) {
-    const a=corners[i], b=corners[(i+1)%count];
-    const inset=j=>outline(j,.56+.22*Math.abs(Math.sin(j*4)));
-    polygon([a,b,inset(i)],colors[i%5]);
-    polygon([inset(i),b,inset(i+1)],colors[(i+2)%5]+'94');
-    if(i%3===0) polygon([a,inset(i),outline(i-.6,.23)],'#b7e8ff66');
   }
-  prints.set(key,plate);
+  const rim = Array.from({length:count}, (_, i) => point(i, 1));
+  const inset = Array.from({length:count}, (_, i) => point(i, small ? .64 : .63 + .10 * Math.sin(i * 4)));
+  polygon(rim, '#10385682');
+  g.lineJoin = 'round';
+  g.lineWidth = small ? .07 : .035;
+  g.strokeStyle = '#dbfaff';
+  g.stroke();
+  const colors = ['#eeffff', '#9ddbf4', '#68abcd', '#f3fdff', '#a5d4ed'];
+  for (let i = 0; i < count; i++) {
+    const next = (i + 1) % count;
+    polygon([rim[i], rim[next], inset[i]], colors[i % 5]);
+    polygon([inset[i], rim[next], inset[next]], colors[(i + 2) % 5] + 'b5');
+    if (!small && i % 3 === 0) polygon([rim[i], inset[i], point(i - .5, .36)], '#b7e8ff73');
+  }
+  polygon(inset, '#629fc71a');
+  g.lineWidth = .03;
+  g.strokeStyle = '#c1f0ffad';
+  g.stroke();
+  prints.set(key, plate);
   return plate;
 }
 
-export function starFinish(ctx,x,y,r,diamond,target,concern) {
+function warmThread(ctx, diamond, small) {
+  const x = diamond ? .12 : .43;
+  const y = diamond ? .51 : .55;
+  ctx.beginPath();
+  if (diamond) {
+    ctx.moveTo(-.47, -.06);
+    ctx.quadraticCurveTo(-.32, .32, x, y);
+    ctx.quadraticCurveTo(.32, .29, .48, -.08);
+  } else {
+    ctx.moveTo(-.76, -.05);
+    ctx.bezierCurveTo(-.73, .59, -.14, .78, x, y);
+    ctx.quadraticCurveTo(.81, .32, .74, -.28);
+  }
+  if (!small) {
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x - .27, y + .06, x - .23, y - .27, x, y);
+    ctx.bezierCurveTo(x + .22, y + .13, x + .26, y - .22, x, y);
+  }
+  ctx.lineWidth = small ? .15 : .095;
+  ctx.strokeStyle = '#693a178c';
+  ctx.stroke();
+  ctx.lineWidth = small ? .083 : .047;
+  ctx.strokeStyle = '#ffe09e';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, small ? .18 : .115, 0, tau);
+  ctx.fillStyle = '#efad53';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x - .02, y - .025, small ? .115 : .077, 0, tau);
+  ctx.fillStyle = '#fff9d3';
+  ctx.fill();
+}
+
+export function starFinish(ctx, x, y, r, diamond, target, concern) {
   if (!target?.frozen && !target?.guarded && !concern) return;
+  const small = r * ctx.getTransform().a < 21;
   ctx.save();
-  ctx.translate(x,y);
-  ctx.scale(r,r);
-  if (target?.frozen) ctx.drawImage(icePlate(diamond),-1.06,-1.06,2.12,2.12);
-  ctx.lineCap='round';
+  ctx.translate(x, y);
+  ctx.scale(r, r);
+  if (target?.frozen) ctx.drawImage(icePlate(diamond, small), -1.06, -1.06, 2.12, 2.12);
+  ctx.lineCap = 'round';
   if (target?.guarded) {
     ctx.beginPath();
-    if (diamond) {ctx.moveTo(-.73,.02);ctx.lineTo(0,1.14);ctx.lineTo(.73,.02);}
-    else ctx.arc(0,0,1.1,.32,Math.PI-.32);
-    ctx.lineWidth=.094;
-    ctx.strokeStyle='#9afde6';
+    if (diamond) {
+      ctx.moveTo(-.73, .02);
+      ctx.lineTo(0, 1.14);
+      ctx.lineTo(.73, .02);
+    } else ctx.arc(0, 0, 1.1, .32, Math.PI - .32);
+    ctx.lineWidth = .094;
+    ctx.strokeStyle = '#9afde6';
     ctx.stroke();
   }
   if (concern) {
-    ctx.scale(diamond ? .72:1,diamond ? .91:1);
-    ctx.beginPath();
-    ctx.moveTo(-.63,-.38);
-    ctx.bezierCurveTo(-.58,.24,.49,.48,.47,.04);
-    ctx.bezierCurveTo(.42,-.4,-.45,.56,-.5,.1);
-    ctx.bezierCurveTo(-.53,-.31,.42,.08,.53,.43);
-    ctx.lineWidth=.19;
-    ctx.strokeStyle='#b45420';
-    ctx.stroke();
-    ctx.lineWidth=.09;
-    ctx.strokeStyle='#ffcf76';
-    ctx.stroke();
-    ctx.beginPath(); ctx.arc(.02,.13,.17,0,tau);
-    ctx.fillStyle='#fff4c1'; ctx.fill();
+    if (target?.frozen) ctx.scale(.77, .77);
+    warmThread(ctx, diamond, small);
   }
   ctx.restore();
 }

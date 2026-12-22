@@ -299,53 +299,78 @@ function describeFocusStar(run, focusStage) {
     const sealedIds = run.turn?.finale?.choice.nodeIds ?? run.pendingEnding?.choice.nodeIds ?? [];
     return describeStarOrigin(run, focusStage?.subtitleNode?.id ?? sealedIds[0]);
 }
-// Compact Yuma-side factual grounding for 1-2 focused learned stars across all cycles (C2-C8).
-// Supplies each star's concise origin (yumaNote or 1 key quote) + matching promise status so
-// Writer never guesses from naked satellite labels and never receives a menu-reciting dump.
-export function compileStarGroundTruth(run, candidateIds) {
-    const notes = [];
-    const seenIds = new Set();
-    const pickedNames = [];
-    for (const id of candidateIds) {
-        if (seenIds.has(id) || notes.length >= 2)
-            continue;
+// Focus stars (up to 2 ordinary + any core star directly tied to this scene) stay in the foreground;
+// other surviving core/anchor stars are kept separately as a silent background fact-check ledger.
+export function compileStarGroundTruth(run, candidateIds, coreIds = new Set()) {
+    const focusSet = new Set(candidateIds);
+    const focusNotes = [];
+    const bgNotes = [];
+    const focusNames = [];
+    const bgNames = [];
+    let ordinary = 0;
+    for (const id of new Set([...candidateIds, ...coreIds])) {
         const node = run.web.nodes[id];
-        if (!node || node.isInstinctBase)
+        const inFocus = focusSet.has(id);
+        const core = coreIds.has(id);
+        if (!activeStar(node) || node.isInstinctBase || (!core && ordinary >= 2))
             continue;
         const name = currentName(node.name);
-        const bornYear = cycleOfV3(node.bornSlice);
-        const yumaNote = node.yumaNote?.trim();
-        if (yumaNote) {
-            notes.push(`「${name}」（第 ${bornYear} 年）：${yumaNote}`);
-            seenIds.add(id);
-            pickedNames.push(name);
-            continue;
+        const born = `「${name}」（第 ${cycleOfV3(node.bornSlice)} 年）`;
+        const note = node.yumaNote?.trim().replace(/\s*\n\s*/g, ' ');
+        let entry;
+        if (note && (!core || inFocus || note.length <= 100)) {
+            entry = `${born}：${note}`;
         }
-        const snap = run.snapshots.find(s => s.quote?.trim() && (s.nodeId === id || s.anchorKeys.includes(name)));
-        if (snap) {
-            const place = snap.outing ? DESTINATIONS[snap.outing.dest] : isRoom(snap.room) ? ROOM_NAMES[snap.room] : '观察窗';
-            notes.push(`「${name}」（第 ${cycleOfV3(snap.slice)} 年 · ${place}）：「${snap.quote.trim()}」`);
-            seenIds.add(id);
-            pickedNames.push(name);
+        else {
+            const related = run.snapshots.filter(s => s.quote?.trim() && (!core || inFocus || s.quote.length <= 100) &&
+                (s.nodeId === id || s.anchorKeys.includes(id) || s.anchorKeys.includes(name)));
+            const snap = related.find(s => s.slice === node.bornSlice) ?? related.find(s => s.nodeId === id) ?? related[0];
+            if (snap) {
+                const place = snap.outing ? DESTINATIONS[snap.outing.dest] : isRoom(snap.room) ? ROOM_NAMES[snap.room] : '观察窗';
+                entry = `「${name}」（第 ${cycleOfV3(snap.slice)} 年 · ${place}）：「${snap.quote.trim()}」`;
+            }
+            else if (core) {
+                entry = `第 ${cycleOfV3(node.bornSlice)} 年，她开始有了「${name}」这个念头。`;
+            }
+            else
+                continue;
         }
+        if (inFocus) {
+            focusNotes.push(entry);
+            focusNames.push(name);
+        }
+        else {
+            bgNotes.push(entry);
+            bgNames.push(name);
+        }
+        if (!core)
+            ordinary++;
     }
     const statusLabels = {
         open: '尚未实现',
         echoed: '曾再提过、尚未实现',
         fulfilled: '已兑现',
+        cancelled: '已取消',
     };
-    const promises = pickedNames.length
+    const matchPromises = (names, exclude = new Set()) => (names.length
         ? (run.promises ?? [])
-            .filter(p => (p.kind === 'promise' || p.status === 'fulfilled' || p.status === 'echoed') &&
-            pickedNames.some(name => p.summary.includes(name) || p.keywords.some(k => name.includes(k) || k.includes(name))))
+            .filter(p => !exclude.has(p.id) && (p.kind === 'promise' || p.status === 'fulfilled' || p.status === 'echoed') &&
+            names.some(name => p.summary.includes(name) || p.keywords.some(k => name.includes(k) || k.includes(name))))
             .slice(-2)
-            .map(p => `${p.kind === 'promise' ? '约定' : '心愿'}（${statusLabels[p.status] ?? p.status}）：${p.summary}`)
-        : [];
-    if (!notes.length && !promises.length)
+        : []);
+    const focusPromiseRows = matchPromises(focusNames);
+    const focusPromiseIds = new Set(focusPromiseRows.map(p => p.id));
+    const bgPromiseRows = matchPromises(bgNames, focusPromiseIds);
+    const formatPromise = (p) => `${p.kind === 'promise' ? '约定' : '心愿'}（${statusLabels[p.status] ?? p.status}）：${p.summary}`;
+    const promises = focusPromiseRows.map(formatPromise);
+    const bgPromises = bgPromiseRows.map(formatPromise);
+    if (!focusNotes.length && !bgNotes.length && !promises.length && !bgPromises.length)
         return undefined;
     return {
-        ...(notes.length && { 来历: notes }),
+        ...(focusNotes.length && { 来历: focusNotes }),
         ...(promises.length && { 约定: promises }),
+        ...(bgNotes.length && { 备查: bgNotes }),
+        ...(bgPromises.length && { 备查约定: bgPromises }),
     };
 }
 export function compileEndingNotebook(run, stage) {

@@ -139,6 +139,16 @@ export async function installShell(stage, params, direct, hosted) {
     if (!system?.hasFolio()) L.SaveFolio.open('save');
   });
 
+  // Register before the waiting layer captures dialogue clicks and all keys.
+  // The theatre loads later and owns the read-only controls during inline waits.
+  function routeReadingInput(event) {
+    if (L.AgentPresence?.isActive() && !stage.hasAttribute('data-presence')) {
+      L.Theatre?.readDuringWait?.(event);
+    }
+  }
+  for (const type of ['click', 'wheel', 'keydown', 'keyup']) {
+    window.addEventListener(type, routeReadingInput, { capture: true, passive: false });
+  }
   L.AgentPresence = installAgentPresence(stage);
   if (!direct) L.Theatre = { phase: () => 'idle', restorePlace() {}, finish() {} };
   installAudio(L, game, L.store);

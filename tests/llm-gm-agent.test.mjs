@@ -28,6 +28,7 @@ test('GM can search beyond three requests with multi-tool results and per-call p
   calls[1]+=tool('trace_links',{names:['水'],depth:2});
   const requests=stub(t,[...calls,brief]),labels=[];
   const r=await runSceneOpeningBrief(cfg,E.startNewRun(),undefined,l=>labels.push(l));
+  assert.equal('arc' in r.value,false);
   assert.equal(r.value.focus,'水');assert.equal(r.diagnostic.toolTrace.length,5);assert.equal(labels.length,5);
   assert.equal(requests.length,5);
   assert.ok(requests.every(r=>!r.messages[0].content.includes(cfg.stylePrompt) && !r.tools && !r.response_format));

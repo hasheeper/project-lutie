@@ -503,6 +503,7 @@ shore-ink canvas { display: block; width: 100%; height: 100%; }
     right: 0;
     translate: 0 50%;
   }
+  &:has(.entry--leave:is(:hover, :focus-visible)) .music-toast { opacity: 0; }
   .music-toast__title { color: var(--key-ink); }
   .music-toast__meta { color: rgb(var(--room-light)); }
 }

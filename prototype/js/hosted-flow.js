@@ -212,7 +212,7 @@ export function createHostedFlow(L, game) {
         const hint=gm ? '继续会保留已经完成的推演步骤。'
           : point?.phase==='delivery' ? '将重新确认本次交付。'
           : '将保留本轮输入，重新发送完整请求。';
-        const choice=await L.Confirm.choose({title,caption:'观测',signal:interaction,actions,dismissible:false,
+        const choice=await L.Confirm.choose({title,signal:interaction,actions,dismissible:false,
           note:stale ? '观测进度已经更新。返回当前画面，再选择一次。'
             : exit.local ? '操作暂未确认。可以重试这一步，或返回当前画面。'
             : [reason,hint].filter(Boolean).join('')});

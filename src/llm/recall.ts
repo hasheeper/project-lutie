@@ -1,6 +1,6 @@
 import type { ArchiveEpisode, LensEntry, LoreCatalog, MemoryEvidence } from '@koma/protocol';
-import type { Memory, Profile, RunV3 } from '../game/core-types.ts';
-import { currentName } from '../game/concept-graph.ts';
+import type { Memory, Profile, RunV3, Star } from '../game/core-types.ts';
+import { currentName, liveStars } from '../game/concept-graph.ts';
 import { EVENT_CARDS, eventBoundItem, eventById, eventPremise } from '../game/event-director.ts';
 import { elapsedLabel } from '../game/season-v3.ts';
 import { sceneSetting } from './context.ts';
@@ -17,7 +17,7 @@ const vocabulary = EVENT_CARDS.map(card=>card.title);
 // Option labels reuse the same stage verbs and roles every scene. They name how
 // a line is played, never which shared event it points back to.
 const stagecraft = /合上手记|手记|研究员|老师|认输|打趣|忘掉|手心|掌心|手背|轻轻|慢慢|一下|一起|看看|试试|继续|顺便|今天|现在|这里|这个|这样|然后|还是|已经|可以/g;
-// A fixed option opens history only when its own words reach back to it.
+// A fixed option needs a reference to shared history or a concrete topic from this run.
 const reachBack = /上次|上回|那次|那回|那天|以前|之前|当时|还记得|记得|记不记得|约好|说好|答应过|欠条|拉钩/;
 export type RecallCue = 'opening' | 'choice' | 'free';
 const normalize = (text:string)=>text.normalize('NFKC').toLowerCase();
@@ -80,18 +80,30 @@ function documents(run:RunV3,archive:readonly ArchiveEpisode[],lens:readonly Len
   for (const doc of docs) {
     const {memory,episode}=doc;
     if (!memory || !run.promises?.length) continue;
-    doc.promises=run.promises.filter(p=>p.evidence.some(proof=>proof.memoryId===memory.id &&
+    doc.promises=run.promises.filter(p=>!blocked.has('/promises/'+p.id) && p.evidence.some(proof=>proof.memoryId===memory.id &&
       (!episode || (proof.turn>=episode.startTurn && proof.turn<=episode.endTurn))));
     if (doc.promises.length) doc.summary+='\n'+doc.promises.flatMap(row=>row.keywords).join(' ');
   }
   return docs;
 }
 
-function rank(docs:Document[],input:string,titles:string[]) {
+// A glass carrier alone is a prop. Moving out together can point to a remembered wish.
+function outingTopic(run: RunV3, input: string, lens: readonly LensEntry[]) {
+  if (run.turn?.finale || !/出门|外出|出游|旅行|去外面|带(?:她|你|我|露缇)出去|玻璃盒.{0,8}(?:一起走|出去|出发)/u.test(input)) return;
+  return liveStars(run.web).find(node => currentName(node.name) === '远方' &&
+    !lens.some(entry => entry.mode === 'suppress' && entry.target === 'path' && entry.id === '/graph/nodes/' + node.id));
+}
+
+function rank(docs:Document[],input:string,titles:string[],topic?:Star,requireTopic=false) {
+  const topicName = topic && currentName(topic.name);
   const df=new Map<string,number>();
   if (!docs.length) return [];
   const index=docs.map(doc=>{
-    const words=terms([doc.title,doc.summary,...doc.lines.map(l=>l.text)].join('\n'));
+    // Old saves often keep only the node ID. An episode must have its own link
+    // so we don't pull every unrelated segment of the same replay into the results.
+    const bound = topic && (doc.episode ? doc.episode.paths.includes('/graph/nodes/' + topic.id)
+      : doc.memory?.nodeId === topic.id || doc.memory?.anchorKeys.includes(topic.id));
+    const words=terms([doc.title,doc.summary,bound ? topicName : '',...doc.lines.map(l=>l.text)].join('\n'));
     for (const t of words.keys()) df.set(t,(df.get(t) ?? 0)+1);
     const length=[...words.values()].reduce((a,b)=>a+b,0);
     return {doc,words,length};
@@ -106,12 +118,13 @@ function rank(docs:Document[],input:string,titles:string[]) {
     if (!frequency) return;
     const single=Array.from(t).length===1;
     if (single && frequency>Math.max(1,n*.16)) return;
-    if (!single && n>=6 && frequency>n*.72) return;
+    if (!single && t!==topicName && n>=6 && frequency>n*.72) return;
     const idf=Math.log(1+(n-frequency+.5)/(frequency+.5));
     const score=idf*weight*(single ? .26 : entities.has(t) ? 1.22 : 1);
     weights.set(t,Math.max(weights.get(t) ?? 0,score));
   }
   for (const t of original.keys()) include(t,1);
+  if (topicName) include(topicName,1);
   for (const family of families) {
     if (family.some(term=>original.has(term))) for (const term of family) include(term,.72);
   }
@@ -131,12 +144,20 @@ function rank(docs:Document[],input:string,titles:string[]) {
   }).sort((a,b)=>b.value-a.value);
   const strong=ranked.some(row=>row.strong);
   const floor=(ranked[0]?.value ?? 0)*.22;
-  return ranked.filter(row=>row.value>floor && (row.strong || (!strong && (original.size===1 || row.reasons.length>1))))
-    .slice(0,6).map(({doc,reasons})=>{
-      const lines=doc.lines.map((line,i)=>({i,line,value:score(terms(line.text),average)*(line.decision?1.35:1)}))
-        .filter(row=>row.value>0).sort((a,b)=>b.value-a.value);
-      return {doc,lines,reasons:reasons.map(t=>(original.has(t)?'原词:':'近义:')+t)};
-    });
+  // Reserve the best supported topic hit before the relative cut. A long matching
+  // prop name can otherwise outrank even the memory where the wish originated.
+  const match=topicName && ranked.find(row=>row.reasons.includes(topicName));
+  const selected=ranked.filter(row=>{
+    if (row===match || row.value<=floor) return false;
+    if (requireTopic && topicName) return row.reasons.includes(topicName);
+    return row.strong || (!strong && (original.size===1 || row.reasons.length>1));
+  });
+  if (match) selected.unshift(match);
+  return selected.slice(0,6).map(({doc,reasons})=>{
+    const lines=doc.lines.map((line,i)=>({i,line,value:score(terms(line.text),average)*(line.decision?1.35:1)}))
+      .filter(row=>row.value>0).sort((a,b)=>b.value-a.value);
+    return {doc,lines,reasons:reasons.map(t=>(original.has(t)?'原词:':'近义:')+t)};
+  });
 }
 
 function openingItems(run:RunV3) {
@@ -181,10 +202,12 @@ function openingEvidence(run:RunV3, input:string) {
 // Allow choice-triggered fact-check recall when the choice either explicitly reaches back
 // or names a distinctive learned star, recognized keepsake, or open/echoed promise keyword.
 function namesDistinctRunTopic(run: RunV3, input: string) {
+  // The carrier is a room prop. Its material alone doesn't name the learned concept.
   for (const node of Object.values(run.web.nodes)) {
     if (node.isInstinctBase) continue;
     const name = currentName(node.name);
-    if (name.length >= 2 && input.includes(name)) return true;
+    const label = name === '玻璃' ? input.replaceAll('玻璃盒', '') : input;
+    if (name.length >= 2 && label.includes(name)) return true;
   }
   for (const item of run.items) {
     if (recognized(run, item) && item.name.length >= 2 && input.includes(item.name)) return true;
@@ -198,19 +221,26 @@ function namesDistinctRunTopic(run: RunV3, input: string) {
 // Default view already carries the shared background. Only the player's own words, an
 // option that reaches back or names a learned star/keepsake/promise, or a concrete opening cue reaches the foreground.
 export function recallFor(run:RunV3,input:string,cue:RecallCue,archive:readonly ArchiveEpisode[]=[],lens:readonly LensEntry[]=[],catalog:LoreCatalog=[],profile?:Profile) {
-  if (cue==='choice' && !reachBack.test(input) && !namesDistinctRunTopic(run,input)) return [];
-  return searchHistory(run,input,archive,lens,catalog,false,cue==='opening',profile);
+  return retrieve(run,input,archive,lens,catalog,cue,profile);
 }
 
 export function searchHistory(run:RunV3,input:string,archive:readonly ArchiveEpisode[]=[],lens:readonly LensEntry[]=[],catalog:LoreCatalog=[],checking=false,opening=false,profile?:Profile):MemoryEvidence[] {
+  return retrieve(run,input,archive,lens,catalog,checking ? 'verify' : opening ? 'opening' : 'free',profile);
+}
+
+function retrieve(run:RunV3,input:string,archive:readonly ArchiveEpisode[],lens:readonly LensEntry[],catalog:LoreCatalog,cue:RecallCue|'verify',profile?:Profile):MemoryEvidence[] {
   if (!input.trim() || lens.some(x=>x.target==='book' && x.id==='memory' && x.mode==='suppress')) return [];
+  const checking=cue==='verify', opening=cue==='opening';
+  const topic=opening || checking ? undefined : outingTopic(run,input,lens);
+  const requireTopic=cue==='choice' && !reachBack.test(input) && !namesDistinctRunTopic(run,input);
+  if (requireTopic && !topic) return [];
   const titles=[...vocabulary,...catalog.filter(b=>b.enabled!==false).flatMap(b=>b.entries.map(e=>e.title))];
   const clean=run.turn?.special?.kind==='reunion' ? reunionFilter(run,profile) : loreTextFilter(run);
   const faded=memoryBoundary(run);
   // A reunion may verify this run's performed lines, never the cabinet or an unbound digest.
   const docs=documents(run,archive,lens);
   const eligible=opening ? docs.filter(openingEvidence(run,input)) : docs;
-  const ranked=rank(eligible,input,titles);
+  const ranked=rank(eligible,input,titles,topic,requireTopic);
   if (checking) {
     // A deictic question may have no lexical overlap. Give the read-only verifier a bounded
     // second choice of reachable excerpts, never the archive or any future card text.
@@ -245,7 +275,7 @@ export function searchHistory(run:RunV3,input:string,archive:readonly ArchiveEpi
     const where=episode?.title ?? memory?.replay?.where;
     const heading=[memory && '['+elapsedLabel(run.slice,memory.slice)+']',where].filter(Boolean).join(' ') || undefined;
     const statuses={open:'尚未实现',echoed:'后来又提过',fulfilled:'已实现',cancelled:'已取消'};
-    const related=doc.promises?.filter(p=>p.keywords.some(word=>input.includes(word) || window.some(l=>l.text.includes(word)))) ?? [];
+    const related=doc.promises?.filter(p=>p.keywords.some(word=>input.includes(word) || word===topic?.name || window.some(l=>l.text.includes(word)))) ?? [];
     const notes=related.map(p=>(p.kind==='wish' ? '露缇单方心愿' : '玩家明确承诺')+'（'+statuses[p.status]+'）：'+p.summary);
     const target=[heading,lines[0]?.line.text ?? content,...notes].join('\n');
     const blurred=faded(target,episode?.paths) || (run.cycle>=7 && clean(target)!==target);
