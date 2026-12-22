@@ -451,13 +451,81 @@ export function renderChronicle(chronicle, { loading = false, failed = false } =
         : '';
   return `<section class="shelf-chronicle" aria-label="前世事记">${head}${list}</section>`;
 }
-export function showExposure(record,game,moment) {
-  const photo=document.getElementById('endingExposure');
+let exposureSeq = 0;
+let exposureTimer = 0;
+
+export function exposureMoment(index, total, fork = -1, canEnd = true) {
+  if (index < 0 || total <= 0) return -1;
+  const mid = Math.max(1, Math.floor((fork >= 0 ? fork : total) / 2));
+  const hold = total <= 4 ? 1 : total <= 8 ? 2 : 3;
+  const lastStart = total <= 6 ? total - 1 : Math.max(mid + hold, total - 2);
+  if (canEnd && index >= lastStart) return 2;
+  if (index >= mid && index < mid + hold) return 1;
+  if (index < Math.min(mid, hold)) return 0;
+  return -1;
+}
+
+export function showExposure(record, game, moment) {
+  const photo = document.getElementById('endingExposure');
   if (!photo) return;
-  const card=record?.stage.keySnapshots[moment];
-  photo.hidden=!card;
-  photo.replaceChildren();
-  if (card) photo.innerHTML=printCard(card,record,game);
+  const card = moment >= 0 ? record?.stage.keySnapshots[moment] : null;
+  const reduced = Boolean(window.Lutie?.reducedMotion);
+  const cardKey = card ? `${record.runIndex ?? ''}:${moment}:${card.memoryId ?? card.quote}` : '';
+
+  // Keep the same photo resting calmly across consecutive beats without restarting its entrance.
+  if (card && photo.dataset.cardKey === cardKey && !photo.hidden && photo.classList.contains('is-shown') && !photo.classList.contains('is-swapping')) {
+    return;
+  }
+
+  const seq = ++exposureSeq;
+  clearTimeout(exposureTimer);
+  exposureTimer = 0;
+
+  if (!card) {
+    if (photo.hidden || !photo.childElementCount) {
+      photo.classList.remove('is-shown', 'is-swapping');
+      photo.dataset.cardKey = '';
+      photo.hidden = true;
+      photo.replaceChildren();
+      return;
+    }
+    photo.classList.remove('is-shown', 'is-swapping');
+    if (reduced || !record) {
+      photo.dataset.cardKey = '';
+      photo.hidden = true;
+      photo.replaceChildren();
+      return;
+    }
+    exposureTimer = setTimeout(() => {
+      if (seq !== exposureSeq) return;
+      photo.dataset.cardKey = '';
+      photo.hidden = true;
+      photo.replaceChildren();
+    }, 980);
+    return;
+  }
+
+  const mountCard = () => {
+    if (seq !== exposureSeq) return;
+    photo.dataset.exposure = String(moment);
+    photo.dataset.cardKey = cardKey;
+    photo.innerHTML = printCard(card, record, game);
+    photo.hidden = false;
+    photo.classList.remove('is-swapping', 'is-shown');
+    photo.classList.add('is-entering');
+    void photo.offsetWidth;
+    photo.classList.remove('is-entering');
+    photo.classList.add('is-shown');
+  };
+
+  if (!reduced && !photo.hidden && photo.classList.contains('is-shown')) {
+    photo.classList.add('is-swapping');
+    photo.classList.remove('is-shown');
+    exposureTimer = setTimeout(mountCard, 380);
+    return;
+  }
+
+  mountCard();
 }
 export function glimmer() {
   const veil=document.createElement('div');
@@ -474,11 +542,10 @@ export function glimmer() {
 export function playEnding(record, game, origin, onExit, exitLabel) {
   const L = window.Lutie, room = endingCamera(record,game);
   const clips = record.beats.length ? replayBeats(record) : record.stage.fallbackBeats;
-  const fork=record.decisions?.[0]?.afterBeat;
-  const positions = [0, Math.max(1,Math.floor((fork??clips.length)/2)), clips.length-1];
+  const fork = record.decisions?.[0]?.afterBeat ?? -1;
   let clear;
   const onBeat = index => {
-    showExposure(record,game,positions.indexOf(index));
+    showExposure(record, game, exposureMoment(index, clips.length, fork, true));
     if (record.stage.wildStyle==='C' && index===clips.length-1) clear=glimmer();
   };
   return L.Theatre.replayMemory({ending:record.stage.visualTheme, room, title:stamp(record.runIndex)+' · 尾声',

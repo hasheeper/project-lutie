@@ -1,4 +1,4 @@
-import { cameraKey, placeNames } from './scene-backgrounds.js';
+import { cameraKey, placeNames, endingArt, preloadArt } from './scene-backgrounds.js';
 
 const screens = {
   openScene: { title: '正在写下相处的第一幕', en: 'SCENE · PREPARING' },
@@ -158,7 +158,12 @@ export function createHostedFlow(L, game) {
     return transition('openEnding', async owner => {
       if (!game.chamber.pendingEnding) await execute('reserveEnding', choice);
       if (screen !== owner || !game.chamber.pendingEnding) return;
-      prepareShot(owner, cameraKey(game.chamber.pendingEnding.location));
+      const pending = game.chamber.pendingEnding;
+      const room = cameraKey(pending.location);
+      const art = pending.visualTheme && endingArt[pending.visualTheme]
+        ? Promise.all([L.Shore.prepare(room), preloadArt(endingArt[pending.visualTheme])])
+        : L.Shore.prepare(room);
+      prepareShot(owner, room, art);
       return execute('openEnding');
     });
   }

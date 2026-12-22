@@ -1,6 +1,6 @@
 import { esc, stamp, stageNames, captionFor, endingCamera, titleOf, tube, coreCanvas, printCard, printCores, playEnding, renderChronicle, spectrumSummary } from './ending-exhibit.js';
 import { spectrumColour } from './spectrum-ink.js';
-import { cameraKey, placeNames } from './scene-backgrounds.js';
+import { cameraKey, placeNames, endingArt } from './scene-backgrounds.js';
 
 const SHELVES = [
   { id: 'cabinet', zh: '晶核静置柜', en: 'CORE CABINET' },
@@ -138,7 +138,11 @@ export function archiveShelves(game) {
     const pick = (i, cls, body) =>
       `<button type="button" class="${cls}" data-shelf-index="${i}" aria-pressed="${index === i}">${body}</button>`;
     const offset = page * size;
-    const still = rec => L.ConsoleMap.roomPhoto(endingCamera(rec, game))?.outerHTML ?? '';
+    const still = rec => {
+      const art = endingArt[rec?.stage?.visualTheme];
+      if (art) return `<img src="${esc(art)}" alt="" loading="lazy" decoding="async" data-ending-cg="1">`;
+      return L.ConsoleMap.roomPhoto(endingCamera(rec, game))?.outerHTML ?? '';
+    };
 
     let exhibits = '';
     if (tab === 'canon') {

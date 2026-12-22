@@ -130,8 +130,14 @@ function paint(frame, w, h, palette) {
 }
 
 export function installShoreInk(stage) {
+  const hasShoreInk = () => {
+    const chrome = stage.dataset.endingChrome;
+    if (chrome === 'water') return false;
+    return chrome === 'shore-warm' || chrome === 'shore-teal' || Boolean(stage.dataset.room);
+  };
+
   const sizes = new ResizeObserver(entries => {
-    if (!stage.dataset.room) return;
+    if (!hasShoreInk()) return;
     const css = getComputedStyle(stage);
     const palette = {
       light: css.getPropertyValue('--room-light'),
@@ -156,10 +162,11 @@ export function installShoreInk(stage) {
     }
   });
 
-  // The prologue and replay can change rooms with the same sill on screen.
-  new MutationObserver(([change]) => {
-    if (!stage.dataset.room || change.oldValue === stage.dataset.room) return;
+  // The prologue, endings, and replay can change rooms or ending chrome with the same sill on screen.
+  new MutationObserver(changes => {
+    if (!hasShoreInk()) return;
+    if (changes.every(c => c.oldValue === stage.getAttribute(c.attributeName))) return;
     sizes.disconnect();
     for (const frame of stage.querySelectorAll('shore-ink')) sizes.observe(frame);
-  }).observe(stage, { attributeFilter: ['data-room'], attributeOldValue: true });
+  }).observe(stage, { attributeFilter: ['data-room', 'data-ending-chrome'], attributeOldValue: true });
 }

@@ -1640,7 +1640,7 @@
   [data-dialog-auto].is-counting::after { animation: none; }
   .stage[data-play][data-mode="observe"] :is(.hud__layer, .imprint, .feedback-rack, .shade) { transition: none; }
 }
-.stage[data-place="shore"] #dialog > .glass__body,
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) #dialog > .glass__body,
 .stage[data-mode]:not([data-mode="observe"]) .hud__reach .glass__body {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;

@@ -16,6 +16,23 @@ export const openingArt = {
   infant: new URL('../../references/game-hud/opening/opening-infant.webp', import.meta.url).href,
   blueprint: new URL('../../references/game-hud/opening/opening-blueprint.webp', import.meta.url).href,
 };
+export const endingArt = {
+  'still-water': new URL('../../references/game-hud/endings/ending-still-water.webp', import.meta.url).href,
+  afterglow: new URL('../../references/game-hud/endings/ending-afterglow.webp', import.meta.url).href,
+  lamplight: new URL('../../references/game-hud/endings/ending-lamplight.webp', import.meta.url).href,
+  'fog-sea': new URL('../../references/game-hud/endings/ending-fog-sea.webp', import.meta.url).href,
+  'wild-memory': new URL('../../references/game-hud/endings/ending-wild-memory.webp', import.meta.url).href,
+};
+const decodedArt = new Map();
+export function preloadArt(url) {
+  if (!url) return Promise.resolve();
+  if (decodedArt.has(url)) return decodedArt.get(url);
+  const img = new Image();
+  img.src = url;
+  const ready = img.decode().catch(() => {});
+  decodedArt.set(url, ready);
+  return ready;
+}
 export const guestArt = {
   researcher: new URL('../../references/game-hud/guests/researcher.webp', import.meta.url).href,
   courier: new URL('../../references/game-hud/guests/courier.webp', import.meta.url).href,

@@ -1,11 +1,11 @@
 import {twoBeat} from './runtime/game/endings.js';
-import {showExposure,glimmer} from './ending-exhibit.js';
+import {showExposure, exposureMoment, glimmer} from './ending-exhibit.js';
 import {choiceKnot, choiceKnotStage, currentKnot} from './runtime/game/waning.js';
 import { choiceHint, bindForecastIntent, tendencyPreview } from './forecast-display.js';
 import { yearStamp, seasonStamp } from './season-brief.js';
 import { renderLedger, flyLedger, skipLedgerFlight } from './settle-ledger.js';
 import { formatBeatText } from './memory-record.js';
-import { placeNames, guestArt } from './scene-backgrounds.js';
+import { placeNames, guestArt, endingArt, preloadArt } from './scene-backgrounds.js';
 import { lutiePerformance, sceneChoiceIndices } from './runtime/game/providers.js';
 import { sceneSelection } from './runtime/game/scenes-v3.js';
 
@@ -160,6 +160,7 @@ export function installTheatre(L, game, {
     setHudHidden(false);
   }
   let stage = null;
+  let endingPlateEl = null;
   let guestEl = null, guestArtEl = null, guestKey = '';
   let dialogEl = null;
   let dialogSpeakerEl = null;
@@ -629,9 +630,9 @@ export function installTheatre(L, game, {
 
     const ending=game.get().turn?.finale;
     if (ending && !replay) {
-      const moment=i===0?0:i===Math.max(1,Math.floor(fork/2))?1:picked>=0 && i===beats.length-1?2:-1;
+      const moment = exposureMoment(i, beats.length, fork, picked >= 0);
       exposeEnding?.(moment);
-      if (ending.wildStyle==='C' && moment===2) clearGlimmer=glimmer();
+      if (ending.wildStyle==='C' && picked>=0 && i===beats.length-1) clearGlimmer=glimmer();
     }
     presentBeat(beat, instant, () => arrive(beat));
   }
@@ -1057,8 +1058,38 @@ export function installTheatre(L, game, {
     presentBeat(beat, false, () => setReady(true), replay.beats, replay.index);
   }
 
+  const ENDING_CHROME = {
+    afterglow: 'shore-warm',
+    lamplight: 'shore-teal',
+    'still-water': 'shore-teal',
+    'fog-sea': 'water',
+    'wild-memory': 'water',
+  };
+
+  function syncEndingPlate(theme) {
+    const url = theme ? endingArt[theme] : '';
+    const chrome = theme ? ENDING_CHROME[theme] : '';
+    if (url && endingPlateEl) {
+      if (endingPlateEl.dataset.src !== url) {
+        endingPlateEl.dataset.src = url;
+        endingPlateEl.style.backgroundImage = `url("${url}")`;
+      }
+      void preloadArt(url);
+      stage.dataset.endingCg = 'on';
+      if (chrome) stage.dataset.endingChrome = chrome;
+      else delete stage.dataset.endingChrome;
+    } else {
+      delete stage.dataset.endingCg;
+      delete stage.dataset.endingChrome;
+    }
+  }
+
   function replayMemory(memory, origin) {
     if (replay || departing || L.Passage.busy() || (!memory.ending && L.store.get('mode') !== 'archive')) return false;
+    const endingUrl = memory.ending ? endingArt[memory.ending] : '';
+    const ready = endingUrl
+      ? Promise.all([L.Shore.prepare(memory.room), preloadArt(endingUrl)])
+      : L.Shore.prepare(memory.room);
     L.Passage.cross('slice', () => {
       replay = { ...memory, origin, index: 0 };
       clearInterval(tick);
@@ -1072,10 +1103,11 @@ export function installTheatre(L, game, {
       L.Console.close();
       L.Shore.restore(memory.room);
       if (memory.ending) stage.dataset.endingTheme = memory.ending;
+      syncEndingPlate(memory.ending);
       setPhase('act');
       paintReplay();
       dialogEl.focus({ preventScroll: true });
-    }, { origin, room: memory.room, ready: L.Shore.prepare(memory.room) });
+    }, { origin, room: memory.room, ready });
     return true;
   }
 
@@ -1083,6 +1115,7 @@ export function installTheatre(L, game, {
     replay.onClear?.();
     replay = null;
     delete stage.dataset.endingTheme;
+    syncEndingPlate(null);
     stage.removeAttribute('data-memory-replay');
     replayDecision.hidden = true;
     setGuest('', false);
@@ -1134,9 +1167,12 @@ export function installTheatre(L, game, {
     }
     syncJournal(turn);
     if (!replay) {
-      if (turn?.finale) stage.dataset.endingTheme = turn.finale.visualTheme;
-      else {
+      if (turn?.finale) {
+        stage.dataset.endingTheme = turn.finale.visualTheme;
+        syncEndingPlate(turn.finale.visualTheme);
+      } else {
         delete stage.dataset.endingTheme;
+        syncEndingPlate(null);
         showExposure(null);
         clearGlimmer?.();
         clearGlimmer=undefined;
@@ -1409,6 +1445,7 @@ export function installTheatre(L, game, {
 
   function init(stageEl) {
     stage = stageEl;
+    endingPlateEl = L.$('#endingPlate', stage);
     guestEl = L.$('#guest', stage);
     guestArtEl = guestEl ? L.$('.guest__art', guestEl) : null;
     dialogEl = L.$('#dialog');

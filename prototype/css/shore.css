@@ -1,7 +1,8 @@
 /* Ashore the room fills the screen. Its ambient light tints the reading
    surfaces while the vital gauge retains the colours of the window. */
 
-.stage[data-place="shore"] {
+.stage[data-place="shore"]:not([data-ending-chrome]),
+.stage[data-ending-chrome="shore-warm"] {
   --ink: #fff7ea;
   --ink-2: rgba(252, 240, 222, 0.88);
   --ink-shadow: 0 0 2px rgba(14, 8, 5, 0.95), 0 1px 5px rgba(14, 8, 5, 0.9), 0 0 14px rgba(14, 8, 5, 0.72);
@@ -52,6 +53,26 @@
   --room-deep: #1d1e1f;
   --pad: 19, 21, 23;
   --lamp-x: 68%;
+}
+/* Ending CG chrome overrides: keep scene data-place/data-room intact while matching each ending's artwork palette. */
+.stage[data-ending-chrome="shore-warm"] {
+  --room-light: 248, 220, 178;
+  --room-ink: #3c2f2a;
+  --room-deep: #211a18;
+  --lamp-x: 18%;
+}
+.stage[data-ending-chrome="shore-teal"] {
+  --ink: #f4fcff;
+  --ink-2: rgba(232, 250, 255, 0.88);
+  --ink-shadow: 0 0 2px rgba(2, 10, 18, 0.95), 0 1px 5px rgba(2, 10, 18, 0.9), 0 0 14px rgba(2, 10, 18, 0.75);
+  --room-light: 188, 232, 240;
+  --room-ink: #1f3641;
+  --room-deep: #101e27;
+  --pad: 11, 21, 30;
+  --lamp-x: 24%;
+}
+.stage[data-ending-theme="still-water"][data-ending-chrome="shore-teal"] {
+  --lamp-x: 52%;
 }
 
 /* ── What is not there ────────────────────────────────── */
@@ -246,7 +267,7 @@
 }
 
 /* A low reading sill in the room's reflected light. */
-.stage[data-place="shore"] .w-dialog {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog {
   width: 856px !important;
   height: 164px !important;
   margin-left: -428px;
@@ -255,10 +276,10 @@
 .stage[data-place="shore"][data-scene="idle"]:not([data-opening]) .w-dialog { visibility: hidden; }
 
 /* Hide the underwater liquid-glass layers ashore without touching .glass root */
-.stage[data-place="shore"] .w-dialog > .glass__body,
-.stage[data-place="shore"] .w-dialog > .glass__light,
-.stage[data-place="shore"] .w-dialog__tag > .glass__body,
-.stage[data-place="shore"] .w-dialog__tag > .glass__light {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog > .glass__body,
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog > .glass__light,
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog__tag > .glass__body,
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog__tag > .glass__light {
   opacity: 0;
   pointer-events: none;
 }
@@ -272,39 +293,39 @@ shore-ink {
   pointer-events: none;
 }
 shore-ink canvas { display: block; width: 100%; height: 100%; }
-.stage[data-place="shore"] :is(.w-dialog, .damp, .scene-replies, .memory-replay-head) shore-ink { display: block; }
-.stage[data-place="shore"] .shore-frame { transition: opacity .4s var(--ease); }
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) :is(.w-dialog, .damp, .scene-replies, .memory-replay-head) shore-ink { display: block; }
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .shore-frame { transition: opacity .4s var(--ease); }
 
 /* The room's illustrated dialogue sill belongs only to the reading view. */
-.stage[data-place="shore"]:is([data-mode="system"],[data-mode="folio"]) #dialog { display: none; }
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]):is([data-mode="system"],[data-mode="folio"]) #dialog { display: none; }
 
-.stage[data-place="shore"] .w-dialog__tag {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog__tag {
   left: 59px;
   top: 15px;
   width: auto !important;
   height: 27px !important;
   gap: 9px;
 }
-.stage[data-place="shore"] .w-dialog__drop {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog__drop {
   width: 11px;
   height: 15px;
   margin: 0;
   fill: #e0f5ef;
   filter: none;
 }
-.stage[data-place="shore"] .w-dialog__drop .w-dialog__core { fill: #85acab; }
-.stage[data-place="shore"] .w-dialog[data-speaker="yuma"] .w-dialog__drop { fill: #f3dec5; }
-.stage[data-place="shore"] .w-dialog[data-speaker="yuma"] .w-dialog__slit { stroke: var(--room-deep); }
-.stage[data-place="shore"] .w-dialog[data-speaker="npc"] .w-dialog__drop { fill: #d0d8de; }
-.stage[data-place="shore"] .w-dialog__tag .label {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog__drop .w-dialog__core { fill: #85acab; }
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog[data-speaker="yuma"] .w-dialog__drop { fill: #f3dec5; }
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog[data-speaker="yuma"] .w-dialog__slit { stroke: var(--room-deep); }
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog[data-speaker="npc"] .w-dialog__drop { fill: #d0d8de; }
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog__tag .label {
   margin: 0;
   color: #e2f2ef;
   font: 600 var(--font-speaker-size)/1 var(--font-speaker);
   letter-spacing: .16em;
   text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
 }
-.stage[data-place="shore"] .w-dialog[data-speaker="yuma"] .label { color: #f5decb; }
-.stage[data-place="shore"] .w-dialog[data-speaker="npc"] .label {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog[data-speaker="yuma"] .label { color: #f5decb; }
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog[data-speaker="npc"] .label {
   color: #dfe5ea;
   font-size: var(--font-speaker-size);
   letter-spacing: .12em;
@@ -312,7 +333,7 @@ shore-ink canvas { display: block; width: 100%; height: 100%; }
 }
 
 /* Match the inline loading baseline and keep the same height for pagination. */
-.stage[data-place="shore"] .w-dialog__whisper {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog__whisper {
   inset: 55px 64px 15px 59px;
   display: block;
   text-align: left;
@@ -323,28 +344,31 @@ shore-ink canvas { display: block; width: 100%; height: 100%; }
   line-height: 1.48;
   letter-spacing: 0.05em;
 }
+.stage:is([data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog[data-speaker="inner"] .w-dialog__whisper {
+  inset: 42px 64px 26px 59px;
+}
 
-.stage[data-place="shore"][data-scene="prelude"] .w-dialog__whisper {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"])[data-scene="prelude"] .w-dialog__whisper {
   inset: 42px 64px 34px 59px;
 }
 
-.stage[data-place="shore"] .w-dialog[data-speaker="lutie"] .w-dialog__whisper {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog[data-speaker="lutie"] .w-dialog__whisper {
   color: #fffdf9;
   text-shadow: 0 1px 4px rgba(10, 9, 8, 0.88), 0 0 14px rgba(255, 250, 240, 0.22);
 }
 
-.stage[data-place="shore"] .w-dialog[data-speaker="yuma"] .w-dialog__whisper,
-.stage[data-place="shore"] .w-dialog[data-speaker="npc"] .w-dialog__whisper,
-.stage[data-place="shore"] .w-dialog[data-speaker="inner"] .w-dialog__whisper {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog[data-speaker="yuma"] .w-dialog__whisper,
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog[data-speaker="npc"] .w-dialog__whisper,
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog[data-speaker="inner"] .w-dialog__whisper {
   color: #fcf9f4;
   text-shadow: 0 1px 3px rgba(10, 9, 8, 0.85);
 }
 
-.stage[data-place="shore"] .w-dialog[data-speaker="inner"] .w-dialog__whisper {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog[data-speaker="inner"] .w-dialog__whisper {
   color: rgba(246, 242, 236, 0.92);
 }
 
-.stage[data-place="shore"] .w-dialog__next {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog__next {
   right: 40px;
   bottom: 26px;
   width: 14px;
@@ -353,12 +377,12 @@ shore-ink canvas { display: block; width: 100%; height: 100%; }
   filter: drop-shadow(0 0 6px rgba(255, 244, 224, 0.65));
 }
 
-.stage[data-place="shore"][data-room="support"] .w-dialog__next {
+.stage:is([data-place="shore"][data-room="support"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-teal"]) .w-dialog__next {
   fill: #f0f5ff;
   filter: drop-shadow(0 0 6px rgba(210, 226, 255, 0.65));
 }
 
-.stage[data-place="shore"] .w-dialog__dots {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .w-dialog__dots {
   left: 59px;
   bottom: 28px;
   translate: none;
@@ -367,7 +391,7 @@ shore-ink canvas { display: block; width: 100%; height: 100%; }
 /* The journal sits beneath the compact shore readings. */
 .stage[data-place="shore"] .notes { top: 218px; }
 
-.stage[data-place="shore"] .scene-replies {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .scene-replies {
   --scene-light: var(--room-light);
   --scene-paper: color-mix(in srgb, rgb(var(--room-light)) 24%, white);
   --scene-note: color-mix(in srgb, rgb(var(--room-light)) 60%, #91999b);
@@ -440,7 +464,7 @@ shore-ink canvas { display: block; width: 100%; height: 100%; }
 
 /* One room-lit rim for the available keys. Flex also closes the space left
    by music on a sheet or by a host without manual saves. */
-.stage[data-place="shore"]:not([data-console="open"], [data-route="title"]) .hud__entries {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]):not([data-console="open"], [data-route="title"]) .hud__entries {
   inset: 38px 27px auto auto;
   height: 68px;
   padding: 0 7px 0 12px;
@@ -507,9 +531,9 @@ shore-ink canvas { display: block; width: 100%; height: 100%; }
   .music-toast__title { color: var(--key-ink); }
   .music-toast__meta { color: rgb(var(--room-light)); }
 }
-.stage[data-place="shore"]:is([data-mode="system"], [data-mode="folio"]) .entry--music { display: none; }
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]):is([data-mode="system"], [data-mode="folio"]) .entry--music { display: none; }
 .stage:is([data-opening], [data-memory-replay], :has(#runSummary[open])) .shore-keys { visibility: hidden; }
-.stage[data-place="shore"] .memory-replay-head__exit {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .memory-replay-head__exit {
   position: relative;
   button {
     position: relative;
@@ -747,28 +771,28 @@ shore-ink canvas { display: block; width: 100%; height: 100%; }
 .stage[data-place="shore"] .whisper-letters i { border: 0; background: #bab09a; width: 3px; height: 3px; }
 .stage[data-place="shore"] #dialog[data-whisper="input"] .w-dialog__tag::after { left: 0; font-size: 15px; }
 
-.stage[data-place="shore"] :is(.dialog-tools, .dialog-backlog) {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) :is(.dialog-tools, .dialog-backlog) {
   --reading-light: var(--room-light);
   --reading-accent: var(--room-light);
   --reading-ink: color-mix(in srgb, rgb(var(--room-light)) 78%, #d4e7ec);
 }
 /* Share the speaker's baseline inside the upper rim. */
-.stage[data-place="shore"] .dialog-tools {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .dialog-tools {
   top: 10px;
   right: 42px;
   justify-content: flex-end;
   color: color-mix(in srgb, var(--reading-ink) 82%, transparent);
 }
-.stage[data-place="shore"] .dialog-tools > :is(.glass__body, .glass__light) { display: none; }
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .dialog-tools > :is(.glass__body, .glass__light) { display: none; }
 
-.stage[data-place="shore"] .dialog-backlog {
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .dialog-backlog {
   --reading-title: #faf4e8;
   --veil-base: color-mix(in srgb, var(--room-deep) 28%, #06070a);
   --veil-edge: color-mix(in srgb, var(--veil-base) 74%, transparent);
   --veil-mid: color-mix(in srgb, var(--veil-base) 86%, transparent);
   --veil-ink: color-mix(in srgb, var(--veil-base) 91%, transparent);
 }
-.stage[data-place="shore"] .dialog-backlog__lines [data-speaker="lutie"] { color: #f6f2e8; }
+.stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .dialog-backlog__lines [data-speaker="lutie"] { color: #f6f2e8; }
 /* Gentle height contrast indoors: visitor sits slightly taller without looming. */
 .stage[data-place="shore"] .guest {
   left: 29%;
