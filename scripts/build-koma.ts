@@ -5,7 +5,7 @@ import { sharedFiles, sharedImport, runtime } from './shared-runtime.ts'
 import { buildPersona } from './build-persona.ts'
 import { createHash } from 'node:crypto'
 import { manifest } from '@koma/protocol'
-const release = '0.5.0'
+const {version: release, koma} = JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'))
 const root = 'dist-koma/lutie.koma-app'
 const studioRuntimeFiles = [
   'design-studio/overview.js',
@@ -22,6 +22,7 @@ const studioRuntimeFiles = [
   'design-studio/vendor/LICENSE',
 ]
 buildPersona()
+await rm(root, {recursive:true, force:true})
 await build({
   entry: { index: 'src/koma-app/server-entry.ts' },
   outDir: root + '/server',
@@ -57,9 +58,6 @@ await build({
   minify: true,
 })
 // Authored notes and self-contained surface assets ship inside the installed work, outside the compiled server entry.
-for (const dir of ['lorebooks', 'presentation', 'prototype', 'design-studio', 'references']) {
-  await rm(root + '/' + dir, { recursive: true, force: true })
-}
 await cp('lorebooks', root + '/lorebooks', {
   recursive: true,
   filter: src => !basename(src).startsWith('.'),
@@ -109,6 +107,8 @@ const data = manifest.parse({
   appId: 'lutie',
   catalog: {title:'光与水的孩子',cover:'presentation/cover.webp'},
   release,
+  saveLine: koma.saveLine,
+  minStageVersion: koma.minStageVersion,
   protocolVersion: 1,
   viewSchemaVersion: 1,
   entries: { shared, publicDirs:['prototype','references','design-studio'], lorebooks:'lorebooks', surface: 'prototype/index.html', server: { path: 'server/index.mjs', sha256 } },

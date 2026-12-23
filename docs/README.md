@@ -31,6 +31,7 @@
 
 | 要查什么 | 文档 |
 | --- | --- |
+| 便携包构建、签名发布、首发热更新与带档回退 | [打包计划](hosted/release-packaging-plan.md) · [版本与更新机制](hosted/versioning-and-updater-spec.md) · [二审记录](hosted/release-packaging-and-updater-review-2026-12-23.md) |
 | **双仓现行进度、已接通链路与剩余工程唯一看板** | [Koma Stage × Lutie 集成路线图](hosted/integration-roadmap.md) |
 | 宪章落地、宿主与作品职责、第二部作品接入及隔离验证 | [Koma Stage × Lutie 职责边界调查（2026-12-17）](hosted/koma-stage-lutie-boundary-audit-2026-12-17.md) |
 | 13 个联调文件取舍、独立作品、Koma Live 回池故障与双仓验收 | [Koma Stage × Lutie 职责边界收口评估与验收方案（2026-12-18）](hosted/koma-stage-lutie-boundary-closure-plan-2026-12-18.md) |

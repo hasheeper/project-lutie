@@ -10,9 +10,19 @@ slates/
 .DS_Store
 .claude/settings.local.json
 /.claude/skills/lutie-concept-ui/
-/.env
-/.env.*
-!/.env.example
+.env
+.env.*
+!.env.example
+.stage/
+.updates/
+.wrangler/
+/data/
+.stage.lock
+stage.sqlite*
+**/settings/models.json*
+*.pem
+*.key
+model-key.v1
 
 # 编辑器草稿、写入缓存与本地交接原稿
 .rig-draft.json

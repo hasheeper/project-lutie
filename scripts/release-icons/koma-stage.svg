@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024">
+  <title>Koma Stage</title>
+  <path fill="#636c76" d="M6 33A13 13 0 0 1 19 20H46C56 20 57 31 67 31H109A13 13 0 0 1 122 44V87H6Z"/>
+  <rect fill="#373c42" x="6" y="39" width="116" height="70" rx="12"/>
+  <!-- Koma Stage: mk-stage, packages/workbench/public/stage-icons.svg -->
+  <g transform="translate(34 44) scale(2.5)" fill="#e2e2e2">
+    <rect x="1.5" y="3.5" width="3.5" height="10.5" rx="1.5" opacity=".4"/>
+    <rect x="6.6" y="3.5" width="10.8" height="10.5" rx="2.5" fill="#f5bd62"/>
+    <rect x="19" y="3.5" width="3.5" height="10.5" rx="1.5" opacity=".4"/>
+    <rect x="1.5" y="15.5" width="3.5" height="5" rx="1.4" opacity=".6"/>
+    <rect x="6.6" y="15.5" width="10.8" height="5" rx="1.5" opacity=".62"/>
+    <rect x="19" y="15.5" width="3.5" height="5" rx="1.4" opacity=".6"/>
+  </g>
+</svg>
