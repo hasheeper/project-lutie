@@ -78,7 +78,8 @@ Lutie 的 `release` 固定为 `0.5.0`，两仓根清单均缺少 `version`。Sta
 | 公开基址 | `https://updates.300501.top` | R2 自定义域名（状态已启用，不开启 `r2.dev`） |
 | 内置默认清单 URL | `https://updates.300501.top/version.json` | 写入便携包默认值，发包上传时设 `Cache-Control: no-cache, max-age=60` |
 | 补丁对象键与 URL | `patches/lutie-app-patch-v<release>.zip` → `https://updates.300501.top/patches/lutie-app-patch-v<release>.zip` | 发包上传时设 `Cache-Control: public, max-age=31536000, immutable` |
-| 完整包/迁移说明页 | 可在发包参数传入（如 GitHub Releases / 类脑发布帖 / 或 `https://updates.300501.top/releases/...`） | 分别写入 `stage.releasePageUrl` 与 `apps.lutie.releasePageUrl` |
+| 宿主发布页 | [Koma Stage Releases](https://github.com/hasheeper/koma-stage/releases) | 装配完整包时用 `--stage-page` 覆盖 `stage.releasePageUrl`，仅发作品补丁时沿用基线 |
+| 作品发布页 | [Lutie Releases](https://github.com/hasheeper/project-lutie/releases) | 用 `--page` 覆盖 `apps.lutie.releasePageUrl` |
 
 测试与演练覆盖优先级：`--update-url` > `KOMA_UPDATE_URL` > 内置默认值 `https://updates.300501.top/version.json`，指定 `off` 关闭联网检查。启动脚本开启 `NODE_USE_ENV_PROXY=1` 兼容代理环境变量。安全约束：生产地址要求 `https://`，仅当显式覆盖的 `--update-url` / `KOMA_UPDATE_URL` 指向本机回环（`http://127.0.0.1` / `http://localhost`）时，允许 `patchUrl` 为本机 `http://` 用于本地演练。首发正式源发布 `0.5.0`；演练源独立提供模拟 `0.5.1`，只通过参数传给待测安装包。
 
@@ -123,7 +124,7 @@ npx wrangler r2 object put lutie-releases/version.json \
     "version": "0.5.0",
     "protocolVersion": 1,
     "viewSchemaVersion": 1,
-    "releasePageUrl": "https://updates.300501.top/releases/v0.5.0",
+    "releasePageUrl": "https://github.com/hasheeper/koma-stage/releases",
     "notes": ["支持大厅检查更新与作品补丁"]
   },
   "apps": {
@@ -134,7 +135,7 @@ npx wrangler r2 object put lutie-releases/version.json \
       "viewSchemaVersion": 1,
       "minStageVersion": "0.5.0",
       "patchUrl": "https://updates.300501.top/patches/lutie-app-patch-v0.5.1.zip",
-      "releasePageUrl": "https://updates.300501.top/releases/lutie-v0.5.1",
+      "releasePageUrl": "https://github.com/hasheeper/project-lutie/releases",
       "migrationNotes": [],
       "sha256": "<64-char-hex>",
       "sizeBytes": 77670567,

@@ -2,7 +2,20 @@
 
 一款以露缇（Lutie）为中心的「近未来深海／以太科研箱庭养成与跨物种观察」游戏企划。玩家作为研究员，在温暖、幽静的半水下生态观察舱中照料她，通过日常互动逐渐理解一种与人类感知方式不同的生命。
 
-当前仓库同时维护 **Standalone 独立版**（纯离线 0 网络基线 + 在线 LLM M0–M4 基线）与 **Koma Stage Hosted 0.5.0 作品包**（`@koma/protocol` 0.5.7，已接通餐厨单激活子区、三本 Markdown 世界书、休止建议权与事后分幕结算）。[文档索引](docs/README.md) · [双仓集成路线图](docs/hosted/integration-roadmap.md)
+## 便携版 · v0.5.0
+
+选择对应平台的完整 ZIP，解压到可写目录。启动文件和 `Koma Stage/` 文件夹要放在一起。[版本发布页](https://github.com/hasheeper/project-lutie/releases)
+
+| 系统 | 完整包 | 双击启动 |
+| --- | --- | --- |
+| Windows x64 | `Lutie-Local-v0.5.0-win-x64.zip` | `Lutie.exe` |
+| macOS · Apple 芯片 | `Lutie-Local-v0.5.0-mac-arm64.zip` | `Lutie.command` |
+
+macOS 首次打开若提示「来自身份不明的开发者」，请先核对下载来源。确认可信后，打开「系统设置 → 隐私与安全性」，在安全性区域找到 `Lutie.command`，选择「仍要打开」。
+
+浏览器会自动打开本地大厅。选择「光与水的孩子 → 新建观测会话 → 创建并进入」，默认 **Mock** 模式可以直接试玩。游玩期间保持终端窗口开启。想用自己的模型时，在「模型与供应商」里配置连接、绑定 GM 和 Writer，切到 **Live** 后保存。
+
+点击作品版本号查看更新日志和安装补丁。存档与模型设置保存在 `Koma Stage/data/`，更换完整包前请先退出并备份这个目录。换电脑或系统账户后需重新输入 API Key。[启动与迁移说明](docs/hosted/release-packaging-plan.md)
 
 ## 玩家在这里做什么
 
@@ -37,6 +50,8 @@
 原有主立绘、蓝光参考与根目录两张旧图已从当前资料中移除，归档于 `_archive/lutie-art-20261116/`。完整人设原文与绘图 TAG 保持现有内容。
 
 ## 运行网页游戏
+
+仓库同时维护 Standalone 网页版和运行在 [Koma Stage](https://github.com/hasheeper/koma-stage) 上的作品包。当前作品包版本为 `0.5.0`，使用 `@koma/protocol` `0.5.22`。[文档索引](docs/README.md) · [双仓集成路线图](docs/hosted/integration-roadmap.md)
 
 在仓库根目录执行 `npm ci` 和 `npm run dev`，打开开发服务器显示的地址即可进入游戏。空间工作台位于同一地址的 `/design-studio/`，调音台位于 `/design-studio/sound/`。执行 `npm run build` 可生成供静态托管的 `dist/` 与 Koma Stage 作品包 `dist-koma/`。[历史运行与核验记录](docs/archive/pre-llm-baseline.md#运行与核验)
 

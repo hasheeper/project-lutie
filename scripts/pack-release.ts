@@ -34,7 +34,6 @@ for (const address of [base,values.page,values['stage-page']]) {
     throw Error('请使用不含凭据或临时签名的公开发布地址')
 }
 const source=new URL('version.json',base).href
-const pages=base.protocol==='https:' ? base : new URL('https://updates.300501.top/')
 host.validateURL(source,!!values['patch-only'])
 const app=join(root,'dist-koma/lutie.koma-app')
 const info=manifest.parse(await json(join(app,'manifest.json')))
@@ -49,7 +48,7 @@ const config=host.installation.parse({appId,release,saveLine,source,publicKey,st
 const baseline=patchOnly ? host.readEnvelope(await readFile(values.baseline!,'utf8'),config) : undefined
 const stageInfo=baseline?.stage ?? {
   version:stageVersion,protocolVersion,viewSchemaVersion,
-  releasePageUrl:values['stage-page'] ?? values.page ?? new URL('releases/v'+stageVersion,pages).href,
+  releasePageUrl:values['stage-page'] ?? 'https://github.com/hasheeper/koma-stage/releases',
   notes:['支持大厅检查更新与作品补丁'],
 }
 const filename='lutie-app-patch-v'+release+'.zip'
@@ -80,7 +79,7 @@ try {
   await zipTree(app,'app/lutie.koma-app',patch)
   const target={
     release,saveLine,minStageVersion,protocolVersion,viewSchemaVersion,
-    releasePageUrl:values.page ?? new URL('releases/lutie-v'+release,pages).href,
+    releasePageUrl:values.page ?? 'https://github.com/hasheeper/project-lutie/releases',
     patchUrl:new URL('patches/'+filename,base).href,
     notes:values.note ?? ['光与水的孩子 · v'+release], migrationNotes:values.migration ?? [],
     ...await host.fileDigest(patch),
