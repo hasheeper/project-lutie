@@ -60,7 +60,7 @@ export function activeExpression(value: unknown): Expression | undefined {
 }
 
 export const BEAT_GLOWS = ['steady', 'warm', 'bright', 'soft', 'pulse', 'flicker'] as const;
-export const fleetingFace = (name?: string) => name === 'wink' || name === 'stunned' || name === 'cry_panic';
+export const fleetingFace = (_name?: string) => false;
 const fleetingLight = (glow?: string) => glow === 'pulse' || glow === 'flicker';
 
 export const BODY_CUES = [

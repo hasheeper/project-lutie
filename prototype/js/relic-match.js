@@ -26,6 +26,7 @@ const TEMPLATE_MAP = {
   'thermo-card': 'thermoCard',
   'herbarium-press': 'herbarium',
   'magnifying-glass': 'magnifier',
+  'waterproof-marker': 'marker',
 };
 
 const version2 = { 'ether-sand':'starJar', 'field-scope':'telescope' };

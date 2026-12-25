@@ -21,8 +21,8 @@ import {
 } from '../src/game/state.ts';
 import { hasLink } from '../src/game/web-engine.ts';
 
-test('45 mapped concepts cover 18 shared words, four quadrants and four distinct singularities', async () => {
-  assert.equal(NODES.length, 45);
+test('46 mapped concepts cover 18 shared words, four quadrants and four distinct singularities', async () => {
+  assert.equal(NODES.length, 46);
   assert.equal(new Set(NODES.map((n) => n.id)).size, NODES.length);
   assert.equal(NODES.filter((n) => n.common).length, 18);
   assert.equal(new Set(NODES.map((n) => n.quadrant)).size, 4);

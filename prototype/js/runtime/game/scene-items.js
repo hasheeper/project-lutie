@@ -23,56 +23,21 @@ export function validItemProposal(value) {
         (v.room === undefined || isRoom(v.room)) && short(v.sensory, 15, 30) && short(v.originLabel, 2, 22) &&
         short(v.linkedStar, 1, 128) && Number.isSafeInteger(v.evidenceTurn) && v.evidenceTurn > 0;
 }
-const disposable = /茶杯|毛巾|温度计|铅笔|观察本|营养冻|滴管|培养柱|培育柱|过滤器|水泵|纸巾|药剂|试剂|注射器|工作台|水杯|烧杯|热茶|茶水|饼干|糖果|面包|布丁|便当|饮料/u;
-const refusal = /交还|送回|还了回去|没要|没有要|拒绝|拒收|没收下|未收|没收到|不肯收|不收|没送|并未|不曾|不打算|不送|不要了|不想要|没留下|不留|没能|没有.{0,6}(?:收|送|给|留)|还给|归还|放回原处|带走了|拿走了|收回了|扔掉|丢掉|吃掉|借(?:来|用|看|给|我|她)|只是提到/u;
-// Explicitly giving the item to somebody outside the room is not a keepsake.
-const givenAway = /(?:送给|赠予|赠给|留给|转交给)了?(?!了|我|她|你|露缇|咱们|[Yy]uma)[\p{L}]/u;
-const imagined = /原来想|说到|提到|想起|记得|如果|假如|打算|准备|以后再|将要|将会|以后会|想留|想收|将来|下次再|希望|想要|想把|想送|想给|说起|提起|听说|会送|答应|明天|改天|有一天|曾经|要是|要不要|[吗？?]/u;
-const retained = /赠(?:予|给|送)|送(?:给|了|来|我|她|你|露缇|我们)|留(?:下|给|着|作|做|在|存)|收(?:下|好|起|进|入|在|着|藏)|珍藏|保存|当作纪念|当纪念|做纪念|作纪念|保管|夹进|珍重地放进/u;
-const refersBack = (s) => /^(?:「|“)?(?:我|她|露缇|我们|Yuma|便|就|把)?(?:又|也|轻轻|小心地)?(?:把它|将它|它|这是送|留着|收下了?[。！]|收好[。！])/u.test(s);
-// Keep proof local to one performed turn. A player's selection starts the following turn.
-function evidence(scene, item) {
+const disposable = /(?:茶杯|毛巾|温度计|铅笔|观察本|营养冻|滴管|培养柱|培育柱|过滤器|水泵|纸巾|药剂|试剂|注射器|工作台|水杯|烧杯|热茶|茶水|饼干|糖果|面包|布丁|便当|饮料)$/u;
+// Return the performed text of the cited 1-based turn (a player's choice starts the following turn).
+function turnContent(scene, turnNumber) {
     const picks = scene.decisions ?? [];
-    const n = item.evidenceTurn;
-    if (n > picks.length + 1)
+    if (!Number.isSafeInteger(turnNumber) || turnNumber < 1 || turnNumber > picks.length + 1)
         return;
-    const pick = picks[n - 2];
+    const pick = picks[turnNumber - 2];
     const start = pick ? pick.afterBeat + 1 : 0;
-    const end = picks[n - 1] ? picks[n - 1].afterBeat + 1 : scene.beats.length;
-    const lines = scene.beats.slice(start, end).map(b => b.text);
-    if (pick)
+    const end = picks[turnNumber - 1] ? picks[turnNumber - 1].afterBeat + 1 : scene.beats.length;
+    const lines = scene.beats.slice(start, end).map(b => b.text).filter(Boolean);
+    if (!lines.length)
+        return;
+    if (pick?.label)
         lines.unshift(pick.label);
-    const simplify = (text) => semanticKey(text).replace(/[小只枚张个的折好]/gu, '');
-    const key = simplify(item.name);
-    const mentions = (s) => semanticKey(s).includes(semanticKey(item.name)) ||
-        (key.length >= 2 && simplify(s).includes(key));
-    const parts = lines.flatMap(line => line.split(/(?<=[。！？!?；])/u)).filter(Boolean);
-    const later = [
-        ...scene.beats.slice(end).map(b => b.text),
-        ...picks.slice(n - 1).map(p => p.label),
-    ];
-    for (const [i, line] of parts.entries()) {
-        if (!mentions(line) || imagined.test(line) || refusal.test(line) || givenAway.test(line))
-            continue;
-        const clauses = line.split(/[，,。；;！!]/u);
-        const following = parts[i + 1];
-        const adjacent = clauses.some((part, index) => {
-            if (!mentions(part))
-                return false;
-            const next = clauses[index + 1] || following;
-            const previous = clauses[index - 1];
-            return retained.test(part) ||
-                (!!next && !imagined.test(next) && !refusal.test(next) && !givenAway.test(next) && retained.test(next) &&
-                    (refersBack(next) || /^(?:留作|作为纪念|留给|留着|珍藏|收好)/u.test(next))) ||
-                (!!previous && /(?:送给|送了|送来|赠给|递给).{0,3}$/u.test(previous) && /^一/u.test(part));
-        });
-        if (!adjacent)
-            continue;
-        const proof = following && refersBack(following) ? line + following : line;
-        if ([...parts.slice(i + 1), ...later].some(s => (refusal.test(s) || givenAway.test(s)) && (mentions(s) || /它|拒收|还给|归还|没收下/u.test(s))))
-            return;
-        return proof;
-    }
+    return lines.join('\n');
 }
 function existing(run, name) {
     const key = semanticKey(name);
@@ -98,9 +63,13 @@ export function assessSceneItem(run, web, scene, value, focus) {
         return '请核对物名、感官、摆放地点、来历与轮次';
     if (existing(run, value.name))
         return '已持有同名信物或同一件固定信物';
-    const proof = evidence(scene, value);
-    if (!proof || disposable.test(value.name))
-        return '该轮缺少同一件纪念物的实演与留存证据';
+    const nameKey = semanticKey(value.name);
+    const hintKey = typeof value.iconHint === 'string' ? semanticKey(value.iconHint) : '';
+    if (disposable.test(nameKey) || (hintKey && disposable.test(hintKey)))
+        return '常规器材或日常消耗品不收录为纪念信物';
+    const turnText = turnContent(scene, value.evidenceTurn);
+    if (!turnText)
+        return '所引轮次超出本场实演范围';
     const ref = value.linkedStar.trim();
     const key = currentName(semanticKey(ref));
     const matches = liveStars(web).filter(node => node.id === ref || currentName(node.semanticKey) === key);
@@ -108,7 +77,7 @@ export function assessSceneItem(run, web, scene, value, focus) {
         return '关联星未点亮或不唯一';
     const [star] = matches;
     const prior = run.web.nodes[star.id];
-    const touched = star.id === focus || !prior?.alive || star.repeatCount > prior.repeatCount || proof.includes(star.name) ||
+    const touched = star.id === focus || !prior?.alive || star.repeatCount > prior.repeatCount || turnText.includes(star.name) ||
         Object.values(web.edges).some(e => e.status === 'live' && e.ends.includes(star.id) && run.web.edges[e.id]?.status !== 'live') ||
         Object.values(web.satellites).some(s => !run.web.satellites[s.id] && s.attachment.kind === 'star' && s.attachment.starId === star.id);
     if (!touched)
@@ -137,7 +106,7 @@ export function validSceneItems(run) {
         const proposal = { ...item, linkedStar: linkedNodeId };
         if (!memory?.replay || !isRoom(memory.room) || !isRoom(item.room) || memory.outing ||
             !run.history.some(h => h.id === memoryId && h.room === memory.room && h.slice === slice) ||
-            !validItemProposal(proposal) || !evidence(memory.replay, proposal))
+            !validItemProposal(proposal) || !turnContent(memory.replay, proposal.evidenceTurn))
             return false;
         previous = slice;
     }

@@ -185,8 +185,8 @@ function pickLateFixedCard(run, cards, seed) {
 // First-run S5 opening cards: set inside the main pool right after the prologue
 // window knock so the first scene immediately establishes Lutie's habitat and biology.
 const EARLY_OPENING_IDS = [
-    'fixed-clear-nutrient-pour',
     'fixed-hidden-pool-nook',
+    'fixed-clear-nutrient-pour',
     'fixed-half-silhouette-in-light',
 ];
 function cardEndSlice(card) {

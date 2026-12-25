@@ -112,6 +112,44 @@ test('only a real promotion consumes quota; host names disambiguate and promoted
   const used={...state,run:{...state.run,turn:{...state.run.turn,growthQuota:{added:0,promoted:true}}}};
   assert.equal(guardSeasonSettlement(used,{promote:[p('回音','听见')]}).settlement.growth,undefined);
 });
+
+test('main star and bud names stay within 1-3 chars while satellites allow 2-5 char sensory phrases', () => {
+  let state = roomPhase('office');
+  state = {
+    ...state,
+    run: {
+      ...state.run,
+      web: addSatellite(state.run.web, 'water', { name: '等门外的脚步', points: { p: 2, k: 3, m: 7 } }, 'event'),
+    },
+  };
+  // 4-char bud name is rejected
+  const badBud = guardSeasonSettlement(state, {
+    bud: { parents: ['水', '光'], name: '一起留存', p: 10, k: 10, m: 15, theme: '想把这份画纸留下来' },
+  });
+  assert.equal(badBud.settlement.bud, undefined);
+  assert.ok(badBud.auditLog.some(line => line.includes('1～3 字')));
+
+  // 4-char promote name and un-distilled >3-char satellite fallback are rejected
+  const badPromote = guardSeasonSettlement(state, {
+    promote: [
+      { satellite: '等门外的脚步', name: '一起留存', p: 5, k: 10, m: 15 },
+      { satellite: '等门外的脚步', p: 5, k: 10, m: 15 },
+    ],
+  });
+  assert.equal(badPromote.settlement.growth, undefined);
+  assert.equal(badPromote.auditLog.filter(line => line.includes('1～3 字')).length, 2);
+
+  // Distilling to 1-3 chars passes, 1-3 char bud passes, and 4-5 char satellites still pass
+  const ok = guardSeasonSettlement(state, {
+    satellites: [{ host: '水', name: '微凉的波纹', p: 5, k: 2, m: 3 }],
+    promote: [{ satellite: '等门外的脚步', name: '门声', p: 5, k: 10, m: 15 }],
+    bud: { parents: ['水', '光'], name: '留念', p: 10, k: 10, m: 15, theme: '画纸记下此刻' },
+  });
+  assert.deepEqual(ok.auditLog, []);
+  assert.equal(ok.settlement.satellites?.[0].concept.name, '微凉的波纹');
+  assert.equal(ok.settlement.growth?.[0].concept.name, '门声');
+  assert.equal(ok.settlement.bud?.concept.name, '留念');
+});
 test('reunion eligibility reads both cabinet and cradle; malformed pool entries do not erase the pool',()=>{
   const state=roomPhase('office'), core={id:'core-a',name:'听声',isMind:true};
   const game={...state,profile:{...state.profile,cabinet:[core]},run:{...state.run,cycle:4,cradle:[{coreId:core.id,status:'submerged',usedAnchors:[]}]}};

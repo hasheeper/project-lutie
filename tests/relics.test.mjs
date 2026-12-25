@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/game/engine-v3.ts';
-import { drawOutingItem, hasUncollectedOutingItem, itemTarget, soloStock } from '../src/game/outings.ts';
+import { canCarryItem, drawOutingItem, hasUncollectedOutingItem, itemTarget, soloStock } from '../src/game/outings.ts';
 import { itemEventCue } from '../src/game/event-director.ts';
 import { parseGame } from '../src/game/save-v3.ts';
 import { compileDirectorContext, compileRoomSceneContext } from '../src/llm/context.ts';
@@ -35,10 +35,10 @@ function performed(s, text, action=pool, explicitExit=false) {
   return explicitExit ? E.closeSceneWithResponse(opened,'合书',response) : E.applyChoice(opened,0,response);
 }
 
-test('fixed catalog has 17 targets and versioned artwork, including the two old homonyms',()=>{
+test('fixed catalog has 18 targets and versioned artwork, including the two old homonyms',()=>{
   const templates = Object.values(soloStock).flat();
-  assert.deepEqual(Object.values(soloStock).map(a=>a.length),[6,5,6]);
-  for (const [key,count] of Object.entries({target:17,room:7,kind:5,templateId:17})) {
+  assert.deepEqual(Object.values(soloStock).map(a=>a.length),[6,5,7]);
+  for (const [key,count] of Object.entries({target:18,room:7,kind:5,templateId:18})) {
     assert.equal(new Set(templates.map(t=>t[key])).size,count);
   }
   const icons = new Set();
@@ -58,12 +58,19 @@ test('fixed catalog has 17 targets and versioned artwork, including the two old 
     }
     assert.equal(hasUncollectedOutingItem(dest,'solo',heldItems),false);
   }
-  assert.equal(icons.size,17);
+  assert.equal(icons.size,18);
+  const marker = specificKeepsake('institute','waterproof-marker',5);
+  assert.equal(marker.room,'office');
+  assert.equal(itemTarget(marker),'mark');
+  assert.equal(relicKey(marker),'marker');
+  for (const room of ['office','pool','wetdeck','living','dining']) assert.equal(canCarryItem(marker,room),true);
+  assert.equal(canCarryItem(marker,'bedroom'),false);
   for (const [templateId,target,icon] of [
     ['ether-sand','kin','etherSand'],['field-scope','prism','scope'],
     ['market-bell','clock','bell'],['sand-glass','window','shard'],['shell-chime','shell','shell'],
     ['tide-mirror','mirror','mirror'],['mimic-sample','mimic','slide'],['clock-key','door','key'],
     ['sample-slide','mirror','slide'],['twin-sample','kin','flask'],
+    ['waterproof-marker','mark','marker'],
   ]) {
     assert.equal(itemTarget({templateId}),target);
     assert.equal(relicKey({templateId}),icon);
@@ -71,7 +78,7 @@ test('fixed catalog has 17 targets and versioned artwork, including the two old 
 });
 
 test('solo stock varies across runs, repeats on reload and reaches the back of each shelf early',()=>{
-  const schedule = [5,6,10,11,15,16];
+  const schedule = [5,6,10,11,15,16,20];
   for (const [dest,stock] of Object.entries(soloStock)) {
     const orders = new Set();
     const early = new Set();
@@ -118,6 +125,7 @@ test('relic art catalog (100-120 icons), golden 48-case matcher, shuffled-order 
     玻璃糖罐: 'jar', 蓝白折扇: 'handFan', 木雕小鲸鱼: 'whale', 千纸鹤: 'origami',
     旧铁锚挂坠: 'necklace', 生锈船锚: 'anchor', 焦糖曲奇: 'cookie', 柠檬小蛋糕: 'cake', 海盐硬糖: 'candy',
     粗线毛袜: 'socks', 软绒小抱枕: 'pillow', 双筒观鸟镜: 'binoculars', 铜制罗盘: 'compass',
+    水下耐水记号笔: 'marker', 耐水画笔: 'marker',
     书包: null, 台灯油: null, 贝壳扣: null, 贝壳粉: null, 戒指盒: null, 黄铜: null, 焦糖: null,
     茶杯套: null, 温暖微光: null, monkey: null, daylight: null, bluebell: null,
   };
@@ -292,16 +300,20 @@ test('standalone online receipt places and restores each kind of keepsake exactl
   assert.throws(()=>parseSceneSettle('<scene_settle>{"newItem":[]}</scene_settle>'),SyntaxError);
 });
 
-test('rejected evidence never voids other valid settlement entries or charges a slot',()=>{
+test('rejected keepsake proposals never void other valid settlement entries or charge a slot',()=>{
   const base=E.startNewRun();
   const [proof]=specimens[0];
   for (const [line,patch] of [
-    ['阿卡提到了暖流螺。'],['明天阿卡会送给我暖流螺。'],['阿卡送来暖流螺。她没收下。'],
-    ['我把暖流螺送给阿卡。'],['我把暖流螺收好。离开时她把它送给了访客。'],
-    ['我把暖流螺借给她看了看。她还给我了。'],['我看见暖流螺，收下了小纸船。'],
-    ['我把毛巾收了起来。',{name:'毛巾'}],['阿卡把茶杯送给她。',{name:'茶杯'}],
-    ['她点了点头。'],[proof,{linkedStar:'远方'}],[proof,{linkedStar:'玻璃'}],[proof,{evidenceTurn:1}],
-    [proof,{evidenceTurn:3}],[proof,{room:'street'}],
+    ['我把毛巾收了起来。',{name:'毛巾'}],
+    ['阿卡把茶杯送给她。',{name:'茶杯'}],
+    ['阿卡把焦糖布丁送给了露缇。',{name:'焦糖布丁',iconHint:'布丁'}],
+    [proof,{name:'布丁碗',iconHint:'布丁'}],
+    [proof,{linkedStar:'远方'}],
+    [proof,{linkedStar:'玻璃'}],
+    [proof,{evidenceTurn:0}],
+    [proof,{evidenceTurn:3}],
+    [proof,{room:'street'}],
+    [proof,{sensory:'太短'}],
   ]) {
     const scene=performed(base,line);
     const {settlement,auditLog}=guardSceneSettlement(scene.run,{focusStar:'水',pressureDelta:-4,newItem:{...shell,...patch}});
@@ -316,6 +328,49 @@ test('rejected evidence never voids other valid settlement entries or charges a 
   const invalid = {pressureDelta:-4,newItem:{...shell,evidenceTurn:3}};
   const pending = restore(E.supplySceneSettlement(scene,scene.run.turn,invalid));
   assert.deepEqual(pending.run.turn.settlement,{pressureDelta:-4});
+});
+
+test('natural handmade keepsakes pass cleanly without brittle text policing while disposables stay blocked', () => {
+  const base = E.startNewRun();
+  const craftTurn = [
+    '露缇弯起眼睛，捏着耐水画笔俯下身，笔尖落在厚卡纸上发出轻轻的沙沙声。',
+    '她先照着自己面前的瓷碗画了一个圆，又紧挨着在旁边画下另一只满满当当的小碗。',
+    'Yuma，露缇把两只碗都画好了。',
+  ].join('');
+  const drawing = {
+    name: '画着两只布丁碗的厚卡纸',
+    kind: 'touch',
+    room: 'dining',
+    sensory: '厚实微糙的卡纸上干爽不蹭花，并排画着两只小瓷碗。',
+    originLabel: '寒潮天烘好布丁后共画的记号',
+    linkedStar: '水',
+    iconHint: '厚卡纸',
+    evidenceTurn: 2,
+  };
+  const okScene = performed(base, craftTurn, { kind: 'room', room: 'dining' });
+  const ok = guardSceneSettlement(okScene.run, { focusStar: '水', pressureDelta: -4, newItem: drawing });
+  assert.deepEqual(ok.auditLog, []);
+  assert.equal(ok.settlement.newItem?.name, drawing.name);
+  const settled = restore(finish(okScene, ok.settlement));
+  assert.equal(settled.run.items.length, 1);
+  assert.equal(settled.run.items[0].name, drawing.name);
+
+  // Closing summary turn also passes cleanly and reloads through validSceneItems
+  const closeScene = performed(base, '两只小瓷碗挨着那张画好记号的厚卡纸。', { kind: 'room', room: 'dining' });
+  const okClose = guardSceneSettlement(closeScene.run, { focusStar: '水', newItem: drawing });
+  assert.equal(okClose.settlement.newItem?.name, drawing.name);
+  assert.equal(restore(finish(closeScene, okClose.settlement)).run.items.length, 1);
+
+  // Actual food / room fixtures remain blocked by end-anchored disposable noun check
+  for (const patch of [
+    { name: '焦糖布丁', iconHint: '布丁' },
+    { name: '暖呼呼的甜饼干', iconHint: '饼干' },
+    { name: '旧温度计', iconHint: '温度计' },
+  ]) {
+    const res = guardSceneSettlement(okScene.run, { focusStar: '水', newItem: { ...drawing, ...patch } });
+    assert.equal(res.settlement.newItem, undefined, patch.name);
+    assert.ok(res.auditLog.some(l => l.includes('newItem')), patch.name);
+  }
 });
 
 test('one scene item per three slices, six per run, independently of the same-day solo purchase',()=>{

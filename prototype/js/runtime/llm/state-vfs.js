@@ -312,6 +312,15 @@ export function* lutieState(run, scope = {}) {
         const background = resting && item.id !== presented && !selected &&
             ![item.name, ...(itemTemplate(item)?.aliases ?? [])].some(name => scope.input?.includes(name));
         const dormant = run.web.nodes[itemTarget(item) ?? '']?.frozenSlice;
+        const targetId = item.linkedNodeId ?? itemTarget(item);
+        const targetNode = targetId ? run.web.nodes[targetId] : undefined;
+        const familiar = known && !dormant && !(run.cycle >= 7 && targetNode && !activeStar(targetNode));
+        const knownWord = familiar && targetNode && !targetNode.isInstinctBase && activeStar(targetNode)
+            ? currentName(targetNode.name)
+            : '';
+        const familiarNote = familiar
+            ? (knownWord ? `（露缇早已认识并熟悉的旧物，已懂「${knownWord}」）` : '（露缇早已认识并熟悉的旧物）')
+            : '';
         const summary = () => here || known ? { present: here, knownItem: known && !dormant ? clean(item.name) : undefined } : undefined;
         yield { path, tier: 'persistent', visibility: 'masked', focusable: item.id !== presented && (here || known),
             touched: here || selected || (!!known && !!scope.input?.includes(item.name)),
@@ -319,7 +328,7 @@ export function* lutieState(run, scope = {}) {
             read: { 0: summary, 1: () => here || item.id === run.turn?.itemId ? { item: itemEvidence(run, item) } : undefined,
                 2: () => ({ item, ...itemEvidence(run, item), 展示切面: run.history.filter(h => h.presentedItemId === item.id).map(h => h.slice) }) },
             writer: background ? {} : { 0: summary, 1: () => here ? { sensation: clean((item.id === presented ? 'Yuma 递到面前的东西：' : '') +
-                        compileItemSensory(item, run)) } : selected && known ? { impression: clean(compileItemSensory(item, run)) } : undefined } };
+                        compileItemSensory(item, run) + familiarNote) } : selected && known ? { impression: clean(compileItemSensory(item, run) + familiarNote) } : undefined } };
     }
     const last = run.lastDecay;
     const latest = last && last.slice >= run.slice - 1 ? last : undefined;

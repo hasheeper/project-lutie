@@ -211,6 +211,9 @@ export const soloStock: Record<Destination, Keepsake[]> = {
     keepsake('magnifying-glass', '黄铜圆柄放大镜', 'light', 'office', 'light', 'glint', ['圆柄放大镜', '放大镜'],
       '旧木抽屉里翻出来的黄铜柄放大镜，镜片厚实澄亮，凑近纸页，细小的笔触与纹理便一下铺展开。',
       '平时糊成细线的小字忽然清清楚楚浮了出来；对着灯一晃，桌面还会聚出一颗滚烫似的小亮斑。'),
+    keepsake('waterproof-marker', '水下耐水记号笔', 'touch', 'office', 'glass', 'mark', ['耐水记号笔', '水写记号笔', '水下记号笔', '耐水画笔', '记号笔'],
+      '海洋生物研究用的水下耐水记号笔，笔身缠着防滑胶圈。隔着水直接写在露缇那侧的池壁玻璃或潮湿卡纸上也不会化开，想换画时拿湿布用力擦就能清干净。',
+      '笔尖贴上水下玻璃或湿纸面居然不会被水冲散，滑过的地方会留下一道清楚的细线，隔着玻璃也能直接画给 Yuma 看。'),
   ],
 };
 const templates = new Map(Object.values(soloStock).flat().map(t => [t.templateId, t]));
@@ -234,10 +237,11 @@ export function itemTarget(item: Pick<PlacedItem, 'templateId' | 'templateVersio
 }
 
 const extraDestinations: Partial<Record<RoomId, readonly string[]>> = {
-  wetdeck: ['shell-chime', 'ocean-shell', 'tide-mirror', 'glass-float', 'ether-sand', 'sound-box'],
-  pool: ['ether-sand','sound-box'],
+  wetdeck: ['shell-chime', 'ocean-shell', 'tide-mirror', 'glass-float', 'ether-sand', 'sound-box', 'waterproof-marker'],
+  pool: ['ether-sand', 'sound-box', 'waterproof-marker'],
   bedroom: ['lamp-prism', 'picture-leaf', 'field-scope', 'herbarium-press'],
-  living: ['drift-bottle','storm-glass','magnifying-glass'],
+  living: ['drift-bottle', 'storm-glass', 'magnifying-glass', 'waterproof-marker'],
+  dining: ['waterproof-marker'],
 };
 
 export function canCarryItem(item: { room?: unknown; templateId?: unknown } | undefined, room: unknown) {

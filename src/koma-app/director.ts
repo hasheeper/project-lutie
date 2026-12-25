@@ -43,7 +43,7 @@ import { choiceKnot, choiceKnotStage, nextKnotStage, pendingKnot } from '../game
 import { hasObservationGlass } from '../game/scenes-v3.ts'
 import { sceneChoiceIndices } from '../game/providers.ts'
 import { sceneAction, closeSceneLabel, room, decision, endingNote, runChronicleSchema, invalid, pickSchema, inputSchema, greetReasonSchema, checkedGreeting, reviewTarget, type WorkState } from './game-actions.ts'
-import { spectrum, conceptName, bridgeWord, concept, growthFields, sceneProposal, guardSceneDelivery } from './scene-settlement.ts'
+import { spectrum, conceptName, mainStarName, bridgeWord, concept, mainStarConcept, growthFields, sceneProposal, guardSceneDelivery } from './scene-settlement.ts'
 import {
   decodeWhisper,
   repairSource,
@@ -155,8 +155,8 @@ const proposalFields = {
       .array(
         spectrum.extend({
           satellite,
-          name: conceptName.optional().describe('可选；提炼后的 2～5 字独立主星名'),
-          companions: z.array(concept).optional().describe('可选；随新主星伴生的 1～2 颗短词伴星'),
+          name: mainStarName.optional().describe('可选；提炼后的 1～3 字独立主星名（首选 1～2 字；若原伴星超过 3 字须在此提炼为 1～3 字主星名）'),
+          companions: z.array(concept).optional().describe('可选；随新主星伴生的 1～2 颗短词伴星（2～5 字）'),
           bridgeZh: bridgeWord.optional(),
         }),
       )
@@ -167,12 +167,12 @@ const proposalFields = {
     brewingPool: z
       .array(z.object({ id: nonempty, nodeIds: z.array(nonempty), note: nonempty }))
       .optional(),
-    bud: concept
+    bud: mainStarConcept
       .extend({ parents: z.array(nonempty), theme: nonempty,
-        companions: z.array(concept).max(2).optional().describe('1～2 颗与亲星及本局经历直接关联的短词伴星') })
+        companions: z.array(concept).max(2).optional().describe('1～2 颗与亲星及本局经历直接关联的短词伴星（2～5 字）') })
       .nullable()
       .optional()
-      .describe('可选；仅当跨越不同场次与经历的 2～3 颗活星碰撞出新层次念头且冷却已过时凝出 1 颗，theme 只写一句共鸣方向留待日后借新契机浮现，平时留 null'),
+      .describe('可选；仅当跨越不同场次与经历的 2～3 颗活星碰撞出新层次念头且冷却已过时凝出 1 颗（主星名须为 1～3 字凝练词，首选 1～2 字），theme 只写一句共鸣方向留待日后借新契机浮现，平时留 null'),
     reunion: z.object({ core: nonempty, ready: z.boolean() }).nullable().optional(),
     personaSignal: z.enum(personaSignals).optional().describe(personaSignalGuide),
     nextSeasonMemo: nonempty.optional().describe(

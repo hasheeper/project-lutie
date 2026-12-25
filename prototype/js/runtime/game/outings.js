@@ -152,6 +152,7 @@ export const soloStock = {
         keepsake('thermo-card', '随体温变色的以太热敏卡', 'touch', 'support', 'kin', 'mimic', ['以太热敏卡', '热敏卡'], '研究所测温用的旧热敏显色卡，平日漆黑一片，温热手掌贴上去就会晕开一团流转的蓝金光印。', 'Yuma 一按就亮成一片，可自己凉凉的掌心贴上去，只肯慢吞吞浮出一圈极淡的青边。'),
         keepsake('herbarium-press', '压着山花与海藻的旧标本夹', 'touch', 'living', 'name', 'years', ['标本夹', '旧标本夹'], '用麻绳系着的旧腊纸标本夹，翻开来，几枚多年前的山花与细海藻依然平平整整留着淡色。', '干透的叶脉脆得像一碰就会碎，却安安静静留住了离开水之前当年的样子。'),
         keepsake('magnifying-glass', '黄铜圆柄放大镜', 'light', 'office', 'light', 'glint', ['圆柄放大镜', '放大镜'], '旧木抽屉里翻出来的黄铜柄放大镜，镜片厚实澄亮，凑近纸页，细小的笔触与纹理便一下铺展开。', '平时糊成细线的小字忽然清清楚楚浮了出来；对着灯一晃，桌面还会聚出一颗滚烫似的小亮斑。'),
+        keepsake('waterproof-marker', '水下耐水记号笔', 'touch', 'office', 'glass', 'mark', ['耐水记号笔', '水写记号笔', '水下记号笔', '耐水画笔', '记号笔'], '海洋生物研究用的水下耐水记号笔，笔身缠着防滑胶圈。隔着水直接写在露缇那侧的池壁玻璃或潮湿卡纸上也不会化开，想换画时拿湿布用力擦就能清干净。', '笔尖贴上水下玻璃或湿纸面居然不会被水冲散，滑过的地方会留下一道清楚的细线，隔着玻璃也能直接画给 Yuma 看。'),
     ],
 };
 const templates = new Map(Object.values(soloStock).flat().map(t => [t.templateId, t]));
@@ -173,10 +174,11 @@ export function itemTarget(item) {
     return itemTemplate(item)?.target ?? item.linkedNodeId;
 }
 const extraDestinations = {
-    wetdeck: ['shell-chime', 'ocean-shell', 'tide-mirror', 'glass-float', 'ether-sand', 'sound-box'],
-    pool: ['ether-sand', 'sound-box'],
+    wetdeck: ['shell-chime', 'ocean-shell', 'tide-mirror', 'glass-float', 'ether-sand', 'sound-box', 'waterproof-marker'],
+    pool: ['ether-sand', 'sound-box', 'waterproof-marker'],
     bedroom: ['lamp-prism', 'picture-leaf', 'field-scope', 'herbarium-press'],
-    living: ['drift-bottle', 'storm-glass', 'magnifying-glass'],
+    living: ['drift-bottle', 'storm-glass', 'magnifying-glass', 'waterproof-marker'],
+    dining: ['waterproof-marker'],
 };
 export function canCarryItem(item, room) {
     if (!item || typeof room !== 'string')

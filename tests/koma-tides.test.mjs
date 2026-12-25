@@ -263,8 +263,8 @@ test('directorSeeds stay GM-only and separate from player-facing nextSeasonMemo 
   assert.match(c7Text,/晚年基调/)
   assert.doesNotMatch(c7Text,/轻松日常基调/)
   assert.doesNotMatch(c7Text,/平庸初稿/)
-  assert.match(c7Text,/demi-pas concret/)
-  assert.match(c7Text,/不重复上一轮已给过的同类选项/)
+  assert.match(c7Text,/faire avancer l'échange de façon naturelle et vivante/)
+  assert.match(c7Text,/避免同义改写或重复上一轮选项/)
 
   // Continue turns drop verbose opening direction while keeping focus and tone for atmosphere continuity
   const openRaw='<beat speaker="inner"><text>水汽温和。</text><lutie_cue expr="calm"/></beat><choices>[{"label":"陪她坐一会儿","hint":"顺着眼前"}]</choices>'

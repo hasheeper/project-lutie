@@ -19,6 +19,8 @@ import { writerText } from './context.ts';
 
 const ACRONYM_OR_CODE = /[A-Z]{2,}|[A-Za-z]+\d/;
 const JARGON_WORD = /(?:Felinid|Umbragel|Gelumbria|Sorcerer|Aqua-?Pelt|Ether(?:ology)?|Norrens|Arcadia|Elmia|Tudath)|生命场|稳态|频谱|抑制剂|谐波|耦合|水螅|碟状体|足囊|芽球|拓扑|过荷|潜能|阈值|魔刻|以太学/iu;
+const MAIN_STAR_MAX_CHARS = 3;
+const isTooLongMainStar = (word: string) => [...word].length > MAIN_STAR_MAX_CHARS;
 export function isJargonConcept(word: string): boolean {
   return ACRONYM_OR_CODE.test(word) || JARGON_WORD.test(word);
 }
@@ -138,6 +140,8 @@ function guard(run: RunV3, raw: Raw, game?: GameV3, scene?: SceneGuardContext) {
     if (!isObject(v) || quota.promoted) return false;
     const sat = satellite(web,v.satellite,v.host);
     if (!sat) return false;
+    const rawName = nodeWord(v.name ?? sat.name);
+    if (rawName && isTooLongMainStar(rawName)) return '主星名须为 1～3 字凝练词（首选 1～2 字），勿用四字短语';
     const c = concept(v,25,40,sat.name);
     if (!c) return false;
     if (isFruitName(c.name) && !findConcept(web,c.name)) return '心智果实须经专属倾听事件成熟';
@@ -302,19 +306,27 @@ export function guardSeasonSettlement(game: GameV3, raw: Raw) {
     else {
       const v = raw.bud;
       if (isObject(v)) {
-        const parentIds=parents(v.parents ?? v.parentIds), c=concept(isObject(v.concept)?v.concept:v,25,40);
-        if (parentIds && c && validName(v.theme)) {
-          const children = companions(v.companions,c,'bud.companions',audit).filter(child => {
-            if (companionOrigin(run,child) && !findConcept(web,child.name)) return true;
-            audit('bud.companions','短词已点亮或未见于本局实演');
-            return false;
-          });
-          const candidate = {parentIds,concept:c,theme:v.theme,...(children.length && {companions:children})};
-          const preview = {...game,run:{...run,web}};
-          if (addBud(preview,candidate)!==preview) bud=candidate;
+        const budObj = isObject(v.concept) ? v.concept : v;
+        const budWord = nodeWord(budObj.name);
+        if (budWord && isTooLongMainStar(budWord)) {
+          audit('bud', '星蕾名须为 1～3 字凝练词（首选 1～2 字），勿用四字短语');
+        } else {
+          const parentIds=parents(v.parents ?? v.parentIds), c=concept(budObj,25,40);
+          if (parentIds && c && validName(v.theme)) {
+            const children = companions(v.companions,c,'bud.companions',audit).filter(child => {
+              if (companionOrigin(run,child) && !findConcept(web,child.name)) return true;
+              audit('bud.companions','短词已点亮或未见于本局实演');
+              return false;
+            });
+            const candidate = {parentIds,concept:c,theme:v.theme,...(children.length && {companions:children})};
+            const preview = {...game,run:{...run,web}};
+            if (addBud(preview,candidate)!==preview) bud=candidate;
+          }
+          if (!bud) audit('bud','星蕾或亲星无效');
         }
+      } else {
+        audit('bud','星蕾或亲星无效');
       }
-      if (!bud) audit('bud','星蕾或亲星无效');
     }
   }
   let reunion: SeasonSettlement['reunion'];

@@ -251,7 +251,10 @@ export function installOpening(L, { stage, preview, showcase, storage, hosted })
     const runToken = ++typingToken;
 
     dialogEl.dataset.speaker = beat.speaker;
-    speakerEl.textContent = beat.speaker === 'lutie' ? 'LUTIE' : beat.speaker === 'yuma' ? 'YUMA' : '';
+    if (beat.speaker !== 'inner') {
+      dialogEl.dataset.speakerTag = beat.speaker;
+      speakerEl.textContent = beat.speaker === 'lutie' ? 'LUTIE' : beat.speaker === 'yuma' ? 'YUMA' : '';
+    }
     dialogEl.classList.remove('is-ready', 'is-idle', 'is-opening-hushed');
 
     const chars = Array.from(beat.text);
@@ -424,6 +427,7 @@ export function installOpening(L, { stage, preview, showcase, storage, hosted })
     lineEl?.replaceChildren();
     whisperEl.replaceChildren();
     delete dialogEl.dataset.speaker;
+    delete dialogEl.dataset.speakerTag;
     speakerEl.textContent = 'LUTIE';
     dialogEl.classList.remove('is-ready', 'is-opening-hushed');
     L.setSpeaking?.(false);
@@ -473,6 +477,9 @@ export function installOpening(L, { stage, preview, showcase, storage, hosted })
     L.store.set('view', 'human');
     headEl.hidden = false;
     stampEl?.classList.remove('is-shown');
+    dialogEl.dataset.speaker = 'inner';
+    dialogEl.dataset.speakerTag = '';
+    speakerEl.textContent = '';
     dialogEl.classList.add('is-opening-hushed');
     whisperEl.replaceChildren();
     applyStageState(beats[index]);

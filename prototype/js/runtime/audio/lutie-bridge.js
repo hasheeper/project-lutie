@@ -81,6 +81,8 @@ export function installAudio(L, game, store) {
     let lastActionY = -1;
     let pendingCue;
     const replies = new Set();
+    let waitCount = 0;
+    let releaseWaitHold;
     let nursery = stage.dataset.nursery;
     function controlKey(el) {
         if (!el)
@@ -127,6 +129,16 @@ export function installAudio(L, game, store) {
         replies.clear();
         if (pendingCue?.nursery)
             pendingCue = undefined;
+    }
+    function syncWaitHold() {
+        if (waitCount > 0 && sound && !releaseWaitHold) {
+            releaseWaitHold = sound.holdBackground();
+        }
+        else if ((waitCount === 0 || !sound) && releaseWaitHold) {
+            const release = releaseWaitHold;
+            releaseWaitHold = undefined;
+            release();
+        }
     }
     function nurserySound(cue, x, variant, reply = false) {
         // DOM changes can precede the observer callback by one turn.
@@ -254,6 +266,7 @@ export function installAudio(L, game, store) {
             applySettings(settings);
             syncRun(game.get());
             await startPlayback();
+            syncWaitHold();
             void audio.loadSamples()?.catch(() => { });
         }
         catch {
@@ -424,8 +437,44 @@ export function installAudio(L, game, store) {
             if (game.get().cycle >= 7 && store.get('mode') === 'web')
                 trigger('web.star.dead');
         },
+        beginWait(minReadyMs = 1200) {
+            const startedAt = performance.now();
+            waitCount += 1;
+            syncWaitHold();
+            let ended = false;
+            const finish = (outcome) => {
+                if (ended)
+                    return;
+                ended = true;
+                const elapsed = performance.now() - startedAt;
+                if (outcome === 'error')
+                    api.agentError();
+                else if (outcome === 'ready' && (document.hidden || elapsed >= minReadyMs))
+                    api.agentReady();
+                waitCount = Math.max(0, waitCount - 1);
+                syncWaitHold();
+            };
+            return {
+                ready: () => finish('ready'),
+                error: () => finish('error'),
+                cancel: () => finish('silent'),
+            };
+        },
+        agentReady() {
+            if (!playing || !sound || signal.aborted)
+                return;
+            voiceSuppressUntil = Math.max(voiceSuppressUntil, performance.now() + 260);
+            sound.triggerAlert('ui.agent.ready');
+        },
+        agentError() {
+            if (!playing || !sound || signal.aborted)
+                return;
+            sound.triggerAlert('ui.agent.error');
+        },
         dispose() {
             cancelReplies();
+            waitCount = 0;
+            syncWaitHold();
             listeners.abort();
             for (const unsub of unsubs)
                 unsub();

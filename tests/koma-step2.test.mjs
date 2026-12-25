@@ -344,9 +344,9 @@ test('cross-room presentation preserves the original shelf, save, replay and rec
       items.push(item);
     }
   }
-  assert.equal(items.length,19);
+  assert.equal(items.length,20);
   for (const [room,ids,at] of [
-    ['wetdeck',['ocean-shell','glass-float','ether-sand','sound-box','nacre-shell'],[-2.30,0.73,0.175]],
+    ['wetdeck',['ocean-shell','glass-float','ether-sand','sound-box','nacre-shell','waterproof-marker'],[-2.30,0.73,0.175]],
     ['bedroom',['lamp-prism','picture-leaf','field-scope','herbarium-press','moisture-blanket'],[5.82,0.60,2.66]],
   ]) {
     assert.deepEqual(placement(room,0),at);

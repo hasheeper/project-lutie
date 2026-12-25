@@ -78,6 +78,29 @@ export function sonar(id, v, random) {
         // Quiet downward water-silk sigh
         mode(v, at, 329.63, 246.94, 0.105, 0.18, 0.006);
     }
+    else if (id === 'agentReady') {
+        // Clear ascending observatory chime (A4 -> D5 glass-bell resolution) so background listeners immediately know the scene is ready.
+        mode(v, at, 438.0, 440.0, 0.19, 0.34, 0.004);
+        mode(v, at + 0.001, 659.25, 659.25, 0.13, 0.14, 0.0035);
+        mode(v, at + 0.0015, 880.0, 880.0, 0.08, 0.06, 0.003);
+        const second = at + 0.095;
+        mode(v, second, 585.0, 587.33, 0.33, 0.36, 0.0035);
+        mode(v, second + 0.001, 440.0, 440.0, 0.27, 0.16, 0.004);
+        mode(v, second + 0.0015, 739.99, 739.99, 0.22, 0.13, 0.004);
+        mode(v, second + 0.002, 1174.66, 1174.66, 0.055, 0.04, 0.0025);
+    }
+    else if (id === 'agentError') {
+        // Distinct descending damped instrument fault (D4 -> Bb3): unmistakably blocked without harsh alarm fatigue.
+        const body = filter(v, 'lowpass', 1050, 0.72);
+        body.connect(v.out);
+        mode(v, at, 296.0, 288.0, 0.14, 0.36, 0.005, body);
+        mode(v, at + 0.001, 440.0, 430.0, 0.075, 0.11, 0.004, body);
+        mode(v, at + 0.0015, 146.83, 142.0, 0.14, 0.18, 0.006, body);
+        const second = at + 0.135;
+        mode(v, second, 236.0, 226.0, 0.29, 0.38, 0.006, body);
+        mode(v, second + 0.001, 349.23, 338.0, 0.1, 0.09, 0.005, body);
+        mode(v, second + 0.0015, 116.54, 112.0, 0.27, 0.2, 0.007, body);
+    }
     else {
         throw Error('Unknown sonar synth ' + id);
     }

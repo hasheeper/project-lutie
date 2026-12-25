@@ -7,8 +7,10 @@ import { guardSceneSettlement, sceneGuardContext } from '../llm/cognition-guard.
 const nonempty = z.string().trim().min(1)
 export const spectrum = z.object({ p: z.number(), k: z.number(), m: z.number() })
 export const conceptName = nonempty.describe('2～5 字的露缇视角日常或感官短词，不含句末标点、科研术语、英文缩写或机构名')
+export const mainStarName = nonempty.describe('1～2 字为主、最多 3 字的露缇视角凝练主星或星蕾词（如留念、记号、回响），勿用四字动宾短语或句子，不含句末标点、科研术语、英文缩写或机构名')
 export const bridgeWord = nonempty.describe('2～5 字的露缇视角日常连接短语（最长 16 字，无长句标点、科研术语或缩写），概括两星在本场形成的联系')
 export const concept = spectrum.extend({ name: conceptName })
+export const mainStarConcept = spectrum.extend({ name: mainStarName })
 const links = z
   .array(
     z.object({
@@ -49,7 +51,7 @@ export const sceneProposal = z.strictObject({
     linkedStar:nonempty.describe('本场实际触及的关联活星 ID 或名称'),
     iconHint:z.unknown().optional().describe('2～4 字的实物原型词，如海螺、纸船、玻璃瓶'),
     evidenceTurn:z.int(),
-  }).optional().describe('仅收当面赠予、共同手作留念、特殊契机明确收藏。按 1 起算的 evidenceTurn 核对同一件物品与留下它的动作。'),
+  }).optional().describe('仅收当面赠予、共同手作留念、特殊契机明确收藏，禁止收录房间原有器材或日常消耗品，不收录仅口头提起或当场婉拒归还的物件。标注对应实演轮次 evidenceTurn（从 1 起算，玩家决定计入下一轮）。'),
   insightCompanions: z.array(concept.extend({ evidenceTurn:z.int().positive() }).strict()).max(2).optional()
     .describe('仅星蕾顿悟或心智果实成熟场次，依据本场真实对白与触感，为新诞生的主星补挂 1～2 颗关联伴星。短词取自该轮原话或实选，玩家决定计入下一轮。'),
   pressureDelta: z.number().optional().describe('整场一次，常规陪伴 −4～−10，刺激 +4～+12；紧绷/过载入场且明显安抚缓和时可达 −12～−18 / −22'),

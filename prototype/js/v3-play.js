@@ -462,7 +462,7 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     },
     ...(game.hosted && {
       async recover(error,signal) {
-        const result=await hostedFlow.recover(error,signal,'声音没有传回来',{label:'退回输入'});
+        const result=await hostedFlow.recover(error,signal,'声音没有传回来',{label:'退回输入',silentError:true});
         return result?.mode ? result : result===true;
       },
       prepareRequest(input) {

@@ -112,6 +112,13 @@ test('Minnaert resonance scales inversely with bubble radius; cue budgets preser
   assert.ok(recipes.cues['voice.vowel'].cooldownMs >= 1000 / 4.2);
   assert.ok(recipes.cues['ui.sonar.hover'].cooldownMs >= 38);
   assert.equal(recipes.cues['web.star.dead'].sendEcho + recipes.cues['web.star.dead'].sendChamber, 0);
+  for (const id of ['ui.agent.ready', 'ui.agent.error']) {
+    const cue = recipes.cues[id];
+    assert.ok(cue, `missing ${id}`);
+    assert.equal(cue.bus, 'sfx_ui');
+    assert.equal(cue.maxVoices, 1);
+    assert.ok(cue.cooldownMs >= 400);
+  }
 });
 test('seeded phrases leave the complete breath after release, gate shore strings and lose the glass layer', () => {
   const state = { cycle: 4, decay: 0, guitar: 0, glass: 1, warmth: 0.7, flutter: 0, stars: 20 };

@@ -84,7 +84,7 @@ test('all destinations rotate unused keepsake designs first, covering five sense
   for (const dest of ['street', 'shoal', 'institute'])
     for (const mode of ['solo', 'carry']) {
       const stock = [];
-      const size = mode === 'solo' ? (dest === 'shoal' ? 5 : 6) : 2;
+      const size = mode === 'solo' ? (dest === 'shoal' ? 5 : dest === 'institute' ? 7 : 6) : 2;
       for (let turn = 1; turn <= size+1; turn++) {
         const item = drawOutingItem(dest, mode, { slice: turn, heldItems: held.filter(i=>i.mode===mode) });
         assert.equal(item.dest, dest);

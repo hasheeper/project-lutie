@@ -172,23 +172,23 @@ test('text-first beats strip exp-think/planning, parse pulse and cues, reject un
 
 test('layered writer preset, Depth-0 cadence anchors, scene_plan parsing, and clean ST preset extractor',()=>{
   const compiled = compileWriterPreset();
-  for (const marker of ['Identity Confirmation:', '<core_features>', '<Writing_style>', '<anti_cliche>', '<event_cadence>', '<think_format>', 'Quelle est la situation actuelle ?', 'éviter les éléments liés aux relations de domination', '<planning>', '<fiction_style>', '[直觉废案与排除]', '[动作与台词校准]', '[格式检查]']) {
+  for (const marker of ['Identity Confirmation:', '<core_features>', '<Writing_style>', '<anti_cliche>', '<event_cadence>', '<think_format>', 'Quelle est la situation actuelle ?', 'éviter les éléments liés aux relations de domination', '<planning>', '<fiction_style>', '[废案排除]', '[本轮推进]', '面向玩家，融于叙事', '护栏归护栏，创作归创作']) {
     assert.ok(compiled.includes(marker), 'compiled preset missing: ' + marker);
   }
-  assert.doesNotMatch(compiled, /RESET ROLE|违禁事项|nsfw|色情|<Interaction_history>|<character_knowledge>|<scene_example>|<galgame_style>|客服腔/i);
+  assert.doesNotMatch(compiled, /RESET ROLE|违禁事项|nsfw|色情|<Interaction_history>|<character_knowledge>|<scene_example>|<galgame_style>|客服腔|不把话说死，留三分|demi-pas concret/i);
   assert.match(compiled, /拒绝对话评判与老练腔/);
-  assert.match(compiled, /拒绝刻度比较与空气转折/);
+  assert.match(compiled, /拒绝刻度比较、空气转折与机械抛问/);
   assert.match(compiled, /动作有物有因/);
   assert.match(WHISPER_ANTI_CLICHE, /刻板对比/);
   const ongoingCot = buildTwoStepCot('ongoing');
   const closeCot = buildTwoStepCot('close');
-  assert.match(ongoingCot, /不把话说死，留三分/);
-  assert.match(ongoingCot, /文青硬煽情/);
+  assert.match(ongoingCot, /站桩讲道理/);
+  assert.match(ongoingCot, /\[本轮推进\]/);
   assert.match(closeCot, /随呼吸起伏\/光晕微动/);
   assert.match(ongoingCot, /<suggest_close>true<\/suggest_close>/);
   assert.match(ongoingCot, /éviter les éléments liés aux relations de domination/);
   assert.match(closeCot, /éviter les éléments liés aux relations de domination/);
-  assert.match(closeCot, /<snapshot> 与 <journal>/);
+  assert.match(closeCot, /<snapshot>（优先摘本场露缇原话）与 <journal>/);
   assert.doesNotMatch(closeCot, /<suggest_close>/);
 
   const unclosedThink = cleanModelText('<think>Quelle est la situation ?\n<planning>【角色演出】</planning><beat speaker="lutie"><text>……在。</text><exp-think>回应</exp-think><cue expr="happy" body="nod"/></beat><snapshot>……在。</snapshot><journal>在。</journal>', []).text;
@@ -355,16 +355,17 @@ test('parseWhisper supports up to two breathing lutie segments, deduplicates ide
 
 
 
-test('sparse cues keep a stable face and colour through consecutive accents, a jump and an explicit reset', () => {
+test('sparse cues keep a stable face and colour through sustained faces, light flashes, a jump and an explicit reset', () => {
   const sequence = [
     {}, {expression:'teary',glow:'warm'}, {expression:'wink',glow:'pulse'},
     {expression:'stunned',glow:'flicker'}, {expression:'cry_panic'},
     {speaker:'yuma',body:'agree'}, {}, {expression:'calm'}, {glow:'steady'},
   ].map(frame => ({speaker:'inner',text:'…', ...frame}));
   assert.deepEqual(lutiePerformance(sequence,0), {expression:'calm',glow:'steady',body:undefined});
-  assert.deepEqual(lutiePerformance(sequence,3), {expression:'teary',glow:'warm',accent:'stunned',flash:'flicker',body:undefined});
-  assert.deepEqual(lutiePerformance(sequence,5), {expression:'teary',glow:'warm',afterLine:'agree'});
-  assert.deepEqual(lutiePerformance(sequence,6), {expression:'teary',glow:'warm',body:undefined});
+  assert.deepEqual(lutiePerformance(sequence,2), {expression:'wink',glow:'warm',flash:'pulse',body:undefined});
+  assert.deepEqual(lutiePerformance(sequence,3), {expression:'stunned',glow:'warm',flash:'flicker',body:undefined});
+  assert.deepEqual(lutiePerformance(sequence,5), {expression:'cry_panic',glow:'warm',afterLine:'agree'});
+  assert.deepEqual(lutiePerformance(sequence,6), {expression:'cry_panic',glow:'warm',body:undefined});
   assert.deepEqual(lutiePerformance(sequence,7), {expression:'calm',glow:'warm',body:undefined});
   assert.equal(lutiePerformance(sequence,8).glow,'steady');
   for (const glow of ['steady', 'soft', 'bright', 'warm', 'pulse', 'flicker']) {

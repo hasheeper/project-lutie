@@ -65,12 +65,13 @@ test('skipping a cued room keeps the fixed event unconsumed; completing it consu
   assert.equal(offline.run.turn.eventId, undefined);
   assert.equal(offline.profile.seenEventIds, undefined);
 
-  // Entering the cued room in narrative mode activates the event for GM only (never leaked to Writer).
+  // Entering the cued room in narrative mode activates the event for GM (with full premise + brief, never leaked as 本场事件 to Writer).
   const entered = E.commitAction(start, { kind: 'room', room: cue.room }, 'narrative');
   assert.equal(entered.run.turn.eventId, cue.eventId);
   const gmCtx = compileDirectorContext(entered);
   assert.equal(gmCtx.本季.本场事件?.id, cue.eventId);
   assert.equal(gmCtx.本季.本场事件?.预告, cue.teaser);
+  assert.equal(gmCtx.本季.本场事件?.现场背景, eventById(cue.eventId)?.writerContext);
   const writerCtx = compileRoomSceneContext(entered.run);
   assert.equal('本场事件' in writerCtx, false);
 
@@ -700,23 +701,30 @@ test('Batch 6 catalog groupings (41+7), zero jargon, minRunIndex gating, urgency
 test('Run 1 S5 uses the main-pool early opening pool and shifts craft/letter general cards to C3+', async () => {
   const { matchesEventCard } = await import('../src/game/event-director.ts');
   const fresh = E.startNewRun();
-  assert.equal(fresh.run.activeEventCue?.eventId, 'fixed-clear-nutrient-pour');
+  assert.equal(fresh.run.activeEventCue?.eventId, 'fixed-hidden-pool-nook');
   assert.equal(fresh.run.activeEventCue?.room, 'pool');
 
   // If the first opening card is already recorded in profile, rotate to the remaining pool openers.
-  const seen1 = { ...fresh, profile: { ...fresh.profile, seenEventIds: ['fixed-clear-nutrient-pour'] } };
-  assert.equal(rollSliceCue(seen1)?.eventId, 'fixed-hidden-pool-nook');
+  const seen1 = { ...fresh, profile: { ...fresh.profile, seenEventIds: ['fixed-hidden-pool-nook'] } };
+  assert.equal(rollSliceCue(seen1)?.eventId, 'fixed-clear-nutrient-pour');
   const seen2 = {
     ...fresh,
-    profile: { ...fresh.profile, seenEventIds: ['fixed-clear-nutrient-pour', 'fixed-hidden-pool-nook'] },
+    profile: { ...fresh.profile, seenEventIds: ['fixed-hidden-pool-nook', 'fixed-clear-nutrient-pour'] },
   };
   assert.equal(rollSliceCue(seen2)?.eventId, 'fixed-half-silhouette-in-light');
 
-  // General craft/letter cards stay out of Year 2 and unlock cleanly in Year 3.
+  // General craft/letter cards stay out of Year 2 and unlock cleanly in Year 3, and all playable cards supply writerContext.
   const lamp = eventById('fixed-ether-lamp-craft');
   const letter = eventById('fixed-institute-letter');
   assert.deepEqual(lamp?.cycleRange, [3, 6]);
   assert.deepEqual(letter?.cycleRange, [3, 5]);
+  assert.ok(lamp?.writerContext && lamp.writerContext.length > 20);
+  for (const card of EVENT_CARDS) {
+    if (card.id === 'fixed-before-the-last-tide') continue;
+    assert.ok(card.writerContext && card.writerContext.length > 20, `${card.id} missing writerContext`);
+  }
+  assert.match(eventById('fixed-clear-nutrient-pour')?.writerContext ?? '', /一日三餐/);
+  assert.match(eventById('fixed-unnoticed-scuff')?.writerContext ?? '', /局部表皮痛觉/);
   assert.equal(matchesEventCard(fresh, lamp), false);
   assert.equal(matchesEventCard(fresh, letter), false);
   const c3 = { ...fresh, run: { ...fresh.run, cycle: 3, slice: 10 } };

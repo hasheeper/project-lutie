@@ -158,6 +158,7 @@ const additions: NewWord[] = [
   ['mirror','knowledge','Mirror','镜子','让她同时面对镜面和样本缸，看看哪一边会回应她的挥手。',['silver','银亮的'],['reversed','左右颠倒的'],['polished','滑亮的']],
   ['door','knowledge','Door','舱门','低声说一声回来，再开门。她是否听得出门闩落下和抬起？',['hinged','会转开的'],['latched','扣住的'],['threshold','隔一线的']],
   ['kettle','knowledge','Kettle','水壶','轻碰冷却的黄铜壶，再指一指蒸汽从哪里冒出来。',['brass','黄铜色的'],['steaming','冒汽的'],['whistling','会鸣的']],
+  ['mark','knowledge','Mark','记号','递给她一支水下耐水记号笔，看她怎样在湿纸或水下玻璃内壁留下不会被水冲散的痕迹。',['line','细线'],['trace','笔迹'],['sign','签名']],
   ['sea','knowledge','Open sea','真正的海','海鸟或列车余声越过窗框，第一次意识到世界还在往前延伸。',['boundless','望不到头的'],['swelling','涌起的'],['salty air','有咸气的']],
   ['sky','knowledge','Sky','天空','从窗前抬头。哪一块蓝色不会像舱顶那样留下水滴？',['open','开阔的'],['pale','淡蓝的'],['high','很高的']],
   ['crowd','knowledge','Crowd','人群','在散去的人声里再叫她的名字，等她分出那个熟悉的声源。',['many voices','许多声音的'],['passing','擦身的'],['warm air','暖烘烘的']],
@@ -196,7 +197,7 @@ const LAYOUT_GROUPS: readonly ThemeLayoutGroup[] = [
     mind: 'home',
     quadrant: 'human',
     loop: ['touch', 'name', 'pudding'],
-    peers: ['lamp', 'warmth', 'sweet', 'spoon', 'prism', 'kettle'],
+    peers: ['lamp', 'warmth', 'sweet', 'spoon', 'prism', 'kettle', 'mark'],
   },
   {
     mind: 'freedom',

@@ -235,9 +235,9 @@ function hiddenWords(run, allowPresentedItemId, negative = false) {
             const concept = conceptNames.get(template.target);
             if (!activeStar(run.web.nodes[template.target]) && !run.recognitions?.some(r => itemTemplate(run.items.find(i => i.id === r.itemId))?.target === template.target)) {
                 concealed.add(template.target);
-                if (concept && !lost.has(concept))
-                    concealed.add(concept);
-                else if (concept)
+                // Never mask single-character everyday words (e.g. 风 / 咸) out of ambient prose;
+                // item display names, aliases, and internal IDs are already concealed above.
+                if (concept && [...concept].length >= 2)
                     concealed.add(concept);
             }
         }

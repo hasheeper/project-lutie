@@ -68,7 +68,7 @@ for (const source of usedSources) {
   assert(licensesMd.includes(SOURCES[source].version), `LICENSES.md missing pinned version ${SOURCES[source].version} for ${pkgName}`);
 }
 
-// Verify template maps in relic-match.js and all 17 soloStock templates in outings.ts resolve to valid icons.
+// Verify template maps in relic-match.js and all 18 soloStock templates in outings.ts resolve to valid icons.
 const matchSrc = await readFile(new URL('../prototype/js/relic-match.js', import.meta.url), 'utf8');
 const mapMatches = [...matchSrc.matchAll(/'([a-z0-9-]+)'\s*:\s*'([a-zA-Z0-9]+)'/g)];
 assert(mapMatches.length >= 25, 'expected TEMPLATE_MAP + version2 entries in relic-match.js');

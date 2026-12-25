@@ -135,7 +135,7 @@ test('Hosted keepsakes join in either order and survive checkpoint restores inde
     const noProof=fixture(f.state);
     await noProof.issue('completeScene',payload);
     await assert.rejects(noProof.issue('commit_scene_settlement',payload,'broken',{proposal:{...proposal,newItem:[]}}));
-    await noProof.issue('commit_scene_settlement',payload,'retry',{proposal:{...proposal,newItem:{...newItem,evidenceTurn:1}}});
+    await noProof.issue('commit_scene_settlement',payload,'retry',{proposal:{...proposal,newItem:{...newItem,evidenceTurn:3}}});
     assert.equal(noProof.run.items.length,1);
     assert.equal(noProof.run.recognitions.length,1);
     const local=fixture(f.state);
@@ -457,7 +457,7 @@ test('Only the current turn can suggest a pause, with independent GM concurrence
   assert.ok(lastMessages.at(-1).role === 'user' && lastMessages.at(-1).content.includes(buildTwoStepCot('ongoing')));
   assert.ok(!system.includes(galgameStyle));
   assert.ok(system.includes(roomPerspective));
-  assert.match(system.join('\n'), /gentle 为放缓安抚，guide 为顺着眼前的事自然推进/);
+  assert.match(system.join('\n'), /tendency 仅按力度归类 gentle\/guide\/bold，不必凑齐三种/);
   assert.doesNotMatch(system.join('\n'), /6～9|300～500|4～6 轮|当前为第 5 轮|<scene_example>/);
 });
 test('自由输入交给 GM 理解，只有合书动作能确认离场',async()=>{

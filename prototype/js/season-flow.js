@@ -41,19 +41,25 @@ export function createSeasonFlow(L, game, gate, stage) {
       ticket.signal.addEventListener('abort',finish,{once:true});
     });
   }
-  async function step(ticket,{lane,form,request,apply,fallback,input=lane}) {
+  async function step(ticket,{lane,form,request,apply,fallback,input=lane,notifyReady=true,minReadyMs=1200}) {
     let cached, useDefault=false;
     while (ticket.valid()) {
-      let overlay;
+      let overlay, wait;
       try {
         if (!online() || useDefault) {fallback();return false;}
         if (form==='screen') overlay=presence.showTransition({title:lane,signal:ticket.signal,
           steps:[{id:'work',label:lane,state:'active'}]});
         if (form==='dialog') presence.showDialogLoading();
         if (form==='background' && read().run.turn?.journalRequested) presence.showDialogLoading('正在整理这一页手记…');
+        if (form==='screen' || form==='dialog') wait=L.Audio?.beginWait(minReadyMs);
         cached ??= await request(ticket.signal, label=>overlay?.activity({id:'work',type:'response',label}));
         if (!ticket.valid()) return false;
+        const waitedJournal = form==='background' && !!read().run.turn?.journalRequested;
         apply(cached.value);
+        if (notifyReady) {
+          if (wait) wait.ready();
+          else if (waitedJournal) L.Audio?.agentReady();
+        }
         if (cached.diagnostic) gate.record(cached.diagnostic,ticket.id,input,lane);
         return true;
       } catch (error) {
@@ -62,12 +68,15 @@ export function createSeasonFlow(L, game, gate, stage) {
         if (!ticket.valid()) return false;
         overlay?.freeze();
         presence.clearDialogLoading();
+        if (wait) wait.error();
+        else L.Audio?.agentError();
         const diagnostic=error.diagnostic ?? {initial:{role:lane.includes('回应')?'writer':'gm',raw:'',elapsedMs:0,failure:String(error.message)},repairTrace:[]};
         const action=await gate.recover(diagnostic,ticket.id,input,ticket.epoch,ticket.signal,
           {lane,onBeforeOpenSettings:()=>overlay?.hide({instant:true})});
         if (!ticket.valid() || !action) return false;
         useDefault=action==='default';
       } finally {
+        wait?.cancel();
         if (overlay) await overlay.hide({instant:true});
         if (form==='dialog' && !ticket.signal.aborted) presence.clearDialogLoading();
       }
@@ -77,13 +86,15 @@ export function createSeasonFlow(L, game, gate, stage) {
   function open() {
     return once('open',async t=>{
       const fallback=()=>commit(s=>E.playScene(s));
+      const startedAt = performance.now();
       if (!read().run.turn.sceneBrief) {
-        const done=await step(t,{lane:'正在感受房间里的动静',form:'screen',fallback,
+        const done=await step(t,{lane:'正在感受房间里的动静',form:'screen',fallback,notifyReady:false,
           request:async(signal,progress)=>(await import('./runtime/llm/gm-agent.js')).runSceneOpeningBrief(game.config,read(),signal,progress),
           apply:value=>commit(s=>E.cacheSceneBrief(s,value))});
         if (!done || !t.valid()) return;
       }
       await step(t,{lane:'正在写下相处的第一幕',form:'screen',fallback,
+        minReadyMs:Math.max(0, 1200 - (performance.now() - startedAt)),
         request:async signal=>(await import('./runtime/llm/writer-fast.js')).requestSceneOpening(game.config,read().run,signal,read().profile),
         apply:value=>commit(s=>E.playScene(s,value))});
     });
@@ -95,19 +106,21 @@ export function createSeasonFlow(L, game, gate, stage) {
         if (!stage?.endingGenre) return E.finalizeRun(s,selection,createdAt);
         return E.beginEndingScene(s,selection,createdAt,localEndingOpening(stage),{localEnding:true});
       });
+      const startedAt = performance.now();
       if (!read().run.pendingEnding) {
-        const saved = await step(ticket,{lane:'正在收好封存记录',fallback,request:async () => ({value:null}),
+        const saved = await step(ticket,{lane:'正在收好封存记录',fallback,notifyReady:false,request:async () => ({value:null}),
           apply:() => commit(s => E.reserveEnding(s,selection,createdAt))});
         if (!saved || !ticket.valid()) return;
       }
       const sheet = endingSheet(read());
       if (!read().run.pendingEnding.sceneBrief) {
-        const saved = await step(ticket,{lane:'正在回望走过的时光',form:'screen',fallback,
+        const saved = await step(ticket,{lane:'正在回望走过的时光',form:'screen',fallback,notifyReady:false,
           request:async (signal,progress) => (await import('./runtime/llm/gm-agent.js')).runEndingOpeningBrief(game.config,read(),sheet,signal,progress),
           apply:brief => commit(s => E.cacheEndingBrief(s,brief))});
         if (!saved || !ticket.valid()) return;
       }
       await step(ticket,{lane:'正在展开最后一页',form:'screen',fallback,
+        minReadyMs:Math.max(0, 1200 - (performance.now() - startedAt)),
         request:async signal => (await import('./runtime/llm/writer-fast.js')).requestEndingOpening(game.config,read(),endingSheet(read()),signal),
         apply:script => commit(s => E.beginEndingScene(s,selection,createdAt,script))});
     });

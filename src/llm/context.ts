@@ -380,7 +380,7 @@ export function compileDirectorContext({run,profile}: GameV3, scope: {
       ...(run.turn?.loadPlan && !scope.season && {本场负荷预期:run.turn.loadPlan}),
       备忘:memory.memo, ...(memory.directorSeeds?.length && {戏剧种子:memory.directorSeeds}), 酝酿池:memory.brewing, 星蕾:memory.buds,
       ...(soloThisSlice?.dest && !scope.season && {本季独行:{目的地:DESTINATIONS[soloThisSlice.dest], 带回:soloThisSlice.name, 存放:rooms[soloThisSlice.room]}}),
-      ...(activeEvent && {本场事件:{id:activeEvent.id, 类型:activeEvent.kind==='fixed'?'作者固定事件（世界观切片）':'轻度突发事件', 标题:activeEvent.title, 预告:activeEvent.teaser, 导演参考:activeEvent.brief}}),
+      ...(activeEvent && {本场事件:{id:activeEvent.id, 类型:activeEvent.kind==='fixed'?'作者固定事件（世界观切片）':'轻度突发事件', 标题:activeEvent.title, 预告:activeEvent.teaser, ...(activeEvent.writerContext && {现场背景:activeEvent.writerContext}), 导演参考:activeEvent.brief}}),
       摇篮:memory.slots.map(slot=>({...slot,晶核:memory.cores.find(c=>c.id === slot.coreId && c !== core)})),
       ...(scope.season && {增量:compileSeasonIncrement(run,memory.whispers)}),
     },

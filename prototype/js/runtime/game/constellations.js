@@ -46,7 +46,7 @@ export const CHART_SPAN = { w: 1700, h: 780 };
 export const CONSTELLATIONS = {
     water: ['water', 'pain', 'glass', 'boundary', 'cold', 'waterPressure', 'float', 'sway', 'foam', 'salt', 'thirst', 'shell'],
     boundary: ['reflection', 'kin', 'mimic', 'identity', 'sting', 'shadow', 'mirror', 'breath', 'glint', 'echo'],
-    human: ['name', 'touch', 'pudding', 'home', 'lamp', 'sweet', 'spoon', 'prism', 'warmth', 'kettle'],
+    human: ['name', 'touch', 'pudding', 'home', 'lamp', 'sweet', 'spoon', 'prism', 'warmth', 'kettle', 'mark'],
     world: ['light', 'book', 'window', 'freedom', 'pulse', 'wind', 'door', 'clock', 'years', 'sea', 'sky', 'crowd', 'finite'],
 };
 export const COMMON_WORDS = [

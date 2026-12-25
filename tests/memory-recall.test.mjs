@@ -315,11 +315,11 @@ test('live edge bridgeZh survives lost duplicate satellite, static habitat stays
   const closeSent=compileWriterPreset(closeAsm).messages.map(m=>m.content).join('\n');
   assert.match(closeSent,/系统收束意图：玩家准备结束本场相处/);
   assert.doesNotMatch(closeSent,/自然离场|收尾离场/);
-  assert.match(closeSent,/原位自然收尾/);
+  assert.match(closeSent,/原位安静收尾/);
   assert.match(closeSent,/从本场前文露缇对白中摘一句/);
   assert.match(openSent,/不从旁观者视角描述自己身上的光效/);
   assert.match(openSent,/单条只用台词或意图其中一种/);
-  assert.match(openSent,/安静留白等她先动/);
+  assert.match(openSent,/方向随当下气氛自由组合/);
   assert.doesNotMatch(dirNode.text,/轻轻逗她/);
   const contRun={...run,knots:[],turn:{...run.turn,script:{id:'s1',where:'主水池',beats:[
     {speaker:'lutie',text:'水波在晃。',choices:[{label:'「今天水流挺稳的」',hint:'随口搭话'},{label:'把坐垫铺在窗根',hint:'换个姿势陪她'}]},
@@ -385,4 +385,43 @@ test('C8 direct choices retain one line per living core and recall the outing wi
   assert.deepEqual(recallFor(busy,options[2],'choice'),[]);
   const old={...run,snapshots:[{...snow,quote:'窗子外头还有很远很远的地方。',replay:undefined}]};
   assert.match(recallFor(old,'带她出去看看','choice')[0].text,/很远很远/);
+});
+
+test('recognized room items carry familiarity cues and single-char keepsake targets never shred everyday prose',()=>{
+  const base=startNewRun().run;
+  const floatItem={id:'float-1',templateId:'glass-float',templateVersion:2,name:'套着旧麻绳的玻璃浮球',kind:'touch',room:'pool',tags:['float'],at:[0,0,0]};
+  const stormItem={id:'storm-1',templateId:'storm-glass',templateVersion:2,name:'会随晴雨落雪的气象风暴瓶',kind:'ether',room:'office',tags:['wind'],at:[0,0,0]};
+  const floatStar={...base.web.nodes.water,id:'float',name:'漂浮',isInstinctBase:false,alive:true};
+  const poolRun={
+    ...base,
+    cycle:2,
+    items:[floatItem,stormItem],
+    recognitions:[{itemId:'float-1',templateId:'glass-float',slice:6,quote:'按不下去'}],
+    web:{...base.web,nodes:{...base.web.nodes,float:floatStar}},
+    turn:{target:'pool',script:null,sceneBrief:{focus:'水光捉迷藏',direction:'通风塔外隐约传来冷风呼声，气象风暴瓶在隔壁。',tone:'明快',relatedStars:['光']}},
+  };
+  const poolCtx=compileRoomSceneContext(poolRun);
+  assert.match(poolCtx.身边的东西[0],/套着旧麻绳的玻璃浮球.*露缇早已认识并熟悉的旧物，已懂「漂浮」/);
+  assert.match(poolCtx.起手.direction,/通风塔外隐约传来冷风呼声/);
+  assert.doesNotMatch(poolCtx.起手.direction,/风暴瓶|storm-glass/);
+
+  // In C7-C8, frosted or extinguished target stars must never claim Lutie still remembers them.
+  const waningForgotten={
+    ...poolRun,
+    cycle:8,
+    web:{...poolRun.web,nodes:{...poolRun.web.nodes,float:{...floatStar,alive:false}}},
+  };
+  assert.doesNotMatch(compileRoomSceneContext(waningForgotten).身边的东西[0],/早已认识并熟悉/);
+
+  // Close-suggestion reminder stays quiet through T2 (completedTurns=2) and starts at T3 (completedTurns=3).
+  const turnHistory=(count)=>Array.from({length:count},(_,i)=>[
+    {role:'assistant',turn:i+1,content:'露缇：光在动。'},
+    {role:'user',turn:i+2,content:'继续看'},
+  ]).flat();
+  const t2=writerAssembly('continue',poolRun,poolCtx,turnHistory(2),'继续看');
+  const t3=writerAssembly('continue',poolRun,poolCtx,turnHistory(3),'继续看');
+  assert.doesNotMatch(t2.preset.sequence.find(n=>n.id==='direction')?.text ?? '',/<suggest_close>/);
+  assert.match(t3.preset.sequence.find(n=>n.id==='direction')?.text ?? '',/<suggest_close>/);
+  assert.match(t3.format,/界面会自动亮起「合上手记」/);
+  assert.match(t3.preset.sequence.find(n=>n.id==='visualNovelStyle')?.text ?? '',/允许 Yuma 顺着露缇的反应自然再接上一两句/);
 });

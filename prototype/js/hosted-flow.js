@@ -5,6 +5,7 @@ const screens = {
   openEnding: { title: '正在展开最后一页', en: 'FINALE · PREPARING' },
   finishSceneSeason: { title: '正在整理本季星图', en: 'AGENT · PROCESSING' },
 };
+const llmWaitActions = new Set(['openScene', 'openEnding', 'respondScene', 'retrySceneNotes', 'finishSceneSeason']);
 
 const activities = {
   stars: '查阅星图',
@@ -174,11 +175,17 @@ export function createHostedFlow(L, game) {
     const owner = screens[attempt.action] && !screen ? showScreen(attempt.action) : undefined;
     attempt.onActivity = activityFor(attempt.action);
     const hide=loading(attempt.action);
+    const wait=llmWaitActions.has(attempt.action) ? L.Audio?.beginWait() : undefined;
     void attempt.result.then(({error})=>{
-      if (drawerRetry!==attempt) return;
+      if (drawerRetry!==attempt) {wait?.cancel();return;}
       drawerRetry=undefined;
       hide();
-      if (error && screen?.action === attempt.action) screen.session.freeze();
+      if (error) {
+        if (screen?.action === attempt.action) screen.session.freeze();
+        wait?.error();
+      } else {
+        wait?.ready();
+      }
       if (owner) void finishScreen(owner);
     });
   });
@@ -188,7 +195,7 @@ export function createHostedFlow(L, game) {
     const controller=new AbortController(), head=game.checkpointId;
     const waiting=AbortSignal.any([signal,controller.signal]);
     const off=game.subscribe(()=>{if (head!==game.checkpointId) controller.abort();});
-    let other=game.retryFor(error?.executionId), dialog;
+    let other=game.retryFor(error?.executionId), dialog, soundedError;
     const offRetry=game.onRetry(attempt=>{
       if (attempt.executionId!==error?.executionId) return;
       other=attempt;
@@ -217,6 +224,10 @@ export function createHostedFlow(L, game) {
         const hint=gm ? '继续会保留已经完成的推演步骤。'
           : point?.phase==='delivery' ? '将重新确认本次交付。'
           : '将保留本轮输入，重新发送完整请求。';
+        if (!exit.silentError && soundedError !== error) {
+          soundedError = error;
+          L.Audio?.agentError();
+        }
         const choice=await L.Confirm.choose({title,signal:interaction,actions,dismissible:false,
           note:stale ? '观测进度已经更新。返回当前画面，再选择一次。'
             : exit.local ? '操作暂未确认。可以重试这一步，或返回当前画面。'
@@ -261,6 +272,7 @@ export function createHostedFlow(L, game) {
       : ['departOuting','chooseOuting','completeOuting','claimInstrument'].includes(action) ? {local:true}
       : undefined;
     let fresh=recovery ?? false;
+    const wait=llmWaitActions.has(action) ? L.Audio?.beginWait() : undefined;
     try {
       while (!signal.aborted) {
         const onActivity = activityFor(action);
@@ -268,7 +280,9 @@ export function createHostedFlow(L, game) {
         const hide=loading(action,{think:choice?.think, closing});
         let error;
         try {
-          return await perform(() => request(signal, fresh, onActivity));
+          const result = await perform(() => request(signal, fresh, onActivity));
+          wait?.ready();
+          return result;
         } catch (failure) {
           error = failure;
         } finally {
@@ -283,6 +297,7 @@ export function createHostedFlow(L, game) {
         fresh=!!error?.executionId;
       }
     } finally {
+      wait?.cancel();
       if (active === controller) active = undefined;
     }
   }

@@ -818,7 +818,7 @@ test('middle-glass pointer hover dwells into palm-press, releases after 1.5s, co
 });
 
 
-test('a two-nod reply preserves distress, short faces expire and the held light recovers', () => {
+test('a two-nod reply preserves distress, all 24 faces hold without early snap-back, and sheepish gaze stays gentle', () => {
   const { driver, run } = harness(16);
   driver.trigger('expr', {name:'teary', glow:'soft'});
   const held = run(900);
@@ -827,13 +827,25 @@ test('a two-nod reply preserves distress, short faces expire and the held light 
   driver.trigger('agree');
   for (const ms of [190, 190, 180, 900]) assert.equal(run(ms).slots.eye_expr,'teary');
   for (const [name,eye] of [['wink','live'], ['stunned','comic_circle'], ['cry_panic','squeeze_cry']]) {
-    driver.trigger('expr', {name:'teary', accent:name, glow:'soft', flash:'pulse'});
+    driver.trigger('expr', {name, glow:'soft', flash:'pulse'});
     assert.equal(run(420).slots.eye_expr,eye);
-    assert.equal(run(1200).slots.eye_expr,'teary');
+    // Must stay held past 1.8s instead of snapping back mid-line.
+    assert.equal(run(1800).slots.eye_expr,eye);
   }
-  driver.trigger('expr', {name:'teary',accent:'stunned',glow:'steady',quietBody:true});
+  driver.trigger('expr', {name:'teary',glow:'steady',quietBody:true});
   assert.equal(run(500).slots.eye_expr,'teary');
   assert.equal(run(700).opacity.bell_rim,undefined);
+
+  // Sheepish gaze should stay gentle without slamming the iris into the sclera corner.
+  driver.setState('calm');
+  const restIris = run(600).bones.iris_r.y;
+  driver.setState('sheepish');
+  let maxShift = 0;
+  for (let i = 0; i < 36; i++) {
+    const pose = run(150);
+    maxShift = Math.max(maxShift, Math.abs(pose.bones.iris_r.y - restIris));
+  }
+  assert.ok(maxShift > 1.5 && maxShift < 7.5, `expected gentle sheepish eye shift in (1.5, 7.5), got ${maxShift}`);
 });
 
 test('hands behind the back and looking away are independent gestures, while puff survives a pause', () => {

@@ -984,9 +984,9 @@
   display: none;
 }
 
-.w-dialog:not([data-speaker="yuma"]):not([data-speaker="npc"]) .w-dialog__mark--lutie,
-.w-dialog[data-speaker="yuma"] .w-dialog__mark--yuma,
-.w-dialog[data-speaker="npc"] .w-dialog__mark--npc {
+.w-dialog:is([data-speaker-tag="lutie"], :not([data-speaker-tag]):not([data-speaker="yuma"]):not([data-speaker="npc"]):not([data-speaker="inner"])) .w-dialog__mark--lutie,
+.w-dialog:is([data-speaker-tag="yuma"], :not([data-speaker-tag])[data-speaker="yuma"]) .w-dialog__mark--yuma,
+.w-dialog:is([data-speaker-tag="npc"], :not([data-speaker-tag])[data-speaker="npc"]) .w-dialog__mark--npc {
   display: inline;
 }
 

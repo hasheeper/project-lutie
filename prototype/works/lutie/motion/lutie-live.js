@@ -27,7 +27,7 @@ const EXPRESSIONS = {
   humble: expression('live', 'soft_droop', 'smile_soft', .28, 0, 'drift', 'ripple', .36),
   sheepish: expression('live', 'worried', 'wavy', .33, .08, 'drift', 'sweat', .38),
   stunned: expression('comic_circle', 'high', 'flat', 0, 0, 'bloom', 'exclaim'),
-  cry_panic: expression('squeeze_cry', 'sad', 'panic_open', .16, .18, 'strained', 'splash'),
+  cry_panic: expression('squeeze_cry', 'sad', 'panic_open', .24, 0, 'strained', 'splash'),
 }
 // Historical pose fixtures remain addressable by old recordings, outside the Live palette.
 const PALETTE = Object.keys(EXPRESSIONS)
@@ -43,7 +43,7 @@ Object.assign(EXPRESSIONS, {
   chu: expression('live', 'question', 'chu', .18, 0, 'drift', 'kiss'),
 })
 const ALIASES = { drift: 'calm', bloom: 'curious', deep: 'drowsy' }
-const ACCENT_SECONDS = { wink: .82, stunned: .95, cry_panic: 1.08 }
+const ACCENT_SECONDS = {}
 const LIGHTS = ['steady', 'warm', 'bright', 'soft', 'pulse', 'flicker']
 const BODY_CUES = new Set([
   'rest', 'open', 'peek', 'pause', 'bounce', 'nod', 'double', 'droop', 'flinch',
@@ -808,7 +808,7 @@ function moodPostureTarget(name, dir, t, still) {
       break
     case 'sheepish':
       p.tuck = 2.8
-      p.yawBias = dir * .46
+      p.yawBias = dir * .28
       p.pitchBias = .10
       p.headRot = dir * 3.6
       p.shRY = -2.6 - dir
@@ -2688,12 +2688,12 @@ export default function createPerformance(ctx) {
         targetLookY = offsetGaze(targetLookY, -.09 * peek)
       }
       if (liveMood && name === 'sheepish') {
-        // A quick sidelong glance, then a hesitant check back toward the listener.
-        const peek = still ? 0 : accent(face.age % 4.8, 1.45, 1.83, 2.55)
-        const avert = 1 - .84 * peek
-        glance = -face.tiltDir * avert
-        targetLookX += (-face.tiltDir * .90 - targetLookX) * .87 * avert
-        targetLookY = offsetGaze(targetLookY, .24 * avert)
+        // A gentle sidelong glance, then a soft check back toward the listener without corner clipping.
+        const peek = still ? 0 : accent(face.age % 5.4, 1.65, 2.08, 2.85)
+        const avert = 1 - .55 * peek
+        glance = -face.tiltDir * .42 * avert
+        targetLookX += (-face.tiltDir * .35 - targetLookX) * .55 * avert
+        targetLookY = offsetGaze(targetLookY, .16 * avert)
       }
       face.glance += (glance - face.glance) * ease(16)
       if (hatched && !still) targetLookX = offsetGaze(targetLookX, .28 * Math.sin(face.age * 5.5) * Math.exp(-face.age))

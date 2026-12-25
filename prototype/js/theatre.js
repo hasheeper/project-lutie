@@ -192,11 +192,16 @@ export function installTheatre(L, game, {
   let request = null;          // Pending content for this visit to the prelude.
   let reply = null;
   let waitingForJournal = false;
-  let journalFailure, journalDialog;
+  let journalFailure, journalDialog, journalWait;
   function syncJournal(turn) {
     const waiting=!!turn?.journalRequested;
     if (!waiting) {
-      if (waitingForJournal) L.AgentPresence?.clearDialogLoading();
+      if (waitingForJournal) {
+        L.AgentPresence?.clearDialogLoading();
+        if (journalFailure) journalWait?.cancel();
+        else journalWait?.ready();
+        journalWait=undefined;
+      }
       waitingForJournal=false;
       journalDialog?.abort();
       return;
@@ -204,9 +209,12 @@ export function installTheatre(L, game, {
     waitingForJournal=true;
     const failure=journalFailure?.id===turn.closingDecisionId && journalFailure;
     if (!failure) {
+      if (!journalWait) journalWait=L.Audio?.beginWait();
       L.AgentPresence?.showDialogLoading('正在整理这一页手记…');
       return;
     }
+    journalWait?.cancel();
+    journalWait=undefined;
     L.AgentPresence?.clearDialogLoading();
     if (!hosted || failure.offered || journalDialog) return;
     failure.offered=true;
@@ -291,9 +299,18 @@ export function installTheatre(L, game, {
     scheduleAuto();
   }
 
-  function setSpeaker(who, name) {
-    dialogEl.dataset.speaker = who || 'lutie';
-    const label = who === 'yuma' ? 'YUMA' : who === 'npc' ? (name || '来客') : 'LUTIE';
+  function setSpeaker(who, name, { clearTag = false } = {}) {
+    const speaker = who || 'lutie';
+    dialogEl.dataset.speaker = speaker;
+    if (speaker === 'inner') {
+      if (clearTag) {
+        dialogEl.dataset.speakerTag = '';
+        if (dialogSpeakerEl) dialogSpeakerEl.textContent = '';
+      }
+      return;
+    }
+    dialogEl.dataset.speakerTag = speaker;
+    const label = speaker === 'yuma' ? 'YUMA' : speaker === 'npc' ? (name || '来客') : 'LUTIE';
     if (dialogSpeakerEl) dialogSpeakerEl.textContent = label;
   }
 
@@ -555,7 +572,7 @@ export function installTheatre(L, game, {
     lastHeard = 0;
     closeChoices();
     setGuest('', false);
-    setSpeaker('inner');
+    setSpeaker('inner', '', { clearTag: true });
     L.$$('i', dotsEl).forEach(dot => dot.classList.remove('is-heard'));
     setPhase('prelude');
     setReady(false);
@@ -973,6 +990,8 @@ export function installTheatre(L, game, {
   function quiet() {
     clear();
     clearInterval(tick);
+    journalWait?.cancel();
+    journalWait = undefined;
     typing += 1;
     closeChoices();
     setGuest('', false);
@@ -1106,6 +1125,7 @@ export function installTheatre(L, game, {
       if (memory.ending) stage.dataset.endingTheme = memory.ending;
       syncEndingPlate(memory.ending);
       setPhase('act');
+      setSpeaker('inner', '', { clearTag: true });
       paintReplay();
       dialogEl.focus({ preventScroll: true });
     }, { origin, room: memory.room, ready });
@@ -1216,7 +1236,9 @@ export function installTheatre(L, game, {
     paintHead();
     if (run.phase === 'settle') settle(instant);
     else {
+      const entering = phase === 'idle';
       setPhase('act');
+      if (entering) setSpeaker('inner', '', { clearTag: true });
       const start = hosted && (rerolled || previousPhase==='prelude' || (previousPhase==='summary' && turn.finale)) ? 0 : hosted && previousPhase==='theatre'
         ? (turn.decisions?.at(-1)?.afterBeat ?? -1)+1 : turn.beat;
       show(start, instant);
@@ -1495,6 +1517,7 @@ export function installTheatre(L, game, {
     game.records?.onSessionReset(()=>{
       closeReadingOverlays();
       freeField.value='';composing=false;frame=null;waitingForJournal=false;
+      journalWait?.cancel();journalWait=undefined;
       journalDialog?.abort();journalDialog=undefined;journalFailure=undefined;
       hideKnotTip();
       L.AgentPresence?.clearDialogLoading();

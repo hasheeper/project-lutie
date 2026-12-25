@@ -340,6 +340,36 @@
       "sendEcho": 0,
       "sendChamber": 0.22
     },
+    "ui.agent.ready": {
+      "label": "回声抵达",
+      "synth": "sonar.agentReady",
+      "bus": "sfx_ui",
+      "gainDb": -4,
+      "duration": 0.45,
+      "auditSeconds": 2.8,
+      "maxVoices": 1,
+      "cooldownMs": 500,
+      "pitchJitterCents": 0,
+      "gainJitterDb": 0,
+      "steal": "oldest",
+      "sendEcho": 0,
+      "sendChamber": 0.24
+    },
+    "ui.agent.error": {
+      "label": "讯号受阻",
+      "synth": "sonar.agentError",
+      "bus": "sfx_ui",
+      "gainDb": -4,
+      "duration": 0.45,
+      "auditSeconds": 2.2,
+      "maxVoices": 1,
+      "cooldownMs": 500,
+      "pitchJitterCents": 0,
+      "gainJitterDb": 0,
+      "steal": "oldest",
+      "sendEcho": 0,
+      "sendChamber": 0.12
+    },
     "web.star.p": {
       "label": "感知 · 水纹",
       "synth": "sonar.perception",

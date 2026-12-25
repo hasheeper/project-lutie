@@ -24,6 +24,8 @@ export class SoundEngine {
     bgmWet = true;
     spaceMix;
     outputFade;
+    notifyBus;
+    notifyMaster;
     ambienceFocus;
     dry;
     wet;
@@ -36,6 +38,7 @@ export class SoundEngine {
     owned = [];
     events = new AbortController();
     sleepTimer;
+    backgroundHolds = 0;
     epoch = 0;
     unlocked = false;
     disposed = false;
@@ -67,6 +70,8 @@ export class SoundEngine {
         this.spaceMix = gain();
         this.master = gain();
         this.outputFade = gain(0);
+        this.notifyBus = gain();
+        this.notifyMaster = gain();
         this.ambienceFocus = gain();
         this.buses = { sfx_ui: gain(), sfx_world: gain(), bgm: gain(), voice: gain(), ambience: gain() };
         this.musicFilter = filter('lowpass', 14000);
@@ -125,6 +130,7 @@ export class SoundEngine {
         this.analyser = own(ctx.createAnalyser());
         this.analyser.fftSize = 4096;
         this.master.connect(this.outputFade).connect(limiter).connect(ceiling).connect(this.analyser).connect(ctx.destination);
+        this.notifyBus.connect(this.notifyMaster).connect(limiter);
         if ('startRendering' in ctx) {
             this.unlocked = true;
             this.outputFade.gain.value = 1;
@@ -163,23 +169,81 @@ export class SoundEngine {
         this.unlocked = true;
         rampLinear(this.outputFade.gain, 1, ctx.currentTime, 0.12);
     }
+    scheduleHiddenSuspend(delayMs) {
+        const ctx = this.ctx;
+        if (!this.unlocked || 'startRendering' in ctx || this.disposed)
+            return;
+        const epoch = this.epoch;
+        clearTimeout(this.sleepTimer);
+        this.sleepTimer = setTimeout(() => {
+            if (epoch === this.epoch && !this.disposed && document.hidden && this.backgroundHolds === 0) {
+                void ctx.suspend().catch(() => { });
+            }
+        }, delayMs);
+    }
     visibility = () => {
         const ctx = this.ctx;
         if (!this.unlocked || 'startRendering' in ctx || this.disposed)
             return;
-        const epoch = ++this.epoch;
+        ++this.epoch;
         clearTimeout(this.sleepTimer);
         if (document.hidden) {
             rampLinear(this.outputFade.gain, 0, ctx.currentTime, 0.18);
-            this.sleepTimer = setTimeout(() => {
-                if (epoch === this.epoch && !this.disposed)
-                    void ctx.suspend().catch(() => { });
-            }, 195);
+            if (this.backgroundHolds === 0)
+                this.scheduleHiddenSuspend(195);
         }
         else {
             void this.unlock(true);
         }
     };
+    holdBackground() {
+        if (this.disposed || 'startRendering' in this.ctx)
+            return () => { };
+        this.backgroundHolds += 1;
+        clearTimeout(this.sleepTimer);
+        if (this.unlocked && document.hidden && this.ctx.state === 'suspended') {
+            void this.ctx.resume().then(() => {
+                if (!this.disposed && document.hidden)
+                    this.outputFade.gain.setValueAtTime(0, this.ctx.currentTime);
+            }).catch(() => { });
+        }
+        let released = false;
+        return () => {
+            if (released)
+                return;
+            released = true;
+            this.backgroundHolds = Math.max(0, this.backgroundHolds - 1);
+            if (this.backgroundHolds === 0 && !this.disposed && this.unlocked && document.hidden) {
+                this.scheduleHiddenSuspend(850);
+            }
+        };
+    }
+    wakeForAlert(play, tailMs = 850) {
+        if (this.disposed || !this.unlocked)
+            return;
+        const ctx = this.ctx;
+        if ('startRendering' in ctx || !document.hidden) {
+            play();
+            return;
+        }
+        if (ctx.state === 'running') {
+            this.outputFade.gain.setValueAtTime(0, ctx.currentTime);
+            play();
+            if (this.backgroundHolds === 0)
+                this.scheduleHiddenSuspend(tailMs);
+            return;
+        }
+        const epoch = this.epoch;
+        void ctx.resume().then(() => {
+            if (this.disposed || epoch !== this.epoch)
+                return;
+            if (document.hidden)
+                this.outputFade.gain.setValueAtTime(0, ctx.currentTime);
+            play();
+            if (document.hidden && this.backgroundHolds === 0)
+                this.scheduleHiddenSuspend(tailMs);
+        }).catch(() => { });
+    }
     setVolume(bus, value, duration = 0.12) {
         if (!Number.isFinite(value))
             return;
@@ -188,11 +252,17 @@ export class SoundEngine {
             return;
         this.volumes.set(bus, gain);
         const at = this.ctx.currentTime;
-        const param = (bus === 'master' ? this.master : this.buses[bus]).gain;
-        if (duration === 0)
-            param.setValueAtTime(gain, at);
-        else
-            rampLinear(param, gain, at, duration);
+        const apply = (param) => {
+            if (duration === 0)
+                param.setValueAtTime(gain, at);
+            else
+                rampLinear(param, gain, at, duration);
+        };
+        apply((bus === 'master' ? this.master : this.buses[bus]).gain);
+        if (bus === 'master')
+            apply(this.notifyMaster.gain);
+        if (bus === 'sfx_ui')
+            apply(this.notifyBus.gain);
         if (bus !== 'master') {
             for (const send of this.sends.get(bus)?.values() ?? [])
                 rampLinear(send.gain, gain, at, duration);
@@ -212,13 +282,13 @@ export class SoundEngine {
         }
         return gain;
     }
-    voice(bus, at, duration, gain, pan = 0, sends = {}) {
+    voice(bus, at, duration, gain, pan = 0, sends = {}, bypassFade = false) {
         const v = new Voice(this.ctx, at, duration, gain, pan, () => {
             this.active.delete(v);
             this.pool.forget(v);
         });
         this.active.add(v);
-        v.pan.connect(this.buses[bus]);
+        v.pan.connect(bypassFade ? this.notifyBus : this.buses[bus]);
         for (const key of Object.keys(sends)) {
             if (!sends[key])
                 continue;
@@ -261,6 +331,7 @@ export class SoundEngine {
         if (this.disposed)
             return;
         this.disposed = true;
+        this.backgroundHolds = 0;
         this.epoch++;
         this.events.abort();
         clearTimeout(this.sleepTimer);

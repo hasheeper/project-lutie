@@ -80,6 +80,7 @@ export async function createKomaSound(options: {
     return engine.pool.admit(id, startAt, cue, random, (pitch, jitter) => {
       const pan = (clamp(x) * 2 - 1) * Math.min(0.35, macros.panWidth);
       const dead = cue.synth === 'sonar.deadPing';
+      const alert = cue.synth === 'sonar.agentReady' || cue.synth === 'sonar.agentError';
       const sample = !dead && (cue.bus === 'sfx_world' || cue.bus === 'voice')
         ? (variant && samples?.zones(`cue:${id}.${variant}`)[0]) || samples?.zones(`cue:${id}`)[0]
         : undefined;
@@ -91,6 +92,7 @@ export async function createKomaSound(options: {
         gainOf(cue.gainDb) * jitter,
         pan,
         dead ? {} : { echo: cue.sendEcho, chamber: cue.sendChamber },
+        alert,
       );
       v.pitch = pitch;
       const [family, model] = cue.synth.split('.');
@@ -228,6 +230,10 @@ export async function createKomaSound(options: {
     rtpc,
     snapshots,
     trigger,
+    holdBackground() { return engine.holdBackground(); },
+    triggerAlert(id: string) {
+      engine.wakeForAlert(() => { trigger(id, undefined, 0.5); });
+    },
     setMacro,
     setParam,
     setSpace,

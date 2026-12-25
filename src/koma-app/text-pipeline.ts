@@ -113,7 +113,7 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
 }
 const interactionFormatFor = (boldHint: string, knotPrompt = '') =>
   '阶段：ongoing。' + beatFormat + groundedChoices + (knotPrompt ? '\n' + knotPrompt : '') +
-  `末尾附 <choices>[{"label":"${knotPrompt ? '6～14字带「」短台词或场景意向' : '带「」的6～14字短台词，或不带「」的6～14字举动或意图'}","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（2～3 项，单条只用台词或意图其中一种，不把台词与动作叠在一起写长，每轮随场景自然混搭；按此刻气氛从${boldHint}、轻缓陪伴、顺势追问、安静留白等她先动、顺势动手或借眼前物件试试等方向中自由组合，避免全写成科普或摆弄物件，不重复上一轮已给过的同类选项；hint 与 label 一致且勿原样照抄 label；tendency 只按写好后的力度归类（gentle 为放缓安抚，guide 为顺着眼前的事自然推进，bold 为顺着话头的轻松打趣、善意调侃或有活气的新尝试），不必强行凑齐三种；think 为选定该项后露缇思考回应时的情绪倾向）。${knotPrompt ? '本场心结尚未收束，暂不附 <suggest_close>。' : '眼前这件小事告一段落、没有未完动作时在末尾附 <suggest_close>true</suggest_close>，此时优先只给 2 项自然延伸。'}`
+  `末尾附 <choices>[{"label":"${knotPrompt ? '6～14字带「」短台词或场景意向' : '带「」的6～14字短台词，或不带「」的6～14字举动或意图'}","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（2～3 项，单条只用台词或意图其中一种，不把台词与动作混在一起写长；方向随当下气氛自由组合，气氛合适时可自然混入${boldHint}，避免同义改写或重复上一轮选项；hint 与 label 一致且勿照抄；tendency 仅按力度归类 gentle/guide/bold，不必凑齐三种；think 为选定后露缇思考回应时的情绪倾向）。${knotPrompt ? '本场心结尚未收束，暂不附 <suggest_close>。' : '眼前小事告一段落、没有未完动作时在末尾附 <suggest_close>true</suggest_close>（界面会自动亮起「合上手记」供玩家离场，因此此时优先给 2 个真正有戏可接的延伸选项，留给还想接着聊的玩家，不用收拾、歇息、添水这类散场客套凑数）。'}`
 const interactionFormat = interactionFormatFor('带点活气的回应')
 export const formats = {
   whisper:'用 1 个 <lutie>放露缇随口说的一小句短轻语</lutie>（简短自然，仅话头确有自然续句时最多拆 2 个 <lutie>；绝不写旁白、舞台动作或替 Yuma 说话）。' + whisperCue,
@@ -183,14 +183,14 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     : zeroMemory
       ? '<depth_anchor>本轮指定终局落幕（静水归零）。把玩家选的物理动作完整演出来，安静输出 4～6 幕落幕，不总结意义、不出选项，末尾附 <snapshot> 与 <journal>。</depth_anchor>'
       : '<depth_anchor>本轮指定终局落幕。把玩家选的动作完整演出来，5～8 幕安静落幕，不刻意抒情、不总结意义、不出选项，末尾附 <snapshot> 与 <journal>。</depth_anchor>'
-  const considerClose = !knotPrompt && (completedTurns >= 2 || knotResolvedNow)
+  const considerClose = !knotPrompt && (completedTurns >= 3 || knotResolvedNow)
   const tailText = ritual ? ritualAnchor : mode === 'opening'
-    ? '<depth_anchor>本轮指定 opening。先铺房间画面与起手小事再自然展开互动；末尾结合本场在场事物给 2～3 个不同走向的选项（单条只用带「」短台词或简要意图其一）。</depth_anchor>'
+    ? '<depth_anchor>本轮指定 opening。贴合当前现场自然起幕，按演出格式给出 2～3 个不同走向的选项。</depth_anchor>'
     : mode === 'continue'
-      ? `<depth_anchor>本轮指定 continue。接住玩家刚才的行动，写清它让对方有了什么新反应。玩家另起话题就跟过去。结合本场在场事物给 2～3 个不同走向的选项（单条只用带「」短台词或简要意图其一），别靠挪动物件或逐页看图拖轮数。${considerClose ? '双方已经接住这件事、没有新方向时附 <suggest_close>true</suggest_close>（此时优先只给 2 项）。' : ''}</depth_anchor>`
+      ? `<depth_anchor>本轮指定 continue。承接玩家刚才的行动并写出新变化；玩家另起话题就自然跟过去，按演出格式给出选项。${considerClose ? '双方已接住眼前小事、没有新方向时附 <suggest_close>true</suggest_close>（优先给 2 个仍有戏可接的延伸选项，不用散场客套凑数）。' : ''}</depth_anchor>`
       : mode === 'whisper'
         ? whisperAnchor
-        : '<depth_anchor>本轮指定 close。紧接上幕状态，用 2～4 幕简短画面原位自然收尾（可以只留光线、水面或细小动作，露缇不必强行再开口，Yuma 也不必起身离场）；延续露缇的神情时省略指令，前后物件状态一致，不写晚安叮嘱或抒情总结，末尾附 <snapshot>（优先直接摘取本场前文露缇的一句原话）与 <journal>。</depth_anchor>'
+        : '<depth_anchor>本轮指定 close。紧接上幕状态，用 2～4 幕简短画面原位安静收尾（延续露缇的神情时省略指令，前后物件状态一致，露缇不必强行再开口，Yuma 也不必起身离场），末尾附 <snapshot> 与 <journal>。</depth_anchor>'
   const briefKeys = ['focus', 'tone', 'relatedStars']
   if (mode === 'opening') briefKeys.push('direction')
   const characterAndScene = sceneText(context, briefKeys)

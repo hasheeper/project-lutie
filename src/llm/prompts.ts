@@ -23,13 +23,30 @@ export const ages = habitat.ages;
 type ExpressionKey = (typeof EXPRESSIONS)[number];
 
 const FACE_LABELS: Record<ExpressionKey, string> = {
-  calm: '平静睁眼', closed: '闭眼弯月浅笑、静静感受', serious: '认真专注', humble: '低眉体谅',
-  deadpan: '无语盯视', blank: '放空失神',
-  happy: '开心笑♪', sparkle: '星瞳惊艳✦', squeeze: '眯眼撒娇♥', yummy: '馋嘴期待',
-  curious: '好奇？', puzzled: '困惑…', pout: '鼓腮闹别扭', shy: '害羞脸红', sheepish: '被抓包心虚💧',
-  shock: '突然受惊！', dizzy: '被绕晕', teary: '含泪委屈', weary: '疲惫强撑',
-  drowsy: '真的犯困 Zzz', overload: '生理过载',
-  wink: '俏皮打趣✦', stunned: '喜剧性愣住', cry_panic: '突然吃痛',
+  calm: '平常/平静睁眼',
+  closed: '微笑み/闭眼弯月浅笑、静静感受',
+  serious: '真剣/认真专注盯着看',
+  humble: '恐縮・素直/低眉虚心、认真听取',
+  deadpan: 'ジト目/半睁眼无语盯视、平静吐槽',
+  blank: 'ハイライトなし・虚ろ/眼底无高光失魂空洞（仅严重失神、缺水虚脱或退潮空白用）',
+  happy: 'にっこり/开心弯眼笑♪',
+  sparkle: 'キラキラ/星瞳惊艳发亮✦',
+  squeeze: '＞＜・猫口/眯眼猫嘴撒娇♥',
+  yummy: 'ぺろり/水润眼舔唇馋嘴期待',
+  curious: 'きょとん/歪头好奇探询、微微一愣？',
+  puzzled: '困り顔/微微委屈困惑…',
+  pout: 'ぷくー/鼓腮斜睨闹小别扭',
+  shy: 'あわわ・照れ/斜线脸红害羞慌张',
+  sheepish: '気まずい💧/被抓包心虚躲眼神',
+  wink: 'ウィンク✦/单眼俏皮眨眼打趣',
+  shock: 'びくっ！/正常受惊瞪大眼惊呼',
+  stunned: '白目・固まる/漫画圆白眼傻眼石化',
+  cry_panic: '＞＜・うわぁ/含泪挤眼萌系吃痛或慌张呜哇',
+  dizzy: 'ぐるぐる目/圈圈眼被绕晕失衡',
+  teary: 'うるうる/含泪委屈眼眶湿润',
+  weary: 'ぐったり/疲惫强撑无精打采',
+  drowsy: 'うとうと/沉水犯困打瞌睡Zzz',
+  overload: '過負荷/感官过载紧绷发抖',
 };
 const BODY_LABELS: Record<(typeof BODY_CUES)[number], string> = {
   nod: '点头', agree: '连点两下', shake: '摇头', double: '连跃两下', bounce: '弹起',
@@ -58,11 +75,10 @@ export function performanceMatrixFor(voice?: SceneVoice, glass = true): string {
     .map(key => key + ':' + FACE_LABELS[key]).join(' / ');
   return [
     '<matrix>',
-    '只控制露缇。平常只写有变化的神情 expr，自带自然微动作。看人、探身时睁眼。',
-    faces(['calm','closed','serious','humble','deadpan','blank']),
-    faces(['happy','sparkle','squeeze','yummy','curious','puzzled','pout','shy','sheepish']),
-    faces(['shock','dizzy','teary','weary','drowsy','overload']),
-    '短暂反应后自动恢复原神情：' + faces(['wink','stunned','cry_panic']),
+    '只控制露缇。随情绪起伏灵活切换贴合的神情 expr（不只停在 calm/happy/curious，打趣、害羞、鼓腮、心虚、呆住、吃痛等该出彩时大方用；有变化才写，持续保持到下次切换），自带自然微动作。看人、探身时睁眼。',
+    faces(['calm','closed','serious','humble','deadpan']),
+    faces(['happy','sparkle','squeeze','yummy','curious','puzzled','pout','shy','sheepish','wink']),
+    faces(['shock','stunned','cry_panic','dizzy','teary','weary','drowsy','blank','overload']),
     '主动动作 body 只做一次，能单独用，也能与神情形成反差。听完再点头或摇头。',
     BODY_CUES.map(key => key + ':' + BODY_LABELS[key]).join(' / '),
     '情绪明显泛暖、雀跃亮起、转暗或微颤时自然配合写 glow。warm 内暖、bright 明亮共鸣、soft 柔暗淡透持续到改变，steady 恢复常态。pulse 心跳一亮、flicker 颤光只发生一次。',
@@ -95,19 +111,18 @@ Format Hygiene:
   - Vary rhythm and beat structure from previous turns, ending on a concrete line or visual moment that leaves room for the player.
 </galgame_style>`;
 
-export const beatFormat = '<beat speaker="inner|yuma|lutie|npc"><text>正文</text></beat> 可多幕交错。只在演出变化时于 </text> 后附 <lutie_cue/>，按需填 expr、body、glow、glass。来客用 npc 并附 name 和可选 silhouette。';
+export const beatFormat = '<beat speaker="inner|yuma|lutie|npc"><text>正文</text></beat> 可多幕交错，有演出变化时于 </text> 后附 <lutie_cue/>（按需填 expr、body、glow、glass）。';
 
 export const expRule = `<exp_rule>
 【露缇 AVG 分幕与表情差分规则】
 1. speaker 只标记文字的说话者或视角。Yuma 是第一人称 POV，没有立绘和表情差分。所有 <lutie_cue> 都只控制画面中的露缇。
 2. 角色与旁白严格分离：
-   - speaker="inner"：纯旁白与 Yuma 念头，保持轻快短句，一幕聚焦一个清晰镜头，长景拆成多幕衔接。
-   - speaker="yuma"：Yuma 说出口的纯台词（保持自然短口语）。
-   - speaker="lutie"：露缇说出口的纯台词（保持省去自称、清透直白的自然口语）。
-   - speaker="npc"：仅在场景确有外部人物（外出摊主/船员/同僚，或事件卡明确安排的访客）开口时克制使用，需附 name="简短称呼"，在场露面时附 silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"；仅隔门传声可省略 silhouette）。访客说话同样简短鲜活、带出自己的说话习惯与眼前动作，背景融在举动里而不集中科普，把戏眼留给两人。室内双人独处严禁无故塞入 NPC。
-3. 神情和常驻光色跨幕延续。旁白、听别人说话时也一样。没有变化就只写正文，真正恢复平静才写 expr="calm"。
+   - speaker="inner"：纯旁白与 Yuma 念头，不夹带引号台词。
+   - speaker="yuma" / "lutie"：角色说出口的纯台词，不夹带动作描写。
+   - speaker="npc"：仅在外出场地或事件卡明确安排外部来客开口时使用，附 name="简短称呼"，露面时附 silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"；仅隔门传声可省略 silhouette）。室内双人独处不用 NPC。
+3. 神情和常驻光色跨幕延续，旁白或听别人说话时也一样；没有变化就只写正文，真正恢复平静才写 expr="calm"。
 4. 点头摇头放在露缇回应的时刻。例：yuma「你还想留在这里吗？」只写正文，下一幕 lutie「……嗯。」可附 <lutie_cue body="nod"/>。
-5. 每当露缇的神情、动作或目光有明显新变化（尤其是情绪转折、明显动作、睁眼或合眼）的那一幕，须及时在 </text> 后附 <lutie_cue .../>，且属性须与该幕结尾停留的状态一致（不要把先看后闭眼停在睁眼表情上）。
+5. 露缇的神情、动作或目光有明显新变化（情绪转折、明显动作、睁眼或合眼）的那一幕，在 </text> 后附 <lutie_cue .../>，且属性须与该幕结尾停留的状态一致。
 </exp_rule>`;
 
 export const whisperCue = '神情延续时只写台词。反应有变化可另附一个 <lutie_cue expr="curious"/>，按需写变化的属性。水面确有反应才写 water="ripple" 或 "warm"。';
@@ -148,7 +163,7 @@ export function roomPrompt(cycle: number, style: string, voice?: {description: s
 // M3 创作指令 · Opus 5.5 校读稿
 export const edgeDirection = '为这两颗星写一句简短的题词，让露缇凭一次她自己能感知到的接触，认出两者之间的联系。';
 export const reviewDirection = '替露缇为她仍记得的那份触感取一个简短的名字，让它像一枚记号，下次再碰到时能凭它认出来。';
-export const groundedChoices = '选项须紧扣本场在场的物件、环境与话题，带来新的走向或情绪变化，不凭空引入未带进来的旧物，不重复原地小动作。';
+export const groundedChoices = '选项须紧扣本轮刚落下的台词、画面与本场在场事物，给玩家自然接话或带出新变化的入口，不凭空引入未带进来的旧物，不重复原地小动作。';
 export function knotOpeningRule(starName: string, frozen: boolean) {
   const ref = frozen ? '此刻触及的那份模糊牵挂（已结霜失词，不要说出原名）' : `「${starName}」`;
   return `【心结第 0 轮 · 禁抛留放问卷】本场围绕${ref}的心结展开。露缇神志清醒，只借眼前一件具体小事起手——想照旧做某件事，却觉退潮后力不从心、心里发紧。单场聚焦这一件事，开场不直接询问去留。`;
@@ -180,7 +195,7 @@ export function knotResolvedCue(choice: 'keep' | 'release') {
 }
 export const reunionDirection = '写重逢时只写此刻身体认出的熟悉感，至于她从哪一世归来，留在她自己也不知道的地方，不要点破。';
 export const endingDirection = '遵循舞台卡的语气，写 Yuma 与露缇相处的最后片刻，让告别、留下或干预各自承载应有的分量，措辞不评判玩家的选择。';
-export const budDirection = '借眼前一件具体小事牵出亲星之间的联系，让那个尚未成形的新念头在互动里慢慢浮出来，留给双方一起辨认。';
+export const budDirection = '只抓眼前一件直观好懂的具体小事牵出亲星之间的联系，不同时叠两条动作或靠复杂倒影隐喻绕弯；露缇心里有新念头或困惑时，用平实好懂的日常话直接说清自己的感受，不必为了避讳词故意绕成谜语，让双方顺着对话自然把念头聊清楚。';
 export const archiveDirection = '为这段尾声留下一条观察者批注（gmNote），区分玩家选定的行动和演出中 Yuma 的回应，从实际发生的事落笔；同时可选整理本局纪事（runChronicle：一句总纲 headline + 若干条按实演分量沉淀的编号小故事 entries[{index,keywords,story}]，条数不限、只采实证留影/已识信物/玩家选择与已兑现约定，严禁编造或收录未实现心愿）。';
 const colorGuide = 'P 是身体辨出的光、声音与触感，K 是学到的名称、联系与知识，M 是意愿、自我和对另一个心灵的理解。日常器物、光水声触与认物记名应以 P、K 为主（M 可为 0 或极少）；只有真正触及自我意识、主动意愿、边界或彼此心意确认时，才赋予明显 M。让三种成分随这个词的来历自然克制配色。';
 export const openingDirection = '先避开近两三场刚用过的物件、动作与高频旧话题梗，排掉流于过场的第一稿，借本局真实旧事、未了约定或眼前反差立起具体起手小事；direction 只写 2～3 句直白现场事实（站位、眼前状况与露缇起手动作），不替写手写情绪词或生理反应，不编排后续脚本或下写作元指令。';
