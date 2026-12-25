@@ -443,7 +443,17 @@ function threadList(node, state, guide) {
     marker.setAttribute('aria-pressed',String(selected));
     marker.append(element('span',other),element('span',waiting ? '待印证' : edge.bridgeZh));
     list.append(marker);
-    if (!selected || waiting) continue;
+    if (!selected) continue;
+    if (waiting) {
+      if (linkActions?.canEditLinks()) {
+        const release = element('button','松开虚线','insight__control');
+        release.type = 'button';
+        release.dataset.withdrawLink = edge.id;
+        release.addEventListener('click', () => linkActions.withdraw(edge));
+        list.append(release);
+      }
+      continue;
+    }
     const memory = edge.memoryId && state.snapshots.find(m => m.id === edge.memoryId);
     if (memory) list.append(memoryRecord([memory],'连线当季留影'));
   }
@@ -710,7 +720,7 @@ function selectEdge(id) {
   lastWeb=null;
   drawCard(game.get());
   const selected=record.querySelector('.insight__thread[aria-pressed="true"]');
-  if (selected?.nextElementSibling?.classList.contains('insight__memory')) {
+  if (selected?.nextElementSibling?.matches('.insight__memory, [data-withdraw-link]')) {
     selected.nextElementSibling.scrollIntoView({block:'nearest'});
   }
   selected?.scrollIntoView({block:'nearest'});
@@ -792,8 +802,9 @@ function attach(slot) {
   slot.append(card);
 }
 
-let reviewNode, listenBud, nodeCatalogue;
-export function installInspector(source, nodes, review, listen) {
+let reviewNode, listenBud, nodeCatalogue, linkActions;
+export function installInspector(source, nodes, review, listen, actions) {
+  linkActions = actions;
   reviewNode = review; listenBud = listen;
   nodeCatalogue = nodes;
   game = source;

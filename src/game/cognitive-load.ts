@@ -2,6 +2,7 @@ import { lightSeed, liveEdges, liveStars, starMetrics } from './concept-graph.ts
 import type { Attachment, Id, LoadPlan, RunV3, SceneSettlement, SceneTarget, Star, UnresolvedLoad, WebV3 } from './core-types.ts';
 import { placeOf } from './growth.ts';
 import { readyLoop, scanLoops } from './loops.ts';
+import { constitutionFactors, tuningAt, tuningDelta } from './nursery.ts';
 import type { Outing } from './outings.ts';
 import { pressBand, readStability, readTexture } from './readings.ts';
 import { clamp, type RoomId, type Vitals } from './state.ts';
@@ -134,14 +135,24 @@ export function loadPlan(run: RunV3, target: SceneTarget, outing?: Outing): Load
     digestion = Math.min(.8, air.digestion * room.digestion + (familiar ? .15 : 0));
     if (run.cycle >= 7 && (target === 'pool' || target === 'wetdeck')) digestion = Math.max(.15, digestion);
   }
+  // Scale only the initial stimulus, before choices and interaction costs join it.
+  const tuning = run.nurseryTank?.version === 2
+    ? { flow: run.nurseryTank.flow, remainder: run.tuningRemainders!.stimulus }
+    : undefined;
+  if (!tuning) stimulus *= constitutionFactors[run.constitution ?? 'balanced'].stimulus;
   const seasonal = outing?.mode === 'solo' ? 0 : run.seasonBrief.modifiers.pressDelta ?? 0;
   const reliefCap = gmReliefLimit(run.vitals);
   return { floating: floating(run.vitals), digestion, stimulus, multiplier, seasonal,
+    ...(tuning && { tuning }),
     ...(run.waningReliefStacks && {reliefFactor:reliefFactor(run)}),
     ...(run.cycle >= 7 && { capacityScale: run.vitals.pressCap / 100 }), ...(reliefCap > 10 && { reliefCap }) };
 }
 
 export function remainingFloating(plan: LoadPlan, choicePressure = 0, adjustment = 0, interaction = 0) {
+  return floatingCost(plan, choicePressure, adjustment, interaction).amount;
+}
+
+export function floatingCost(plan: LoadPlan, choicePressure = 0, adjustment = 0, interaction = 0) {
   const maxRelief = plan.reliefCap ?? 10;
   const gm = clamp(adjustment, -maxRelief, 12);
   const old = plan.floating * (1 - plan.digestion);
@@ -152,7 +163,12 @@ export function remainingFloating(plan: LoadPlan, choicePressure = 0, adjustment
   const relief = Math.min(0, gm) * Math.max(.4, c);
   const factor = plan.reliefFactor ?? 1;
   const scaled = (value:number) => value > 0 ? value * factor : value;
-  return Math.max(0, Math.round(old + scaled(surge) + scaled(plan.seasonal * c) + relief));
+  const base = Math.round(old + scaled(surge) + scaled(plan.seasonal * c) + relief);
+  if (!plan.tuning || !plan.stimulus) return { amount: Math.max(0, base) };
+  const { flow, remainder } = plan.tuning;
+  const raw = scaled(plan.stimulus * plan.multiplier * c);
+  const change = tuningDelta(raw, tuningAt(flow).stimulus, remainder);
+  return { amount: Math.max(0, base + change.whole), remainder: change.remainder };
 }
 
 const concerns = {

@@ -43,6 +43,9 @@ function fading(run) {
     const rare = new Set([...shared].filter(([ch, count]) => count > 1 && !live.includes(ch) &&
         scenes.filter(text => text.includes(ch)).length <= Math.max(1, scenes.length * .16)).map(([ch]) => ch));
     for (const word of lost) {
+        // A lost name for the taps must not suppress every scene containing ambient sound.
+        if (word === '声音' && run.web.nodes.pulse && !activeStar(run.web.nodes.pulse))
+            continue;
         const tokens = [word];
         for (let i = 0; i < word.length; i++) {
             const pair = word.slice(i, i + 2);
@@ -73,7 +76,12 @@ export function memoryBoundary(run) {
     };
 }
 export function compilePhysiologyCue(run) {
-    return [hydCues[hydBand(run.vitals)], pressureCues[pressBand(run.vitals)]];
+    const cues = [hydCues[hydBand(run.vitals)], pressureCues[pressBand(run.vitals)]];
+    if (run.constitution === 'dense')
+        cues.push('体表凝胶比寻常稍厚实，离水更从容，但遇强刺激回神慢半拍。');
+    if (run.constitution === 'delicate')
+        cues.push('凝胶轻薄清透，情绪随光水变化得快，离水也比寻常更易发干。');
+    return cues;
 }
 const senses = {
     touch: '指腹能试出边缘和表面的纹理', light: '转过一点，映在水面的亮斑就挪了一点',
@@ -97,7 +105,7 @@ export function guardPrompt(run) {
     const id = run.review.nodeId;
     const anchor = run.waningAnchors?.find(a => a.nodeId === id);
     const item = run.items.find(i => i.id === anchor?.itemId);
-    const cue = item ? compileItemSensory(item, run) : run.web.nodes[id].name;
+    const cue = item ? compileItemSensory(item, run) : currentName(run.web.nodes[id].name);
     return '[现场情境] Yuma 刚刚护住了「' + writerText(run, cue) + '」。依当下阶位与失词，轻轻回应一声即可。';
 }
 export function compileItemSensory(item, run) {
@@ -198,6 +206,8 @@ function hiddenWords(run, allowPresentedItemId, negative = false) {
     const concealed = new Set(negative ? [] : lostWords(run));
     if (concealed.has('我是谁') && run.web.nodes.identity?.name === '我是谁')
         concealed.add('自我');
+    if (run.web.nodes.pulse && !activeStar(run.web.nodes.pulse))
+        concealed.delete('声音');
     const lost = new Set(concealed);
     for (const item of run.items) {
         if (recognized(run, item)) {

@@ -113,7 +113,7 @@ export function settingsPages(host: SystemHost) {
         toggle('动效减弱','waves','reducedMotion',['跟随','开启'])] }] },
     { zh:'文本', en:'TEXT', sections:[{zh:'对话与演出',en:'DIALOGUE',rows:[
       level('文字速度','pace','pace',0), toggle('自动推进','pace','autoAdvance',['关闭','开启']),
-      level('停留时长','clock','dwell',1,v => [(1+v*5).toFixed(1),'S']), toggle('界面字号','size','largeFont',['标准','放大']),
+      level('停留时长','clock','dwell',1,v => [(1+v*5).toFixed(1),'S']), toggle('界面缩放','size','largeFont',['标准','放大']),
       toggle('季度过场','clock','shortSeason',['完整','精简']),
       toggle('场内对话调度','crystal','fullSerial',['弹性串行','全量串行'])] }] },
     { zh:'AI 接入', en:'AI', sections:[] },

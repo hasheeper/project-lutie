@@ -98,6 +98,7 @@ export function installOpening(L, { stage, preview, showcase, storage, hosted })
   if (blueprintPlate) blueprintPlate.style.backgroundImage = `url("${openingArt.blueprint}")`;
 
   let active = false;
+  let replaying = false;
   let transitioning = false;
   let waitingKnock = false;
   let beats = [];
@@ -402,7 +403,7 @@ export function installOpening(L, { stage, preview, showcase, storage, hosted })
     waitingKnock = false;
     clearTimers();
     stopKnockBeacon();
-    if (commitSeen) markSeen();
+    if (commitSeen && !replaying && !hasSeen()) markSeen();
     stampEl?.classList.remove('is-shown');
     if (quick) platesEl?.classList.add('is-quick');
     platesEl?.classList.remove('is-shown');
@@ -448,7 +449,7 @@ export function installOpening(L, { stage, preview, showcase, storage, hosted })
   }
 
   function isFreshRun(run) {
-    return !preview && !showcase && !!run && run.history.length === 0 && run.phase === 'brief';
+    return !preview && !showcase && run?.runIndex === 1 && run.history.length === 0 && run.phase === 'brief';
   }
 
   function prepareFor(run, forceReplay = false) {
@@ -456,9 +457,10 @@ export function installOpening(L, { stage, preview, showcase, storage, hosted })
     return Promise.all([preload(openingArt.infant), preload(openingArt.blueprint)]);
   }
 
-  function startNow() {
+  function startNow(forceReplay = false) {
     beats = FIRST_RUN_BEATS;
     active = true;
+    replaying = forceReplay;
     transitioning = false;
     waitingKnock = false;
     index = 0;
@@ -473,14 +475,14 @@ export function installOpening(L, { stage, preview, showcase, storage, hosted })
     stampEl?.classList.remove('is-shown');
     dialogEl.classList.add('is-opening-hushed');
     whisperEl.replaceChildren();
-    applyStageState(beats[0]);
+    applyStageState(beats[index]);
     if (platesEl) void platesEl.offsetWidth;
     requestAnimationFrame(() => platesEl?.classList.remove('is-instant'));
     preload(openingArt.blueprint);
 
     if (L.reducedMotion) {
-      setStamp(beats[0]);
-      renderBeatContent(0);
+      setStamp(beats[index]);
+      renderBeatContent(index);
       return true;
     }
 
@@ -488,20 +490,20 @@ export function installOpening(L, { stage, preview, showcase, storage, hosted })
     transitioning = true;
     later(() => {
       if (!active) return;
-      setStamp(beats[0]);
+      setStamp(beats[index]);
     }, 260);
     later(() => {
       if (!active) return;
       transitioning = false;
-      renderBeatContent(0);
+      renderBeatContent(index);
     }, 460);
     return true;
   }
 
   function beginIfNeeded(run, forceReplay = false) {
-    if (forceReplay) return startNow();
+    if (forceReplay) return startNow(true);
     if (!isFreshRun(run) || hasSeen()) return false;
-    return startNow();
+    return startNow(false);
   }
 
   function abort() {
@@ -560,7 +562,7 @@ export function installOpening(L, { stage, preview, showcase, storage, hosted })
     beginIfNeeded,
     skip: () => complete(true, true),
     abort,
-    replay: startNow,
+    replay: () => !active && startNow(true),
   };
   L.Opening = api;
   return api;

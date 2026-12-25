@@ -50,7 +50,7 @@ function perform(s,action,payload={},place) {
   const finale=s.game.run.pendingEnding ?? s.game.run.turn?.finale
   const sample=modelSamples.writer[request.mode]
   if (finale?.allowLutieSpeech===false) assert.throws(()=>assembly.decode(sample),/禁止输出/)
-  const {mutation}=assembly.decode(finale?.allowLutieSpeech===false ? sample.replaceAll('speaker="lutie"','speaker="inner"') : sample)
+  const {mutation}=assembly.decode(modelSamples.writer[assembly.preset.generationProfileRef ?? request.mode])
   return roundTrip(apply(s,action,payload,mutation.prepared).state)
 }
 
@@ -105,6 +105,9 @@ for (const [sample,intent,ids,stage,place,first] of [
   assert.ok(policy.task.includes(archiveDirection))
   assert.equal(app.agent.projectContext(close,event).本场.轮次.length,dialogue ? 3 : 2)
   const tool=app.agent.tools[submit]
+  const mock=modelSamples.gm[policy.sampleId ?? submit]
+  assert.equal(mock.tool,submit)
+  assert.ok(tool.taskSchema(close).safeParse(mock.input).success)
   assert.deepEqual(Object.keys(tool.taskSchema(close).shape),['gmNote','runChronicle'])
   for (const invalid of [{},{gmNote:' '},{...note,episodes:[]},{...note,pressureDelta:1}]) {
     assert.equal(tool.taskSchema(close).safeParse(invalid).success,false)

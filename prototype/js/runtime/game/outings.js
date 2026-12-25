@@ -1,5 +1,5 @@
 import { pressBand } from "./readings.js";
-import { cycleOfV3 } from "./season-v3.js";
+import { cycleOfV3, seasonRoll } from "./season-v3.js";
 import { AIR, changeVitals, climatePressure, cycleOf } from "./state.js";
 import { matchingSeeds } from "./web-engine.js";
 export const DESTINATIONS = { street: '法叶街生活区', shoal: '西北迷雾浅滩', institute: '生物研究所本部' };
@@ -147,7 +147,7 @@ export const soloStock = {
     ],
     institute: [
         keepsake('field-scope', '前辈退役的单筒望远镜', 'light', 'living', 'light', 'sky', ['单筒望远镜', '望远镜'], '研究所屋顶退下来的旧黄铜单筒望远镜，镜筒磨得发亮，抽开时带着轻微的阻尼声。', '凑近镜口那一刻，雾海远处一直糊成光斑的灯火，忽然长出了清晰的边。'),
-        keepsake('storm-glass', '会随晴雨落雪的气象风暴瓶', 'ether', 'office', 'water', 'wind', ['气象风暴瓶', '风暴瓶'], '前辈桌角转赠的旧气象风暴瓶，天晴时里头澄澈如水，海面一旦起风降温便会悄然落雪。', '透明瓶子里无声浮起一片片羽状白影，慢悠悠往下沉，像把外面的海风困进了水里。'),
+        keepsake('storm-glass', '会随晴雨落雪的气象风暴瓶', 'ether', 'office', 'water', 'wind', ['气象风暴瓶', '风暴瓶'], '前辈桌角转赠的水滴形厚玻璃风暴瓶，嵌在旧黄铜底座上。密封瓶内盛着随冷暖析出结晶的樟脑溶液，天暖澄澈如水，降温或遇凉便会凝出蕨叶与雪羽般的白霜缓缓飘落。', '圆润冰凉的厚玻璃里浮着细碎白羽，靠着暖灯那侧会悄悄化进水里，贴上自己微凉的指尖反而又凝出一小簇细雪。'),
         keepsake('sound-box', '采集海岸声响的便携旧录声匣', 'sound', 'office', 'pulse', 'echo', ['旧录声匣', '录声匣'], '前辈跑海岸采声时退下来的袖珍黄铜录声匣，拨开铜扣，里头还留着一段低沉的远海雾笛。', '把掌心贴在微震的木壳上，那些早已散进海风里的低响，居然还安安静静留在盒子里。'),
         keepsake('thermo-card', '随体温变色的以太热敏卡', 'touch', 'support', 'kin', 'mimic', ['以太热敏卡', '热敏卡'], '研究所测温用的旧热敏显色卡，平日漆黑一片，温热手掌贴上去就会晕开一团流转的蓝金光印。', 'Yuma 一按就亮成一片，可自己凉凉的掌心贴上去，只肯慢吞吞浮出一圈极淡的青边。'),
         keepsake('herbarium-press', '压着山花与海藻的旧标本夹', 'touch', 'living', 'name', 'years', ['标本夹', '旧标本夹'], '用麻绳系着的旧腊纸标本夹，翻开来，几枚多年前的山花与细海藻依然平平整整留着淡色。', '干透的叶脉脆得像一碰就会碎，却安安静静留住了离开水之前当年的样子。'),
@@ -225,10 +225,17 @@ export function hasUncollectedOutingItem(dest, mode, heldItems) {
     const held = new Set(heldItems.map((item) => item.templateId));
     return (mode === 'solo' ? soloStock[dest] : legacyStock[dest][mode]).some((entry) => !held.has(entry.templateId));
 }
+const destinationSeed = { street: 1, shoal: 2, institute: 3 };
 export function drawOutingItem(dest, mode, ctx) {
     const pool = mode === 'solo' ? soloStock[dest] : legacyStock[dest][mode];
-    const count = (key) => ctx.heldItems.filter((i) => i.templateId === key).length;
-    const template = pool.reduce((a, b) => (count(a.templateId) <= count(b.templateId) ? a : b));
+    const counts = pool.map(entry => ctx.heldItems.filter(item => item.templateId === entry.templateId).length);
+    const minimum = Math.min(...counts);
+    const candidates = pool.filter((_, index) => counts[index] === minimum);
+    const runIndex = ctx.runIndex ?? 1;
+    const firstStreet = mode === 'solo' && runIndex === 1 && dest === 'street' && counts.every(count => count === 0);
+    const pudding = firstStreet ? candidates.find(entry => entry.templateId === 'caramel-cup') : undefined;
+    const roll = seasonRoll(runIndex, ctx.slice, destinationSeed[dest], ctx.heldItems.length);
+    const template = pudding ?? candidates[mode === 'carry' ? 0 : roll % candidates.length];
     const { templateId, name, kind, room, tags } = template;
     const id = dest + '-' + mode + '-' + ctx.slice + '-' + (ctx.heldItems.length + 1);
     return {

@@ -140,7 +140,8 @@ export function offerFruit(run, place) {
     if (web.buds.some(b => b.fruitId && b.status === 'reserved'))
         return web;
     const previous = Object.values(web.fruitMaturedAt);
-    if (previous.some(at => slice - at < 4))
+    // A bud offered three seasons after a ripening can be heard the following season.
+    if (previous.some(at => slice - at < 3))
         return web;
     // A varied route may reach year six without a dominant axis.
     const firstInYearSix = cycle === 6 && previous.length === 0;

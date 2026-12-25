@@ -307,7 +307,7 @@ test('live edge bridgeZh survives lost duplicate satellite, static habitat stays
   assert.match(openSent,/Yuma 记得的本场相关旧事/);
   assert.match(openSent,/Yuma 记得的其他旧事/);
   assert.match(openSent,/避免口号式收束/);
-  assert.match(openSent,/不晓得/);
+  assert.match(openSent,/ACGN 官中口语感/);
   const dirNode=openAsm.preset.sequence.find(n=>n.id==='direction');
   assert.ok(dirNode && dirNode.kind==='text' && !dirNode.text.includes('心结初步试探选项'),'knotChoiceRule is not duplicated into direction');
 
@@ -315,7 +315,7 @@ test('live edge bridgeZh survives lost duplicate satellite, static habitat stays
   const closeSent=compileWriterPreset(closeAsm).messages.map(m=>m.content).join('\n');
   assert.match(closeSent,/系统收束意图：玩家准备结束本场相处/);
   assert.doesNotMatch(closeSent,/自然离场|收尾离场/);
-  assert.match(closeSent,/原位定格收尾/);
+  assert.match(closeSent,/原位自然收尾/);
   assert.match(closeSent,/从本场前文露缇对白中摘一句/);
   assert.match(openSent,/不从旁观者视角描述自己身上的光效/);
   assert.match(openSent,/单条只用台词或意图其中一种/);

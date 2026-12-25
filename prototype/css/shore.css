@@ -532,7 +532,12 @@ shore-ink canvas { display: block; width: 100%; height: 100%; }
   .music-toast__meta { color: rgb(var(--room-light)); }
 }
 .stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]):is([data-mode="system"], [data-mode="folio"]) .entry--music { display: none; }
-.stage:is([data-opening], [data-memory-replay], :has(#runSummary[open])) .shore-keys { visibility: hidden; }
+.stage:is([data-opening], [data-memory-replay], :has(#runSummary[open])) .shore-keys,
+.stage:is([data-opening], [data-memory-replay], :has(#runSummary[open])) .hud__entries .entry::before,
+.stage:is([data-opening], [data-memory-replay], :has(#runSummary[open])) .hud__entries .entry::after {
+  visibility: hidden;
+  opacity: 0;
+}
 .stage:is([data-place="shore"]:not([data-ending-chrome="water"]), [data-ending-chrome="shore-warm"], [data-ending-chrome="shore-teal"]) .memory-replay-head__exit {
   position: relative;
   button {

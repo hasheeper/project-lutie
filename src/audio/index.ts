@@ -1,5 +1,6 @@
 import { createPlaybackContext } from './core/playback-context.ts';
 import preset from './recipes/lutie.v1.json' with { type: 'json' };
+import sampleManifest from './recipes/lutie.samples.json' with { type: 'json' };
 import { SoundEngine, type Context, type Reverbs } from './core/engine.ts';
 import { RtpcStore, seeded, clamp, gainOf, setTargetSafe } from './core/params.ts';
 import { SnapshotStack, type Layers } from './core/snapshots.ts';
@@ -72,6 +73,7 @@ export async function createKomaSound(options: {
     const startAt = liveNow(at);
     const cue = pack.cues[id];
     if (!engine.ready || !cue) return;
+    if (snapshots.base === 'dormant' && id === 'nursery.orb.bloop') return;
     if (id === 'ui.sonar.confirm' || id === 'ui.focus.out' || id.startsWith('web.star.')) {
       engine.pool.releaseGroup('ui.sonar.hover', startAt, 0.008);
     }
@@ -135,6 +137,7 @@ export async function createKomaSound(options: {
       throw Error('Unknown snapshot');
     snapshots.base = base;
     snapshots.overlay = overlay;
+    if (base === 'dormant') engine.pool.releaseGroup('nursery.orb.bloop', ctx.currentTime);
     if (view) snapshots.modulators.add('sense_lutie');
     else snapshots.modulators.delete('sense_lutie');
     mix();
@@ -181,7 +184,7 @@ export async function createKomaSound(options: {
         hydration: rtpc.read('hydration', t),
         pressure: rtpc.read('pressure', t),
         pumpGain: snapshots.compose().ambPumpGain,
-        heartbeatEnabled,
+        heartbeatEnabled: heartbeatEnabled && snapshots.base !== 'dormant',
         windowBed: snapshots.base === 'window' || snapshots.base === 'title',
       }), samples && (() => samples.zones('bed:hydrophone')[0]));
   }
@@ -244,7 +247,7 @@ export async function createKomaSound(options: {
     get bgmState(): BgmState | null { return deck?.state ?? null; },
     nextBgm(crossfadeSec = 1.4) { return bgmEnabled && deck ? deck.next(crossfadeSec) : false; },
     onBgmChange(fn: (state: BgmState) => void) { return deck ? deck.onTrackChange(fn) : () => {}; },
-    loadSamples(manifest: SampleManifest) { return samples?.load(manifest); },
+    loadSamples(manifest: SampleManifest = sampleManifest as SampleManifest) { return samples?.load(manifest); },
     dispose() {
       score?.stop();
       deck?.dispose();

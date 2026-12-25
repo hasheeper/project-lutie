@@ -4,7 +4,7 @@ import test from 'node:test';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import * as E from '../src/game/engine-v3.ts';
-import { newWeb, reinforce } from '../src/game/concept-graph.ts';
+import { birthStar, newWeb, reinforce } from '../src/game/concept-graph.ts';
 import { acceptConfirmation, performPlay } from './player.mjs';
 
 const STORAGE_KEY = 'lutie.game.core.v3';
@@ -146,8 +146,12 @@ function makeLastSeasonSeed() {
     const scene = E.playScene(E.commitAction(state, { kind: 'room', room: 'pool' }));
     state = E.advanceSlice(E.enterWebStep(E.settleSlice(E.applyChoice(scene, 0))));
   }
-  const web = reinforce(newWeb(), 'water');
-  return { ...state, run: { ...state.run, web, inspirationBonus: 2, inspiration: 2 } };
+  // A surviving home fruit offers the dialogue finale with free replies.
+  const web = birthStar(reinforce(newWeb(), 'water'), { name:'依恋', points:{p:0,k:10,m:30} },
+    'living', ['water','name'], 20, 1, {id:'home',role:'fruit'});
+  web.fruitMaturedAt.home = 20;
+  web.nodes.home.bodyShield = 100;
+  return { ...state, run: { ...state.run, web, tides:undefined, knots:undefined, inspirationBonus: 2, inspiration: 2 } };
 }
 
 test('dual-protocol real-HTTP E2E: recovery, unbounded GM tools, reload rebuild, waning growth, finale and offline parity', async t => {
@@ -260,13 +264,13 @@ test('dual-protocol real-HTTP E2E: recovery, unbounded GM tools, reload rebuild,
           return { status: 500, body: 'settle temporary failure before reload' };
         }
         return {
-          text: '<scene_settle>{"focusStar":"玻璃","satellites":[{"host":"玻璃","name":"余温","p":5,"k":4,"m":4},{"host":"玻璃","name":"薄雾","p":3,"k":5,"m":2}],"links":[{"from":"水","to":"玻璃","bridgeZh":"映出波纹"}],"inspirationDelta":2}</scene_settle>',
+          text: '<scene_settle>{"focusStar":"玻璃","satellites":[{"host":"玻璃","name":"余温","p":5,"k":4,"m":4},{"host":"玻璃","name":"薄雾","p":3,"k":5,"m":2}],"links":[{"from":"水","to":"玻璃","bridgeZh":"映出波纹"}]}</scene_settle>',
         };
       }
       if (phase === 'waning') {
         counters.waningSettle++;
         return {
-          text: '<scene_settle>{"focusStar":"水","satellites":[{"host":"水","name":"逆潮微光","p":8,"k":2,"m":1}],"links":[{"from":"光","to":"玻璃","bridgeZh":"潮落仍亮"}],"inspirationDelta":1}</scene_settle>',
+          text: '<scene_settle>{"focusStar":"水","satellites":[{"host":"水","name":"逆潮微光","p":8,"k":2,"m":1}],"links":[{"from":"光","to":"玻璃","bridgeZh":"潮落仍亮"}]}</scene_settle>',
         };
       }
     }
@@ -353,9 +357,11 @@ test('dual-protocol real-HTTP E2E: recovery, unbounded GM tools, reload rebuild,
     },
   };
 
-  await page.addInitScript(({ cfg, key }) => {
-    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(cfg));
-  }, { cfg: initialConfig, key: CONFIG_KEY });
+  await page.addInitScript(({ cfg, key, saveKey, seed }) => {
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, JSON.stringify(cfg));
+    localStorage.setItem(saveKey, JSON.stringify(seed));
+  }, { cfg: initialConfig, key: CONFIG_KEY, saveKey: STORAGE_KEY, seed: E.selectAir(E.startNewRun(),'tide') });
 
   const readSave = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)), STORAGE_KEY);
   const loaded = () => page.waitForFunction(() => window.Lutie?.Rooms && !document.querySelector('#stage').dataset.routing);
@@ -426,7 +432,7 @@ test('dual-protocol real-HTTP E2E: recovery, unbounded GM tools, reload rebuild,
   await whisperDebug.getByRole('button', { name: '保存并原位重试' }).click();
   await page.waitForFunction(k => (JSON.parse(localStorage.getItem(k))?.run.whispersThisSlice ?? []).length === 1, STORAGE_KEY);
   const whispersAfterRepair = (await readSave()).run.whispersThisSlice;
-  assert.deepEqual(whispersAfterRepair, [{ input: '灯下的水光在晃吗？', reply: '光贴在玻璃上。' }]);
+  assert.deepEqual(whispersAfterRepair, [{ source:'player', input: '灯下的水光在晃吗？', reply: '光贴在玻璃上。' }]);
   assert.equal(counters.whisperRepair, 1, 'Expected fast-model format repair to fire once');
 
   // Real 5-second timeout + abandon (0 writes)
@@ -476,6 +482,7 @@ test('dual-protocol real-HTTP E2E: recovery, unbounded GM tools, reload rebuild,
   await page.locator('.web__finish').waitFor();
 
   const webBeforeLink = (await readSave()).run;
+  assert.equal(webBeforeLink.inspiration,1);
   assert.equal(webBeforeLink.snapshots.length, 1);
   const satNames = Object.values(webBeforeLink.web.satellites).map(s => s.name);
   assert.ok(satNames.includes('余温') && satNames.includes('薄雾'), 'Both GM satellites must be attached');
@@ -494,7 +501,8 @@ test('dual-protocol real-HTTP E2E: recovery, unbounded GM tools, reload rebuild,
   // Check zero runtime backdrop-filter: blur() across active UI
   const blurCount = await page.evaluate(() =>
     [...document.querySelectorAll('#stage *, #actionConfirm *')]
-      .filter(el => (getComputedStyle(el).backdropFilter || '').includes('blur(')).length,
+      .filter(el => (getComputedStyle(el).backdropFilter || '').includes('blur(') &&
+        el.checkVisibility({visibilityProperty:true,opacityProperty:true})).length,
   );
   assert.equal(blurCount, 0, 'Zero runtime backdrop-filter: blur() allowed');
 
@@ -543,6 +551,7 @@ test('dual-protocol real-HTTP E2E: recovery, unbounded GM tools, reload rebuild,
 
   // Interactive Finale: GM brief (Gemini) → Writer free input + preset (OpenAI) → background gmNote (Gemini) → replay
   phase = 'ending';
+  await page.locator('[data-intent="keep"]').click();
   await page.locator('#restartRun').click();
   await advanceToChoices();
   await freeField.waitFor();

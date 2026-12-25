@@ -38,6 +38,10 @@ export const modelSamples = {
       tool: 'run_writer',
       input: { presetId: 'continue', mode: 'continue', decision: 'continue', brief: null },
     },
+    archiveEnding: {
+      tool: 'commit_scene_settlement',
+      input: { gmNote: '手边的光一点点暗下去，这一页也翻到了尽头。' },
+    },
     commit_scene_settlement: {
       tool: 'commit_scene_settlement',
       input: {title:'手边的亮点',gmNote:'她注意到了手边的光。',episodes:[
@@ -51,6 +55,13 @@ export const modelSamples = {
     fast: '<review_word>余温</review_word>',
     opening: roomScene,
     continue: roomScene,
+    silent_opening:
+      '<beat speaker="inner"><text>我把手伸进那片微光里。</text></beat>' +
+      '<beat speaker="inner"><text>一小片水纹落在掌心，又散开了。</text></beat>' +
+      '<choices>[{"label":"慢慢收回手","hint":"再停留片刻"}]</choices>',
+    silent_close:
+      '<beat speaker="inner"><text>我又坐了一会儿。手边的光渐渐暗了下去。</text></beat>' +
+      '<snapshot>一小片水纹落在掌心，又散开了。</snapshot><journal>我在水边多坐了一会儿。</journal>',
     whisper: whisperSample,
     whisper_writer: whisperSample,
     close:

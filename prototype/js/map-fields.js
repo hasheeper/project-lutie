@@ -219,10 +219,10 @@ function createEther(model) {
       void main(){
         // Along its way: 1 where it comes into being, 0 where it reaches her.
         float along=fract(seed.y-phase*(.8+.4*seed.w)+max(seed.z,0.)*${ETHER.streak});
-        float r=${ETHER.core}+${ETHER.reach - ETHER.core}*pow(along,.62);
+        float r=${ETHER.core}+${ETHER.reach - ETHER.core}*pow(max(along,1e-5),.62);
         float turn=seed.x*${(WHOLE / ETHER.arms).toFixed(5)}-${TAN.toFixed(5)}*log(r/${ETHER.reach}.)+(seed.w-.5)*.07;
         vec3 at=her+vec3(cos(turn)*r,${ETHER.lift}*smoothstep(${ETHER.core},${(ETHER.reach * 0.85).toFixed(2)},r),sin(turn)*r);
-        light=showing*pow(1.-seed.z,1.5)*smoothstep(0.,.014,along)*(1.-smoothstep(.8,1.,along));
+        light=showing*pow(max(1.-seed.z,0.),1.5)*smoothstep(0.,.014,along)*(1.-smoothstep(.8,1.,along));
         gl_PointSize=pixelRatio*mix(3.,1.7,seed.z);soft=3.2;
         if(seed.z<0.){at=her;light=showing*(.3+.05*sin(phase*40.));gl_PointSize=pixelRatio*44.;soft=5.;}
         gl_Position=projectionMatrix*viewMatrix*vec4(at,1.);

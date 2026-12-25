@@ -206,6 +206,7 @@ export interface AuthoredScript extends SliceScript {
   journal: { entry: string | string[] };
 }
 export interface SliceContext {
+  runIndex?: number;
   slice: number;
   cycle: number;
   air: AirMode;

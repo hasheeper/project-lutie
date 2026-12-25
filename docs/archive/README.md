@@ -8,6 +8,15 @@
 - 网页初次拆分、核心循环施工和交付。[网页重构](web-game-refactor-plan.md) · [实码勘探](new-plan-audit.md) · [核心循环与概念网计划](core-loop-and-web-plan.md) · [阶段交付](core-loop-delivery.md)
 - V3 规则实施和总纲改版时的差异。[核心引擎](core-engine-v3-plan.md) · [非 LLM 差异表](v3.0-non-llm-delta-plan.md)
 
+## C1 桌面生态缸
+
+现行玩法、改版范围与验收统一维护在 [C1 桌面生态缸计划](../design/cycle1-nursery-plan.md)。以下四稿保留 2026-12-25 的设计和调查依据。
+
+- 分层素材、坐标、合成与性能基线。[v0.3 美术与玩法规格](cycle1-nursery-tank-plan.md)
+- 早期接入方案、音效和双端存档检查项。[全流程接入评审稿](cycle1-nursery-implementation-plan.md)
+- 跨周目切场、亮度、交互与破壳的五组实机对照。[体验审查](cycle1-nursery-experience-audit-2026-12-25.md)
+- 2,160 局复算、20 件物品的感官词、GM 输入输出与固定事件设计。[初生记忆与第一次结算](cycle1-nursery-first-impressions-2026-12-25.md)
+
 ## Pre-LLM 基线与 Standalone LLM 施工
 
 - 2026-12-08 Pre-LLM 冻结基线与 Standalone 在线 LLM（M0–M4）规划及旧规格。[Pre-LLM 基线](pre-llm-baseline.md) · [LLM 基线实施计划 v0.5](llm-baseline-plan.md) · [LLM 引擎架构与实施规格 v2.0](<LLM 引擎架构与实施规格（v2.0 定稿）.md>)

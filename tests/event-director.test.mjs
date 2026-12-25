@@ -119,17 +119,19 @@ test('skipping a cued room keeps the fixed event unconsumed; completing it consu
   assert.equal(run2.run.seenIncidentIds, undefined);
 });
 
-test('carrying an unrecognized item yields unrelated cues, while item-bound fixed events fuse seamlessly without leaking item names', () => {
-  // Bring an item without a bound fixed event (institute -> field-scope in living).
+test('carrying an unrecognized item yields unrelated cues, while item-bound fixed events fuse seamlessly without leaking item names', async () => {
+  // Institute keepsakes have no bound fixed event.
   let s = E.soloOuting(E.startNewRun(), 'institute', 'narrative');
   assert.equal(E.commitAction(s, {kind:'room', room:'living'}, 'narrative').run.turn.eventId, 'fixed-first-solo-return');
   s = E.advanceSlice(E.enterWebStep(settleNarrativeRoom(s, 'pool')));
-  const glass = s.run.items[0];
-  assert.equal(glass.templateId, 'field-scope');
-  // Force an unrelated map cue onto living to verify yield.
-  const forcedCue = { eventId: 'fixed-institute-letter', room: 'living', kind: 'fixed', teaser: '书桌角搁着一封信' };
+  const item = s.run.items[0];
+  assert.equal(EVENT_CARDS.some(card => card.requireItemTemplate === item.templateId), false);
+  const { matchesEventCard } = await import('../src/game/event-director.ts');
+  const other = EVENT_CARDS.find(card => card.kind === 'fixed' && !card.requireItemTemplate && !card.trigger && matchesEventCard(s, card, { room: item.room }));
+  const forcedCue = { eventId: other.id, room: item.room, kind: other.kind, teaser: other.teaser };
   s = { ...s, run: { ...s.run, activeEventCue: forcedCue } };
-  const carryUnrelated = E.commitAction(s, { kind: 'room', room: 'living', itemId: glass.id }, 'narrative');
+  assert.equal(E.commitAction(s, { kind: 'room', room: item.room }, 'narrative').run.turn.eventId, other.id);
+  const carryUnrelated = E.commitAction(s, { kind: 'room', room: item.room, itemId: item.id }, 'narrative');
   assert.equal(carryUnrelated.run.turn.eventId, undefined);
 
   // Bring caramel-cup (street -> dining), which has bound fixed card fixed-faye-street-amber.
@@ -691,5 +693,33 @@ test('Batch 6 catalog groupings (41+7), zero jargon, minRunIndex gating, urgency
   const run2 = E.startNextRun(sealed, []);
   assert.deepEqual(run2.profile.seenEventIds, ['fixed-ether-lamp-craft']);
   assert.equal(matchesEventCard(run2, eventById('fixed-coastal-seabird')), true);
-  assert.equal(matchesEventCard(run2, eventById('fixed-ether-lamp-craft')), false);
+  const run2C3 = { ...run2, run: { ...run2.run, cycle: 3, slice: 10 } };
+  assert.equal(matchesEventCard(run2C3, eventById('fixed-ether-lamp-craft')), false);
+});
+
+test('Run 1 S5 uses the main-pool early opening pool and shifts craft/letter general cards to C3+', async () => {
+  const { matchesEventCard } = await import('../src/game/event-director.ts');
+  const fresh = E.startNewRun();
+  assert.equal(fresh.run.activeEventCue?.eventId, 'fixed-clear-nutrient-pour');
+  assert.equal(fresh.run.activeEventCue?.room, 'pool');
+
+  // If the first opening card is already recorded in profile, rotate to the remaining pool openers.
+  const seen1 = { ...fresh, profile: { ...fresh.profile, seenEventIds: ['fixed-clear-nutrient-pour'] } };
+  assert.equal(rollSliceCue(seen1)?.eventId, 'fixed-hidden-pool-nook');
+  const seen2 = {
+    ...fresh,
+    profile: { ...fresh.profile, seenEventIds: ['fixed-clear-nutrient-pour', 'fixed-hidden-pool-nook'] },
+  };
+  assert.equal(rollSliceCue(seen2)?.eventId, 'fixed-half-silhouette-in-light');
+
+  // General craft/letter cards stay out of Year 2 and unlock cleanly in Year 3.
+  const lamp = eventById('fixed-ether-lamp-craft');
+  const letter = eventById('fixed-institute-letter');
+  assert.deepEqual(lamp?.cycleRange, [3, 6]);
+  assert.deepEqual(letter?.cycleRange, [3, 5]);
+  assert.equal(matchesEventCard(fresh, lamp), false);
+  assert.equal(matchesEventCard(fresh, letter), false);
+  const c3 = { ...fresh, run: { ...fresh.run, cycle: 3, slice: 10 } };
+  assert.equal(matchesEventCard(c3, lamp), true);
+  assert.equal(matchesEventCard(c3, letter), true);
 });

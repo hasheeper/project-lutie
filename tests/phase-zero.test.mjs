@@ -50,7 +50,7 @@ test('custom replies resolve a live focus, fall back to their local branch, and 
   assert.equal(E.applyChoice(scene, 2, resolve), scene);
 });
 
-test('season-end promotion earns one inspiration independently of scene grants, including entry into Cycle 07', () => {
+test('season-end promotion shares one point with a breakthrough, including entry into Cycle 07', () => {
   const web = after(E.applyChoice(open(), 0, {...resolve, satellite:sat('萌芽')}));
   const source = owners(web).find(s => s.name === '萌芽');
   const promotion = {kind:'promote', satelliteId:source.id, concept:{name:'晚潮', points:{p:10,k:8,m:9}}};
@@ -63,16 +63,16 @@ test('season-end promotion earns one inspiration independently of scene grants, 
 
   const rewarded = {...web, run:{...web.run, inspiration:3, inspirationBonus:3}};
   const spent = roundTrip(E.addLink(rewarded, 'glass', 'light'));
-  const next = promote(spent, 4).run;
-  assert.deepEqual([next.inspirationCarried, next.inspirationBonus, next.inspiration], [1,5,6]);
+  const next = promote(spent, 1).run;
+  assert.deepEqual([next.inspirationCarried, next.inspirationBonus, next.inspiration], [1,1,2]);
   const absorbed = E.advanceSlice(web, {growth:[{...promotion, concept:{...promotion.concept, name:'水'}}]});
   assert.equal(absorbed.run.web.satellites[source.id].status, 'attached');
   assert.equal(absorbed.run.inspirationBonus, 0);
 
   const last = roundTrip(atSlice(web, 32));
-  const waning = promote(last, 2).run;
+  const waning = promote(last, 1).run;
   assert.equal(waning.web.satellites[source.id].status, 'promoted');
-  assert.deepEqual([waning.cycle, waning.inspirationCarried, waning.inspirationBonus, waning.inspiration], [7,0,3,3]);
+  assert.deepEqual([waning.cycle, waning.inspirationCarried, waning.inspirationBonus, waning.inspiration], [7,0,1,1]);
 });
 
 test('new player links retain their birth slice through retitling, saves and the next season', () => {
@@ -250,6 +250,8 @@ test('explicit Cycle 07 and 08 growth coexists with decay and lets the player sp
   const warn = t.mock.method(console, 'warn', () => {});
   for (const slice of [33, 38]) {
     const state = waningWithDurableStar(slice);
+    // Start with a season reward. A legacy scene grant in the save must be ignored.
+    state.run.inspiration = state.run.inspirationBonus = 1;
     const room = E.commitAction(state, {kind:'room', room:'pool'});
     const scene = E.playScene(room, opening);
     const response = {...closing, afterBeat:0, settlement:{
@@ -262,23 +264,23 @@ test('explicit Cycle 07 and 08 growth coexists with decay and lets the player sp
     const web = roundTrip(after(E.setBeat(closed, 2)));
     assert.equal(web.run.lastDecay.slice, slice);
     assert.ok(web.run.lastDecay.hitNodeIds.length);
-    assert.equal(web.run.inspiration, 3);
-    assert.equal(web.run.inspirationBonus, 3);
+    assert.equal(web.run.inspiration, 1);
+    assert.equal(web.run.inspirationBonus, 1);
     assert.equal(web.run.turn.growthQuota.added, 3);
     assert.deepEqual(owners(web).map(sat=>sat.name), ['逆潮一','逆潮二','逆潮三']);
     assert.equal(web.run.web.nodes.water.repeatCount, 1);
     assert.equal(web.run.snapshots[0].gmNote, response.settlement.gmNote);
     assert.ok(E.readGame(web).edges.some(edge => edge.bridgeZh === '光在指尖晃了一下' && edge.bornSlice === slice));
     const spent = roundTrip(E.addLink(web, 'water', 'touch'));
-    assert.deepEqual([spent.run.inspiration, spent.run.inspirationSpent], [2,1]);
+    assert.deepEqual([spent.run.inspiration, spent.run.inspirationSpent], [0,1]);
     const inputs = owners(spent).map(sat => ({
       kind:'promote', satelliteId:sat.id, concept:{name:'新' + sat.name,points:{p:15,k:12,m:3}},
     }));
-    const next = roundTrip(E.advanceSlice(spent, {growth:[{...inputs[0],satelliteId:'missing'}, ...inputs], inspirationDelta:4}));
+    const next = roundTrip(E.advanceSlice(spent, {growth:[{...inputs[0],satelliteId:'missing'}, ...inputs], inspirationDelta:1}));
     assert.equal(owners(next).filter(sat=>sat.status==='promoted').length, 0);
-    assert.deepEqual([next.run.inspirationCarried,next.run.inspirationBonus,next.run.inspiration], [0,4,4]);
+    assert.deepEqual([next.run.inspirationCarried,next.run.inspirationBonus,next.run.inspiration], [0,1,1]);
     assert.deepEqual(next.run.lastDecay, web.run.lastDecay);
-    assert.equal(E.selectAir(next, next.run.air === 'tide' ? 'still' : 'tide').run.inspiration, 4);
+    assert.equal(E.selectAir(next, next.run.air === 'tide' ? 'still' : 'tide').run.inspiration, 1);
   }
   assert.ok(warn.mock.calls.some(call=>call.arguments[1].field==='satellites'));
   assert.ok(warn.mock.calls.some(call=>call.arguments[1].reason==='promotion is closed during waning'));
@@ -381,9 +383,9 @@ test('late insight still grants its milestone while satellite promotion is close
   assert.equal(hatched.run.lastDecay.slice, state.run.slice);
   const candidate = Object.values(hatched.run.web.satellites).find(sat=>sat.source==='emergence' && sat.status==='attached');
   const growth = [{kind:'promote',satelliteId:candidate.id,concept:{name:'迟来的回声',points:{p:12,k:8,m:9}}}];
-  const next = roundTrip(E.advanceSlice(hatched,{growth,inspirationDelta:3}));
+  const next = roundTrip(E.advanceSlice(hatched,{growth,inspirationDelta:1}));
   assert.equal(next.run.web.satellites[candidate.id].status,'attached');
-  assert.deepEqual([next.run.inspirationCarried,next.run.inspirationBonus,next.run.inspiration], [0,3,3]);
+  assert.deepEqual([next.run.inspirationCarried,next.run.inspirationBonus,next.run.inspiration], [0,0,0]);
 });
 
 test('staged choices persist their positions and charge only once when the journal and settlement are both ready', async () => {

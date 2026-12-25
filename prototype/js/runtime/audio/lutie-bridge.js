@@ -26,12 +26,14 @@ const terminalControl = [
 const terminalExitControl = '#consoleBack, [data-console-close], [data-answer="accept"]';
 const hydrationCeiling = { critical: 0.25, parched: 0.4, steady: 0.7, brim: 1 };
 const pressureRange = { calm: [0, 0.39], lively: [0.4, 0.68], strained: [0.73, 0.94], overload: [0.95, 1] };
-export function soundSpace(title, room, mode, view, opening) {
+export function soundSpace(title, room, mode, view, opening, nursery) {
     const sheet = mode === 'system' || mode === 'folio';
     if (title === 'open' || title === 'leaving' || title === 'system' || title === 'folio') {
         return { base: 'title', overlay: sheet ? 'system_sheet' : 'none', sense: false };
     }
-    if (opening === 'scene') {
+    if (nursery === 'dormant')
+        return { base: 'dormant', overlay: 'none', sense: false };
+    if (nursery === 'sculpt' || opening === 'scene') {
         return { base: 'opening', overlay: sheet ? 'system_sheet' : 'none', sense: false };
     }
     const base = room === 'living' || room === 'bedroom' ? 'shore_living' : room ? 'shore_other' : 'window';
@@ -51,7 +53,9 @@ export function soundVitals({ vitals, nodes, cycle, slice, waning }) {
 }
 export function installAudio(L, game, store) {
     const stage = document.querySelector('#stage');
-    const silent = new URLSearchParams(location.search).has('preview') || stage.hasAttribute('data-preview');
+    const params = new URLSearchParams(location.search);
+    const nurseryPreview = params.get('preview') === 'nursery';
+    const silent = !nurseryPreview && (params.has('preview') || stage.hasAttribute('data-preview'));
     const listeners = new AbortController();
     const { signal } = listeners;
     const unsubs = [];
@@ -76,6 +80,8 @@ export function installAudio(L, game, store) {
     let lastActionX = -1;
     let lastActionY = -1;
     let pendingCue;
+    const replies = new Set();
+    let nursery = stage.dataset.nursery;
     function controlKey(el) {
         if (!el)
             return '';
@@ -97,21 +103,49 @@ export function installAudio(L, game, store) {
             '');
     }
     function readSpace() {
-        return soundSpace(stage.dataset.title, stage.dataset.room ?? '', store.get('mode'), store.get('view'), stage.dataset.opening);
+        const { title, room, opening, nursery } = stage.dataset;
+        return soundSpace(title, room ?? '', store.get('mode'), store.get('view'), opening, nursery);
     }
     function trigger(cue, x, variant) {
         if (playing && !document.hidden)
             sound?.trigger(cue, undefined, x, variant);
     }
+    function playOrQueue(play, nursery = false) {
+        if (document.hidden || signal.aborted)
+            return;
+        if (playing)
+            play();
+        else if (ctx)
+            pendingCue = { play, at: performance.now(), nursery };
+    }
     function triggerOrQueue(cue, x = 0.5) {
-        if (document.hidden)
+        playOrQueue(() => trigger(cue, x));
+    }
+    function cancelReplies() {
+        for (const timer of replies)
+            window.clearTimeout(timer);
+        replies.clear();
+        if (pendingCue?.nursery)
+            pendingCue = undefined;
+    }
+    function nurserySound(cue, x, variant, reply = false) {
+        // DOM changes can precede the observer callback by one turn.
+        refreshSpace();
+        const live = space.base === 'opening';
+        const mechanical = cue === 'world.pane.tap' || cue === 'nursery.dial.tick';
+        if (!live && !(space.base === 'dormant' && mechanical))
             return;
-        if (playing) {
-            sound?.trigger(cue, undefined, x);
-            return;
-        }
-        if (ctx)
-            pendingCue = { cue, x, at: performance.now() };
+        playOrQueue(() => {
+            const voice = sound?.trigger(cue, undefined, x, variant);
+            if (!voice || !live || !reply)
+                return;
+            const timer = window.setTimeout(() => {
+                replies.delete(timer);
+                if (readSpace().base === 'opening')
+                    trigger('nursery.orb.bloop', x);
+            }, 150);
+            replies.add(timer);
+        }, true);
     }
     function disarmHover(x, y, muteMs = 360) {
         hoverArmed = false;
@@ -123,6 +157,9 @@ export function installAudio(L, game, store) {
     }
     function refreshSpace() {
         const next = readSpace();
+        if (nursery !== stage.dataset.nursery || next.base !== space.base)
+            cancelReplies();
+        nursery = stage.dataset.nursery;
         if (next.base === space.base && next.overlay === space.overlay && next.sense === space.sense)
             return;
         const wasTerminal = space.overlay === 'terminal';
@@ -189,7 +226,7 @@ export function installAudio(L, game, store) {
             const queued = pendingCue;
             pendingCue = undefined;
             if (performance.now() - queued.at < 1200)
-                sound.trigger(queued.cue, undefined, queued.x);
+                queued.play();
         }
     }
     async function boot(context) {
@@ -217,9 +254,7 @@ export function installAudio(L, game, store) {
             applySettings(settings);
             syncRun(game.get());
             await startPlayback();
-            void import('./recipes/lutie.samples.json', { with: { type: 'json' } })
-                .then(({ default: manifest }) => audio.loadSamples(manifest))
-                .catch(() => { });
+            void audio.loadSamples()?.catch(() => { });
         }
         catch {
             sound?.dispose();
@@ -284,7 +319,7 @@ export function installAudio(L, game, store) {
         },
         applySettings,
         speak(speaker, text, variant) {
-            if (speaker !== 'lutie' || store.get('mode') !== 'observe' || space.base === 'title')
+            if (speaker !== 'lutie' || store.get('mode') !== 'observe' || space.base === 'title' || space.base === 'dormant')
                 return;
             if (performance.now() < voiceSuppressUntil)
                 return;
@@ -301,6 +336,24 @@ export function installAudio(L, game, store) {
         dew() {
             if (space.base === 'window' && space.overlay === 'none')
                 trigger('world.dew', 0.5);
+        },
+        nurseryDial(x, value) {
+            nurserySound('nursery.dial.tick', x, String(clamp(value)));
+        },
+        nurseryDrop(x) {
+            nurserySound('nursery.drop', x);
+        },
+        nurserySubmerge(x, variant) {
+            nurserySound('nursery.submerge', x, variant);
+        },
+        nurseryKnock(x, alive) {
+            nurserySound('world.pane.tap', x, undefined, alive === true);
+        },
+        nurseryStroke(x) {
+            nurserySound('nursery.orb.bloop', x);
+        },
+        nurseryHatch() {
+            nurserySound('nursery.hatch', 0.5);
         },
         titleHover(x) {
             if (space.base !== 'title' || space.overlay !== 'none' || !playing || document.hidden)
@@ -372,6 +425,7 @@ export function installAudio(L, game, store) {
                 trigger('web.star.dead');
         },
         dispose() {
+            cancelReplies();
             listeners.abort();
             for (const unsub of unsubs)
                 unsub();
@@ -395,14 +449,17 @@ export function installAudio(L, game, store) {
     if (silent)
         return api;
     observer = new MutationObserver(refreshSpace);
-    observer.observe(stage, { attributes: true, attributeFilter: ['data-title', 'data-room', 'data-opening'] });
+    observer.observe(stage, { attributes: true, attributeFilter: ['data-title', 'data-room', 'data-opening', 'data-nursery'] });
     unsubs.push(store.on('mode', refreshSpace, true), store.on('view', refreshSpace, true));
     unsubs.push(game.subscribe(syncRun));
+    if (game.onSessionReset)
+        unsubs.push(game.onSessionReset(cancelReplies));
     const capture = { signal, capture: true };
     for (const type of ['pointerdown', 'pointerup', 'keydown'])
         document.addEventListener(type, gesture, capture);
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
+            cancelReplies();
             gelPointer = undefined;
             api.stopDrag(false);
         }

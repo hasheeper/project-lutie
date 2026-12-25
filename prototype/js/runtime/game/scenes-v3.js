@@ -65,7 +65,7 @@ export function sceneContext(run) {
         return seed ? [{ item, seed }] : [];
     });
     return {
-        slice: run.slice, cycle: run.cycle, actionTarget: target, air: run.air, outing: turn.outing ?? null,
+        runIndex: run.runIndex, slice: run.slice, cycle: run.cycle, actionTarget: target, air: run.air, outing: turn.outing ?? null,
         catalyst: target === 'outing' || turn.rules === 'narrative' ? null : catalyst ?? null,
         vitals: { ...run.vitals }, caseRecalled: run.caseRecalled,
         activeMinds: live.filter(node => starMetrics(run.web, node.id).isMind).map(node => node.id),
@@ -379,6 +379,23 @@ export function localSceneClosing(run) {
     const line = '我告诉她我回来了，陪她听了一会儿脚步声。她的微光慢慢稳下来。';
     return { kind: 'close', beats: [{ speaker: 'inner', expression: 'calm', text: line }], snapshotQuote: line,
         journal: { entry: line }, settlement: { resolveLoadIds: ['first_solo'] } };
+}
+export const CLOSE_SCENE_LABEL = '合上手记';
+export function sceneRecordTitle(label, decisions, episodes) {
+    const trimmed = (label || '').trim();
+    if (trimmed && trimmed !== CLOSE_SCENE_LABEL)
+        return label;
+    const titles = (episodes ?? []).map(ep => (ep.title || '').trim()).filter(Boolean);
+    if (titles.length)
+        return titles.join(' · ');
+    if (decisions) {
+        for (let i = decisions.length - 1; i >= 0; i--) {
+            const text = (decisions[i]?.label || '').trim();
+            if (text && text !== CLOSE_SCENE_LABEL)
+                return text;
+        }
+    }
+    return '静潮留档';
 }
 export const defaultSceneClosing = {
     kind: 'close', beats: [{ speaker: 'inner', text: '我又陪她待了一会儿，才把这一页轻轻翻过去。' }],

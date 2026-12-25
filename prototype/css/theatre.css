@@ -894,11 +894,6 @@
   pointer-events: none;
   color: var(--scene-paper);
 }
-.stage[data-font-scale="large"] .scene-replies {
-  --answer-size: 18.5px;
-  --hint-size: 13.5px;
-  width: 436px;
-}
 .choices {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

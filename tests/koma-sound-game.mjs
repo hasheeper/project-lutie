@@ -305,6 +305,35 @@ try {
       await page.keyboard.press('Shift');
       await page.locator('#mapEntry').press('Enter');
       assert.equal(await page.evaluate(() => window.createdAudioContexts), 0);
+
+      // Exercise the standalone art preview through its own boot path and real controls.
+      await page.goto(url + '?preview=nursery&view=cores', { waitUntil: 'domcontentloaded' });
+      await page.locator('.nursery[data-view="cores"]').waitFor();
+      assert.equal(await page.evaluate(() => window.createdAudioContexts), 0);
+      await page.getByRole('slider', { name: '流度' }).press('ArrowRight');
+      await space('opening', 'none');
+      await page.waitForFunction(() => Lutie.Audio.sound.engine.ready);
+      assert.equal(await page.evaluate(() => window.createdAudioContexts), 1);
+      await page.evaluate(() => {
+        const sound = Lutie.Audio.sound;
+        const trigger = sound.trigger;
+        window.heard = [];
+        sound.trigger = (id, ...args) => {
+          const voice = trigger(id, ...args);
+          if (voice) window.heard.push({ id });
+          return voice;
+        };
+      });
+      await page.getByRole('button', { name: '滴入水样' }).click();
+      await cue('nursery.drop');
+      await page.getByRole('slider', { name: '照度' }).press('ArrowLeft');
+      await cue('nursery.dial.tick');
+      await page.getByRole('button', { name: '月光' }).click();
+      await cue('nursery.submerge');
+      const tank = await page.locator('.nursery__near').boundingBox();
+      await page.mouse.click(tank.x + tank.width * .26, tank.y + tank.height * .38);
+      await cue('world.pane.tap');
+      await cue('nursery.orb.bloop');
       assert.deepEqual(messages, []);
       evidence.push({ size, master, boxes, portrait, messages });
       console.log(size, 'Dattorro Worklet, title → window → terminal → living → settings, zero browser errors');

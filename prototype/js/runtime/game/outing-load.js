@@ -34,6 +34,6 @@ export function outingArrival(run, trip, item, narrative) {
     return { ...next, web, items: [...run.items, item] };
 }
 export function outingBase(run, trip, narrative) {
-    const item = drawOutingItem(trip.dest, trip.mode, { slice: run.slice, heldItems: run.items });
+    const item = drawOutingItem(trip.dest, trip.mode, { runIndex: run.runIndex, slice: run.slice, heldItems: run.items });
     return basePressure(outingArrival(run, trip, item, narrative));
 }

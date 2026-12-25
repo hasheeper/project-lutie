@@ -3,7 +3,7 @@ id: fixed-institute-letter
 kind: fixed
 title: 牛皮纸信背面的便签
 rooms: [office]
-cycleRange: [2, 5]
+cycleRange: [3, 5]
 lore: [norrens/institute-hq]
 teaser: 书桌角搁着一封压着蓝印的研究所牛皮纸信
 ---

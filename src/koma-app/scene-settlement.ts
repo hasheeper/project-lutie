@@ -59,7 +59,6 @@ export const sceneProposal = z.strictObject({
   resolveLoadIds: z.array(nonempty).optional().describe('只填本场确有安抚实证的未消化心事 ID'),
   flagAcuteLoad: z.strictObject({eventId:nonempty, evidenceTurn:z.int().positive(), unsettled:z.literal(true)})
     .optional().describe('仅限获准的突发惊吓仍未安抚，现有卡均未授权，省略'),
-  inspirationDelta: z.int().nonnegative().optional().describe('可选；仅当本场出现鲜明新认知或强烈触动时给 1，平稳日常留空'),
   gmNote: nonempty.optional(),
   promises:z.array(z.strictObject({
     id:nonempty.optional(),status:z.enum(['open','echoed','fulfilled','cancelled']),

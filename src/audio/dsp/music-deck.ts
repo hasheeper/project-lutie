@@ -57,13 +57,11 @@ export function resolveMusicSlot({ base, overlay, slice }: MusicContext): SlotPl
   if (base === 'shore_living' || base === 'shore_other') {
     return { slotKey: 'living', tracks: ['living-elementary'], breathSec: 8 };
   }
-  if (slice !== undefined) {
-    if (slice >= 42) {
-      return { slotKey: 'window-last', tracks: ['window-sleep'], breathSec: 12 };
-    }
-    if (slice >= 40) {
-      return { slotKey: 'waning', tracks: ['waning-hiraeth'], breathSec: 10 };
-    }
+  if (base === 'dormant' || (slice !== undefined && slice >= 42)) {
+    return { slotKey: 'window-last', tracks: ['window-sleep'], breathSec: 12 };
+  }
+  if (slice !== undefined && slice >= 40) {
+    return { slotKey: 'waning', tracks: ['waning-hiraeth'], breathSec: 10 };
   }
   return {
     slotKey: 'window',

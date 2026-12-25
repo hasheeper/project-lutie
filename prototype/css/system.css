@@ -517,7 +517,7 @@
 /* Lay the menu sheet out at its reading size before it becomes visible. */
 .stage:is([data-title="open"],[data-title="system"]) #sheet {
   left: calc(50% - 486px); top: calc(50% - 316px);
-  scale: 1.25; translate: none; transition: visibility 0s;
+  scale: calc(1.25 * var(--ui-scale, 1)); translate: none; transition: visibility 0s;
 }
 .stage:is([data-title="system"],[data-title="folio"]) .hud__layer {transform:none !important}
 .stage[data-title="system"] .sheet__head {top:55px}

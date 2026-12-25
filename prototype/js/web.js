@@ -2789,9 +2789,11 @@ const KEY_ANGLE = Math.atan2(KEY[1], KEY[0]);
     }
     budgetEl.classList.toggle('is-empty', state.inspiration === 0);
     const empty = actions && state.inspiration === 0;
-    const caption = empty ? state.inspirationSpent ? '余光已用' : '待凝灵感' : '连线灵感';
+    const spent = actions?.hasSpent?.(state) ?? state.inspirationSpent;
+    const full = actions?.pendingFull?.();
+    const caption = full ? '虚线已满' : empty ? spent ? '余光已用' : '待凝灵感' : '连线灵感';
     budgetEl.querySelector('small').textContent = caption;
-    const hint = empty ? state.inspirationSpent
+    const hint = full ? '在相连概念中选中待印证的虚线，可以松开它。' : empty ? spent
       ? '本季灵感已经牵成星线。' : state.cycle < 7 && (state.phase === 'brief' || state.phase === 'choose')
       ? '可在地图选择以太潮汐，凝起灵感。' : '新的理解也会凝成灵感。'
       : state.inspiration ? '本季可以牵起星线。' : '本季灵感已用尽。';

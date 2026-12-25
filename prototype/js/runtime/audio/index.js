@@ -1,5 +1,6 @@
 import { createPlaybackContext } from "./core/playback-context.js";
 import preset from './recipes/lutie.v1.json' with { type: 'json' };
+import sampleManifest from './recipes/lutie.samples.json' with { type: 'json' };
 import { SoundEngine } from "./core/engine.js";
 import { RtpcStore, seeded, clamp, gainOf, setTargetSafe } from "./core/params.js";
 import { SnapshotStack } from "./core/snapshots.js";
@@ -45,6 +46,8 @@ export async function createKomaSound(options = {}) {
         const startAt = liveNow(at);
         const cue = pack.cues[id];
         if (!engine.ready || !cue)
+            return;
+        if (snapshots.base === 'dormant' && id === 'nursery.orb.bloop')
             return;
         if (id === 'ui.sonar.confirm' || id === 'ui.focus.out' || id.startsWith('web.star.')) {
             engine.pool.releaseGroup('ui.sonar.hover', startAt, 0.008);
@@ -105,6 +108,8 @@ export async function createKomaSound(options = {}) {
             throw Error('Unknown snapshot');
         snapshots.base = base;
         snapshots.overlay = overlay;
+        if (base === 'dormant')
+            engine.pool.releaseGroup('nursery.orb.bloop', ctx.currentTime);
         if (view)
             snapshots.modulators.add('sense_lutie');
         else
@@ -159,7 +164,7 @@ export async function createKomaSound(options = {}) {
                 hydration: rtpc.read('hydration', t),
                 pressure: rtpc.read('pressure', t),
                 pumpGain: snapshots.compose().ambPumpGain,
-                heartbeatEnabled,
+                heartbeatEnabled: heartbeatEnabled && snapshots.base !== 'dormant',
                 windowBed: snapshots.base === 'window' || snapshots.base === 'title',
             }), samples && (() => samples.zones('bed:hydrophone')[0]));
     }
@@ -224,7 +229,7 @@ export async function createKomaSound(options = {}) {
         get bgmState() { return deck?.state ?? null; },
         nextBgm(crossfadeSec = 1.4) { return bgmEnabled && deck ? deck.next(crossfadeSec) : false; },
         onBgmChange(fn) { return deck ? deck.onTrackChange(fn) : () => { }; },
-        loadSamples(manifest) { return samples?.load(manifest); },
+        loadSamples(manifest = sampleManifest) { return samples?.load(manifest); },
         dispose() {
             score?.stop();
             deck?.dispose();

@@ -3,7 +3,7 @@ id: fixed-ether-lamp-craft
 kind: fixed
 title: 不烫手的辉光灯
 rooms: [living]
-cycleRange: [2, 6]
+cycleRange: [3, 6]
 requireStars: [light]
 teaser: 客厅落地灯的辉光纤维今天透出一点细碎银纹
 ---

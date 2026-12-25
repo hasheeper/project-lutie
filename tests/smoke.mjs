@@ -66,14 +66,14 @@ async function checkSite(base) {
     workGate.resolve();
     await waitForRig();
     assert.deepEqual(portraitRequests, []);
-    assert.equal(await page.locator('#webEntry.has-news, .web__node[aria-label^="鼓点"]').count(), 0);
+    assert.equal(await page.locator('#webEntry.has-news, .web__node[aria-label^="声音"]').count(), 0);
     await capture('observation');
     const moodBeforeKnock = await page.locator('#stage').getAttribute('data-mood');
     await page.mouse.click(810, 470);
     await page.locator('#webEntry.has-news').waitFor();
     assert.equal(await page.locator('.tap').last().locator('i').count(), 3);
     assert.equal(await page.locator('#stage').getAttribute('data-mood'), moodBeforeKnock);
-    const pulse = page.getByRole('button', { name: /^鼓点 Pulse/, includeHidden: true });
+    const pulse = page.getByRole('button', { name: /^声音 Sound/, includeHidden: true });
     const number = await pulse.locator('.web__cap').textContent();
     await capture('knock');
     await page.mouse.click(810, 470);
@@ -92,7 +92,7 @@ async function checkSite(base) {
     await page.locator('#webEntry').click({ force: true });
     await page.locator('#web[aria-hidden="false"]').waitFor();
     await page.waitForFunction(() => {
-      const node = document.querySelector('.web__node[aria-label^="鼓点"]');
+      const node = document.querySelector('.web__node[aria-label^="声音"]');
       return node?.style.transform && !node.classList.contains('is-pending');
     });
     assert.equal(await page.locator('#webEntry.has-news').count(), 0);

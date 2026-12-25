@@ -1,7 +1,7 @@
 import { type PlayerMessage, type TaskEvent } from '@koma/protocol'
 import { closeSceneLabel, entrySchema, greetReasonSchema, sceneAction, pickSchema, inputSchema, specialTitle, type WorkState } from './game-actions.ts'
 import type { RunV3 } from '../game/core-types.ts'
-
+import { currentName } from '../game/concept-graph.ts'
 import { ROOM_NAMES } from '../game/state.ts'
 
 const roomChannel = { id: 'scene', label: '房间对话' }
@@ -93,7 +93,7 @@ export function settlementDeltas(before: RunV3, after: RunV3) {
   const lines: {label:string; value:string}[] = []
   for (const edge of Object.values(after.web.edges)) {
     if (edge.status === 'live' && before.web.edges[edge.id]?.status !== 'live') {
-      const ends = edge.ends.map((id) => after.web.nodes[id]?.name ?? id)
+      const ends = edge.ends.map((id) => currentName(after.web.nodes[id]?.name ?? id))
       lines.push({label:'点亮星线',value:[ends.join(' — '), edge.bridgeZh].filter(Boolean).join(' · ')})
     }
   }
@@ -106,6 +106,6 @@ export function settlementDeltas(before: RunV3, after: RunV3) {
     if (!before.recognitions?.some((old) => old.templateId === r.templateId))
       lines.push({label:'认识信物',value:after.items.find((i) => i.id === r.itemId)?.name ?? r.templateId})
   for (const star of Object.values(after.web.nodes))
-    if (star.alive && !before.web.nodes[star.id]?.alive) lines.push({label:'新星',value:star.name})
+    if (star.alive && !before.web.nodes[star.id]?.alive) lines.push({label:'新星',value:currentName(star.name)})
   return lines
 }

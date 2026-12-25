@@ -274,7 +274,7 @@ import { instrumentSurface } from './instrument-surface.js';
 
   function step(t, dt) {
     // Not while the pane is used for something else: the switch has left, and its stone is not seen.
-    if (document.hidden || stage.dataset.route === 'title' || stage.dataset.place === 'shore' || L.store.get('mode') !== 'observe') return;
+    if (document.hidden || stage.hasAttribute('data-nursery-covered') || stage.dataset.route === 'title' || stage.dataset.place === 'shore' || L.store.get('mode') !== 'observe') return;
     const ether = L.store.get('view') === 'sense' ? 1 : 0;
     const ease = Math.min(1, dt * 4);
     pose.lift += ((hover ? 1 : 0) - pose.lift) * ease;

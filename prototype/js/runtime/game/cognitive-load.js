@@ -1,6 +1,7 @@
 import { lightSeed, liveEdges, liveStars, starMetrics } from "./concept-graph.js";
 import { placeOf } from "./growth.js";
 import { readyLoop, scanLoops } from "./loops.js";
+import { constitutionFactors, tuningAt, tuningDelta } from "./nursery.js";
 import { pressBand, readStability, readTexture } from "./readings.js";
 import { clamp } from "./state.js";
 const baseFactor = [0, 1.15, 1.15, 1.05, 1, 1, 1, .45, .28];
@@ -134,13 +135,23 @@ export function loadPlan(run, target, outing) {
         if (run.cycle >= 7 && (target === 'pool' || target === 'wetdeck'))
             digestion = Math.max(.15, digestion);
     }
+    // Scale only the initial stimulus, before choices and interaction costs join it.
+    const tuning = run.nurseryTank?.version === 2
+        ? { flow: run.nurseryTank.flow, remainder: run.tuningRemainders.stimulus }
+        : undefined;
+    if (!tuning)
+        stimulus *= constitutionFactors[run.constitution ?? 'balanced'].stimulus;
     const seasonal = outing?.mode === 'solo' ? 0 : run.seasonBrief.modifiers.pressDelta ?? 0;
     const reliefCap = gmReliefLimit(run.vitals);
     return { floating: floating(run.vitals), digestion, stimulus, multiplier, seasonal,
+        ...(tuning && { tuning }),
         ...(run.waningReliefStacks && { reliefFactor: reliefFactor(run) }),
         ...(run.cycle >= 7 && { capacityScale: run.vitals.pressCap / 100 }), ...(reliefCap > 10 && { reliefCap }) };
 }
 export function remainingFloating(plan, choicePressure = 0, adjustment = 0, interaction = 0) {
+    return floatingCost(plan, choicePressure, adjustment, interaction).amount;
+}
+export function floatingCost(plan, choicePressure = 0, adjustment = 0, interaction = 0) {
     const maxRelief = plan.reliefCap ?? 10;
     const gm = clamp(adjustment, -maxRelief, 12);
     const old = plan.floating * (1 - plan.digestion);
@@ -151,7 +162,13 @@ export function remainingFloating(plan, choicePressure = 0, adjustment = 0, inte
     const relief = Math.min(0, gm) * Math.max(.4, c);
     const factor = plan.reliefFactor ?? 1;
     const scaled = (value) => value > 0 ? value * factor : value;
-    return Math.max(0, Math.round(old + scaled(surge) + scaled(plan.seasonal * c) + relief));
+    const base = Math.round(old + scaled(surge) + scaled(plan.seasonal * c) + relief);
+    if (!plan.tuning || !plan.stimulus)
+        return { amount: Math.max(0, base) };
+    const { flow, remainder } = plan.tuning;
+    const raw = scaled(plan.stimulus * plan.multiplier * c);
+    const change = tuningDelta(raw, tuningAt(flow).stimulus, remainder);
+    return { amount: Math.max(0, base + change.whole), remainder: change.remainder };
 }
 const concerns = {
     first_solo: ['门外的空荡', 'pulse', 16, '说说离开时去了哪里，陪她认一认归来的脚步。'],

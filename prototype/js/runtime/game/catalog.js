@@ -37,9 +37,9 @@ const original = [
         note: { en: 'Water moving faster than she does.', zh: '比她流得更快的水。' },
     },
     {
-        id: 'pulse', tier: 'perception', en: 'Pulse', zh: '鼓点', at: [0.59, 0.425], by: 'knock',
+        id: 'pulse', tier: 'perception', en: 'Sound', zh: '声音', at: [0.59, 0.425], by: 'knock',
         traces: [['beat', '拍'], ['knock', '敲'], ['rhythm', '节奏'], ['near', '靠近']],
-        note: { en: 'A beat through the glass. Someone is there.', zh: '隔着玻璃传来的节拍。有人在。' },
+        note: { en: 'A sound through the glass, again and again. Someone is there.', zh: '隔着玻璃一下一下传过来的声音。有人在。' },
     },
     /* Knowledge */
     {
@@ -109,7 +109,7 @@ const original = [
     {
         id: 'finite', tier: 'mind', en: 'Finite', zh: '有限', at: [0.867, 0.23], sealed: true,
         traces: [['last', '最后'], ['fade', '消褪'], ['remain', '留下']],
-        note: { en: 'Every beat is one of a number.', zh: '每一下鼓点，都在一个数字里。' },
+        note: { en: 'Every sound is one of a number.', zh: '每一下声响，都在一个数字里。' },
     },
     {
         id: 'home', tier: 'mind', en: 'Home', zh: '依恋', at: [0.305, 0.755],

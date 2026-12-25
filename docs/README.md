@@ -7,6 +7,7 @@
 | 要查什么 | 文档 |
 | --- | --- |
 | 世界观、八年季度循环、认知概念网与多周目 | [游戏全案设计总纲 v3.0](design/游戏全案设计总纲（v3.0）.md) |
+| C1 桌面生态缸五阶段、体质调谐、破壳与初生记忆 | [C1 统一计划 · 现状、开发顺序与验收](design/cycle1-nursery-plan.md) |
 | 在线叙事驱动概念生态、双轨灵感连线与节点词规范 | [叙事驱动概念生态与双轨链接设计](design/llm-narrative-concept-ecology.md) |
 | Lutie 提示词架构、Post-History 思维链、AVG 幕数尺度与调优边界 | [提示词结构、方法论与调优边界](design/lutie-prompt-craft.md) |
 | 露缇常驻声纹、认知阶位、均衡基线与双偏向 | [人设与认知阶位](design/persona-emergence-and-cognitive-tier.md) · [演绎档案](../characters/lutie/profile.yaml) · [分阶台词](../src/llm/persona-tiers.ts) |

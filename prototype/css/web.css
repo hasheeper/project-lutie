@@ -290,7 +290,7 @@
 .web__census { display: contents; }
 .web__foot :is(.web__count, .web__record, .web-budget, .web__finish) {
   position: absolute;
-  transform: translate(-50%, -50%) rotate(var(--dock-angle, 0deg));
+  transform: translate(-50%, -50%) rotate(var(--dock-angle, 0deg)) scale(var(--ui-compact-scale, 1));
   transform-origin: center;
 }
 .web__count {

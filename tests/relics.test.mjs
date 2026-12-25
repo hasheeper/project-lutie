@@ -4,7 +4,7 @@ import * as E from '../src/game/engine-v3.ts';
 import { drawOutingItem, hasUncollectedOutingItem, itemTarget, soloStock } from '../src/game/outings.ts';
 import { itemEventCue } from '../src/game/event-director.ts';
 import { parseGame } from '../src/game/save-v3.ts';
-import { compileRoomSceneContext } from '../src/llm/context.ts';
+import { compileDirectorContext, compileRoomSceneContext } from '../src/llm/context.ts';
 import { guardSceneSettlement } from '../src/llm/cognition-guard.ts';
 import { parseSceneSettle } from '../src/llm/codec.ts';
 import { runSceneSettlement } from '../src/llm/gm-agent.ts';
@@ -19,6 +19,11 @@ const restore = s => parseGame(E.serializeGame(s));
 const advance = s => E.advanceSlice(E.enterWebStep(s),{});
 const finish = (s,proposal) => E.settleSlice(E.supplySceneSettlement(s,s.run.turn,proposal));
 const next = s => advance(E.settleSlice(E.applyChoice(E.playScene(E.commitAction(s,pool)),0)));
+
+function specificKeepsake(dest,templateId,slice) {
+  const heldItems=soloStock[dest].filter(t=>t.templateId!==templateId);
+  return drawOutingItem(dest,'solo',{slice,heldItems});
+}
 
 function performed(s, text, action=pool, explicitExit=false) {
   const opened = E.playScene(E.commitAction(s,action,'narrative'),{
@@ -39,10 +44,11 @@ test('fixed catalog has 17 targets and versioned artwork, including the two old 
   const icons = new Set();
   for (const [dest,stock] of Object.entries(soloStock)) {
     const heldItems = [];
-    for (const t of stock) {
+    while (heldItems.length < stock.length) {
       assert.ok(hasUncollectedOutingItem(dest,'solo',heldItems));
       const item = drawOutingItem(dest,'solo',{slice:5,heldItems});
-      assert.equal(item.templateId,t.templateId);
+      const t = stock.find(entry=>entry.templateId===item.templateId);
+      assert.ok(t && !heldItems.some(held=>held.templateId===item.templateId));
       assert.equal(itemTarget(item),t.target);
       assert.ok(t.note && t.lutieSense && t.aliases.length);
       const key = relicKey({...item,iconId:'feather'});
@@ -61,6 +67,34 @@ test('fixed catalog has 17 targets and versioned artwork, including the two old 
   ]) {
     assert.equal(itemTarget({templateId}),target);
     assert.equal(relicKey({templateId}),icon);
+  }
+});
+
+test('solo stock varies across runs, repeats on reload and reaches the back of each shelf early',()=>{
+  const schedule = [5,6,10,11,15,16];
+  for (const [dest,stock] of Object.entries(soloStock)) {
+    const orders = new Set();
+    const early = new Set();
+    for (const runIndex of [1,2,3]) {
+      const heldItems = [];
+      for (const slice of schedule.slice(0,stock.length)) {
+        const ctx = {runIndex,slice,heldItems};
+        const item = drawOutingItem(dest,'solo',ctx);
+        assert.deepEqual(drawOutingItem(dest,'solo',structuredClone(ctx)),item);
+        if (slice === 5) {
+          const state = E.startNewRun();
+          state.run.runIndex = runIndex;
+          assert.deepEqual(E.soloOuting(state,dest,'narrative').run.items[0],item);
+          if (runIndex === 1 && dest === 'street') assert.equal(item.templateId,'caramel-cup');
+        }
+        if (slice < 10) early.add(item.templateId);
+        heldItems.push(item);
+      }
+      assert.equal(hasUncollectedOutingItem(dest,'solo',heldItems),false);
+      orders.add(heldItems.map(item=>item.templateId).join(','));
+    }
+    assert.equal(orders.size,3);
+    assert.ok(stock.slice(3).some(t=>early.has(t.templateId)));
   }
 });
 
@@ -140,27 +174,37 @@ test('relic art catalog (100-120 icons), golden 48-case matcher, shuffled-order 
   }
 });
 
+test('the unfolded afternoon gives Writer the cost of holding shape and keeps the old conch in the background',()=>{
+  const conch=specificKeepsake('shoal','ocean-shell',5);
+  let state=E.startNewRun();
+  state.run.items=[conch];
+  const shown=performed(state,'她听见了。',{...pool,itemId:conch.id});
+  state=advance(finish(shown,{recognizedItemId:conch.id}));
+  while (state.run.slice<15) state=next(state);
+  state=restore(state);
+  assert.ok(recognized(state.run,conch));
+  const eventId='fixed-unfolded-afternoon';
+  state.run.activeEventCue={eventId,room:'pool',kind:'fixed',teaser:'水底'};
+  const scene=E.commitAction(state,pool,'narrative');
+  assert.equal(scene.run.turn.eventId,eventId);
+  const writer=compileRoomSceneContext(scene.run);
+  assert.match(writer.现场,/使着力气.*以太.*轮廓.*手臂.*水母伞盖/s);
+  assert.deepEqual(writer.身边的东西,[]);
+  assert.ok(compileDirectorContext(scene).信物.some(item=>item.id===conch.id));
+  assert.match(compileRoomSceneContext(scene.run,'看看海螺').身边的东西.join(''),/深湾螺/);
+  const ordinary=E.commitAction(state,{...pool,itemId:conch.id},'narrative');
+  assert.match(compileRoomSceneContext(ordinary.run).身边的东西.join(''),/深湾螺/);
+});
+
 test('03/19/20 survive closing and next-season restores with real instance evidence',()=>{
   let start = E.soloOuting(E.startNewRun(),'street','narrative');
   while (start.run.slice<8) start=advance(finish(performed(start,'她朝我晃了晃。'),{}));
   for (const key of ['caramel-cup','lamp-prism','picture-leaf']) {
     const base = structuredClone(start);
-    const heldItems = [];
-    const mode = key==='picture-leaf' ? 'carry' : 'solo';
-    if (key!=='caramel-cup') {
-      for (let i=0;i<4;i++) {
-        const it=drawOutingItem('street',mode,{slice:6,heldItems});
-        if (it.templateId===key) {
-          base.run.items=[it];
-          base.run.activeEventCue=itemEventCue(base,key,it.room);
-          break;
-        }
-        heldItems.push(it);
-      }
-    } else {
-      base.run.activeEventCue=itemEventCue(base,key,base.run.items[0].room);
-    }
+    if (key!=='caramel-cup') base.run.items=[specificKeepsake('street',key,6)];
     const [item] = base.run.items;
+    assert.equal(item.templateId,key);
+    base.run.activeEventCue=itemEventCue(base,key,item.room);
     const eventId = base.run.activeEventCue.eventId;
     for (const path of ['auto','hand','skip']) {
       const action = {kind:'room',room:item.room,...(path==='hand' && {itemId:item.id})};
@@ -282,6 +326,7 @@ test('one scene item per three slices, six per run, independently of the same-da
     return restore(finish(before,settlement));
   };
   const shoal = E.soloOuting(E.startNewRun(),'shoal','narrative');
+  shoal.run.items = [specificKeepsake('shoal','ocean-shell',shoal.run.slice)];
   assert.equal(give(shoal,'那只海螺').run.items.length,1);
   assert.equal(give(shoal,'蓝纹海螺').run.items.length,2);
   const first = give(s,'暖流螺');

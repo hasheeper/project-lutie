@@ -14,7 +14,6 @@ import { addBud, budCadenceStatus, companionOrigin } from '../game/loops.ts';
 import { isFruitName } from '../game/fruits.ts';
 import { clampPoints, totalPoints, validPoints } from '../game/spectrum.ts';
 import { validBrewingEntry } from '../game/save-v3.ts';
-import { validInspirationDelta } from '../game/season-v3.ts';
 import { isObject } from './codec.ts';
 import { writerText } from './context.ts';
 
@@ -82,8 +81,8 @@ type SceneGuardContext = ReturnType<typeof sceneGuardContext>;
 function guard(run: RunV3, raw: Raw, game?: GameV3, scene?: SceneGuardContext) {
   const auditLog: string[] = [];
   const audit = (field: string, why: string) => auditLog.push(field + ' · ' + why);
-  const allowed = ['reinforce','satellites','links','newLinks','inspirationDelta',...(game
-    ? ['waningKnot','promote','rename','notes','brewingPool','bud','reunion','nextSeasonMemo','directorSeeds','personaSignal']
+  const allowed = ['reinforce','satellites','links','newLinks',...(game
+    ? ['inspirationDelta','waningKnot','promote','rename','notes','brewingPool','bud','reunion','nextSeasonMemo','directorSeeds','personaSignal']
     : ['knotDecision','focusStar','pressureDelta','hydDelta','resolveLoadIds','flagAcuteLoad','gmNote','recognizedItemId','newItem','insightCompanions','promises','title','overview','episodes'])];
   for (const field of Object.keys(raw)) if (!allowed.includes(field)) audit(field,'此阶段不接收此字段');
   function list(key: string, accept: (value: unknown) => boolean | string) {
@@ -179,9 +178,7 @@ function guard(run: RunV3, raw: Raw, game?: GameV3, scene?: SceneGuardContext) {
     }
     links.push(link); return true;
   });
-  const common = { ...(reinforce.length && {reinforce}), ...(satellites.length && {satellites}), ...(links.length && {links}),
-    ...(validInspirationDelta(raw.inspirationDelta) && {inspirationDelta:raw.inspirationDelta}) };
-  if (raw.inspirationDelta !== undefined && !validInspirationDelta(raw.inspirationDelta)) audit('inspirationDelta','需要非负整数');
+  const common = { ...(reinforce.length && {reinforce}), ...(satellites.length && {satellites}), ...(links.length && {links}) };
   if (scene) scene.web = web;
   return {web, resolve, auditLog, audit, list, common, growth};
 }
@@ -267,6 +264,8 @@ export function guardSceneSettlement(run: RunV3, raw: Raw, scene?: SceneGuardCon
 export function guardSeasonSettlement(game: GameV3, raw: Raw) {
   const {run,profile} = game;
   const {common, growth, web, resolve, list, audit, auditLog} = guard(run,raw,game);
+  if (raw.inspirationDelta !== undefined && raw.inspirationDelta !== 0 && raw.inspirationDelta !== 1)
+    audit('inspirationDelta','仅重大转折可奖励一点灵感');
   const rename: {satelliteId:string; name:string}[] = [], notes: {nodeId:string; text:string}[] = [];
   list('rename', v=>{
     if (!isObject(v)) return false;
@@ -344,6 +343,7 @@ export function guardSeasonSettlement(game: GameV3, raw: Raw) {
   const waningKnot=knotCandidates({...run,web}).find(k=>k.nodeId===raw.waningKnot)?.nodeId;
   if (raw.waningKnot!==undefined && !waningKnot) audit('waningKnot','不在下一季合格集合中');
   const settlement: SeasonSettlement={...common,...(waningKnot && {waningKnot}), ...(personaSignal && {personaSignal}), ...(growth.length && {growth}), ...(rename.length && {rename}), ...(notes.length && {notes}),
+    ...(raw.inspirationDelta === 1 && {inspirationDelta:1}),
     ...(Array.isArray(raw.brewingPool) && (pool.length || raw.brewingPool.length===0) && {brewingPool:pool}),
     ...(bud && {bud}), ...(reunion && {reunion}), ...(typeof raw.nextSeasonMemo==='string' && raw.nextSeasonMemo.trim() && {nextSeasonMemo:raw.nextSeasonMemo.trim()}),
     ...(directorSeeds !== undefined && {directorSeeds})};

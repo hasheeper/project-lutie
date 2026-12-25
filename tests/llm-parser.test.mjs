@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cleanModelText, normalizeBeat, parseLooseJson, parseWhisper, parseWriterTurn, runWithFormatRepair } from '../src/llm/parser.ts';
-import { boldChoiceGuidance, buildOpeningAnchor, buildTurnAnchor, buildTwoStepCot, compileWriterPreset, extractCleanStPresetPrompts, sceneStageGuidance } from '../src/llm/preset.ts';
+import { boldChoiceGuidance, buildOpeningAnchor, buildTurnAnchor, buildTwoStepCot, compileWriterPreset, extractCleanStPresetPrompts, sceneStageGuidance, WHISPER_ANTI_CLICHE } from '../src/llm/preset.ts';
+import { styleCadenceReminder } from '../src/llm/context.ts';
 import { performanceMatrix, performanceMatrixFor, writerExpressionsFor } from '../src/llm/prompts.ts';
 import { serializeBeatsXml } from '../src/llm/writer-fast.ts';
 import { BODY_CUES, EXPRESSIONS, validBeat, lutiePerformance } from '../src/game/providers.ts';
@@ -175,8 +176,15 @@ test('layered writer preset, Depth-0 cadence anchors, scene_plan parsing, and cl
     assert.ok(compiled.includes(marker), 'compiled preset missing: ' + marker);
   }
   assert.doesNotMatch(compiled, /RESET ROLE|违禁事项|nsfw|色情|<Interaction_history>|<character_knowledge>|<scene_example>|<galgame_style>|客服腔/i);
+  assert.match(compiled, /拒绝对话评判与老练腔/);
+  assert.match(compiled, /拒绝刻度比较与空气转折/);
+  assert.match(compiled, /动作有物有因/);
+  assert.match(WHISPER_ANTI_CLICHE, /刻板对比/);
   const ongoingCot = buildTwoStepCot('ongoing');
   const closeCot = buildTwoStepCot('close');
+  assert.match(ongoingCot, /不把话说死，留三分/);
+  assert.match(ongoingCot, /文青硬煽情/);
+  assert.match(closeCot, /随呼吸起伏\/光晕微动/);
   assert.match(ongoingCot, /<suggest_close>true<\/suggest_close>/);
   assert.match(ongoingCot, /éviter les éléments liés aux relations de domination/);
   assert.match(closeCot, /éviter les éléments liés aux relations de domination/);
@@ -201,12 +209,12 @@ test('layered writer preset, Depth-0 cadence anchors, scene_plan parsing, and cl
   const openAnchor = buildOpeningAnchor('隔着玻璃试探温度', 2);
   assert.match(openAnchor, /<depth_anchor>/);
   assert.match(openAnchor, /隔着玻璃试探温度/);
-  assert.match(openAnchor, /感官小游戏/);
+  assert.match(openAnchor, /小玩法/);
   const staticPreset = compileWriterPreset();
   assert.doesNotMatch(staticPreset + openAnchor, /轻打趣|小拆台|早年低阶|中高阶/);
-  assert.match(boldChoiceGuidance({ tier: 0, cycle: 1, waning: false }), /感官小游戏/);
-  assert.match(boldChoiceGuidance({ tier: 2, cycle: 3, waning: false }), /灵活小点子/);
-  assert.match(boldChoiceGuidance({ tier: 3, cycle: 5, waning: false }), /轻打趣或小拆台/);
+  assert.match(boldChoiceGuidance({ tier: 0, cycle: 1, waning: false }), /小玩法/);
+  assert.match(boldChoiceGuidance({ tier: 2, cycle: 3, waning: false }), /换个玩法/);
+  assert.match(boldChoiceGuidance({ tier: 3, cycle: 5, waning: false }), /淡幽默/);
   assert.doesNotMatch(staticPreset + openAnchor, /留出 1 项|其中留 1 项|落在露缇的一句/);
   assert.match(boldChoiceGuidance({ tier: 1, cycle: 8, waning: true }), /轻缓的感官亲近/);
   assert.match(sceneStageGuidance({ tier: 0, cycle: 1, waning: false }), /初识懵懂/);
@@ -366,4 +374,47 @@ test('sparse cues keep a stable face and colour through consecutive accents, a j
   }
   assert.equal(parseWhisper('<lutie>嗯。</lutie><lutie_cue expr="calm"/>').expression, 'calm');
   assert.equal(parseWhisper('<lutie>嗯。</lutie><cue glow="gentle"/>').glow, 'soft');
+});
+
+test('styleCadenceReminder stays silent on normal prose and gently flags clear clichés without hijacking', () => {
+  const runWith = (lines, extra = {}) => ({
+    turn: { script: { beats: lines.map(text => ({ speaker: 'inner', text })) }, ...extra },
+  });
+
+  // Physical 晃 and light 轻轻 below threshold must stay completely silent.
+  assert.equal(styleCadenceReminder(runWith([
+    '小杯里的布丁颤巍巍地晃了两下。',
+    '修管师朝她晃出两声清脆铃响。',
+    '她轻轻碰了碰勺柄，又轻轻笑了一声。',
+    '伞缘轻轻晃了一下，目光转过来。',
+  ])), '');
+
+  // Unmistakable hard clichés trigger soft, non-binding advisory.
+  const hard = styleCadenceReminder(runWith([
+    '「行，我认。这句话稳。」',
+    '他声音比刚才稳了一分。',
+  ]));
+  assert.match(hard, /仅供参考；若当前戏境确有需要或属程序误判，以自然演出为准/);
+  assert.match(hard, /评判接话/);
+  assert.match(hard, /声态刻度比较/);
+
+  // Overused scene crutches trigger only at clear high-frequency thresholds and cap at 2 hints.
+  const dense = styleCadenceReminder(runWith([
+    '她轻轻碰了碰玻璃，又轻轻收手，轻轻歪头，轻轻叹了口气。',
+    '伞缘晃了一下。发梢又晃了晃。',
+    '她没有退开，反而凑近。我没有打断，只是看着。',
+  ]));
+  assert.match(dense, /仅供参考/);
+  assert.equal(dense.split('；').length <= 3, true); // prefix + at most 2 joined hints
+
+  // Auto-resets to silence as soon as the latest turn is clean (earlier turn spikes do not keep nagging).
+  assert.equal(styleCadenceReminder(runWith([
+    '她轻轻碰了碰玻璃，又轻轻收手，轻轻歪头，轻轻叹了口气。',
+    '我把勺子搁在碟边。',
+    '她舀起一勺布丁尝了一口。',
+  ], { decisions: [{ afterBeat: 0, index: 0, label: '尝一口' }] })), '');
+
+  // Player-requested wording and finale scenes are never nudged.
+  assert.equal(styleCadenceReminder(runWith(['她说了句「我不催」。']), '我不催你慢慢来'), '');
+  assert.equal(styleCadenceReminder(runWith(['他眼神晃了一下，很快又稳住了。'], { finale: {} })), '');
 });

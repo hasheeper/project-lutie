@@ -4,7 +4,9 @@ import {
   addSatellite, birthStar, connect, findConcept, lightSeed, newWeb, promoteSatellite, reinforce, starMetrics,
 } from '../src/game/concept-graph.ts';
 import { addLink, startNewRun, selectAir, readGame, diffAnimations, collectEligibleLoops, advanceSlice, reserveBud,
-  commitAction, playScene, applyChoice, settleSlice, enterWebStep } from '../src/game/engine-v3.ts';
+  commitAction, playScene, applyChoice, settleSlice, enterWebStep, soloOuting } from '../src/game/engine-v3.ts';
+import { currentCore, liveAnchors } from '../src/game/profile-v3.ts';
+import { memoryBoundary, writerText } from '../src/llm/perception.ts';
 import { applyGrowth, localGrowth } from '../src/game/growth.ts';
 import { budCadenceStatus, crystallizeBud, eligibleLoops, loopSleeping, reviewLoops, scanLoops } from '../src/game/loops.ts';
 import { compileDirectorContext, compileRoomSceneContext } from '../src/llm/context.ts';
@@ -197,6 +199,59 @@ const restored = state => {
   return saved;
 };
 
+test('old pulse names survive saves and core anchoring, and losing the star preserves ordinary sounds',()=>{
+  const fresh=soloOuting(startNewRun(),'street','narrative');
+  assert.equal(fresh.run.web.nodes.pulse.name,'声音');
+  assert.equal(findConcept(fresh.run.web,'鼓点').id,'pulse');
+  const legacy=structuredClone(fresh);
+  Object.assign(legacy.run.web.nodes.pulse,{name:'鼓点',semanticKey:'鼓点'});
+  const loaded=restored(legacy);
+  assert.equal(loaded.run.web.nodes.pulse.name,'鼓点');
+  assert.equal(findConcept(loaded.run.web,'声音').id,'pulse');
+  assert.equal(readGame(loaded).nodes.find(n=>n.id==='pulse').name,'声音');
+  const core={name:'鼓点',parentAnchors:['水','鼓点']};
+  assert.deepEqual(currentCore(core),{name:'声音',parentAnchors:['水','声音']});
+  assert.ok(liveAnchors(fresh.run.web,core).some(n=>n.id==='pulse'));
+  const lost=structuredClone(fresh.run);
+  lost.cycle=7;
+  lost.web.nodes.pulse.alive=false;
+  const phrase='我听到了窗外下雨的声音。';
+  assert.equal(writerText(lost,phrase),phrase);
+  assert.equal(memoryBoundary(lost)(phrase),false);
+});
+
+test('room choices, local links and solo keepsakes can each lead to a different first fruit in year four',()=>{
+  const routes=[
+    ['boundary',['pool'],[['glass','reflection'],['glass','float'],['glass','glint']]],
+    ['home',['living','dining','wetdeck'],[['name','prism'],['name','pudding'],['name','light']]],
+    ['identity',['support','wetdeck'],[]],
+    ['freedom',['office','pool'],[['sky','water'],['wind','sky'],['wind','echo']]],
+  ];
+  for (const [target,rooms,links] of routes) {
+    let state=startNewRun();
+    while (state.run.slice<20 && !state.run.web.buds.some(b=>b.fruitId)) {
+      const {slice}=state.run;
+      let action={kind:'room',room:rooms[(slice-5)%rooms.length]};
+      if (target==='freedom' && [5,7,10,12,15].includes(slice)) {
+        state=soloOuting(state,'institute');
+        const item=state.run.items.at(-1);
+        assert.equal(item.slice,slice);
+        action={kind:'room',room:item.room,itemId:item.id};
+      }
+      let entered=commitAction(state,action);
+      if (entered===state) entered=commitAction(state,{kind:'room',room:'pool'});
+      let end=enterWebStep(settleSlice(applyChoice(playScene(entered),0)));
+      for (const [a,b] of links) end=addLink(end,a,b);
+      state=advanceSlice(end);
+    }
+    const first=restored(state).run.web.buds.find(b=>b.fruitId);
+    assert.equal(first?.fruitId,target);
+    assert.equal(state.run.cycle,4);
+    const matured=settleSlice(applyChoice(playScene(reserveBud(state,first.id)),0));
+    assert.equal(matured.run.web.fruitMaturedAt[target],state.run.slice);
+  }
+});
+
 function allAxesReady() {
   let state = startNewRun();
   while (state.run.slice < 15) state = nextSeason(pool(state));
@@ -224,7 +279,7 @@ test('four eligible fruits require four separate events and leave only unscored 
   const names = new Set(), questions = new Set();
   for (let slice = 16; slice <= 31; slice++) {
     const waiting = state.run.web.buds.filter(b=>b.fruitId && b.status==='pending');
-    if ((slice-16)%5) {
+    if ((slice-16)%4) {
       assert.equal(waiting.length,0);
       state = nextSeason(pool(state));
       continue;
@@ -274,7 +329,7 @@ test('four eligible fruits require four separate events and leave only unscored 
     assert.equal(turn.choices.length,2);
     assert.notEqual(turn.choices[0].snapshotQuote,turn.choices[1].snapshotQuote);
     assert.equal(settleSlice(scene),scene);
-    const picked = restored(applyChoice(scene,slice%2));
+    const picked = restored(applyChoice(scene,names.size%2));
     assert.equal(picked.run.web.nodes[id],undefined);
     const done = restored(settleSlice(picked));
     const {web,snapshots} = done.run;

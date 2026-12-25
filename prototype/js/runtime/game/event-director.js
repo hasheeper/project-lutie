@@ -1,7 +1,7 @@
 import { liveStar } from "./concept-graph.js";
 import { EVENT_CARDS } from "./event-catalog.js";
 import { canCarryItem } from "./outings.js";
-import { cycleEndSlice, cycleOfV3 } from "./season-v3.js";
+import { cycleEndSlice, cycleOfV3, seasonRoll } from "./season-v3.js";
 import { ROOMS } from "./state.js";
 export { EVENT_CARDS } from "./event-catalog.js";
 export const FIXED_EVENT_COOLDOWN = 1;
@@ -74,11 +74,6 @@ export function recognitionEvidence({ run, profile }, r) {
 function reachableRoom(run, room) {
     const def = ROOMS[room];
     return !!def && run.vitals.hydCap >= def.need && (!def.shore || run.vitals.hyd > 20);
-}
-function seedHash(a, b, c, d) {
-    let h = ((a * 73856093) ^ (b * 19349663) ^ (c * 83492791) ^ (d * 2654435761)) >>> 0;
-    h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
-    return (h ^ (h >>> 16)) >>> 0;
 }
 export function matchesEventCard(state, card, options) {
     const { run, profile } = state;
@@ -187,18 +182,44 @@ function pickLateFixedCard(run, cards, seed) {
         card.cycleRange[1] === top.cycleRange[1]);
     return tied[seed % tied.length];
 }
+// First-run S5 opening cards: set inside the main pool right after the prologue
+// window knock so the first scene immediately establishes Lutie's habitat and biology.
+const EARLY_OPENING_IDS = [
+    'fixed-clear-nutrient-pour',
+    'fixed-hidden-pool-nook',
+    'fixed-half-silhouette-in-light',
+];
 function cardEndSlice(card) {
     return card.sliceRange?.[1] ?? cycleEndSlice(card.cycleRange[1]);
 }
 function isReincarnationCard(card) {
     return (card.minRunIndex ?? 1) >= 2;
 }
+// Early-tier fixed cards (C2–C3/C4) focus on first-year habitat acclimation and
+// species contrast, separate from broader general daily cards (C2–C5/C6, C3–C6).
+function isEarlyFixedCard(card) {
+    return !isReincarnationCard(card) && !card.requireItemTemplate && !card.air?.length &&
+        card.cycleRange[0] === 2 && card.cycleRange[1] <= 4;
+}
+function pickEarlyOpeningCard(cards) {
+    for (const id of EARLY_OPENING_IDS) {
+        const match = cards.find((card) => card.id === id);
+        if (match)
+            return match;
+    }
+    return undefined;
+}
 function pickGrowthFixedCard(run, cards, seed) {
     const ordered = [...cards].sort((a, b) => a.id.localeCompare(b.id));
     const weights = ordered.map((card) => {
-        if (!isReincarnationCard(card))
-            return 10;
-        return cardEndSlice(card) - run.slice <= 3 ? 25 : 15;
+        if (isReincarnationCard(card))
+            return cardEndSlice(card) - run.slice <= 3 ? 25 : 15;
+        if (isEarlyFixedCard(card)) {
+            if (cardEndSlice(card) - run.slice <= 3)
+                return 22;
+            return run.cycle <= 3 ? 18 : 12;
+        }
+        return 10;
     });
     const total = weights.reduce((sum, w) => sum + w, 0);
     let cursor = seed % total;
@@ -225,7 +246,7 @@ export function rollSliceCue(state) {
     const lastAny = Math.max(lastFixed ?? -99, lastIncident ?? -99);
     if (run.slice - lastAny <= 1)
         return undefined;
-    const seed = seedHash(run.runIndex, run.slice, profile.seenEventIds?.length ?? 0, run.seenIncidentIds?.length ?? 0);
+    const seed = seasonRoll(run.runIndex, run.slice, profile.seenEventIds?.length ?? 0, run.seenIncidentIds?.length ?? 0);
     const canFixed = lastFixed === undefined || run.slice - lastFixed > FIXED_EVENT_COOLDOWN;
     const canIncident = lastIncident === undefined || run.slice - lastIncident > INCIDENT_COOLDOWN;
     const rawFixed = canFixed
@@ -246,22 +267,25 @@ export function rollSliceCue(state) {
     // every event is followed by at least one free slice (lastAny <= 1), and
     // fixed cards share the pool fairly (unrecognized item cards no longer starve the rest).
     let chosen;
-    if (urgentReincarnation.length) {
+    if (run.runIndex === 1 && run.slice === 5) {
+        chosen = pickEarlyOpeningCard(rawFixed);
+    }
+    if (!chosen && urgentReincarnation.length) {
         chosen = urgentReincarnation[0];
     }
-    else if (fixedEligible.length && incidentEligible.length) {
+    else if (!chosen && fixedEligible.length && incidentEligible.length) {
         chosen = seed % 4 === 0
             ? incidentEligible[seed % incidentEligible.length]
             : run.cycle >= 7
                 ? pickLateFixedCard(run, fixedEligible, seed)
                 : pickGrowthFixedCard(run, fixedEligible, seed);
     }
-    else if (fixedEligible.length) {
+    else if (!chosen && fixedEligible.length) {
         chosen = run.cycle >= 7
             ? pickLateFixedCard(run, fixedEligible, seed)
             : pickGrowthFixedCard(run, fixedEligible, seed);
     }
-    else if (incidentEligible.length) {
+    else if (!chosen && incidentEligible.length) {
         chosen = incidentEligible[seed % incidentEligible.length];
     }
     if (!chosen)

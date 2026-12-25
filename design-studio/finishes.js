@@ -26,13 +26,15 @@ function displayGlass(tint,opacity,{base=false}={}) {
       uniform vec3 tint;
       uniform float density;
       void main(){
-        float angle=1.-abs(normalize(facing).z);
-        float wash=.5+.5*cos(.83*world.x+.51*world.z-.42*world.y);
-        float gleam=pow(wash,9.);
-        float lip=pow(local.y,19.);
-        float edge=pow(angle,3.);
+        float facingLen=length(facing);
+        float angle=clamp(1.-(facingLen>1e-6?abs(facing.z/facingLen):1.),0.,1.);
+        vec2 uvLocal=clamp(local,0.,1.);
+        float wash=clamp(.5+.5*cos(.83*world.x+.51*world.z-.42*world.y),0.,1.);
+        float w2=wash*wash;float w4=w2*w2;float gleam=w4*w4*wash;
+        float y2=uvLocal.y*uvLocal.y;float y4=y2*y2;float y8=y4*y4;float lip=y8*y8*y2*uvLocal.y;
+        float edge=angle*angle*angle;
         float alpha=density+.13*edge+.16*lip;
-        vec3 light=tint*(.66+.36*wash+.31*local.y);
+        vec3 light=tint*(.66+.36*wash+.31*uvLocal.y);
         light+=vec3(.25,.52,.58)*(.12*edge+(.13+.58*gleam)*lip);
         #ifdef GLASS_BASE
           // Fade the rear edge under the upper rooms so it never cuts across a floor.
@@ -51,8 +53,9 @@ function displayGlass(tint,opacity,{base=false}={}) {
           light+=vec3(.047,.088,.092)*exp(-front*2.2)*bevel*wash;
         #else
           // Fade towards the foot and catch more light near the ends.
-          float ends=pow(abs(2.*local.x-1.),3.);
-          alpha*=.51+.39*smoothstep(0.,.94,local.y)+.16*ends;
+          float endSpan=clamp(abs(2.*uvLocal.x-1.),0.,1.);
+          float ends=endSpan*endSpan*endSpan;
+          alpha*=.51+.39*smoothstep(0.,.94,uvLocal.y)+.16*ends;
           light*=.76+.26*ends;
         #endif
         gl_FragColor=vec4(light,alpha);
@@ -82,8 +85,9 @@ function cultureGlass({plate=false}={}) {
         return 1.-smoothstep(width-aa,width+aa,abs(distanceToLine));
       }
       void main(){
-        vec3 n=normalize(viewNormal);
-        float h=surface.y;
+        float nLen=length(viewNormal);
+        vec3 n=nLen>1e-6?viewNormal/nLen:vec3(0.,0.,1.);
+        float h=clamp(surface.y,0.,1.);
         const vec3 ice=vec3(.48,.84,.87);
         const vec3 mint=vec3(.23,1.,.86);
         #ifdef PLATE
@@ -98,7 +102,8 @@ function cultureGlass({plate=false}={}) {
             face+=mint*(ring*arc+.04*smoothstep(-.6,1.35,p.y-p.x));
             gl_FragColor=vec4(face,.83);
           }else{
-            vec3 side=vec3(.055,.145,.179)+ice*(.09*h+.13*pow(abs(n.x),6.));
+            float nx2=n.x*n.x;
+            vec3 side=vec3(.055,.145,.179)+ice*(.09*h+.13*nx2*nx2*nx2);
             gl_FragColor=vec4(side,.74);
           }
         #else
@@ -131,7 +136,8 @@ function frostLight(material) {
     shader.fragmentShader='varying float elevation;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       float side=dot(normal,viewMatrix[1].xyz);
       float crown=smoothstep(.4,1.,side);
-      float skim=pow(max(0.,1.-abs(dot(normal,geometryViewDir))),3.);
+      float skimBase=clamp(1.-abs(dot(normal,geometryViewDir)),0.,1.);
+      float skim=skimBase*skimBase*skimBase;
       float height=smoothstep(.04,.88,elevation);
       vec3 shade=mix(vec3(.62,.75,.84),vec3(1.,1.,.96),crown);
       outgoingLight*=shade*(.76+.22*height);
@@ -263,8 +269,10 @@ export function createHologramMaterial(color,{body=.2,rim=1.5,power=2.2,opacity=
       #include <clipping_planes_pars_fragment>
       void main(){
         #include <clipping_planes_fragment>
-        vec3 n=normalize(vNormal);
-        float outline=pow(1.-abs(dot(n,normalize(vView))),hologramLook.z);
+        float nLen=length(vNormal);vec3 n=nLen>1e-6?vNormal/nLen:vec3(0.,0.,1.);
+        float vLen=length(vView);vec3 v=vLen>1e-6?vView/vLen:vec3(0.,0.,1.);
+        float rimBase=clamp(1.-abs(dot(n,v)),0.,1.);
+        float outline=rimBase>0.?pow(rimBase,hologramLook.z):0.;
         float lit=.7+.3*n.y;                 // a little more light on what faces up
         gl_FragColor=vec4(hologramColor*(hologramLook.x*lit+hologramLook.y*outline),mix(hologramLook.w,1.,outline));
       }`,

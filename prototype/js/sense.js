@@ -65,6 +65,7 @@
   }
 
   function step(t, dt) {
+    if (stage.hasAttribute('data-nursery-covered')) return;
     const sensing = L.store.get('view') === 'sense';
     if (sensing) running = 1.8;
     else if (running > 0) running -= dt;

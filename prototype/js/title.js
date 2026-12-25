@@ -380,6 +380,10 @@ export function installTitle(L, game, { enterPlay, showTitle, ensureSystem, repo
         const replayOpening = fresh ? await askOpeningChoice() : false;
         await enterPlay({ replayOpening });
       } else if (action === 'new') {
+        if (game.records.get().finale?.ending) {
+          await enterPlay({ nursery: true });
+          return;
+        }
         const ok = game.records.hosted
           ? await L.Confirm.ask({title:'新开一局？',en:'NEW OBSERVATION',icon:'archive',
             note:'当前开局会保留，之后可从工作台切回。',accept:'新开一局',cancel:'返回标题'})

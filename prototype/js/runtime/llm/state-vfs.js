@@ -1,4 +1,4 @@
-import { activeStar, activeSatellite } from "../game/concept-graph.js";
+import { activeStar, activeSatellite, PENDING_LINK_LIMIT } from "../game/concept-graph.js";
 import { allEndingRecords, chronicleOfRecord, compileLineage } from "../game/chronicle.js";
 import { currentCore } from "../game/profile-v3.js";
 import { fruitName, fruitTheme } from "../game/fruits.js";
@@ -12,6 +12,12 @@ import { cycleOfV3, elapsedLabel, isRecentSlice } from "../game/season-v3.js";
 import { isRoom, ROOM_NAMES, ROOMS } from "../game/state.js";
 import { projectState, memoryBudget, estimateTokens } from "../hosted/state-vfs.js";
 import { airLabels, compileItemSensory, compilePhysiologyCue, loreTextFilter, lostWords, memoryBoundary, recognized, reunionFilter } from "./perception.js";
+const restingEvent = 'fixed-unfolded-afternoon';
+// Room prompts normally keep the same focus between turns. In this scene only,
+// an explicit mention can bring a background keepsake back into the foreground.
+export function roomFocusInput(run, input = '') {
+    return run.turn?.eventId === restingEvent ? input : '';
+}
 const grades = ['心智觉醒', '熟悉渐丰', '初生朦胧'];
 function directoryEntry(run, node) {
     const view = readStar(run.web, node);
@@ -38,7 +44,7 @@ function focusIds(run, scope) {
     const { turn, web } = run;
     const focus = new Set();
     const brief = scope.whisper ? undefined : turn?.sceneBrief;
-    const named = new Set([brief?.focus, ...(Array.isArray(brief?.relatedStars) ? brief.relatedStars : [])]);
+    const named = new Set([brief?.focus ?? '', ...(Array.isArray(brief?.relatedStars) ? brief.relatedStars : [])].map(currentName));
     const last = run.whispersThisSlice?.at(-1);
     const topic = [scope.input, last?.input, last?.reply].join(' ');
     if (!scope.whisper && turn) {
@@ -296,11 +302,15 @@ export function* lutieState(run, scope = {}) {
     yield* graphNodes(run, scope, clean);
     const place = scope.whisper ?? scenePlace(run);
     const presented = scope.whisper ? null : run.turn?.presentedItemId;
+    const resting = !scope.whisper && run.turn?.eventId === restingEvent;
     for (const item of new Map(run.items.map(item => [item.id, item])).values()) {
         const here = item.room === place || presented === item.id || (!scope.whisper && eventBoundItem(run)?.id === item.id);
         const known = !!recognized(run, item);
         const path = `/items/${encodeURIComponent(item.id)}`;
         const selected = scope.lens?.some(l => l.target === 'path' && l.id === path && l.mode !== 'suppress');
+        // Leave the pool floor in the background unless the player or director brings it up.
+        const background = resting && item.id !== presented && !selected &&
+            ![item.name, ...(itemTemplate(item)?.aliases ?? [])].some(name => scope.input?.includes(name));
         const dormant = run.web.nodes[itemTarget(item) ?? '']?.frozenSlice;
         const summary = () => here || known ? { present: here, knownItem: known && !dormant ? clean(item.name) : undefined } : undefined;
         yield { path, tier: 'persistent', visibility: 'masked', focusable: item.id !== presented && (here || known),
@@ -308,7 +318,7 @@ export function* lutieState(run, scope = {}) {
             persist: () => ({ item, recognition: run.recognitions?.find(r => r.itemId === item.id) }),
             read: { 0: summary, 1: () => here || item.id === run.turn?.itemId ? { item: itemEvidence(run, item) } : undefined,
                 2: () => ({ item, ...itemEvidence(run, item), 展示切面: run.history.filter(h => h.presentedItemId === item.id).map(h => h.slice) }) },
-            writer: { 0: summary, 1: () => here ? { sensation: clean((item.id === presented ? 'Yuma 递到面前的东西：' : '') +
+            writer: background ? {} : { 0: summary, 1: () => here ? { sensation: clean((item.id === presented ? 'Yuma 递到面前的东西：' : '') +
                         compileItemSensory(item, run)) } : selected && known ? { impression: clean(compileItemSensory(item, run)) } : undefined } };
     }
     const last = run.lastDecay;
@@ -467,6 +477,15 @@ function selectFacts(run, scope, perspective) {
     const used = { directory: 0, scene: 0, history: 0 };
     const foreground = [];
     const facts = projectState(nodes, { perspective });
+    // Older saves can have many open hooks. Keep all paths inspectable, but use
+    // the current scene's endpoints and age to choose the director's short list.
+    const pending = facts.filter(f => f.value.pending);
+    if (pending.length > PENDING_LINK_LIMIT) {
+        const touched = new Set(nodes.filter(n => n.touched).map(n => n.path));
+        pending.sort((a, b) => Number(touched.has(b.path)) - Number(touched.has(a.path)) ||
+            (a.value.pending?.切面 ?? 0) - (b.value.pending?.切面 ?? 0));
+    }
+    const deferred = new Set(pending.slice(PENDING_LINK_LIMIT));
     const impressions = perspective === 'writer'
         ? writerImpressions(run, scope, facts.filter(f => f.value.impression).map(f => f.path), lens) : undefined;
     const priority = (path) => lens.has(path) ? 0 : path.startsWith('/memories/') ? 2 : 1;
@@ -475,6 +494,8 @@ function selectFacts(run, scope, perspective) {
     const previous = ordered.filter(f => priority(f.path) === 2).reverse();
     const selected = new Set();
     for (const fact of [...ordered.filter(f => priority(f.path) !== 2), ...previous]) {
+        if (deferred.has(fact))
+            continue;
         const { path, value } = fact;
         if (impressions && value.impression && !impressions.has(path))
             continue;

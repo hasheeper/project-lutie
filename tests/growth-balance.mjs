@@ -101,7 +101,7 @@ function play(route, seed, listen, review) {
   if (!listen) assert.equal(fruits.length,0);
   let last = 0;
   for (const [id,at] of fruits) {
-    assert.ok(at >= 16 && at <= 32 && at - last >= 5);
+    assert.ok(at >= 16 && at <= 32 && at - last >= 4);
     last = at;
     const memory = snapshots.find(s => s.slice === at);
     assert.equal(memory.replay.sceneId,'insight-fruit-' + id);

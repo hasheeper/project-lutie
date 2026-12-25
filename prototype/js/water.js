@@ -254,7 +254,7 @@
   let skip = 0;
 
   function step(t, dt) {
-    if (document.hidden || stage.dataset.route === 'title' || stage.dataset.place === 'shore' || stage.dataset.view === 'sense') return;
+    if (document.hidden || stage.hasAttribute('data-nursery-covered') || stage.dataset.route === 'title' || stage.dataset.place === 'shore' || stage.dataset.view === 'sense') return;
     flow += (1 - flow) * Math.min(1, dt * 0.9);
     waterTime += dt * flow;
 

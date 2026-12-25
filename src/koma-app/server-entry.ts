@@ -7,7 +7,7 @@ import { metadata,slotIds } from '../browser/store-v3.ts'
 import { afterDepletion, basePressure } from '../game/cognitive-load.ts'
 import { outingBase } from '../game/outing-load.ts'
 import { actionPhase } from '../game/action-cost.ts'
-import { sceneSelection } from '../game/scenes-v3.ts'
+import { CLOSE_SCENE_LABEL, sceneRecordTitle, sceneSelection } from '../game/scenes-v3.ts'
 import { endingLocation, endingSheet } from '../game/endings.ts'
 import { findEndingRecord } from '../game/chronicle.ts'
 import { ROOM_NAMES, isRoom } from '../game/state.ts'
@@ -15,7 +15,8 @@ import { DESTINATIONS, OUTING_MODES } from '../game/outings.ts'
 import { actionPolicies, settlement, decision, greetReasonSchema, invalid, materialize, sceneAction, specialTitle, whisperCombinedText, whisperReplySchema } from './game-actions.ts'
 import { director } from './director.ts'
 import { defineKomaApp, z, loreRef, lensEntry, zoneRef, zoneState, type EpisodeStep, type Json } from '@koma/protocol'
-import { startNewRun, startNextRun, restartObservation, selectAir, addLink, advanceSlice, settleSlice, supplySceneSettlement, readGame, canRecallAtWindow, companionshipOf, type GameV3, type ProactiveGreetReason } from '../game/engine-v3.ts'
+import { startNewRun, startNextRun, restartObservation, selectAir, addLink, withdrawLink, advanceSlice, settleSlice, supplySceneSettlement, readGame, canRecallAtWindow, companionshipOf, type GameV3, type ProactiveGreetReason } from '../game/engine-v3.ts'
+import { compileNurseryConfig, validNurseryTank } from '../game/nursery.ts'
 import { parseGame } from '../game/save-v3.ts'
 import { guardSceneSettlement, guardSeasonSettlement } from '../llm/cognition-guard.ts'
 const state = z.object({
@@ -57,6 +58,9 @@ function project(state: State) {
     hud: readGame(game, true),
     prologueSeen,
     chamber: {
+      nurseryTank: run.nurseryTank,
+      tuningRemainders: run.tuningRemainders,
+      constitution: run.constitution,
       firstSolo: run.firstSolo,
       recognitions: run.recognitions ?? [],
       unresolvedLoads: run.unresolvedLoads,
@@ -75,7 +79,13 @@ function project(state: State) {
       vitals,
       seasonBrief,
       items,
-      history,
+      history: history.map(entry => {
+        if ((entry.choice || '').trim() !== CLOSE_SCENE_LABEL) return entry
+        const snap = (entry.id && run.snapshots.find(m => m.id === entry.id))
+          || run.snapshots.find(m => m.slice === entry.slice && m.room === entry.room)
+          || run.snapshots.find(m => m.slice === entry.slice)
+        return { ...entry, choice: sceneRecordTitle(entry.choice, snap?.replay?.decisions) }
+      }),
       peakNodes,
       caseRecalled,
       research,
@@ -112,6 +122,18 @@ function project(state: State) {
 }
 export type SurfaceView = ReturnType<typeof project>
 const empty = z.strictObject({})
+const dial = z.number().min(0).max(1)
+const nurseryDraft = z.union([
+  z.strictObject({ skipped: z.literal(true) }),
+  z.strictObject({
+    substrate: z.string(), decorId: z.string(), sampleId: z.string(), firstGesture: z.string(),
+    flow: dial, lumen: dial, version: z.literal(2).optional(),
+  }).refine(validNurseryTank),
+])
+const nextRunPayload = z.strictObject({
+  coreIds: z.array(z.string().min(1)).max(3),
+  nursery: nurseryDraft.optional(),
+})
 export const extension = defineKomaApp<State>({
   appId: 'lutie',
   publicActivity: {
@@ -150,7 +172,7 @@ export const extension = defineKomaApp<State>({
   settlement,
   actionPolicies,
   stateOnlyActions: ['prologueSeen','completeScene','openSceneWeb','claimInstrument','lingerReview',
-    'departOuting','chooseOuting','addLink','selectAir','advanceSeason','nextRun',
+    'departOuting','chooseOuting','addLink','withdrawLink','selectAir','advanceSeason','nextRun',
     'activateLoreEntry','appendZoneNote','curateSceneContext'],
   floorActions: ['reserveEnding','enterScene','settleScene','commit_scene_settlement','finishSceneNotesLocally','completeOuting'],
   internalActions: ['settleScene','advanceSeason','commit_scene_settlement','appendZoneNote','activateLoreEntry','curateSceneContext'],
@@ -286,13 +308,17 @@ export const extension = defineKomaApp<State>({
           ...(displayText && {text:displayText}),...(response && {response})}}
     }
     if(action==='retrySceneNotes' && s.game.run.turn?.journalRequested) return {state:s,result:null,kind:'read'}
-    if (['addLink','selectAir','settleScene','advanceSeason'].includes(action)) {
+    if (['addLink','withdrawLink','selectAir','settleScene','advanceSeason'].includes(action)) {
       let game: GameV3
       let label: string
       if (action === 'addLink') {
         const {from,to} = z.strictObject({from:z.string(),to:z.string()}).parse(payload)
         game = addLink(s.game,from,to,undefined,'narrative')
         label = '牵起待印证的星线'
+      } else if (action === 'withdrawLink') {
+        const {edgeId} = z.strictObject({edgeId:z.string().min(1)}).parse(payload)
+        game = withdrawLink(s.game,edgeId)
+        label = '松开待印证的星线'
       } else if (action === 'selectAir') {
         const {air} = z.strictObject({air:z.enum(['still','mist','tide'])}).parse(payload)
         game = selectAir(s.game,air)
@@ -316,8 +342,8 @@ export const extension = defineKomaApp<State>({
         source:action==='advanceSeason'?'season':action==='settleScene'?'scene':'action'}
     }
     if (action === 'nextRun') {
-      const { coreIds } = z.strictObject({ coreIds: z.array(z.string().min(1)).max(3) }).parse(payload)
-      const game = startNextRun(s.game, coreIds)
+      const { coreIds, nursery } = nextRunPayload.parse(payload)
+      const game = startNextRun(s.game, coreIds, nursery && compileNurseryConfig(nursery))
       if (game === s.game) return invalid('封存后可从静置柜选择至多三枚不同的晶核')
       return { state: { ...s, game, zone:null }, runStart: true, result: null, display: { label: '下一次观察' } }
     }

@@ -1,6 +1,7 @@
 import { forecastAction } from '../src/game/action-cost.ts';
 import * as E from '../src/game/engine-v3.ts';
 import { reinforce } from '../src/game/concept-graph.ts';
+import { soloStock } from '../src/game/outings.ts';
 import { playSample } from '../prototype/js/v3-play-samples.js';
 import { withCarrier, paidCarry } from './carrier-fixture.mjs';
 import test from 'node:test';
@@ -295,6 +296,19 @@ test('Hosted carry outings lock one paid script and one local decision through c
     }
   }
 });
+test('Hosted players can release a pending line without refund or duplicate removal',async()=>{
+  const f=fixture();
+  await f.issue('selectAir',{air:'tide'});
+  await f.issue('addLink',{from:'light',to:'glass'});
+  const edge=Object.values(f.run.web.edges).find(e=>e.status==='pending');
+  assert.ok(edge);
+  assert.ok(app.stateOnlyActions.includes('withdrawLink'));
+  await f.issue('withdrawLink',{edgeId:edge.id});
+  assert.equal(f.run.inspiration,0);
+  assert.equal(f.run.web.edges[edge.id],undefined);
+  await assert.rejects(f.issue('withdrawLink',{edgeId:edge.id},'again'));
+});
+
 test('Hosted solo outings run as same-slice errands with annual cap and immediate carry into rooms',async()=>{
   const start=app.initial();
   const apply=(state,action,payload={})=> {
@@ -302,7 +316,7 @@ test('Hosted solo outings run as same-slice errands with annual cap and immediat
     const result=app.apply(state,action,payload);
     return { state: app.state.parse(JSON.parse(JSON.stringify(result.state))), result: result.result };
   };
-  for (const [dest,templateId,room] of [['street','caramel-cup','dining'],['shoal','ocean-shell','pool'],['institute','field-scope','living']]) {
+  for (const [dest,stock] of Object.entries(soloStock)) {
     const {state:brought,result}=apply(start,'departOuting',{dest,mode:'solo'});
     const run=brought.game.run;
     assert.equal(run.phase,start.game.run.phase);
@@ -312,8 +326,9 @@ test('Hosted solo outings run as same-slice errands with annual cap and immediat
     assert.equal(run.vitals.press,41);
     assert.equal(app.projectView(start).chamber.outingBases[dest].solo, 26);
     assert.equal(run.items.length,1);
-    assert.equal(run.items[0].templateId,templateId);
-    assert.equal(run.items[0].room,room);
+    const {templateId,room}=run.items[0];
+    if (dest==='street') assert.equal(templateId,'caramel-cup');
+    assert.equal(stock.find(t=>t.templateId===templateId)?.room,room);
     assert.equal(result.item.id,run.items[0].id);
     assert.equal(run.web.nodes.pulse?.alive,true);
     assert.ok(Object.values(run.web.satellites).some(s=>s.status==='attached' && s.name==='等门外的脚步'));
@@ -850,4 +865,22 @@ test('dual-POV presented item preserves Yuma naming in zone notes and mid-scene 
   assert.match(contBriefText, /眼前小事：水/);
   assert.match(contBriefText, /气氛：轻声/);
   assert.doesNotMatch(contBriefText, /现场状况|看水波/);
+});
+
+test('hosted scene settlement records episode title instead of 合上手记 and projectView backfills legacy saves', async () => {
+  const f = fixture();
+  await f.issue('enterScene', { room: 'pool' }, 'enter-log');
+  await f.issue('openScene', {}, 'open-log', { raw: texts.opening });
+  await f.issue('respondScene', { pick: 0 }, 'pick-log', { raw: texts.continue });
+  await f.issue('respondScene', { pick: { kind: 'close' } }, 'close-log', { raw: texts.close });
+  await f.issue('commit_scene_settlement', { decisionId: 'close-log' }, 'settle-log');
+  await f.issue('completeScene', { decisionId: 'close-log' }, 'done-log');
+  assert.equal(f.run.history.length, 1);
+  assert.equal(f.run.history[0].choice, '窗边');
+
+  const legacyState = structuredClone(f.state);
+  legacyState.game.run.history[0].choice = '合上手记';
+  const projected = app.projectView(legacyState);
+  assert.equal(projected.chamber.history[0].choice, '碰一下杯沿');
+  assert.equal(projected.hud.memories[0].replaySummary.label, '碰一下杯沿');
 });

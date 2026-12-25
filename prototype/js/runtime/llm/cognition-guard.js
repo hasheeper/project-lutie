@@ -13,7 +13,6 @@ import { addBud, budCadenceStatus, companionOrigin } from "../game/loops.js";
 import { isFruitName } from "../game/fruits.js";
 import { clampPoints, totalPoints, validPoints } from "../game/spectrum.js";
 import { validBrewingEntry } from "../game/save-v3.js";
-import { validInspirationDelta } from "../game/season-v3.js";
 import { isObject } from "./codec.js";
 import { writerText } from "./context.js";
 const ACRONYM_OR_CODE = /[A-Z]{2,}|[A-Za-z]+\d/;
@@ -90,8 +89,8 @@ export function sceneGuardContext(run, episodeCount = 1) {
 function guard(run, raw, game, scene) {
     const auditLog = [];
     const audit = (field, why) => auditLog.push(field + ' · ' + why);
-    const allowed = ['reinforce', 'satellites', 'links', 'newLinks', 'inspirationDelta', ...(game
-            ? ['waningKnot', 'promote', 'rename', 'notes', 'brewingPool', 'bud', 'reunion', 'nextSeasonMemo', 'directorSeeds', 'personaSignal']
+    const allowed = ['reinforce', 'satellites', 'links', 'newLinks', ...(game
+            ? ['inspirationDelta', 'waningKnot', 'promote', 'rename', 'notes', 'brewingPool', 'bud', 'reunion', 'nextSeasonMemo', 'directorSeeds', 'personaSignal']
             : ['knotDecision', 'focusStar', 'pressureDelta', 'hydDelta', 'resolveLoadIds', 'flagAcuteLoad', 'gmNote', 'recognizedItemId', 'newItem', 'insightCompanions', 'promises', 'title', 'overview', 'episodes'])];
     for (const field of Object.keys(raw))
         if (!allowed.includes(field))
@@ -228,10 +227,7 @@ function guard(run, raw, game, scene) {
             links.push(link);
             return true;
         });
-    const common = { ...(reinforce.length && { reinforce }), ...(satellites.length && { satellites }), ...(links.length && { links }),
-        ...(validInspirationDelta(raw.inspirationDelta) && { inspirationDelta: raw.inspirationDelta }) };
-    if (raw.inspirationDelta !== undefined && !validInspirationDelta(raw.inspirationDelta))
-        audit('inspirationDelta', '需要非负整数');
+    const common = { ...(reinforce.length && { reinforce }), ...(satellites.length && { satellites }), ...(links.length && { links }) };
     if (scene)
         scene.web = web;
     return { web, resolve, auditLog, audit, list, common, growth };
@@ -334,6 +330,8 @@ export function guardSceneSettlement(run, raw, scene) {
 export function guardSeasonSettlement(game, raw) {
     const { run, profile } = game;
     const { common, growth, web, resolve, list, audit, auditLog } = guard(run, raw, game);
+    if (raw.inspirationDelta !== undefined && raw.inspirationDelta !== 0 && raw.inspirationDelta !== 1)
+        audit('inspirationDelta', '仅重大转折可奖励一点灵感');
     const rename = [], notes = [];
     list('rename', v => {
         if (!isObject(v))
@@ -437,6 +435,7 @@ export function guardSeasonSettlement(game, raw) {
     if (raw.waningKnot !== undefined && !waningKnot)
         audit('waningKnot', '不在下一季合格集合中');
     const settlement = { ...common, ...(waningKnot && { waningKnot }), ...(personaSignal && { personaSignal }), ...(growth.length && { growth }), ...(rename.length && { rename }), ...(notes.length && { notes }),
+        ...(raw.inspirationDelta === 1 && { inspirationDelta: 1 }),
         ...(Array.isArray(raw.brewingPool) && (pool.length || raw.brewingPool.length === 0) && { brewingPool: pool }),
         ...(bud && { bud }), ...(reunion && { reunion }), ...(typeof raw.nextSeasonMemo === 'string' && raw.nextSeasonMemo.trim() && { nextSeasonMemo: raw.nextSeasonMemo.trim() }),
         ...(directorSeeds !== undefined && { directorSeeds }) };

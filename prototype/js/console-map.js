@@ -341,6 +341,7 @@ export function installConsoleMap(L, game, {
     }
 
     const risk = est.impact?.risk;
+    const constitution = est.impact?.constitutionHint;
     const riskText = !accessible || !selecting || !risk ? ''
       : risk === 'both' ? '预计进入后凝润将干涸且心绪过载'
       : risk === 'critical' ? (est.hydAt <= 0 ? '预计进入后凝润将见底' : '预计进入后凝润将干涸')
@@ -352,7 +353,7 @@ export function installConsoleMap(L, game, {
     const trayMeta = activeItem ? '已选 1 项' : `共 ${trayCount} 项`;
 
     const rightSig = [
-      'room', roomKey, tideOpen, target?.id, activeTideTab, JSON.stringify(waning), run.review?.nodeId, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0,
+      'room', roomKey, tideOpen, target?.id, activeTideTab, JSON.stringify(waning), run.review?.nodeId, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0, constitution,
       selectedItemId || '', roomItems.map(i => [i.id,i.name,i.iconHint,i.templateVersion].join('/')).join(','), showLookback, activeCue ? activeCue.eventId + ':' + activeCue.room : '',
     ].join('|');
     if (rightSig === lastRightSig && rightSlot.childElementCount) return;
@@ -429,6 +430,7 @@ export function installConsoleMap(L, game, {
           '<div class="cslot-room-editorial">' +
             `<h3 class="cslot-room-title"><em>${meta.code}</em>${esc(meta.name)}</h3>` +
             `<p class="cslot-room-poem">${esc(meta.poem).replace(/\n/g, '<br>')}</p>` +
+            (constitution ? `<p class="forecast-constitution">${esc(constitution)}</p>` : '') +
             (roomCue
               ? `<p class="cslot-room-cue cslot-room-cue--${roomCue.kind}"><i class="cslot-room-cue__dot" aria-hidden="true"></i><em>${roomCue.kind === 'fixed' ? '记事' : '微澜'}</em><span>${esc(roomCue.teaser)}</span></p>`
               : '') +

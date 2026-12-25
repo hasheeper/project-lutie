@@ -13,7 +13,7 @@ import type { Profile, RunV3 } from '../game/core-types.ts'
 import { sceneVoice } from '../game/cognitive-tier.ts'
 import { eventPremise } from '../game/event-director.ts'
 import {projectBooks} from './lorebooks.ts'
-import { glassReminder, compileItemSensory, compileWordContext, loreTextFilter, presentedUnrecognizedItem, sceneDialogueText, scenePerformance } from '../llm/context.ts'
+import { glassReminder, styleCadenceReminder, compileItemSensory, compileWordContext, loreTextFilter, presentedUnrecognizedItem, sceneDialogueText, scenePerformance } from '../llm/context.ts'
 
 type Fields=Record<string,unknown>
 const meaningful=(s:string)=>/[\p{L}\p{N}]/u.test(s)
@@ -113,7 +113,7 @@ export function reviewAssembly(run: RunV3, nodeId: string): WriterAssembly {
 }
 const interactionFormatFor = (boldHint: string, knotPrompt = '') =>
   '阶段：ongoing。' + beatFormat + groundedChoices + (knotPrompt ? '\n' + knotPrompt : '') +
-  `末尾附 <choices>[{"label":"${knotPrompt ? '6～14字带「」短台词或场景意向' : '带「」的6～14字短台词，或不带「」的4～10字简要意图'}","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（2～3 项，单条只用台词或意图其中一种，不把台词与动作叠在一起写长，每轮可自然混搭；随此刻气氛从轻缓陪伴、顺势追问、借助眼前环境或实物、安静留白等她先动、${boldHint}等方向中自由组合，不重复上一轮已给过的同类选项；hint 与 label 一致；tendency 只按写好后的力度归类（gentle 为放缓安抚，guide 为顺着眼前的事自然推进，bold 为带点活气或新意），不必强行凑齐三种；think 为选定该项后露缇思考回应时的情绪倾向）。${knotPrompt ? '本场心结尚未落定，暂不附 <suggest_close>。' : '眼前这件小事告一段落、没有未完动作时在末尾附 <suggest_close>true</suggest_close>，此时优先只给 2 项自然延伸。'}`
+  `末尾附 <choices>[{"label":"${knotPrompt ? '6～14字带「」短台词或场景意向' : '带「」的6～14字短台词，或不带「」的6～14字举动或意图'}","hint":"4～10字侧重","tendency":"gentle|guide|bold","think":"calm|excited|sad"${knotPrompt ? ',"knot":"keep|release(仅前两项)"' : ''}}]</choices>（2～3 项，单条只用台词或意图其中一种，不把台词与动作叠在一起写长，每轮随场景自然混搭；按此刻气氛从${boldHint}、轻缓陪伴、顺势追问、安静留白等她先动、顺势动手或借眼前物件试试等方向中自由组合，避免全写成科普或摆弄物件，不重复上一轮已给过的同类选项；hint 与 label 一致且勿原样照抄 label；tendency 只按写好后的力度归类（gentle 为放缓安抚，guide 为顺着眼前的事自然推进，bold 为顺着话头的轻松打趣、善意调侃或有活气的新尝试），不必强行凑齐三种；think 为选定该项后露缇思考回应时的情绪倾向）。${knotPrompt ? '本场心结尚未收束，暂不附 <suggest_close>。' : '眼前这件小事告一段落、没有未完动作时在末尾附 <suggest_close>true</suggest_close>，此时优先只给 2 项自然延伸。'}`
 const interactionFormat = interactionFormatFor('带点活气的回应')
 export const formats = {
   whisper:'用 1 个 <lutie>放露缇随口说的一小句短轻语</lutie>（简短自然，仅话头确有自然续句时最多拆 2 个 <lutie>；绝不写旁白、舞台动作或替 Yuma 说话）。' + whisperCue,
@@ -190,7 +190,7 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
       ? `<depth_anchor>本轮指定 continue。接住玩家刚才的行动，写清它让对方有了什么新反应。玩家另起话题就跟过去。结合本场在场事物给 2～3 个不同走向的选项（单条只用带「」短台词或简要意图其一），别靠挪动物件或逐页看图拖轮数。${considerClose ? '双方已经接住这件事、没有新方向时附 <suggest_close>true</suggest_close>（此时优先只给 2 项）。' : ''}</depth_anchor>`
       : mode === 'whisper'
         ? whisperAnchor
-        : '<depth_anchor>本轮指定 close。紧接上幕状态，用 2～4 幕简短画面原位定格收尾（可以只留光线、水面或细小动作，露缇不必强行再开口，Yuma 也不必起身离场）；延续露缇的神情时省略指令，前后物件状态一致，不写晚安叮嘱或抒情总结，末尾附 <snapshot>（优先直接摘取本场前文露缇的一句原话）与 <journal>。</depth_anchor>'
+        : '<depth_anchor>本轮指定 close。紧接上幕状态，用 2～4 幕简短画面原位自然收尾（可以只留光线、水面或细小动作，露缇不必强行再开口，Yuma 也不必起身离场）；延续露缇的神情时省略指令，前后物件状态一致，不写晚安叮嘱或抒情总结，末尾附 <snapshot>（优先直接摘取本场前文露缇的一句原话）与 <journal>。</depth_anchor>'
   const briefKeys = ['focus', 'tone', 'relatedStars']
   if (mode === 'opening') briefKeys.push('direction')
   const characterAndScene = sceneText(context, briefKeys)
@@ -205,6 +205,8 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
   }
   const reminder = (mode === 'opening' || mode === 'continue') && glassReminder(run,input)
   if (reminder) transient.push(reminder)
+  const styleHint = (mode === 'continue' || mode === 'close') && styleCadenceReminder(run,input)
+  if (styleHint) transient.push(styleHint)
   if (brief) for (const row of sceneText({起手:brief})) {
     transient.push(yumaFinale ? yumaPerspectiveText(run,row.text) : sceneDialogueText(run,row.text))
   }
@@ -276,7 +278,9 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
     ? '系统收束意图：玩家准备结束本场相处。直接顺着上一幕的状态安静切幕收尾，保持眼前物件与位置不变，不必另找事务起身离开、道别，也不要机械合拢原本摊开或立着的观察本。'
     : input ? inputLabel + '：' + input : ''
   const format = ritual ? ritualFormat(mode==='opening',silent,zeroMemory) : mode === 'opening' || mode === 'continue' ? interactionFormatFor(boldHint, knotPrompt) : formats[mode]
-  return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(mode==='whisper'&&{generationProfileRef:'whisper_writer'}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,
+  // Stage selects the offline Writer sample by generation profile, too.
+  const generationProfile = mode === 'whisper' ? 'whisper_writer' : silent && ritual ? 'silent_' + mode : undefined
+  return {preset:{schemaVersion:1,presetId:mode,codecRef:'lutie/'+mode,...(generationProfile && {generationProfileRef:generationProfile}),uiDensity:mode==='whisper'?'compact':'stage',sequence},slots,
     tailLore:zone?.activeLore?.filter(entry=>entry.turn>1),
     loreBooks:projectBooks(catalog,run,context,mode==='whisper',zone),history,input:currentInput,format}
 }

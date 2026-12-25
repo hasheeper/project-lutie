@@ -496,6 +496,8 @@
 
   function indicate({ canAdvance, selecting, budReady, webPending, hasResonance }) {
     if (nextSliceBtn) {
+      // Hidden glass is built on idle. Its first visible frame needs the full hit area.
+      if (canAdvance && nextSliceBtn.hidden) L.Glass.mount(nextSliceBtn);
       nextSliceBtn.hidden = !canAdvance;
       nextSliceBtn.classList.toggle('has-news', canAdvance);
     }

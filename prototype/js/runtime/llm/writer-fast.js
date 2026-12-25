@@ -1,11 +1,12 @@
 import { guardPrompt, yumaPerspectiveText } from "./perception.js";
+import { roomFocusInput } from "./state-vfs.js";
 import { currentName } from "../game/concept-graph.js";
 import { choiceKnot, choiceKnotStage, nextKnotStage, pendingKnot } from "../game/waning.js";
 import { twoBeat } from "../game/endings.js";
 import { knotChoiceRule, knotOpeningRule, knotPushbackCue, knotResolvedCue, ritualFormat, silentEndingRule } from "./prompts.js";
 import { sceneVoice } from "../game/cognitive-tier.js";
 import { hasObservationGlass, scenePlace } from "../game/scenes-v3.js";
-import { glassReminder, scenePerformance, writerText, compileEndingContext, compileWhisperContext, compileWordContext, compileRoomSceneContext } from "./context.js";
+import { glassReminder, styleCadenceReminder, scenePerformance, writerText, compileEndingContext, compileWhisperContext, compileWordContext, compileRoomSceneContext } from "./context.js";
 import { parseReviewWord, parseWriterTurn, parseWhisper, runWithFormatRepair } from "./parser.js";
 import { buildOpeningAnchor, buildRitualCot, buildTurnAnchor } from "./preset.js";
 import { groundedChoices, beatFormat, performanceMatrix, performanceReminder, whisperCue, budDirection, endingDirection, reunionDirection, reviewDirection, whisperPrompt, roomPrompt } from "./prompts.js";
@@ -149,7 +150,8 @@ export function requestEndingTurn(config, state, stage, pick, signal) {
 }
 export function requestSceneTurn(config, run, pick, signal, profile) {
     const input = turnInput(run, pick);
-    return continuation(config, run, input, direction(config, run), compileRoomSceneContext(run, '', undefined, undefined, undefined, profile), false, signal, profile);
+    const context = compileRoomSceneContext(run, roomFocusInput(run, input.text), undefined, undefined, undefined, profile);
+    return continuation(config, run, input, direction(config, run), context, false, signal, profile);
 }
 function turnInput(run, pick, yumaFinale = false) {
     if (typeof pick !== 'number') {
@@ -182,7 +184,7 @@ async function continuation(config, run, input, system, context, isEnding, signa
         : undefined;
     const knotPrompt = knotOutputStage ? knotChoiceRule(knotName, knotFrozen, knotOutputStage) : '';
     const cadence = knotPrompt
-        ? ' 心结尚未落定，除非玩家明确离场，本轮保留选项供玩家确认或改主意。'
+        ? ' 心结尚未收束，除非玩家明确离场，本轮保留选项供玩家确认或改主意。'
         : ' 自然收尾时以 <snapshot>从本场前文露缇对白中摘一句最鲜活的原话（无合适原话则写一句本场具体画面）</snapshot><journal>观察手记</journal> 替代选项。';
     const format = ritual ? ritualFormat(false, turn.finale?.allowLutieSpeech === false, zeroMemory) : sceneFormatFor(knotPrompt) + cadence;
     const messages = [{ role: 'user', content: JSON.stringify(context) }];
@@ -198,7 +200,7 @@ async function continuation(config, run, input, system, context, isEnding, signa
     const inputLine = explicitClose && !twoBeat(turn.finale) && input.text === '合上手记'
         ? '系统收束意图：玩家准备结束本场相处。直接顺着上一幕的状态安静切幕收尾，保持眼前物件与位置不变，不必另找事务起身离开、道别，也不要机械合拢原本摊开或立着的观察本。'
         : 'Yuma 此刻的言行意图：<interactive_input>' + input.text + '</interactive_input>';
-    messages.push({ role: 'assistant', content: serializeBeatsXml(script.beats.slice(start), visible) }, { role: 'user', content: inputLine + '\n\n' + [knotStageCue, knotPrompt, glassReminder(run, input.text), performanceReminder(script.beats), anchor].filter(Boolean).join('\n') });
+    messages.push({ role: 'assistant', content: serializeBeatsXml(script.beats.slice(start), visible) }, { role: 'user', content: inputLine + '\n\n' + [knotStageCue, knotPrompt, glassReminder(run, input.text), styleCadenceReminder(run, input.text), performanceReminder(script.beats), anchor].filter(Boolean).join('\n') });
     const initial = await localDraft(config, run, input.text, input.kind === 'custom' ? 'free' : 'choice', system + '\n\n' + format, messages, 'writer', signal, profile);
     const { value, diagnostic } = await runWithFormatRepair(config, initial, t => parseWriterTurn(t, false, false, hasObservationGlass(run), turn.finale?.allowLutieSpeech, ritual), format, signal);
     return { value: { ...value, afterBeat: script.beats.length - 1 }, diagnostic };

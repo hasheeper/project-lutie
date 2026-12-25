@@ -7,8 +7,19 @@ export type Id = string;
 export type Points = Readonly<{ p: number; k: number; m: number }>;
 export type Spectrum = Readonly<Points & { empty: number }>;
 export type SoilGene = Readonly<{ boundary: number; attachment: number; self: number; horizon: number }>;
+export type NurseryConstitution = 'balanced' | 'dense' | 'delicate';
+export type NurserySelection = Readonly<{
+  version?: 2;
+  substrate: Id; decorId: Id; sampleId: Id; firstGesture: Id;
+  flow: number; lumen: number; skipped?: never;
+}>;
+export type NurseryTankRecord = NurserySelection | Readonly<{
+  substrate: 'white'; decorId: null; sampleId: null; firstGesture: 'watch';
+  flow: 0.5; lumen: 0.5; skipped: true; version?: never;
+}>;
 export type NurseryConfig = Readonly<{
-  constitution?: 'balanced' | 'dense' | 'delicate';
+  constitution?: NurseryConstitution;
+  tank?: NurseryTankRecord;
   soilBias?: Partial<SoilGene>;
   bonusSatellites?: readonly Readonly<{ hostId: Id; name: string; points: Points }>[];
 }>;
@@ -190,6 +201,7 @@ export type UnresolvedLoad = Readonly<{
   label: string; weight: number; anchorNodeId?: Id; reliefHint: string; createdSlice: number;
 }>;
 export type LoadPlan = Readonly<{
+  tuning?: { flow: number; remainder: number };
   floating: number; digestion: number; stimulus: number; multiplier: number; seasonal: number; reliefCap?: number;
   capacityScale?: number; reliefFactor?: number;
 }>;
@@ -239,9 +251,8 @@ type SettlementGrowth = Readonly<{
   reinforce?: readonly Id[];
   satellites?: readonly SatelliteProposal[];
   links?: readonly LinkProposal[];
-  inspirationDelta?: number;
 }>;
-export type SceneEpisode = Omit<SettlementGrowth, 'inspirationDelta'> & Readonly<{
+export type SceneEpisode = SettlementGrowth & Readonly<{
   sourceEpisodeId: string; title: string; startTurn: number; endTurn: number;
   summary: string; digest: string; quote: string; touch: readonly string[];
   recognizedItemId?: Id;
@@ -277,6 +288,7 @@ export type SceneResponse = Frozen<
 >;
 export type BudProposal = Readonly<{ parentIds: readonly Id[]; concept: Concept; theme: string; companions?: readonly Companion[] }>;
 export type SeasonSettlement = SettlementGrowth & Frozen<{
+  inspirationDelta?: 0 | 1;
   waningKnot?: Id;
   personaSignal?: PersonaSignal;
   growth?: GrowthProposal[]; bud?: BudProposal;
@@ -287,6 +299,9 @@ export type SeasonSettlement = SettlementGrowth & Frozen<{
 }>;
 export type RunV3 = Frozen<Omit<RunState,
   'version' | 'web' | 'turn' | 'snapshots' | 'history'> & {
+  constitution?: NurseryConstitution;
+  nurseryTank?: NurseryTankRecord;
+  tuningRemainders?: { hydration: number; stimulus: number };
   brewingPool?: readonly BrewingEntry[]; nextSeasonMemo?: string; directorSeeds?: readonly string[]; whispersThisSlice?: readonly WhisperEntry[];
   persona: PersonaState;
   firstSolo: 'unseen' | 'pending' | 'completed';
@@ -335,6 +350,7 @@ export type LoopView = Readonly<Pick<Loop, 'key' | 'nodeIds'> & {
 export type Action = Readonly<{ kind: 'room'; room: RoomId; itemId?: Id; anchorNodeId?: Id; confirmedNodeId?: Id }
   | { kind: 'outing'; dest: Destination; mode: OutingMode }>;
 export type Impact = Readonly<{
+  constitutionHint?: string;
   hydration: Reading<'gain' | 'still' | 'cost'>; pressure: Reading<'gain' | 'still' | 'cost'>;
   hydrationFill: number; pressureFill: number;
   hydrationMagnitude: 0 | 1 | 2 | 3; pressureMagnitude: 0 | 1 | 2 | 3;
@@ -349,6 +365,10 @@ export type WaningView = Readonly<{
   slice:number; canAct:boolean; guardUsed:boolean; stacks:number; pending?:Id; silent:boolean;
 }>;
 export type RunView = Readonly<{
+  tuningRemainders?: RunV3['tuningRemainders'];
+  constitution?: NurseryConstitution;
+  nurseryTank?: NurseryTankRecord;
+  nurseryDecorIds?: readonly Id[];
   waning?: WaningView;
   runIndex: number; slice: number; cycle: number; phase: RunV3['phase']; air: AirMode; inspiration: number;
   brief: Readonly<{ title: string; note: string }>;

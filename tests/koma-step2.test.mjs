@@ -14,7 +14,7 @@ import { parseGame } from '../src/game/save-v3.ts';
 import { simulateDecay } from '../src/game/decay-v3.ts';
 import { scanLoops } from '../src/game/loops.ts';
 import { guardSceneSettlement as guard } from '../src/llm/cognition-guard.ts';
-import { compileWhisperContext, compileRoomSceneContext, compileEndingContext, compileWordContext, compileSeasonIncrement, gmItemContext, writerText } from '../src/llm/context.ts';
+import { compileDirectorContext, compileWhisperContext, compileRoomSceneContext, compileEndingContext, compileWordContext, compileSeasonIncrement, gmItemContext, writerText } from '../src/llm/context.ts';
 import { parseWhisper } from '../src/llm/codec.ts';
 const start=()=>E.selectAir(E.startNewRun(),'tide');
 const next=s=>E.advanceSlice(E.enterWebStep(s),{});
@@ -67,6 +67,56 @@ test('pending has no topology or metrics, survives crossing a season, materializ
     const w=narrativeLink(same,'glass','light','同季',5);
     assert.equal(w.edges[e.id].bornSlice,w.edges[e.id].createdSlice);
   }
+});
+
+test('fifteen still seasons pay alternate base points and bound pending links through reload and air changes',()=>{
+  let state=E.startNewRun();
+  const advance=s=>saved(next(settle(closing(s,pool),{})));
+  while (state.run.slice<15) state=advance(state);
+  const pairs=[['glass','light'],['water','glass'],['light','touch'],['glass','touch'],['water','touch']];
+  const pending=s=>edges(s).filter(e=>e.status==='pending');
+  let received=0;
+  for (let slice=15;slice<30;slice++) {
+    const {run}=state;
+    assert.equal(run.slice,slice);
+    assert.equal(run.inspiration-run.inspirationCarried,slice%2);
+    received+=run.inspiration-run.inspirationCarried;
+    const tide=saved(E.selectAir(state,'tide'));
+    assert.equal(tide.run.inspiration,run.inspiration+1);
+    state=saved(E.selectAir(tide,'still'));
+    assert.equal(state.run.inspiration,run.inspiration);
+    const count=pending(state).length;
+    const linked=E.addLink(state,...pairs[count],undefined,'narrative');
+    if (count===4 || !run.inspiration) assert.equal(linked,state);
+    else assert.equal(pending(linked).length,count+1);
+    assert.ok(linked.run.inspiration>=0 && linked.run.inspiration<=4);
+    state=advance(linked);
+  }
+  assert.equal(received,8);
+  assert.equal(pending(state).length,4);
+  // An older web can contain more than four paid links. All five remain editable.
+  const web=state.run.web;
+  const id='edge-'+web.nextId++;
+  web.edges[id]={id,ends:['touch','water'],status:'pending',createdSlice:28};
+  state=saved(state);
+  assert.equal(pending(state).length,5);
+  assert.equal(compileDirectorContext(state).待印证.length,4);
+  assert.equal(E.readGame(state).edges.filter(e=>e.status==='pending').length,5);
+  assert.equal(E.addLink(state,'pain','glass',undefined,'narrative'),state);
+  const four=saved(E.withdrawLink(state,id));
+  assert.equal(E.addLink(four,'touch','water',undefined,'narrative'),four);
+  const first=pending(four)[0];
+  const released=saved(E.withdrawLink(four,first.id));
+  assert.equal(released.run.inspiration,state.run.inspiration);
+  assert.equal(released.run.inspirationSpent,state.run.inspirationSpent);
+  assert.equal(E.withdrawLink(released,first.id),released);
+  assert.equal(E.withdrawLink(released,edges(released).find(e=>e.status==='live').id),released);
+  const replaced=saved(E.addLink(released,...first.ends,undefined,'narrative'));
+  assert.equal(pending(replaced).length,4);
+  assert.equal(replaced.run.web.edges[first.id],undefined);
+  assert.equal(replaced.run.inspiration,released.run.inspiration-1);
+  const locked=E.requestSeasonEnd(E.enterWebStep(settle(closing(replaced,pool),{})));
+  assert.equal(E.withdrawLink(locked,pending(locked)[0].id),locked);
 });
 
 test('guard conserves 16 integer points, with deterministic ties, zero fallback and strict finite non-negative input',()=>{
@@ -272,7 +322,7 @@ test('room entry pays hydration only and room stimulus follows climate at settle
     }),expected,room);
   }
   assert.equal(placeOf('bedroom'),'living');
-  assert.equal(placeOf('wetdeck'),'pool');
+  assert.equal(placeOf('wetdeck'),'living');
   const mist={...run,air:'mist',research:{claimed:['local_mist_seat']},seasonBrief:{modifiers:{poolRefillBonus:8,shoreHydMul:1.5}}};
   assert.equal(entryDelta(mist,{kind:'room',room:'wetdeck'}).hyd,24);
   assert.equal(entryDelta(mist,{kind:'room',room:'bedroom'}).hyd,-10);

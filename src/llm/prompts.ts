@@ -13,9 +13,9 @@ export const hydCues: Record<HydBand, string> = {
   parched: '体表有些发干，过一阵就想把手浸回水里。', critical: '维持人形有些吃力，说话和动作容易断下来。',
 };
 export const pressureCues: Record<PressBand, string> = {
-  calm: '状态放松，周围的小动静都能留意到。',
+  calm: '状态放松，周围的细小变化都能留意到。',
   lively: '注意力活跃，对周围的声光反应快。',
-  strained: '精神有点绷着，不太耐烦太吵的动静。',
+  strained: '精神有点绷着，不太耐烦太吵的声响。',
   overload: '感官吃得太满，注意力很难集中，话少。',
 };
 export const ages = habitat.ages;
@@ -107,7 +107,7 @@ export const expRule = `<exp_rule>
    - speaker="npc"：仅在场景确有外部人物（外出摊主/船员/同僚，或事件卡明确安排的访客）开口时克制使用，需附 name="简短称呼"，在场露面时附 silhouette="researcher|courier|vendor|felinid|envoy"（离场时在旁白幕附 silhouette="none"；仅隔门传声可省略 silhouette）。访客说话同样简短鲜活、带出自己的说话习惯与眼前动作，背景融在举动里而不集中科普，把戏眼留给两人。室内双人独处严禁无故塞入 NPC。
 3. 神情和常驻光色跨幕延续。旁白、听别人说话时也一样。没有变化就只写正文，真正恢复平静才写 expr="calm"。
 4. 点头摇头放在露缇回应的时刻。例：yuma「你还想留在这里吗？」只写正文，下一幕 lutie「……嗯。」可附 <lutie_cue body="nod"/>。
-5. 每当露缇的神情、动作或目光有明显新变化（尤其是情绪转折、晃动、睁眼或合眼）的那一幕，须及时在 </text> 后附 <lutie_cue .../>，且属性须与该幕结尾落定的状态一致（不要把先看后闭眼停在睁眼表情上）。
+5. 每当露缇的神情、动作或目光有明显新变化（尤其是情绪转折、明显动作、睁眼或合眼）的那一幕，须及时在 </text> 后附 <lutie_cue .../>，且属性须与该幕结尾停留的状态一致（不要把先看后闭眼停在睁眼表情上）。
 </exp_rule>`;
 
 export const whisperCue = '神情延续时只写台词。反应有变化可另附一个 <lutie_cue expr="curious"/>，按需写变化的属性。水面确有反应才写 water="ripple" 或 "warm"。';
@@ -171,12 +171,12 @@ export function knotChoiceRule(starName: string, frozen: boolean, stage: 'probe'
   if (stage === 'probe') {
     return `【心结初步试探选项】${ref}（试探阶段）。<choices> 给 3 项：1 项 "knot":"keep"（顺着留住的方向陪她试试），1 项 "knot":"release"（心疼地劝她不必为此勉强、以后记不全也没关系，避免写成临时回池歇息），1 项无 knot（暂不表态）。前两项 label（6～14 字）与 hint（4～12 字）用日常口吻，不出现系统术语。`;
   }
-  return `【心结最终落定选项】现在对${ref}作最终取舍（选 1 项会减负守住核心一处；选 2 项会真正松手让它随晚潮淡忘）。<choices> 给 3 项：1 项 "knot":"keep"（商定只留最核心的一小件陪她守着），1 项 "knot":"release"（正面回应她的不舍，坦白即使日后淡忘、这些日子由我记着并未白过，不做虚幻保证），1 项无 knot（再多聊几句）。前两项 label（6～14 字）与 hint（4～12 字）用日常口吻，不出现系统术语。`;
+  return `【心结最终抉择选项】现在对${ref}作最终取舍（选 1 项会减负守住核心一处；选 2 项会真正松手让它随晚潮淡忘）。<choices> 给 3 项：1 项 "knot":"keep"（商定只留最核心的一小件陪她守着），1 项 "knot":"release"（正面回应她的不舍，坦白即使日后淡忘、这些日子由我记着并未白过，不做虚幻保证），1 项无 knot（再多聊几句）。前两项 label（6～14 字）与 hint（4～12 字）用日常口吻，不出现系统术语。`;
 }
 export function knotResolvedCue(choice: 'keep' | 'release') {
   return choice === 'keep'
-    ? '【心结落定 · 减负留存】玩家决定只留商定好的那一小件陪她守着。露缇紧绷感松下来，保留晚年小心护着的平实感，不再出心结选项；气氛自然停顿时可附 <suggest_close>true</suggest_close>。'
-    : '【心结落定 · 讲通后的真正放手】玩家决定松手让这颗星随晚潮淡去。她听进了对方的宽慰，长久紧绷的心绪真正松开——身体轻快下来，同时留有一丝安静的空缺感；用松开后的安静动作与留白呈现，不让露缇直接用嘴汇报心理变化，不说轻飘的安慰套话。不再出心结选项，气氛自然停顿时可附 <suggest_close>true</suggest_close>。';
+    ? '【心结收束 · 减负留存】玩家决定只留商定好的那一小件陪她守着。露缇紧绷感松下来，保留晚年小心护着的平实感，不再出心结选项；气氛自然停顿时可附 <suggest_close>true</suggest_close>。'
+    : '【心结收束 · 讲通后的真正放手】玩家决定松手让这颗星随晚潮淡去。她听进了对方的宽慰，长久紧绷的心绪真正松开——身体轻快下来，同时留有一丝安静的空缺感；用松开后的安静动作与留白呈现，不让露缇直接用嘴汇报心理变化，不说轻飘的安慰套话。不再出心结选项，气氛自然停顿时可附 <suggest_close>true</suggest_close>。';
 }
 export const reunionDirection = '写重逢时只写此刻身体认出的熟悉感，至于她从哪一世归来，留在她自己也不知道的地方，不要点破。';
 export const endingDirection = '遵循舞台卡的语气，写 Yuma 与露缇相处的最后片刻，让告别、留下或干预各自承载应有的分量，措辞不评判玩家的选择。';
@@ -186,7 +186,7 @@ const colorGuide = 'P 是身体辨出的光、声音与触感，K 是学到的�
 export const openingDirection = '先避开近两三场刚用过的物件、动作与高频旧话题梗，排掉流于过场的第一稿，借本局真实旧事、未了约定或眼前反差立起具体起手小事；direction 只写 2～3 句直白现场事实（站位、眼前状况与露缇起手动作），不替写手写情绪词或生理反应，不编排后续脚本或下写作元指令。';
 export const endingOpeningDirection = '终局不是日常场，严禁套用“避开近两三场物件”去屏蔽本局核心意象。先通读「本局事实摘要」「未了事项」与核心星的诞生/留影记录，主动回收 2～3 笔本局最有分量的具体旧事、旧物或具体约定内容（说清当年到底约定过什么、留过什么记号），自然立进给写手的现场事实（direction）里，绝不写脱离本局记忆的抽象空壳。注意区分视角：随退潮忘词的是露缇，不是 Yuma 和写了八年的观测本；Yuma 翻阅旧页时能清清楚楚看见具体旧事，露缇只按她真实留存的词与身体习惯回应。简报保持 2～4 句具体可感的现场事实，不替写手写抒情总结或剧本台词。';
 export const stillWaterOpeningDirection = '《如初》的核心是彻底的静与干净的归零，不翻旧账、不回收旧物与旧约定。简报只写 2～3 句极简现场事实（深夜或微蓝清晨主水池、合上的旧观测本与透明初生凝体随窗光微动），不替写手写抒情总结或剧本台词。';
-export const sceneDirection = '「选择」记录玩家亲自输入或选定的行动，「对白」记录演出中 Yuma、露缇等角色的言行。结合两者找出露缇这次真正记住的东西。优先印证有依据的虚线，旧印象重在巩固，另挑最鲜明的新关系与感受，有触动才给灵感。'+colorGuide;
+export const sceneDirection = '「选择」记录玩家亲自输入或选定的行动，「对白」记录演出中 Yuma、露缇等角色的言行。结合两者找出露缇这次真正记住的东西。优先印证有依据的虚线，旧印象重在巩固，另挑最鲜明的新关系与感受。'+colorGuide;
 export const seasonDirection = '整理这一季留下的变化。循着新连线、低语和旧梦看看哪些词变清楚了，哪些关系还适合留着酝酿。可为伴星命名、让一颗成熟伴星升为主星、给星留下观察者批注，留下一季还可以继续的线索。这是一页星图记录，无需写戏。'+colorGuide;
 
 export const silentEndingRule = '严禁出现 <beat speaker="lutie">，仅用 inner 独白、克制的 yuma 轻语和 <lutie_cue> 水波微光物理响应。';

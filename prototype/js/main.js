@@ -86,7 +86,7 @@ export function startStage(L, consoleSignals, { deferLoop = false } = {}) {
   // beyond the pane lags behind the pointer, the further the more; the
   // instruments, in front of the hull, lead it.
   L.loop.add((t, dt) => {
-    if (L.reducedMotion) return;
+    if (L.reducedMotion || stage.hasAttribute('data-nursery-covered')) return;
     const k = Math.min(1, dt * 3);
     eye.x += (aim.x - eye.x) * k;
     eye.y += (aim.y - eye.y) * k;

@@ -38,14 +38,16 @@ export function semanticKey(name) {
 export const validName = (name) => typeof name === 'string' && !!semanticKey(name);
 // Keep old semantic keys and replay text intact on disk. Normalize only at
 // display and lookup boundaries, including cores carried into a later run.
-export const currentName = (word) => word === '我是谁' ? '自我' : word;
+const renamed = new Map([['我是谁', '自我'], ['鼓点', '声音']]);
+export const currentName = (word) => renamed.get(word) ?? word;
 export function findConcept(web, name) {
     const key = semanticKey(name);
-    const exact = Object.values(web.nodes).find(node => node.semanticKey === key);
-    if (!exact && currentName(key) === '自我') {
-        return Object.values(web.nodes).find(node => currentName(node.semanticKey) === '自我');
-    }
-    return exact;
+    const nodes = Object.values(web.nodes);
+    const exact = nodes.find(node => node.semanticKey === key);
+    if (exact)
+        return exact;
+    const label = currentName(key);
+    return nodes.find(node => currentName(node.semanticKey) === label);
 }
 export function starMetrics(web, id) {
     const node = web.nodes[id];
@@ -175,8 +177,11 @@ export function occupied(web, a, b) {
     return Object.values(web.edges).find(edge => (edge.status === 'live' || edge.status === 'pending') &&
         edgeKey(...edge.ends) === edgeKey(a, b));
 }
+export const PENDING_LINK_LIMIT = 4;
 export function reserveLink(web, a, b, slice) {
     if (a === b || !liveStar(web, a) || !liveStar(web, b) || occupied(web, a, b))
+        return web;
+    if (Object.values(web.edges).filter(edge => edge.status === 'pending').length >= PENDING_LINK_LIMIT)
         return web;
     const id = 'edge-' + web.nextId;
     const edge = { id, ends: [a, b].sort(compareId), status: 'pending', createdSlice: slice };
@@ -246,7 +251,7 @@ export function playerLink(web, from, to, bridge, bornSlice) {
     const associated = ASSOCIATIONS.find(entry => entry.pair.includes(from) && entry.pair.includes(to))?.bridge[0];
     const text = bridge && validName(bridge.zh)
         ? { zh: bridge.zh.trim(), ...(validName(bridge.en) ? { en: bridge.en.trim() } : {}) }
-        : { zh: associated?.[1] ?? a.name + '与' + b.name, ...(associated ? { en: associated[0] } : {}) };
+        : { zh: associated?.[1] ?? currentName(a.name) + '与' + currentName(b.name), ...(associated ? { en: associated[0] } : {}) };
     const points = clampPoints(sumPoints(starMetrics(web, from).points, starMetrics(web, to).points), 16, 16);
     return connect(web, from, to, text, { source: 'link', points }, bornSlice);
 }
@@ -286,7 +291,10 @@ export function promoteSatellite(web, satelliteId, concept, place, slice, runInd
     if (existing)
         return existing.alive ? reinforce(web, existing.id) : web;
     const nodeId = fixedId ?? 'run-' + runIndex + '-star-' + web.nextId;
-    let next = birthStar(web, concept, place, parents, slice, runIndex, { id: nodeId, role: fixedId ? 'seed' : 'dynamic', companions });
+    let next = birthStar(web, concept, place, parents, slice, runIndex, {
+        id: nodeId, role: fixedId ? 'seed' : 'dynamic', companions,
+        ...(fixedId && { soilGene: seedSoil(fixedId, place) }),
+    });
     if (next === web)
         return web;
     next = { ...next, satellites: { ...next.satellites, [sat.id]: { ...sat, status: 'promoted', promotedTo: nodeId } } };

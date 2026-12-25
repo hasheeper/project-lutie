@@ -1,4 +1,4 @@
-import { activeStar, activeSatellite } from '../game/concept-graph.ts';
+import { activeStar, activeSatellite, PENDING_LINK_LIMIT } from '../game/concept-graph.ts';
 import { allEndingRecords, chronicleOfRecord, compileLineage, type ProfileLineage } from '../game/chronicle.ts';
 import type { Bud, Core, CradleSlot, Edge, EndingStageSheet, Profile, RunV3, Star, WhisperEntry } from '../game/core-types.ts';
 import { currentCore } from '../game/profile-v3.ts';
@@ -17,6 +17,14 @@ import type { EpisodeMemory } from '@koma/protocol/state-vfs';
 import { airLabels, compileItemSensory, compilePhysiologyCue, loreTextFilter, lostWords, memoryBoundary, recognized, reunionFilter } from './perception.ts';
 
 type Item = RunV3['items'][number];
+const restingEvent = 'fixed-unfolded-afternoon';
+
+// Room prompts normally keep the same focus between turns. In this scene only,
+// an explicit mention can bring a background keepsake back into the foreground.
+export function roomFocusInput(run: RunV3, input = '') {
+  return run.turn?.eventId === restingEvent ? input : '';
+}
+
 type Scope = {
   recent?: readonly EpisodeMemory[];
   coveredScenePaths?: ReadonlySet<string>;
@@ -88,7 +96,7 @@ function focusIds(run: RunV3, scope: Scope) {
   const { turn, web } = run;
   const focus = new Set<string>();
   const brief = scope.whisper ? undefined : turn?.sceneBrief;
-  const named = new Set([brief?.focus, ...(Array.isArray(brief?.relatedStars) ? brief.relatedStars : [])]);
+  const named = new Set([brief?.focus ?? '', ...(Array.isArray(brief?.relatedStars) ? brief.relatedStars : [])].map(currentName));
   const last = run.whispersThisSlice?.at(-1);
   const topic = [scope.input, last?.input, last?.reply].join(' ');
   if (!scope.whisper && turn) {
@@ -316,11 +324,15 @@ export function* lutieState(run: RunV3, scope: Scope = {}): Generator<StateNode<
   yield* graphNodes(run,scope,clean);
   const place = scope.whisper ?? scenePlace(run);
   const presented = scope.whisper ? null : run.turn?.presentedItemId;
+  const resting = !scope.whisper && run.turn?.eventId === restingEvent;
   for (const item of new Map(run.items.map(item=>[item.id,item])).values()) {
     const here = item.room === place || presented === item.id || (!scope.whisper && eventBoundItem(run)?.id === item.id);
     const known = !!recognized(run,item);
     const path = `/items/${encodeURIComponent(item.id)}` as const;
     const selected = scope.lens?.some(l=>l.target === 'path' && l.id === path && l.mode !== 'suppress');
+    // Leave the pool floor in the background unless the player or director brings it up.
+    const background = resting && item.id !== presented && !selected &&
+      ![item.name, ...(itemTemplate(item)?.aliases ?? [])].some(name => scope.input?.includes(name));
     const dormant=run.web.nodes[itemTarget(item) ?? '']?.frozenSlice;
     const summary = () => here || known ? {present:here, knownItem:known && !dormant ? clean(item.name) : undefined} : undefined;
     yield { path, tier:'persistent', visibility:'masked', focusable:item.id !== presented && (here || known),
@@ -328,7 +340,7 @@ export function* lutieState(run: RunV3, scope: Scope = {}): Generator<StateNode<
       persist:()=>({item,recognition:run.recognitions?.find(r=>r.itemId===item.id)}),
       read:{0:summary, 1:()=>here || item.id === run.turn?.itemId ? {item:itemEvidence(run,item)} : undefined,
         2:()=>({item, ...itemEvidence(run,item), 展示切面:run.history.filter(h=>h.presentedItemId===item.id).map(h=>h.slice)})},
-      writer:{0:summary, 1:()=>here ? {sensation:clean((item.id === presented ? 'Yuma 递到面前的东西：' : '') +
+      writer:background ? {} : {0:summary, 1:()=>here ? {sensation:clean((item.id === presented ? 'Yuma 递到面前的东西：' : '') +
         compileItemSensory(item,run))} : selected && known ? {impression:clean(compileItemSensory(item,run))} : undefined} };
   }
   const last = run.lastDecay;
@@ -479,6 +491,15 @@ function selectFacts(run:RunV3, scope:Scope, perspective:StateQuery['perspective
   const used = {directory:0,scene:0,history:0};
   const foreground: string[] = [];
   const facts = projectState(nodes,{perspective});
+  // Older saves can have many open hooks. Keep all paths inspectable, but use
+  // the current scene's endpoints and age to choose the director's short list.
+  const pending = facts.filter(f=>f.value.pending);
+  if (pending.length > PENDING_LINK_LIMIT) {
+    const touched = new Set(nodes.filter(n=>n.touched).map(n=>n.path));
+    pending.sort((a,b)=>Number(touched.has(b.path))-Number(touched.has(a.path)) ||
+      (a.value.pending?.切面 ?? 0) - (b.value.pending?.切面 ?? 0));
+  }
+  const deferred = new Set(pending.slice(PENDING_LINK_LIMIT));
   const impressions = perspective === 'writer'
     ? writerImpressions(run,scope,facts.filter(f=>f.value.impression).map(f=>f.path),lens) : undefined;
   const priority = (path:string) => lens.has(path) ? 0 : path.startsWith('/memories/') ? 2 : 1;
@@ -487,6 +508,7 @@ function selectFacts(run:RunV3, scope:Scope, perspective:StateQuery['perspective
   const previous = ordered.filter(f=>priority(f.path)===2).reverse();
   const selected = new Set<typeof facts[number]>();
   for (const fact of [...ordered.filter(f=>priority(f.path)!==2), ...previous]) {
+    if (deferred.has(fact)) continue;
     const {path,value} = fact;
     if (impressions && value.impression && !impressions.has(path)) continue;
     const entry = lens.get(path);

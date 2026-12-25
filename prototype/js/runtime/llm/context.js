@@ -24,8 +24,10 @@ function publicBrief(brief) {
     if (!brief)
         return;
     return {
-        focus: typeof brief.focus === 'string' ? brief.focus : undefined, direction: typeof brief.direction === 'string' ? brief.direction : undefined,
-        tone: typeof brief.tone === 'string' ? brief.tone : undefined, relatedStars: Array.isArray(brief.relatedStars) ? brief.relatedStars.filter(s => typeof s === 'string') : []
+        focus: typeof brief.focus === 'string' ? currentName(brief.focus) : undefined,
+        direction: typeof brief.direction === 'string' ? brief.direction : undefined,
+        tone: typeof brief.tone === 'string' ? brief.tone : undefined,
+        relatedStars: Array.isArray(brief.relatedStars) ? brief.relatedStars.filter(s => typeof s === 'string').map(currentName) : [],
     };
 }
 const gestures = [
@@ -46,6 +48,69 @@ export function glassReminder(run, input = '') {
     const avoid = repeated.slice(0, 2).map(([word]) => word);
     return avoid.length
         ? '本轮优先顺着眼前的具体话题或光线变化推进，不必重复「' + avoid.join('、') + '」（也无需在正文里反向强调未做该动作；玩家主动要求时优先）。'
+        : '';
+}
+const styleCliches = [
+    {
+        pattern: /(?:这句话|这话|这句)(?:稳|我不接|接[得的]漂亮|我记下了|我收下了|我留着)|(?:这个账|这笔账)我记住了|行[，,]我认|认得实|收不回去|(?:你自己|你)掂量|我不拦|我不催|睡吧[，,]我守着|你去[，,]我跟|问别人还是问自己/gu,
+        minCount: 1,
+        hint: '若前文带出评判接话、记账认账或控场口吻，本轮可回到眼前具体小事直白接茬',
+    },
+    {
+        pattern: /(?:声音|话音|尾音|语气|这句|这话).{0,6}比(?:刚才|之前|上回|上次)(?:都|还|更)?(?:稳|轻|重|平|沉|强)|声音没抖/gu,
+        minCount: 1,
+        hint: '若前文出现“比刚才更稳/轻/重/平”类声态刻度比较，本轮可直接写此刻的声音与动作',
+    },
+    {
+        pattern: /(?:眼神|目光|眉梢|心口).{0,6}晃.{0,12}(?:稳|平|收)/gu,
+        minCount: 1,
+        hint: '若前文出现抽象部位先晃再稳的微表情套路，本轮可改写具体举动或停顿',
+    },
+    {
+        pattern: /没有[^，。！？\n]{1,8}[，,](?:反而|只是|而是)/gu,
+        minCount: 2,
+        hint: '上一轮“没有A，反而/只是B”句式已出现多次，本轮可直接写实际动作',
+    },
+    {
+        pattern: /(?:伞缘|伞帽|触须|发梢|流光)[^。！？\n]{0,8}晃/gu,
+        minCount: 2,
+        hint: '上一轮伞缘或发梢微晃的过渡动作已较多，本轮可直接切入神情、实动或开口',
+    },
+    {
+        pattern: /轻轻/gu,
+        minCount: 4,
+        hint: '上一轮“轻轻”出现较密，本轮动词可直接落笔，不必每步都垫柔和副词',
+    },
+    {
+        pattern: /稳稳|落定|踩稳/gu,
+        minCount: 2,
+        hint: '上一轮稳重类修饰出现较密，本轮可换用放、搁、停、靠等直白动词',
+    },
+];
+export function styleCadenceReminder(run, input = '') {
+    const turn = run.turn;
+    if (!turn || turn.finale || !turn.script?.beats.length)
+        return '';
+    const beats = turn.script.beats;
+    // Only check the latest performed turn so clean follow-up turns immediately drop back to zero tokens.
+    const start = (turn.decisions?.at(-1)?.afterBeat ?? -1) + 1;
+    const recent = beats.slice(start);
+    if (!recent.length)
+        return '';
+    const body = recent.map(b => b.text).join('\n');
+    const hints = [];
+    for (const rule of styleCliches) {
+        if (input && new RegExp(rule.pattern.source, 'u').test(input))
+            continue;
+        const count = body.match(rule.pattern)?.length ?? 0;
+        if (count >= rule.minCount) {
+            hints.push(rule.hint);
+            if (hints.length >= 2)
+                break;
+        }
+    }
+    return hints.length
+        ? '（程序自动复读检测，仅供参考；若当前戏境确有需要或属程序误判，以自然演出为准：' + hints.join('；') + '。）'
         : '';
 }
 export function scenePerformance(run) {

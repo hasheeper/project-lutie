@@ -3,6 +3,7 @@ import { endingRecordId, summarizeEndingRecord } from './chronicle.ts';
 import { computeCognitiveTier } from './cognitive-tier.ts';
 import type { WaningView, DecayReport } from './core-types.ts';
 import { itemTarget } from './outings.ts';
+import { nurseryDecorIds } from './nursery.ts';
 import { remainingFloating } from './cognitive-load.ts';
 import { applyVitalDelta, legacyClimateDelta, readImpact } from './action-cost.ts';
 import { currentName, findConcept, starMetrics } from './concept-graph.ts';
@@ -13,7 +14,7 @@ import { placeOf } from './growth.ts';
 import { canListen, isEmergenceCatalyzed, loopSleeping, scanLoops } from './loops.ts';
 import { currentCore, instrumentNames, liveAnchors, prepareResonance } from './profile-v3.ts';
 import { hydBand, hydLabels, pressBand, pressLabels, readFullness, readMembrane, readStability, readTexture, readSeasonNote } from './readings.ts';
-import { insightLocation, sceneBeats, sceneContext, sceneLocation, sceneSelection } from './scenes-v3.ts';
+import { insightLocation, sceneBeats, sceneContext, sceneLocation, sceneRecordTitle, sceneSelection } from './scenes-v3.ts';
 import { cycleOfV3 } from './season-v3.ts';
 import type { RoomId } from './state.ts';
 
@@ -132,6 +133,10 @@ export function readGame(state: GameV3, summarizeMemories = false): RunView {
   const nodes = Object.values(web.nodes).map(node => readStar(web, node));
   return structuredClone({
     runIndex: run.runIndex, slice: run.slice, cycle: run.cycle, phase: run.phase, air: run.air, inspiration: run.inspiration,
+    ...(run.constitution && { constitution: run.constitution }),
+    ...(run.nurseryTank && { nurseryTank: run.nurseryTank }),
+    ...(run.tuningRemainders && { tuningRemainders: run.tuningRemainders }),
+    ...(run.ending && { nurseryDecorIds: nurseryDecorIds(profile) }),
     brief: { title: run.seasonBrief.title, note: readSeasonNote(run.seasonBrief.id, run.seasonBrief.summary) },
     vitals: { hydration: { kind: hyd, label: hydLabels[hyd] }, pressure: { kind: press, label: pressLabels[press] },
       hydrationFill: vitals.hyd / vitals.hydCap, pressureFill: vitals.press / vitals.pressCap },
@@ -155,7 +160,7 @@ export function readGame(state: GameV3, summarizeMemories = false): RunView {
       id, slice, cycle: cycleOfV3(slice), nodeId, room, quote, location: location ?? null, outing: outing ?? null,
       replay: summarizeMemories ? null : replay ?? null,
       ...(summarizeMemories && replay?.beats.length && { replaySummary: {
-        where: replay.where, sceneId: replay.sceneId, label: replay.choice.label,
+        where: replay.where, sceneId: replay.sceneId, label: sceneRecordTitle(replay.choice.label, replay.decisions),
       } }),
     })),
     snapshotCount: run.snapshots.length, items: run.items,

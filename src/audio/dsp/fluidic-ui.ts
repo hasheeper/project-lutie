@@ -56,6 +56,34 @@ export function fluidic(
     mode(v, at + 0.0008, 268, 246, 0.115, 0.36, 0.0035);
     mode(v, at + 0.0012, 424, 404, 0.072, 0.2, 0.003);
     mode(v, at + 0.002, 146.83, 132, 0.21, 0.3, 0.006);
+  } else if (id === 'dialTick') {
+    // A damped brass detent. Keep the return contact softer than the first.
+    const value = Number(variant);
+    const pitch = Number.isFinite(value) ? 0.982 + 0.036 * clamp(value) : 1;
+    mode(v, at, 440 * pitch, 440 * pitch, 0.056, 0.25, 0.002);
+    mode(v, at, 880 * pitch, 880 * pitch, 0.027, 0.09, 0.0018);
+    mode(v, at + 0.011, 369.99 * pitch, 369.99 * pitch, 0.041, 0.092, 0.002);
+  } else if (id === 'sampleDrop') {
+    bubbleMinnaert(v, at, 3.26 / 659.25, 0.36);
+    mode(v, at + 0.023, 440, 440, 0.29, 0.11, 0.025);
+    mode(v, at + 0.062, 293.66, 293.66, 0.34, 0.08, 0.04);
+  } else if (id === 'submerge') {
+    const weight = variant === 'sand' ? 0.64 : variant === 'decor' ? 0.82 : 1;
+    mode(v, at, 220, 146.83, 0.32, 0.35 * weight, variant === 'sand' ? 0.042 : 0.012);
+    mode(v, at + 0.007, 293.66, 220, 0.19, 0.17 * weight, 0.016);
+    bubbleMinnaert(v, at + 0.09, 3.26 / 440, 0.15 * weight);
+    bubbleMinnaert(v, at + 0.21 + random() * 0.04, 3.26 / 554.37, 0.1);
+    if (variant !== 'sand') bubbleMinnaert(v, at + 0.398, 3.26 / 739.99, 0.065);
+  } else if (id === 'orbBloop') {
+    mode(v, at, 220, 369.99, 0.17, 0.19, 0.012);
+    mode(v, at + 0.014, 369.99, 554.37, 0.12, 0.098, 0.01);
+  } else if (id === 'hatch') {
+    // Stagger the Dmaj9 voices so the high partials open after the warm centre.
+    mode(v, at, 146.83, 146.83, 1.62, 0.19, 0.24);
+    mode(v, at + 0.08, 220, 220, 1.52, 0.155, 0.29);
+    mode(v, at + 0.21, 369.99, 369.99, 1.55, 0.105, 0.36);
+    mode(v, at + 0.42, 554.37, 554.37, 1.42, 0.065, 0.38);
+    mode(v, at + 0.64, 659.25, 659.25, 1.28, 0.046, 0.36);
   } else if (id === 'gelTouch') {
     // Warm, affectionate silicone-palm glass press + tiny luminous rising pearl
     const smooth = filter(v, 'lowpass', 1050 - 180 * warmth, 0.65);

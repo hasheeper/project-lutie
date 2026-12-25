@@ -14,6 +14,7 @@ import { DESTINATIONS, OUTING_MODES, canCarryItem, soloStock, SENSE_GLYPHS } fro
 import { validBeat } from "./providers.js";
 import { SOIL_AXES } from "./soil.js";
 import { EPS, validPoints } from "./spectrum.js";
+import { constitutionFactors, deriveConstitution, validNurseryTank } from "./nursery.js";
 import { cycleOfV3, DEMO_START_SLICE, inspirationSupply, validInspirationDelta } from "./season-v3.js";
 import { AIR, ROOMS, capOf, cycleOf } from "./state.js";
 // A pre-source save only stored the rendered situation. Resolve it once on load.
@@ -592,10 +593,30 @@ function validWaning(run) {
         load.createdSlice === open.slice && load.anchorNodeId === open.nodeId && integer(vitals.knotFloat) &&
         vitals.press === Math.min(vitals.pressCap, vitals.basePress + vitals.knotFloat);
 }
+const validRemainder = (n) => typeof n === 'number' && n >= -.5 && n < .5;
 function validSave(input) {
     if (!record(input) || input.version !== 3 || !record(input.run) || !record(input.profile))
         return false;
     const { run, profile } = input;
+    if (run.constitution !== undefined && !knownKey(run.constitution, constitutionFactors))
+        return false;
+    if (run.nurseryTank !== undefined) {
+        const tank = run.nurseryTank;
+        if (!validNurseryTank(tank) || deriveConstitution(tank.flow, tank.lumen, tank.version) !== (run.constitution ?? 'balanced'))
+            return false;
+    }
+    const carry = run.tuningRemainders;
+    const plan = record(run.turn) && record(run.turn.loadPlan) ? run.turn.loadPlan : undefined;
+    if (record(run.nurseryTank) && run.nurseryTank.version === 2) {
+        if (!record(carry) || Object.keys(carry).length !== 2 || !validRemainder(carry.hydration) || !validRemainder(carry.stimulus))
+            return false;
+        if (plan && (!record(plan.tuning) || plan.tuning.flow !== run.nurseryTank.flow ||
+            !validRemainder(plan.tuning.remainder) ||
+            ((run.phase === 'prelude' || run.phase === 'theatre') && plan.tuning.remainder !== carry.stimulus)))
+            return false;
+    }
+    else if (carry !== undefined || plan?.tuning !== undefined)
+        return false;
     if (!integer(run.runIndex, 1) || !integer(run.slice, 1) || !validPersona(run.persona, run.slice) || run.slice > 42 || run.cycle !== cycleOfV3(run.slice) ||
         !phases.includes(String(run.phase)) || (run.phase === 'summary' && run.slice !== 42) ||
         !safeId(run.air) || !Object.hasOwn(AIR, run.air) || !record(run.seasonBrief) ||

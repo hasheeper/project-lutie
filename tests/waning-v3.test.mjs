@@ -385,7 +385,7 @@ test('Writer paraphrased knot choices enforce probe -> confirmation -> commit ar
 
   // Turn 1 after probing release: demands reluctance/pushback with a concrete past detail + commit choices
   const probeReleaseAssembly=writerAssembly('continue',opened.run,{},[],view.scene.choices[1].label,undefined,[],undefined,undefined,{stage:'probe',action:'release'})
-  assert.match(probeReleaseAssembly.format,/心结最终落定选项/)
+  assert.match(probeReleaseAssembly.format,/心结最终抉择选项/)
   const trial=probeReleaseAssembly.preset.sequence.find(n=>n.id==='direction').text
   assert.match(trial,/释放阻力与反问周旋/)
   assert.match(trial,/露缇不应立刻顺从/)
@@ -393,12 +393,12 @@ test('Writer paraphrased knot choices enforce probe -> confirmation -> commit ar
 
   // Turn 1 after probing keep: demands bodily-strain pushback & anchor-trimming negotiation + commit choices
   const probeKeepAssembly=writerAssembly('continue',opened.run,{},[],view.scene.choices[0].label,undefined,[],undefined,undefined,{stage:'probe',action:'keep'})
-  assert.match(probeKeepAssembly.format,/心结最终落定选项/)
+  assert.match(probeKeepAssembly.format,/心结最终抉择选项/)
   assert.ok(probeKeepAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('留存吃力与减负周旋')))
 
   // Turn 1 after free text before probing: demands pushback and upgrades to commit choices
   const probeFreeAssembly=writerAssembly('continue',opened.run,{},[],'先别硬撑着记了',undefined,[],undefined,undefined,{stage:'free'})
-  assert.match(probeFreeAssembly.format,/心结最终落定选项/)
+  assert.match(probeFreeAssembly.format,/心结最终抉择选项/)
   assert.ok(probeFreeAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('必有反问周旋')))
   const afterFree=restore(E.applyChoice(opened,{kind:'custom',text:'先别硬撑着记了'},{
     kind:'continue',afterBeat:0,
@@ -437,7 +437,7 @@ test('Writer paraphrased knot choices enforce probe -> confirmation -> commit ar
 
   // Turn 2: committing release resolves the knot with honest emptiness cue (forbidding platitudes and paper-crease self-mockery) and strips stray knot choices
   const commitReleaseAssembly=writerAssembly('continue',afterProbe.run,{},[],'那些旧事我替你记着，你先松手',undefined,[],undefined,undefined,{stage:'commit',action:'release'})
-  assert.doesNotMatch(commitReleaseAssembly.format,/心结最终落定选项/)
+  assert.doesNotMatch(commitReleaseAssembly.format,/心结最终抉择选项/)
   const release=commitReleaseAssembly.preset.sequence.find(n=>n.id==='direction').text
   assert.match(release,/讲通后的真正放手.*安静的空缺感/)
   assert.match(release,/不让露缇直接用嘴汇报心理变化/)
@@ -453,7 +453,7 @@ test('Writer paraphrased knot choices enforce probe -> confirmation -> commit ar
 
   // Turn 2 mind-change: player probed release on Turn 0, heard pushback, then committed keep on Turn 2
   const commitKeepAssembly=writerAssembly('continue',afterProbe.run,{},[],'不记整张地图了，只留住这一角',undefined,[],undefined,undefined,{stage:'commit',action:'keep'})
-  assert.doesNotMatch(commitKeepAssembly.format,/心结最终落定选项/)
+  assert.doesNotMatch(commitKeepAssembly.format,/心结最终抉择选项/)
   assert.ok(commitKeepAssembly.preset.sequence.some(n=>n.id==='direction' && n.text.includes('减负留存')))
   const afterKeep=restore(E.applyChoice(afterProbe,0,{
     kind:'close',afterBeat:1,

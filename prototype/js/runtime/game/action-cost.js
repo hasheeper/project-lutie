@@ -2,6 +2,7 @@ import { anchorFor } from "./waning.js";
 import { simulateDecay } from "./decay-v3.js";
 import { afterDepletion, basePressure, loadPlan, remainingFloating, roomLoad } from "./cognitive-load.js";
 import { outingBase } from "./outing-load.js";
+import { constitutionFactors, tuningAt, tuningDelta } from "./nursery.js";
 import { DESTINATIONS, canCarryItem, checkOuting, hasUncollectedOutingItem } from "./outings.js";
 import { changeReading, hydBand, pressBand } from "./readings.js";
 import { AIR, ROOMS, clamp } from "./state.js";
@@ -51,7 +52,13 @@ export function entryDelta(run, action) {
     if (action.room === 'wetdeck')
         return { hyd: room.hyd };
     const mist = run.research.claimed.includes('local_mist_seat') ? .8 : 1;
-    return { hyd: Math.round(room.hyd * AIR[run.air].shore * (run.seasonBrief.modifiers.shoreHydMul ?? 1) * mist) };
+    const dry = room.hyd * AIR[run.air].shore * (run.seasonBrief.modifiers.shoreHydMul ?? 1) * mist;
+    if (run.nurseryTank?.version === 2) {
+        const { hydration } = tuningAt(run.nurseryTank.flow);
+        const change = tuningDelta(-dry, hydration, run.tuningRemainders.hydration);
+        return { hyd: Math.round(dry) - change.whole, remainder: change.remainder };
+    }
+    return { hyd: Math.round(dry * constitutionFactors[run.constitution ?? 'balanced'].hydration) };
 }
 // Only for a restored turn which paid the former entry price.
 export function legacyClimateDelta(run, target) {
@@ -86,6 +93,23 @@ export function forecastAction({ run }, action, rules) {
     const reason = actionProblem(run, action);
     if (reason)
         return { allowed: false, reason };
+    const settled = projectAction(run, action, rules);
+    const impact = readImpact(run.vitals, settled.entered, settled.after);
+    if (run.nurseryTank?.version === 2 && run.nurseryTank.flow !== .5) {
+        const baseline = projectAction({ ...run, nurseryTank: undefined, constitution: 'balanced' }, action, rules).after;
+        const differences = [];
+        if (settled.after.hyd !== baseline.hyd)
+            differences.push(settled.after.hyd > baseline.hyd ? '少耗水' : '多耗水');
+        if (settled.after.press !== baseline.press)
+            differences.push(settled.after.press > baseline.press ? '心绪起伏更大' : '心绪更平缓');
+        if (differences.length) {
+            const constitutionHint = tuningAt(run.nurseryTank.flow).label + ' · 比平常' + differences.join('，');
+            return { allowed: true, impact: { ...impact, constitutionHint } };
+        }
+    }
+    return { allowed: true, impact };
+}
+function projectAction(run, action, rules) {
     const entered = applyVitalDelta(run.vitals, entryDelta(run, action));
     const trip = action.kind === 'outing' ? action : undefined;
     const plan = loadPlan(run, action.kind === 'room' ? action.room : 'outing', trip);
@@ -96,5 +120,5 @@ export function forecastAction({ run }, action, rules) {
         basePress = run.dryBase ?? basePressure(afterDepletion(run, action.room));
     }
     const settled = applyVitalDelta({ ...entered, basePress, press: basePress, knotFloat: undefined }, { press: remainingFloating(plan) });
-    return { allowed: true, impact: readImpact(run.vitals, entered, settled) };
+    return { entered, after: settled };
 }

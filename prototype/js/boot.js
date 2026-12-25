@@ -16,6 +16,12 @@ if (params.get('hosted') === '1') {
     document.body.replaceChildren(note);
     console.error(error);
   });
+} else if (preview === 'nursery') {
+  stage.replaceChildren();
+  import('./nursery-preview.js').then(({ showNursery }) => showNursery(stage, params)).catch(error => {
+    stage.textContent = '生态缸预览载入失败，请刷新重试。';
+    console.error(error);
+  });
 } else if (preview === 'v3-spectrum') {
   stage.dataset.route = 'play';
   import('./spectrum-preview.js');

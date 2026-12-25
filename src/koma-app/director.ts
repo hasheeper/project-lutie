@@ -24,7 +24,7 @@ import {
   sceneDialogueText, writerSceneBrief,
   writerText,
 } from '../llm/context.ts'
-import { lutieState } from '../llm/state-vfs.ts'
+import { lutieState, roomFocusInput } from '../llm/state-vfs.ts'
 import { projectBooks } from './lorebooks.ts'
 import { runTool } from '../llm/gm-tools.ts'
 import { personaSignals, sceneVoice } from '../game/cognitive-tier.ts'
@@ -150,7 +150,7 @@ const proposalFields = {
   season: z.strictObject({
     waningKnot:z.string().optional().describe('仅从下季心结候选中择机提议一颗，填 ID。目标 2～3 次，无合格星允许少发。'),
     ...growthFields,
-    inspirationDelta: z.int().nonnegative().optional().describe('可选；仅当整季出现显著阶段性转折时给 1，平时省略'),
+    inspirationDelta: z.int().min(0).max(1).optional().describe('仅整季发生重大转折时给 1。升职与首次顿悟由系统奖励，日常省略'),
     promote: z
       .array(
         spectrum.extend({
@@ -190,7 +190,7 @@ const proposalFields = {
 function settlement(kind: 'scene' | 'season'): GameTool<WorkState> {
   return {
     description:
-      kind === 'scene' ? '按轮次提交 episodes。巩固、伴星、连线、信物认识及高光路径在对应幕提交，deltas 仅作展示。焦点、压力和灵感在整场提交一次。无物可留就省略 newItem。' : '提交季末裁定，含酝酿、星蕾与备忘',
+      kind === 'scene' ? '按轮次提交 episodes。巩固、伴星、连线、信物认识及高光路径在对应幕提交，deltas 仅作展示。焦点和压力在整场提交一次。无物可留就省略 newItem。' : '提交季末裁定，含酝酿、星蕾与备忘',
     schema: proposalFields[kind],
     execute: ({ game }, input, event) => {
       const action = kind === 'scene' ? 'commit_scene_settlement' : 'finishSceneSeason'
@@ -291,7 +291,7 @@ function openingArcHint(run: WorkState['game']['run']) {
     parts.push(tl.nextTransition + '请自行把握关键节点的叙事力度、逻辑尺度与自然过渡。')
   }
   if (run.cycle >= 7 && run.review?.slice === run.slice) {
-    const name = run.web.nodes[run.review.nodeId]?.name ?? run.review.nodeId
+    const name = currentName(run.web.nodes[run.review.nodeId]?.name ?? run.review.nodeId)
     parts.push(`玩家本季已在星图上主动温习了「${name}」，可结合退潮局势自行判断是否自然呼应。`)
   }
   return parts.join('')
@@ -397,7 +397,7 @@ export const director: AgentExtension<WorkState> = {
         const { mode, freeText, fullSerial, pickedKnot } = response(s, event)
         if (!freeText && !fullSerial) return fast(mode)
         if (mode === 'close') return {
-          ...task('玩家已要求结束本场，直接调用 run_writer({presetId: "close", mode: "close", decision: "close", brief: null}) 安静定格收尾。','run_writer'),
+          ...task('玩家已要求结束本场，直接调用 run_writer({presetId: "close", mode: "close", decision: "close", brief: null}) 安静收尾。','run_writer'),
           sampleId: 'closeScene',
           tools: ['run_writer'],
         }
@@ -423,7 +423,10 @@ export const director: AgentExtension<WorkState> = {
           turn.settlement !== null
         )
           return invalid()
-        if (turn.finale) return task(endingDirection+'\n'+archiveDirection+'\ncommit_scene_settlement({gmNote, runChronicle})', 'commit_scene_settlement')
+        if (turn.finale) return {
+          ...task(endingDirection+'\n'+archiveDirection+'\ncommit_scene_settlement({gmNote, runChronicle})', 'commit_scene_settlement'),
+          sampleId: 'archiveEnding',
+        }
         return task('分清玩家输入或选定的行动与演出中 Yuma 的言行，核对本场真实对白、递出信物与星图变化，按实证分幕提交 commit_scene_settlement。' + keepsakeGuide, 'commit_scene_settlement')
       }
       case 'finishSceneSeason':
@@ -444,7 +447,8 @@ export const director: AgentExtension<WorkState> = {
       ? writerSceneBrief(run,plan.data,state.game.profile,Object.values(plan.data.writersRoom))
       : undefined
     const projected = publicPlan && run.turn ? {...run,turn:{...run.turn,sceneBrief:publicPlan}} : run
-    return lutieState(projected,{...scope, input:call && !scope.whisper ? '' : scope.input, lens:call && sceneLens(state,event)})
+    const input = call && !scope.whisper ? roomFocusInput(projected,scope.input) : scope.input
+    return lutieState(projected,{...scope, input, lens:call && sceneLens(state,event)})
   },
   searchMemory(state,event,archive,catalog,question) {
     const action=sceneAction(event.action)
@@ -586,7 +590,7 @@ export const director: AgentExtension<WorkState> = {
     const projected = mode==='opening' && sceneBrief && turn ? { ...run, turn: { ...turn, sceneBrief } } : run
     const lens = sceneLens(s,event)
     const context = stage ? compileEndingContext({...s.game,run:projected},stage,'',recent,lens,coveredScenePaths)
-      : compileRoomSceneContext(projected,'',recent,lens,coveredScenePaths,s.game.profile)
+      : compileRoomSceneContext(projected,roomFocusInput(projected,text),recent,lens,coveredScenePaths,s.game.profile)
     return {
       memoryUsage:context[memoryUsage],
       publication: {scope:'scene', format:'json'},

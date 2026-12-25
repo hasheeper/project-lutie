@@ -194,7 +194,7 @@ export async function installShell(stage, params, direct, hosted) {
     return chamberMount;
   }
 
-  function enterPlay({ historyMethod = 'push', restore, fromTitle = true, replayOpening = false } = {}) {
+  function enterPlay({ historyMethod = 'push', restore, fromTitle = true, replayOpening = false, nursery = false } = {}) {
     if (transition) return transition;
     if (stage.dataset.route === 'play' && chamber) { restore?.(); return Promise.resolve(); }
     syncHash('play', historyMethod);
@@ -205,9 +205,10 @@ export async function installShell(stage, params, direct, hosted) {
     transition = (async () => {
       await Promise.all([leaving, ensureChamber()]);
       restore?.();
-      if (!restore && fromTitle) await L.Opening?.prepareFor(runPort.get(), replayOpening);
+      if (nursery) chamber.nextObservation();
+      else if (!restore && fromTitle) await L.Opening?.prepareFor(runPort.get(), replayOpening);
       chamber.resume();
-      if (!restore && fromTitle) L.Opening?.beginIfNeeded(runPort.get(), replayOpening);
+      if (!nursery && !restore && fromTitle) L.Opening?.beginIfNeeded(runPort.get(), replayOpening);
       title.dismiss();
       chamber.resumeSeason?.();
       await nextFrame();
@@ -229,7 +230,7 @@ export async function installShell(stage, params, direct, hosted) {
   }
 
   function showTitle({ historyMethod = 'push', focusFirst = true } = {}) {
-    if (transition || ((stage.dataset.modal || overlayOpen()) && !canLeaveRecovery()) ||
+    if (transition || stage.dataset.nursery || ((stage.dataset.modal || overlayOpen()) && !canLeaveRecovery()) ||
         (stage.hasAttribute('data-presence') && !canLeaveRecovery()) || L.Passage?.busy()) return;
     L.Opening?.abort();
     if (stage.dataset.route === 'play') {
@@ -275,7 +276,7 @@ export async function installShell(stage, params, direct, hosted) {
       showTitle({ historyMethod:'replace' });
       return;
     }
-    if (transition || stage.dataset.modal || overlayOpen() ||
+    if (transition || stage.dataset.nursery || stage.dataset.modal || overlayOpen() ||
         stage.hasAttribute('data-presence') || L.Passage?.busy()) {
       syncHash(stage.dataset.route, 'replace');
     } else if (location.hash === '#/play') {

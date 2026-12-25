@@ -3,6 +3,7 @@ import { simulateDecay } from './decay-v3.ts';
 import type { Action, Impact, RunV3 } from './core-types.ts';
 import { afterDepletion, basePressure, loadPlan, remainingFloating, roomLoad } from './cognitive-load.ts';
 import { outingBase } from './outing-load.ts';
+import { constitutionFactors, tuningAt, tuningDelta } from './nursery.ts';
 import { DESTINATIONS, canCarryItem, checkOuting, hasUncollectedOutingItem, type Destination, type OutingMode } from './outings.ts';
 import { changeReading, hydBand, pressBand } from './readings.ts';
 import { AIR, ROOMS, clamp, type Vitals } from './state.ts';
@@ -39,13 +40,19 @@ export function actionProblem(run: RunV3, action: Action): string | undefined {
   if (action.itemId && !run.items.some(item => item.id === action.itemId && canCarryItem(item, action.room))) return '信物不在此处';
 }
 
-export function entryDelta(run: RunV3, action: Action): VitalDelta {
+export function entryDelta(run: RunV3, action: Action): VitalDelta & { remainder?: number } {
   if (action.kind === 'outing') return { hyd: 0 };
   const room = roomLoad[action.room];
   if (action.room === 'pool') return { hyd: room.hyd + (run.seasonBrief.modifiers.poolRefillBonus ?? 0) };
   if (action.room === 'wetdeck') return { hyd: room.hyd };
   const mist = run.research.claimed.includes('local_mist_seat') ? .8 : 1;
-  return { hyd: Math.round(room.hyd * AIR[run.air].shore * (run.seasonBrief.modifiers.shoreHydMul ?? 1) * mist) };
+  const dry = room.hyd * AIR[run.air].shore * (run.seasonBrief.modifiers.shoreHydMul ?? 1) * mist;
+  if (run.nurseryTank?.version === 2) {
+    const { hydration } = tuningAt(run.nurseryTank.flow);
+    const change = tuningDelta(-dry, hydration, run.tuningRemainders!.hydration);
+    return { hyd: Math.round(dry) - change.whole, remainder: change.remainder };
+  }
+  return { hyd: Math.round(dry * constitutionFactors[run.constitution ?? 'balanced'].hydration) };
 }
 
 // Only for a restored turn which paid the former entry price.
@@ -85,6 +92,22 @@ type ForecastState = { run: RunV3 & { dryBase?: number; outingBases?: Partial<Re
 export function forecastAction({ run }: ForecastState, action: Action, rules?: 'narrative'): Readonly<{ allowed: boolean; reason?: string; impact?: Impact }> {
   const reason = actionProblem(run, action);
   if (reason) return { allowed: false, reason };
+  const settled = projectAction(run, action, rules);
+  const impact = readImpact(run.vitals, settled.entered, settled.after);
+  if (run.nurseryTank?.version === 2 && run.nurseryTank.flow !== .5) {
+    const baseline = projectAction({ ...run, nurseryTank: undefined, constitution: 'balanced' }, action, rules).after;
+    const differences = [];
+    if (settled.after.hyd !== baseline.hyd) differences.push(settled.after.hyd > baseline.hyd ? '少耗水' : '多耗水');
+    if (settled.after.press !== baseline.press) differences.push(settled.after.press > baseline.press ? '心绪起伏更大' : '心绪更平缓');
+    if (differences.length) {
+      const constitutionHint = tuningAt(run.nurseryTank.flow).label + ' · 比平常' + differences.join('，');
+      return { allowed: true, impact: { ...impact, constitutionHint } };
+    }
+  }
+  return { allowed: true, impact };
+}
+
+function projectAction(run: ForecastState['run'], action: Action, rules?: 'narrative') {
   const entered = applyVitalDelta(run.vitals, entryDelta(run, action));
   const trip = action.kind === 'outing' ? action : undefined;
   const plan = loadPlan(run, action.kind === 'room' ? action.room : 'outing', trip);
@@ -94,5 +117,5 @@ export function forecastAction({ run }: ForecastState, action: Action, rules?: '
     basePress = run.dryBase ?? basePressure(afterDepletion(run, action.room));
   }
   const settled = applyVitalDelta({ ...entered, basePress, press: basePress, knotFloat:undefined }, { press: remainingFloating(plan) });
-  return { allowed: true, impact: readImpact(run.vitals, entered, settled) };
+  return { entered, after: settled };
 }

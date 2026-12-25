@@ -206,7 +206,9 @@ export function addSurfaceRim(material,tone,strength=.32) {
     shader.fragmentShader='uniform vec3 contourTint;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       #include <opaque_fragment>
-      float contourRim=pow(1.-abs(dot(normal,geometryViewDir)),5.);
+      float rimBase=clamp(1.-abs(dot(normal,geometryViewDir)),0.,1.);
+      float r2=rimBase*rimBase;
+      float contourRim=r2*r2*rimBase;
       gl_FragColor.rgb+=contourTint*contourRim*${strength.toFixed(3)}/max(gl_FragColor.a,.2);
     `);
   };

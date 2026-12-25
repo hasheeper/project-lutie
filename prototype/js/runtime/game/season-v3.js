@@ -3,6 +3,12 @@ export const DEMO_START_SLICE = yearStarts[1];
 export const TOTAL_SLICES = 42;
 export const WANING_START_SLICE = yearStarts[6];
 export const TOTAL_TIDES = TOTAL_SLICES - WANING_START_SLICE + 1;
+// Replaying a branch must give the same cue and the same purchase as its preview.
+export function seasonRoll(runIndex, slice, a, b) {
+    let h = ((runIndex * 73856093) ^ (slice * 19349663) ^ (a * 83492791) ^ (b * 2654435761)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+    return (h ^ (h >>> 16)) >>> 0;
+}
 export function cycleOfV3(slice) {
     return yearStarts.reduce((year, start, i) => slice >= start ? i + 1 : year, 1);
 }
@@ -60,6 +66,13 @@ export function inspirationSupply(run) {
     if (run.cycle >= 7)
         return run.inspirationBonus;
     return run.inspirationCarried + Number(run.cycle >= 4) + run.inspirationBonus + Number(run.air === 'tide');
+}
+// Both versions of the 0.5 save reader check the gross supply against the ledger.
+// On alternate growth seasons, debit the base point once at opening. Restored
+// seasons keep their recorded balance, including across air changes.
+export function openingInspirationDebit(slice) {
+    const cycle = cycleOfV3(slice);
+    return Number(cycle >= 4 && cycle < 7 && slice % 2 === 0);
 }
 export const validInspirationDelta = (value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 export function carryLimit(run) {

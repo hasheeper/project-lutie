@@ -220,7 +220,7 @@ import { instrumentSurface } from './instrument-surface.js';
   }
 
   function step(t, dt) {
-    if (document.hidden || stage.dataset.route === 'title' || stage.dataset.place === 'shore' || L.store.get('mode') !== 'observe') return;
+    if (document.hidden || stage.hasAttribute('data-nursery-covered') || stage.dataset.route === 'title' || stage.dataset.place === 'shore' || L.store.get('mode') !== 'observe') return;
     const ease = motion.matches ? 1 : Math.min(1, dt/.6);
     for (let i=0; i<mix.length; i++) {
       const gap = target[i]-mix[i];

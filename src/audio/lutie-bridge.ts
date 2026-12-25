@@ -2,7 +2,6 @@ import { createPlaybackContext } from './core/playback-context.ts';
 import type { Sound } from './index.ts';
 import type { BgmState } from './dsp/music-deck.ts';
 import { clamp } from './core/params.ts';
-import type { SampleManifest } from './dsp/sampler.ts';
 import type { GameStore } from '../browser/store-v3.ts';
 import type { Settings } from '../browser/preferences.ts';
 import type { RunView } from '../game/core-types.ts';
@@ -14,7 +13,7 @@ interface Store {
 interface Host {
   Audio?: ReturnType<typeof installAudio>;
 }
-type Game = Pick<GameStore, 'get' | 'subscribe' | 'settings'>;
+type Game = Pick<GameStore, 'get' | 'subscribe' | 'settings'> & Partial<Pick<GameStore, 'onSessionReset'>>;
 
 const terminalModes = new Set(['map', 'web', 'archive']);
 const starCue: Record<string, string> = { perception: 'web.star.p', knowledge: 'web.star.k', mind: 'web.star.m' };
@@ -43,12 +42,13 @@ const terminalExitControl = '#consoleBack, [data-console-close], [data-answer="a
 const hydrationCeiling = { critical: 0.25, parched: 0.4, steady: 0.7, brim: 1 };
 const pressureRange = { calm: [0, 0.39], lively: [0.4, 0.68], strained: [0.73, 0.94], overload: [0.95, 1] };
 
-export function soundSpace(title: string | undefined, room: string, mode: string, view: string, opening?: string) {
+export function soundSpace(title: string | undefined, room: string, mode: string, view: string, opening?: string, nursery?: string) {
   const sheet = mode === 'system' || mode === 'folio';
   if (title === 'open' || title === 'leaving' || title === 'system' || title === 'folio') {
     return { base:'title', overlay:sheet ? 'system_sheet' : 'none', sense:false };
   }
-  if (opening === 'scene') {
+  if (nursery === 'dormant') return { base: 'dormant', overlay: 'none', sense: false };
+  if (nursery === 'sculpt' || opening === 'scene') {
     return { base:'opening', overlay:sheet ? 'system_sheet' : 'none', sense:false };
   }
   const base = room === 'living' || room === 'bedroom' ? 'shore_living' : room ? 'shore_other' : 'window';
@@ -70,7 +70,9 @@ export function soundVitals({ vitals, nodes, cycle, slice, waning }: RunView) {
 
 export function installAudio(L: Host, game: Game, store: Store) {
   const stage = document.querySelector<HTMLElement>('#stage')!;
-  const silent = new URLSearchParams(location.search).has('preview') || stage.hasAttribute('data-preview');
+  const params = new URLSearchParams(location.search);
+  const nurseryPreview = params.get('preview') === 'nursery';
+  const silent = !nurseryPreview && (params.has('preview') || stage.hasAttribute('data-preview'));
   const listeners = new AbortController();
   const { signal } = listeners;
   const unsubs: (() => void)[] = [];
@@ -94,7 +96,9 @@ export function installAudio(L: Host, game: Game, store: Store) {
   let lastHoveredKey = '';
   let lastActionX = -1;
   let lastActionY = -1;
-  let pendingCue: { cue: string; x: number; at: number } | undefined;
+  let pendingCue: { play: () => void; at: number; nursery?: boolean } | undefined;
+  const replies = new Set<number>();
+  let nursery = stage.dataset.nursery;
 
   function controlKey(el: Element | null) {
     if (!el) return '';
@@ -119,20 +123,45 @@ export function installAudio(L: Host, game: Game, store: Store) {
   }
 
   function readSpace() {
-    return soundSpace(stage.dataset.title, stage.dataset.room ?? '', store.get('mode'), store.get('view'), stage.dataset.opening);
+    const { title, room, opening, nursery } = stage.dataset;
+    return soundSpace(title, room ?? '', store.get('mode'), store.get('view'), opening, nursery);
   }
 
   function trigger(cue: string, x?: number, variant?: string) {
     if (playing && !document.hidden) sound?.trigger(cue, undefined, x, variant);
   }
 
+  function playOrQueue(play: () => void, nursery = false) {
+    if (document.hidden || signal.aborted) return;
+    if (playing) play();
+    else if (ctx) pendingCue = { play, at: performance.now(), nursery };
+  }
+
   function triggerOrQueue(cue: string, x = 0.5) {
-    if (document.hidden) return;
-    if (playing) {
-      sound?.trigger(cue, undefined, x);
-      return;
-    }
-    if (ctx) pendingCue = { cue, x, at: performance.now() };
+    playOrQueue(() => trigger(cue, x));
+  }
+
+  function cancelReplies() {
+    for (const timer of replies) window.clearTimeout(timer);
+    replies.clear();
+    if (pendingCue?.nursery) pendingCue = undefined;
+  }
+
+  function nurserySound(cue: string, x: number, variant?: string, reply = false) {
+    // DOM changes can precede the observer callback by one turn.
+    refreshSpace();
+    const live = space.base === 'opening';
+    const mechanical = cue === 'world.pane.tap' || cue === 'nursery.dial.tick';
+    if (!live && !(space.base === 'dormant' && mechanical)) return;
+    playOrQueue(() => {
+      const voice = sound?.trigger(cue, undefined, x, variant);
+      if (!voice || !live || !reply) return;
+      const timer = window.setTimeout(() => {
+        replies.delete(timer);
+        if (readSpace().base === 'opening') trigger('nursery.orb.bloop', x);
+      }, 150);
+      replies.add(timer);
+    }, true);
   }
 
   function disarmHover(x?: number, y?: number, muteMs = 360) {
@@ -146,6 +175,8 @@ export function installAudio(L: Host, game: Game, store: Store) {
 
   function refreshSpace() {
     const next = readSpace();
+    if (nursery !== stage.dataset.nursery || next.base !== space.base) cancelReplies();
+    nursery = stage.dataset.nursery;
     if (next.base === space.base && next.overlay === space.overlay && next.sense === space.sense) return;
     const wasTerminal = space.overlay === 'terminal';
     const wasTitle = space.base === 'title' && space.overlay === 'none';
@@ -206,7 +237,7 @@ export function installAudio(L: Host, game: Game, store: Store) {
     if (pendingCue) {
       const queued = pendingCue;
       pendingCue = undefined;
-      if (performance.now() - queued.at < 1200) sound.trigger(queued.cue, undefined, queued.x);
+      if (performance.now() - queued.at < 1200) queued.play();
     }
   }
 
@@ -232,9 +263,7 @@ export function installAudio(L: Host, game: Game, store: Store) {
       applySettings(settings);
       syncRun(game.get());
       await startPlayback();
-      void import('./recipes/lutie.samples.json', { with: { type: 'json' } })
-        .then(({ default: manifest }) => audio.loadSamples(manifest as SampleManifest))
-        .catch(() => {});
+      void audio.loadSamples()?.catch(() => {});
     } catch {
       sound?.dispose();
       sound = undefined;
@@ -290,7 +319,7 @@ export function installAudio(L: Host, game: Game, store: Store) {
     },
     applySettings,
     speak(speaker: string, text: string, variant?: string) {
-      if (speaker !== 'lutie' || store.get('mode') !== 'observe' || space.base === 'title') return;
+      if (speaker !== 'lutie' || store.get('mode') !== 'observe' || space.base === 'title' || space.base === 'dormant') return;
       if (performance.now() < voiceSuppressUntil) return;
       if (/[^\p{P}\s]/u.test(text)) trigger('voice.vowel', 0.5, variant);
     },
@@ -302,6 +331,24 @@ export function installAudio(L: Host, game: Game, store: Store) {
     },
     dew() {
       if (space.base === 'window' && space.overlay === 'none') trigger('world.dew', 0.5);
+    },
+    nurseryDial(x: number, value: number) {
+      nurserySound('nursery.dial.tick', x, String(clamp(value)));
+    },
+    nurseryDrop(x: number) {
+      nurserySound('nursery.drop', x);
+    },
+    nurserySubmerge(x: number, variant: 'sand' | 'core' | 'decor') {
+      nurserySound('nursery.submerge', x, variant);
+    },
+    nurseryKnock(x: number, alive: boolean) {
+      nurserySound('world.pane.tap', x, undefined, alive === true);
+    },
+    nurseryStroke(x: number) {
+      nurserySound('nursery.orb.bloop', x);
+    },
+    nurseryHatch() {
+      nurserySound('nursery.hatch', 0.5);
     },
     titleHover(x?: number) {
       if (space.base !== 'title' || space.overlay !== 'none' || !playing || document.hidden) return;
@@ -361,6 +408,7 @@ export function installAudio(L: Host, game: Game, store: Store) {
       if (game.get().cycle >= 7 && store.get('mode') === 'web') trigger('web.star.dead');
     },
     dispose() {
+      cancelReplies();
       listeners.abort();
       for (const unsub of unsubs) unsub();
       unsubDeck?.();
@@ -382,13 +430,15 @@ export function installAudio(L: Host, game: Game, store: Store) {
   if (silent) return api;
 
   observer = new MutationObserver(refreshSpace);
-  observer.observe(stage, { attributes: true, attributeFilter: ['data-title', 'data-room', 'data-opening'] });
+  observer.observe(stage, { attributes: true, attributeFilter: ['data-title', 'data-room', 'data-opening', 'data-nursery'] });
   unsubs.push(store.on('mode', refreshSpace, true), store.on('view', refreshSpace, true));
   unsubs.push(game.subscribe(syncRun));
+  if (game.onSessionReset) unsubs.push(game.onSessionReset(cancelReplies));
   const capture = { signal, capture: true };
   for (const type of ['pointerdown', 'pointerup', 'keydown']) document.addEventListener(type, gesture, capture);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      cancelReplies();
       gelPointer = undefined;
       api.stopDrag(false);
     } else void startPlayback();

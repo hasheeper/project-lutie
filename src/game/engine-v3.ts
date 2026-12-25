@@ -1,7 +1,7 @@
 import { choiceKnot, choiceKnotStage, nextKnot, plannedRescue, resolveWaning } from './waning.ts';
 import { withKnotChoices } from './scenes-v3.ts';
 import { assessSceneItem, placeSceneItem } from './scene-items.ts';
-import { addConcern, afterDepletion, basePressure, concern, floating, reliefFactor, interactionSurge, loadPlan, rebase, remainingFloating, incidentLoad, recognizedNowForLoad } from './cognitive-load.ts';
+import { addConcern, afterDepletion, basePressure, concern, floating, reliefFactor, interactionSurge, loadPlan, rebase, floatingCost, incidentLoad, recognizedNowForLoad } from './cognitive-load.ts';
 import { settlePromises } from './promises.ts';
 import { outingArrival } from './outing-load.ts';
 import { nextPersona, sceneVoice } from './cognitive-tier.ts';
@@ -19,12 +19,14 @@ import { branchAnchors, newProfile, prepareResonance, recordResearch, researchFo
 import { hydBand, pressBand } from './readings.ts';
 import type { OpeningChoice, SliceScript } from './providers.ts';
 import { parseGame, prepareSceneSettlement, validBeat, validBrewingEntry, validJournal, validSceneBrief, validScript } from './save-v3.ts';
-import { insightLocation, localCare, prepareScene, sceneBeats, sceneContext, sceneLocation, sceneSelection } from './scenes-v3.ts';
+import { insightLocation, localCare, prepareScene, sceneBeats, sceneContext, sceneLocation, sceneRecordTitle, sceneSelection } from './scenes-v3.ts';
 import { AIR, ROOM_NAMES, ROOMS, clamp, briefOf, capOf, startNewRun as initialV2, type AirMode } from './state.ts';
 import { contextForGrowth, readStar } from './view-v3.ts';
+import { compileNurseryConfig, nurseryDecorIds } from './nursery.ts';
 
-import { carryForward, cycleOfV3, DEMO_START_SLICE, inspirationSupply, validInspirationDelta } from './season-v3.ts';
-export { carryForward, carryLimit, cycleOfV3, DEMO_START_SLICE, inspirationSupply } from './season-v3.ts';
+import { carryForward, cycleOfV3, DEMO_START_SLICE, inspirationSupply, openingInspirationDebit } from './season-v3.ts';
+export { carryForward, carryLimit, cycleOfV3, DEMO_START_SLICE, inspirationSupply, openingInspirationDebit } from './season-v3.ts';
+export { PENDING_LINK_LIMIT } from './concept-graph.ts';
 
 export type * from './core-types.ts';
 export { addBud } from './loops.ts';
@@ -36,12 +38,21 @@ export { readFullness, readMembrane, readStability, readTexture } from './readin
 export { serializeGame } from './save-v3.ts';
 export { contextForGrowth, readGame, diffAnimations } from './view-v3.ts';
 
+function nurseryFields(nursery?: NurseryConfig) {
+  return {
+    ...(nursery?.constitution && { constitution: nursery.constitution }),
+    ...(nursery?.tank && { nurseryTank: { ...nursery.tank } }),
+    ...(nursery?.tank?.version === 2 && { tuningRemainders: { hydration: 0, stimulus: 0 } }),
+  };
+}
+
 function newRun(runIndex: number, profile: Profile, coreIds: readonly Id[], nursery?: NurseryConfig): RunV3 {
   const base = initialV2();
   const run: RunV3 = {
     firstSolo: 'unseen', unresolvedLoads: [],
     runIndex, slice: DEMO_START_SLICE, cycle: cycleOfV3(DEMO_START_SLICE), phase: base.phase, vitals: base.vitals, air: base.air,
     seasonBrief: briefOf(DEMO_START_SLICE), inspiration: 0, inspirationSpent: 0, inspirationCarried: 0, inspirationBonus: 0, institute: base.institute,
+    ...nurseryFields(nursery),
     web: newWeb(nursery), turn: null, items: [], snapshots: [], history: [], peakNodes: base.peakNodes, caseRecalled: false,
     persona: { archetype: 'none' },
     companionship: DEFAULT_COMPANIONSHIP,
@@ -76,6 +87,8 @@ function cleanRunScopedSeenEvents(profile: Profile): Profile {
 export function startNextRun(state: GameV3, coreIds: readonly Id[], nursery?: NurseryConfig): GameV3 {
   if (!state.run.ending || !Array.isArray(coreIds) || coreIds.length > 3 || new Set(coreIds).size !== coreIds.length ||
       coreIds.some(id => !state.profile.cabinet.some(core => core.id === id))) return state;
+  const tank = nursery?.tank;
+  if (tank && !tank.skipped && !nurseryDecorIds(state.profile).includes(tank.decorId)) return state;
   const profile = cleanRunScopedSeenEvents(state.profile);
   return withSliceCue({ ...state, profile, run: newRun(state.run.runIndex + 1, profile, coreIds, nursery) });
 }
@@ -87,7 +100,9 @@ export function restartObservation(state: GameV3): GameV3 {
   // Older Hosted restarts kept the cabinet but reset the counter to one.
   const archived = [...profile.cabinet, ...profile.wildArchive, ...Object.values(profile.canonArchive).flat()];
   const index = archived.reduce((next, entry) => Math.max(next, entry.runIndex + 1), run.runIndex);
-  const opening = newRun(index, profile, run.cradle.map(slot => slot.coreId));
+  const tank = run.nurseryTank;
+  const nursery = tank ? compileNurseryConfig(tank.skipped ? { skipped: true } : tank) : undefined;
+  const opening = newRun(index, profile, run.cradle.map(slot => slot.coreId), nursery);
   // Discoveries made in this run only become available after sealing it.
   const eligible = index === run.runIndex ? run.research.eligible : opening.research.eligible;
   return withSliceCue({ ...state, profile, run: { ...opening, research: { eligible, claimed: [] } } });
@@ -140,16 +155,22 @@ export function selectAir(state: GameV3, air: AirMode): GameV3 {
   return next;
 }
 
+function carryTuning(run: RunV3, key: 'hydration' | 'stimulus', remainder?: number) {
+  if (remainder === undefined || !run.tuningRemainders) return {};
+  return { tuningRemainders: { ...run.tuningRemainders, [key]: remainder } };
+}
+
 export function soloOuting(state: GameV3, dest: Destination, rules?: 'narrative'): GameV3 {
   const { run } = state;
   const action: Action = { kind: 'outing', dest, mode: 'solo' };
   if (actionProblem(run, action)) return state;
-  const item = drawOutingItem(dest, 'solo', { slice: run.slice, heldItems: run.items });
+  const item = drawOutingItem(dest, 'solo', { runIndex: run.runIndex, slice: run.slice, heldItems: run.items });
   const returned = outingArrival(run, action, item, rules === 'narrative');
   const arrived = withWeb({ ...state, run: returned }, returned.web);
-  const cost = remainingFloating(loadPlan(run, 'outing', action));
-  let next = changeVitals(arrived, { press: cost - floating(arrived.run.vitals) }, false);
+  const cost = floatingCost(loadPlan(run, 'outing', action));
+  let next = changeVitals(arrived, { press: cost.amount - floating(arrived.run.vitals) }, false);
   next = updateRun(next, {
+    ...carryTuning(run, 'stimulus', cost.remainder),
     companionship: clampCompanionship(companionshipOf(next.run) + 10),
   });
   if (next.run.firstSolo === 'pending') return withSliceCue(next);
@@ -175,7 +196,8 @@ export function commitAction(state: GameV3, action: Action, rules?: 'narrative')
     ...(action.kind === 'room' && action.itemId ? { itemId: action.itemId } : {}),
     ...(action.kind === 'outing' ? { outing: { dest: action.dest, mode: action.mode } } : {}),
   };
-  return changeVitals(updateRun(state, { phase: 'prelude', turn }), entryDelta(run, action));
+  const entry = entryDelta(run, action);
+  return changeVitals(updateRun(state, { phase: 'prelude', turn, ...carryTuning(run, 'hydration', entry.remainder) }), entry);
 }
 
 // At the last slice even a special reservation has no later room to return to.
@@ -617,9 +639,9 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
         !run.history.some(h => h.lost?.some(id=>!run.knots?.some(k=>k.nodeId===id && k.outcome==='release')))) {
       next = { ...next, run: addConcern(next.run, concern('life_shock', run.slice)) };
     }
-    const amount = remainingFloating({...turn.loadPlan,reliefFactor:reliefFactor(next.run)}, turn.choicePressure, settlement?.pressureDelta ?? turn.choiceAdjustment, surge);
+    const cost = floatingCost({...turn.loadPlan,reliefFactor:reliefFactor(next.run)}, turn.choicePressure, settlement?.pressureDelta ?? turn.choiceAdjustment, surge);
     const vitals = rebase(next.run, 0);
-    next = changeVitals(updateRun(next, { vitals }), { press: amount });
+    next = changeVitals(updateRun(next, { vitals, ...carryTuning(next.run, 'stimulus', cost.remainder) }), { press: cost.amount });
     web = next.run.web;
     if (recognizedNowForLoad(run, next.run)) changes.push('认出了信物 · 今后独行等待更轻松');
   }
@@ -640,7 +662,7 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
   });
   const firstInsight = !run.web.completedLoops.length && web.completedLoops.length > 0;
   const milestone = firstInsight || promotedBetween(run.web, web);
-  const bonus = run.inspirationBonus + Number(milestone) + (settlement?.inspirationDelta ?? 0);
+  const bonus = run.inspirationBonus + Number(milestone && run.inspiration < 4);
   const decisions = turn.decisions ?? [];
   const recognizedNow = (next.run.recognitions?.length ?? 0) > (run.recognitions?.length ?? 0);
   const companionshipGain = (decisions.length >= 2 ? 10 : 0) + (decisions.some(d => d.custom) ? 8 : 0) +
@@ -652,7 +674,8 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
     companionship: clampCompanionship(companionshipOf(next.run) + companionshipGain),
     phase: 'settle', activeEventCue: undefined, turn:{...turn, ...(episodes && {settlement}), ...(resonance && {resonance}), growthQuota:quota}, snapshots: [...run.snapshots, { ...memory, location: sceneLocation(turn, run.cycle), replay }],
     history: [...run.history, { ...memory, ...(turn.anchor && {anchor:turn.anchor}), ...(turn.eventId && {eventId:turn.eventId}),
-      ...(focused && {focusedItemId:focused.id}), ...(turn.presentedItemId !== undefined && {presentedItemId:turn.presentedItemId}), choice: choice.label, gained, lost, changes,
+      ...(focused && {focusedItemId:focused.id}), ...(turn.presentedItemId !== undefined && {presentedItemId:turn.presentedItemId}),
+      choice: sceneRecordTitle(choice.label, turn.decisions, episodes), gained, lost, changes,
       ...(item ? { itemId: item.id } : {}) }],
   });
   return recordConsumedEvent(settled, turn.eventId);
@@ -662,9 +685,22 @@ export function enterWebStep(state: GameV3): GameV3 {
   return state.run.phase === 'settle' ? updateRun(state, { phase: 'web_step' }) : state;
 }
 
+function canEditLinks(run: RunV3) {
+  return !run.turn?.seasonEndRequested && (actionPhase(run.phase) || run.phase === 'web_step');
+}
+
+export function withdrawLink(state: GameV3, edgeId: Id): GameV3 {
+  const { run } = state;
+  if (!canEditLinks(run) || run.web.edges[edgeId]?.status !== 'pending') return state;
+  // Pending lines have no satellites. Retire the ID and keep the original spend.
+  const edges = { ...run.web.edges };
+  delete edges[edgeId];
+  return updateRun(state, { web: { ...run.web, edges } });
+}
+
 export function addLink(state: GameV3, from: Id, to: Id, bridge?: LinkBridge, rules?: 'narrative'): GameV3 {
   const { run } = state;
-  if (run.turn?.seasonEndRequested || run.inspiration <= 0 || (!actionPhase(run.phase) && run.phase !== 'web_step')) return state;
+  if (!canEditLinks(run) || run.inspiration <= 0) return state;
   const web = rules === 'narrative' ? reserveLink(run.web,from,to,run.slice) : playerLink(run.web, from, to, bridge, run.slice);
   if (web === run.web) return state;
   return updateRun(withWeb(state, web), { inspiration: run.inspiration - 1, inspirationSpent: run.inspirationSpent + 1 });
@@ -820,11 +856,15 @@ export function updateEdgeBridge(state: GameV3, edgeId: Id, bridge: LinkBridge |
   return updateRun(state,{ web:{ ...web,satellites,edges:{...web.edges,[edgeId]:{...edge,bridgeZh:zh.trim(),bridgeEn:validName(en) ? en.trim() : undefined}} } });
 }
 
+function promotedThisSlice(run: RunV3) {
+  return Object.values(run.web.satellites).some(sat =>
+    sat.status === 'promoted' && sat.promotedTo && run.web.nodes[sat.promotedTo]?.bornSlice === run.slice);
+}
+
 function seasonSettlement(state: GameV3, settlement: SeasonSettlement): GameV3 {
   const { run } = state;
   // Recover the promotion quota from the graph for old web-step saves without the turn ledger.
-  const quota = { ...(run.turn?.growthQuota ?? { added: 0, promoted: Object.values(run.web.satellites).some(sat =>
-    sat.status === 'promoted' && sat.promotedTo && run.web.nodes[sat.promotedTo]?.bornSlice === run.slice) }) };
+  const quota = { ...(run.turn?.growthQuota ?? { added: 0, promoted: promotedThisSlice(run) }) };
   let web = applyGrowth(state, run.web, selectedPlace(run), settlementGrowth(settlement), quota);
   for (const rename of Array.isArray(settlement.rename) ? settlement.rename : []) {
     const sat = web.satellites[rename?.satelliteId], label = nodeWord(rename?.name);
@@ -917,14 +957,18 @@ export function advanceSlice(state: GameV3, input?: readonly LoopVerdict[] | Sea
   const prior = next.run.vitals;
   const carried = cap < prior.pressCap ? Math.round(floating(prior) * cap / prior.pressCap) : floating(prior);
   const vitals = applyVitalDelta(rebase({ ...next.run, vitals: resized, cycle, turn: null }, carried), {});
-  const earnedPromotionBonus = !firstInsightSettled(run) && promotedBetween(run.web, next.run.web);
+  const promotion = promotedBetween(run.web, next.run.web);
   const delta = settlement?.inspirationDelta ?? 0;
-  if (!validInspirationDelta(delta)) auditSettlement('inspirationDelta', 'invalid inspiration amount');
-  const supply = { cycle, air: run.air, inspirationCarried: carryForward(run),
-    inspirationBonus: Number(earnedPromotionBonus) + (validInspirationDelta(delta) ? delta : 0) };
+  if (delta !== 0 && delta !== 1) auditSettlement('inspirationDelta', 'invalid inspiration amount');
+  const earned = (promotion || delta === 1) && !firstInsightSettled(run) && !promotedThisSlice(run);
+  const inspirationSpent = openingInspirationDebit(slice);
+  const inspirationCarried = carryForward(run);
+  // Honor the full carry, including old tuning forks, and leave room to switch to tide.
+  const tideBalance = inspirationSupply({ cycle, air: 'tide', inspirationCarried, inspirationBonus: 0 }) - inspirationSpent;
+  const supply = { cycle, air: run.air, inspirationCarried, inspirationBonus: Number(earned && tideBalance < 4) };
   return withSliceCue(updateRun(next, { slice, ...supply, phase: 'brief', turn: null, review: null, vitals,
     ...(slice === 33 && { tides: startTides(next.run.web) }),
     companionship: clampCompanionship(Math.round(companionshipOf(next.run) * 0.65 + 10)),
     ...(run.whispersThisSlice ? {whispersThisSlice:[]} : {}),
-    seasonBrief: briefOf(slice), inspiration: inspirationSupply(supply), inspirationSpent: 0 }));
+    seasonBrief: briefOf(slice), inspiration: inspirationSupply(supply) - inspirationSpent, inspirationSpent }));
 }

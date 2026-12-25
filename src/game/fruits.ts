@@ -148,7 +148,8 @@ export function offerFruit(run: RunV3, place: Place): WebV3 {
   }
   if (web.buds.some(b => b.fruitId && b.status === 'reserved')) return web;
   const previous = Object.values(web.fruitMaturedAt);
-  if (previous.some(at => slice - at < 4)) return web;
+  // A bud offered three seasons after a ripening can be heard the following season.
+  if (previous.some(at => slice - at < 3)) return web;
   // A varied route may reach year six without a dominant axis.
   const firstInYearSix = cycle === 6 && previous.length === 0;
   const inputs = liveStars(web).filter(n => !n.isInstinctBase && n.role !== 'fruit').map(node => {

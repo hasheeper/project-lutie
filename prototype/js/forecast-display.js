@@ -13,7 +13,7 @@ export function impactRows(impact) {
     .map(([key,label,icon,risk,warn]) => {
       const reading = impact[key], level = impact[key + 'Magnitude'];
       return `<span class="forecast-row" data-tone="${reading.kind}"><span class="forecast-name">${window.Lutie.Icons.ui(icon)}${label}</span><span class="forecast-word">${reading.label}</span>${beads({level,tone:reading.kind})}${[risk,'both'].includes(impact.risk) ? '<em class="forecast-risk">'+warn+'</em>' : ''}</span>`;
-    }).join('');
+    }).join('') + (impact.constitutionHint ? `<span class="forecast-constitution">${impact.constitutionHint}</span>` : '');
 }
 export function forecastRows(v, { hydAt, pressAt, impact, allowed, reason }) {
   if (impact) return impactRows(impact);

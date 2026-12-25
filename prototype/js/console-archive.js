@@ -22,6 +22,13 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
     { key: 'ether', zh: '以太', en: 'AETHER', tone: 'cyan' },
   ];
 
+  const SPECIAL_PLACE = {
+    bud_insight: '星蕾顿悟',
+    core_reunion: '晶核重逢',
+  };
+
+  const CLOSE_SCENE_LABEL = '合上手记';
+
   const ROOM_LABEL = {
     pool: '01 主水池',
     wetdeck: '01 浅水平台',
@@ -30,6 +37,7 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
     support: '03 维生与培育区',
     living: '04 人类生活区 · 客厅',
     dining: '04 人类生活区 · 餐厨',
+    ...SPECIAL_PLACE,
   };
 
   const pad2 = (n) => String(n ?? 0).padStart(2, '0');
@@ -320,8 +328,38 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
     return `<article class="archive-sheet ${kind}"><div class="archive-sheet__body">${body}</div>${action}</article>`;
   }
 
-  function archivePlace(entry) {
-    if (entry.location && cameraPlace) return cameraPlace(entry);
+  function logSnapshot(run, entry) {
+    if (!entry) return null;
+    const snaps = run.snapshots || [];
+    return (entry.id && snaps.find(s => s.id === entry.id))
+      || snaps.find(s => s.slice === entry.slice && s.room === entry.room)
+      || snaps.find(s => s.slice === entry.slice)
+      || null;
+  }
+
+  function logChoiceTitle(run, entry, snapshot = logSnapshot(run, entry)) {
+    const raw = (entry?.choice || '').trim();
+    if (raw && raw !== CLOSE_SCENE_LABEL) return raw;
+    const decisions = snapshot?.replay?.decisions || [];
+    for (let i = decisions.length - 1; i >= 0; i--) {
+      const label = (decisions[i]?.label || '').trim();
+      if (label && label !== CLOSE_SCENE_LABEL) return label;
+    }
+    const fallback = (snapshot?.replaySummary?.label || snapshot?.replay?.choice?.label || '').trim();
+    if (fallback && fallback !== CLOSE_SCENE_LABEL) return fallback;
+    return '观察记录';
+  }
+
+  function archivePlace(entry, snapshot = null) {
+    const special = SPECIAL_PLACE[entry.room];
+    if (entry.location && cameraPlace) {
+      const base = cameraPlace(entry);
+      return special ? { place: base.place || special, context: special } : base;
+    }
+    if (special && snapshot?.location && cameraPlace) {
+      const base = cameraPlace({ ...entry, location: snapshot.location });
+      return { place: base.place || special, context: special };
+    }
     if (entry.outing) return { place: DESTINATIONS[entry.outing.dest] || entry.outing.dest, context: OUTING_MODES[entry.outing.mode] || '' };
     const full = ROOM_LABEL[entry.room] || entry.room || '舱内';
     const [, number, area] = full.match(/^(\d+)\s+(.+)$/) || [];
@@ -433,7 +471,7 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
   /* ── Subtab 3: Research Log ───────────────────────────── */
 
   function observationSubject(run, entry, born) {
-    const snapshot = run.snapshots.find(s => s.slice === entry.slice);
+    const snapshot = logSnapshot(run, entry);
     const findNode = ids => ids?.find(id => nodes.has(id));
     const gained = findNode(entry.gained), lost = findNode(entry.lost);
     const hosts = born.map(s => s.hostId);
@@ -527,10 +565,13 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
         archiveAction('goto-map', '前往空间调度', 'FACILITY', 'facility'));
       return;
     }
-    const { place, context } = archivePlace(entry);
+    const snapshot = logSnapshot(run, entry);
+    const { place, context } = archivePlace(entry, snapshot);
     const born = run.web.ambientSats.filter(s => s.bornSlice === entry.slice);
     const subject = observationSubject(run, entry, born);
-    const photoKey = entry.location?.room ?? entry.location?.dest ?? entry.outing?.dest ?? entry.room ?? 'pool';
+    const loc = entry.location ?? snapshot?.location;
+    const photoKey = loc?.room ?? loc?.dest ?? (loc?.kind === 'window' ? 'pool' : null)
+      ?? entry.outing?.dest ?? (SPECIAL_PLACE[entry.room] ? 'pool' : entry.room) ?? 'pool';
     const roomImage = L.ConsoleMap.roomPhoto(photoKey);
     const { extraFields, gaugesHtml } = researchLedgerRows(entry, subject, born);
 
@@ -542,7 +583,7 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
       '<header class="research-hero">' +
         lens +
         '<div class="relic-name">' +
-          `<h3>${esc(entry.choice || '观察记录')}</h3>` +
+          `<h3>${esc(logChoiceTitle(run, entry, snapshot))}</h3>` +
           (entry.quote ? `<p>「${esc(entry.quote)}」</p>` : '') +
         '</div>' +
       '</header>';
@@ -615,8 +656,11 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
               : '';
             lastCycle = cycleStamp;
 
-            const { place, context } = archivePlace(entry);
-            const subline = context && entry.outing ? `${place} · ${context}` : place;
+            const snap = logSnapshot(run, entry);
+            const { place, context } = archivePlace(entry, snap);
+            const subline = SPECIAL_PLACE[entry.room] && context && place !== context
+              ? `${context} · ${place}`
+              : context && entry.outing ? `${place} · ${context}` : place;
 
             let outcomeHtml = '';
             if (entry.gained?.length) {
@@ -626,7 +670,6 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
             } else {
               const specialNote = (entry.changes || []).find(c => !c.startsWith('带回 · '));
               const brought = (entry.changes || []).find(c => c.startsWith('带回 · '));
-              const snap = (run.snapshots || []).find(s => s.slice === entry.slice);
               if (specialNote) {
                 outcomeHtml = `<span class="cslot-log-tag">${esc(specialNote)}</span>`;
               } else if (brought) {
@@ -642,7 +685,7 @@ export function installConsoleArchive(L, game, {nodeName, matchingSeeds, readMem
               groupHead +
               `<button type="button" class="cslot-row cslot-row--log${on ? ' is-on' : ''}" data-log-idx="${idx}">` +
                 '<span class="cslot-log-main">' +
-                  `<span class="cslot-log-choice">${esc(entry.choice || '观察记录')}</span>` +
+                  `<span class="cslot-log-choice">${esc(logChoiceTitle(run, entry, snap))}</span>` +
                   `<span class="cslot-log-place">${esc(subline)}</span>` +
                 '</span>' +
                 outcomeHtml +

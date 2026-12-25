@@ -34,6 +34,7 @@ import './confirm.js';
 import {showExposure} from './ending-exhibit.js';
 import { installFinale } from './finale-folio.js';
 import { installOpening } from './opening.js';
+import { installNursery } from './nursery-session.js';
 import { installMusicGel } from './music-gel.js';
 import { archiveShelves } from './archive-shelves.js';
 import { installWhisper } from './whisper.js';
@@ -295,11 +296,43 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
     if(!ok || game.sessionEpoch!==epoch || L.store.get('mode')!=='web' || !game.get().cradle.some(c=>c.coreId===id&&c.reunionAvailable)) return;
     return enterFromWeb(s=>E.reserveReunion(s,id), '正在循光重逢',{coreId:id},slot.location);
   }
-  const actions={words,season:getRun, inspirationCapacity:run=>Math.max(run.inspiration, E.inspirationSupply(run), E.carryLimit(run)),listen,reunite,
-    canConnect:()=>game.get().inspiration>0 && !getRun().seasonEndRequested && !getRun().turn?.seasonEndRequested &&
-      ['brief','choose','web_step'].includes(game.get().phase),
+  function canEditLinks() {
+    const run = getRun();
+    return !run.seasonEndRequested && !run.turn?.seasonEndRequested && ['brief','choose','web_step'].includes(run.phase);
+  }
+  function pendingFull() {
+    return (game.hosted || game.config?.mode === 'online') &&
+      game.get().edges.filter(edge => edge.status === 'pending').length >= E.PENDING_LINK_LIMIT;
+  }
+  async function withdraw(edge) {
+    const epoch = game.sessionEpoch;
+    const ok = await L.Confirm.ask({
+      caption:'待印证的星线', icon:'cognition', title:nodeName(edge.from)+' · '+nodeName(edge.to),
+      note:'松开后，这条线将不再等待印证。已用的灵感不会返还。', accept:'松开虚线', cancel:'再等等',
+    });
+    if (!ok || epoch !== game.sessionEpoch || !canEditLinks() || L.store.get('mode') !== 'web') return;
+    const before = game.get();
+    if (!before.edges.some(e => e.id === edge.id && e.status === 'pending')) return;
+    try {
+      if (game.hosted) await game.command('withdrawLink', {edgeId:edge.id});
+      else if (game.update(s => E.withdrawLink(s, edge.id), true) === before) {
+        return L.WebInspector.notify('未能保存，请再试一次。');
+      }
+      if (epoch === game.sessionEpoch) L.WebInspector.notify('已松开虚线。');
+    } catch {
+      if (epoch === game.sessionEpoch) L.WebInspector.notify('暂时无法松开这条虚线。');
+    }
+  }
+  const actions={words,season:getRun,listen,reunite,pendingFull,canEditLinks,withdraw,
+    inspirationCapacity:run=>Math.max(run.inspiration, E.inspirationSupply(run)-E.openingInspirationDebit(run.slice), E.carryLimit(run)),
+    hasSpent:run=>run.inspirationSpent>E.openingInspirationDebit(run.slice),
+    canConnect:()=>game.get().inspiration>0 && canEditLinks(),
     async connect(a,b) {
       const before=game.get(), epoch=game.sessionEpoch;
+      if (pendingFull()) {
+        L.WebInspector.notify('最多同时记挂 ' + E.PENDING_LINK_LIMIT + ' 条虚线。陪她印证，或在相连概念里松开虚线。');
+        return false;
+      }
       if (actions.canConnect()) {
         if (game.hosted) {
           try { await game.command('addLink',{from:a,to:b}); return epoch===game.sessionEpoch; }
@@ -337,7 +370,7 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
   stage.querySelector('#demo')?.setAttribute('hidden','');
   for (const [key,name] of Object.entries(placeNames)) if (key!=='pool') L.Shore.register(key,name,sceneArt[key]);
   installWeb(L,{catalog:chart.catalog,game:chart,ink:spectrumInk(chart),spacing:1.075,actions,makeTopology:createTopology});
-  installInspector(chart,chart.catalog.NODES,review,listen);
+  installInspector(chart,chart.catalog.NODES,review,listen,actions);
   const showEventCue = () => game.hosted || game.config?.mode === 'online' || getRun().firstSolo === 'pending';
   const mapPorts={forecast,outingForecast,canVisit,checkOuting,changeAir,selectAir:E.selectAir,sceneArt,showEventCue,
     previewAir:(_,air)=>game.hosted ? {...getRun(), air} : game.select(s=>E.selectAir(s,air).run),
@@ -457,12 +490,13 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
   });
   L.onHoverGlassTouch = () => { void L.requestProactiveWhisper?.('hover_glass'); };
   if(!preview) installSeason(readingPort, { beforeReveal:hostedFlow?.revealSeason ?? showcaseFlow?.revealSeason });
+  const nursery = installNursery(L, stage, game);
   installOpening(L, { stage, preview, showcase, hosted:game.hosted && game, storage: game.hosted || params.has('preview') ? undefined : localStorage });
   if (game.hosted) game.onSessionReset(() => {
     L.Opening.abort(); L.Hud.stopSpeech?.(); L.Passage.clear(); L.Console.close(); L.Shore.restore('');
   });
   installMusicGel(L, { stage });
-  const resumeHosted = installFinale(game,{seasonFlow:flow,hostedFlow,cradle:sample.cradle, endingOpening:sample.endingOpening});
+  const finale = installFinale(game,{nursery,seasonFlow:flow,hostedFlow,cradle:sample.cradle, endingOpening:sample.endingOpening});
   game.subscribe((v,old,events)=>{
     if (v.phase==='prelude') L.Hud.stopSpeech?.();
     for(const e of events) if(e.type==='bud_ready') {
@@ -503,5 +537,5 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
   if(preview || showcase) L.V3Preview = Object.freeze({inspect:() => ({view:structuredClone(game.get()),slice:getRun().slice,save:game.select(E.serializeGame)})});
   if (presenceDemo) presenceDemo.play(stage.dataset.preview, params, L, game);
 
-  return {...chamber,resumeSeason:game.hosted ? resumeHosted : flow?.sync};
+  return {...chamber, nextObservation: finale.nextObservation, resumeSeason:game.hosted ? finale.resume : flow?.sync};
 }

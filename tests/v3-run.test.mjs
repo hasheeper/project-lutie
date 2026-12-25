@@ -437,6 +437,8 @@ test('a real promotion grants one immediate inspiration; synonym absorption does
   const earned = grow('余温');
   assert.deepEqual([earned.run.inspiration,earned.run.inspirationBonus],[1,1]);
   assert.equal(game.settleSlice(earned),earned);
+  const next = game.advanceSlice(game.enterWebStep(earned),{inspirationDelta:1});
+  assert.deepEqual([next.run.inspirationCarried,next.run.inspirationBonus],[1,0]);
   assert.equal(game.addLink(game.enterWebStep(earned),'light','glass').run.inspiration,0);
 });
 
@@ -483,4 +485,93 @@ test('DEMO first visit to each room plays its authored intro script before rotat
   const visited = settleRoom(fresh, room('office'));
   const secondVisit = game.playScene(game.commitAction(game.advanceSlice(game.enterWebStep(visited)), room('office')));
   assert.doesNotMatch(secondVisit.run.turn.script.beats.map(b => b.text).join(' '), /手，过不去/);
+});
+
+test('sceneRecordTitle avoids close-scene label and console-archive resolves legacy 合上手记 and special rooms', async () => {
+  const { sceneRecordTitle } = await import('../src/game/scenes-v3.ts');
+  assert.equal(sceneRecordTitle('伸手碰玻璃'), '伸手碰玻璃');
+  assert.equal(sceneRecordTitle('合上手记', [{ label: '「它叫深湾螺。」' }, { label: '合上手记' }], [{ title: '深湾螺里的鼓点' }]), '深湾螺里的鼓点');
+  assert.equal(sceneRecordTitle('合上手记', [{ label: '「它叫深湾螺。」' }, { label: '合上手记' }]), '「它叫深湾螺。」');
+  assert.equal(sceneRecordTitle('合上手记', [{ label: '合上手记' }]), '静潮留档');
+
+  const { cameraPlace } = await import('../prototype/js/scene-backgrounds.js');
+  const prevWin = globalThis.window;
+  const prevRO = globalThis.ResizeObserver;
+  const prevCSS = globalThis.CSS;
+  const stubSlot = () => {
+    const handlers = {};
+    return {
+      innerHTML: '',
+      get childElementCount() { return this.innerHTML ? 1 : 0; },
+      addEventListener(type, fn) { handlers[type] = fn; },
+      click(target) { handlers.click?.({ target }); },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      firstElementChild: null,
+    };
+  };
+  const photoKeys = [];
+  const L = {
+    store: { get: k => (k === 'mode' ? 'archive' : ''), on() {} },
+    Icons: { ui: () => '', forItem: () => '', sense: () => '', reticle: () => '' },
+    ConsoleMap: { roomPhoto: key => { photoKeys.push(key); return null; } },
+    Web: { paintSpecimen() {}, paintJournalSpecimen() {} },
+  };
+  globalThis.window = { Lutie: L };
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+  globalThis.CSS = { escape: s => String(s) };
+  try {
+    const { installConsoleArchive } = await import('../prototype/js/console-archive.js');
+    const left = stubSlot();
+    const right = stubSlot();
+    const run = {
+      ...game.startNewRun().run,
+      web: { litNodes: ['boundary', 'light'], extinguishedNodes: [], ambientSats: [] },
+      snapshots: [
+        {
+          id: 'memory-1-5', slice: 5, room: 'bud_insight', nodeId: 'boundary', quote: '……原来有边。',
+          location: { kind: 'window' },
+          replay: {
+            sceneId: 'bud-1', where: '观察窗',
+            choice: { index: 1, label: '合上手记' },
+            decisions: [{ afterBeat: 1, index: 0, label: '把手贴在玻璃外侧' }, { afterBeat: 2, index: 1, label: '合上手记' }],
+            beats: [],
+          },
+        },
+        {
+          id: 'memory-1-6', slice: 6, room: 'core_reunion', nodeId: 'light', quote: '亮起来了。',
+          location: { kind: 'room', room: 'office' },
+          replaySummary: { where: '错层观察室', sceneId: 'reunion-1', label: '拿旧手记翻给她看' },
+        },
+      ],
+      history: [
+        { id: 'memory-1-5', slice: 5, room: 'bud_insight', nodeId: 'boundary', quote: '……原来有边。', anchorKeys: [], choice: '合上手记', gained: ['boundary'], lost: [], changes: [] },
+        { id: 'memory-1-6', slice: 6, room: 'core_reunion', nodeId: 'light', quote: '亮起来了。', anchorKeys: [], choice: '合上手记', gained: [], lost: [], changes: [] },
+      ],
+    };
+    installConsoleArchive(L, { get: () => run, subscribe() {} }, {
+      nodeName: id => ({ boundary: '边界', light: '光' }[id] || id),
+      matchingSeeds: () => [],
+      readMemory: () => null,
+      cameraPlace,
+    });
+    L.ConsoleArchive.attach(left, right);
+    left.click({ closest: sel => (sel === '[data-arch-tab]' ? { dataset: { archTab: 'log' } } : null) });
+    assert.doesNotMatch(left.innerHTML, /合上手记|bud_insight|core_reunion/);
+    assert.doesNotMatch(right.innerHTML, /合上手记|bud_insight|core_reunion/);
+    assert.match(left.innerHTML, /把手贴在玻璃外侧/);
+    assert.match(left.innerHTML, /星蕾顿悟 · 观察窗/);
+    assert.match(left.innerHTML, /拿旧手记翻给她看/);
+    assert.match(left.innerHTML, /晶核重逢 · 错层观察室/);
+    assert.match(right.innerHTML, /拿旧手记翻给她看/);
+    left.click({ closest: sel => (sel === '[data-log-idx]' ? { dataset: { logIdx: '1' } } : null) });
+    assert.match(right.innerHTML, /把手贴在玻璃外侧/);
+    assert.match(right.innerHTML, /观察窗/);
+    assert.match(right.innerHTML, /星蕾顿悟/);
+    assert.deepEqual(photoKeys, ['office', 'pool']);
+  } finally {
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevRO === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = prevRO;
+    if (prevCSS === undefined) delete globalThis.CSS; else globalThis.CSS = prevCSS;
+  }
 });

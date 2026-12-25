@@ -74,7 +74,7 @@ function available() {
   return !document.hidden && stage.dataset.route !== 'title' && L.store.get('mode') === 'observe' && L.store.get('view') === 'human' &&
     L.Theatre.phase() === 'idle' && ['brief','choose','web_step'].includes(run.phase) && !run.seasonEndRequested && !run.turn?.seasonEndRequested &&
     !L.Passage.busy() &&
-    !stage.matches('[data-title="open"],[data-title="leaving"],[data-modal],[data-ceremony],[data-presence],[data-memory-replay],[data-opening],.is-passing');
+    !stage.matches('[data-title="open"],[data-title="leaving"],[data-modal],[data-ceremony],[data-presence],[data-memory-replay],[data-opening],[data-nursery],.is-passing');
 }
 function paint() {
   const free = available();
@@ -651,7 +651,7 @@ online?.onExternalReply?.(result=>{
   proactiveActive=false;
   playReply(result,()=>token===session && state==='responding');
 });
-new MutationObserver(sync).observe(stage,{attributes:true,attributeFilter:['data-route','data-title','data-modal','data-ceremony','data-presence','data-memory-replay','data-opening','data-place','data-scene','class']});
+new MutationObserver(sync).observe(stage,{attributes:true,attributeFilter:['data-route','data-title','data-modal','data-ceremony','data-presence','data-memory-replay','data-opening','data-nursery','data-place','data-scene','class']});
 document.addEventListener('visibilitychange',sync);
 window.addEventListener('pagehide',() => restore());
 L.openWhisper = open;

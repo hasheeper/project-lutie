@@ -78,7 +78,8 @@ export function createOpticalPanels(renderer) {
           shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
             if(panelActive>.5){
               float facing=abs(dot(normal,geometryViewDir));
-              float fresnel=.025+.48*pow(1.-facing,4.);
+              float f=clamp(1.-facing,0.,1.);float f2=f*f;
+              float fresnel=.025+.48*f2*f2;
               vec2 uv=gl_FragCoord.xy/panelResolution;
               vec2 bend=normal.xy*.0025*(1.-facing);
               // What is behind stays sharp: a contour seen through a sheet is still a line.
@@ -172,7 +173,8 @@ export function createPresentation(renderer,{map=false}={}) {
   const camera=new T.OrthographicCamera(-1,1,1,-1,0,1),scene=new T.Scene();
   const vertex='varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}';
   const pass=(uniforms,fragment)=>new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:`varying vec2 vUv; ${fragment}`,depthTest:false,depthWrite:false,toneMapped:false});
-  const extract=pass({image:{value:sceneTarget.texture}},`uniform sampler2D image;void main(){vec3 c=texture2D(image,vUv).rgb;float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(.85,1.6,l),1.);}`);
+  const cleanGlsl='float finite(float x,float hi){return (x>=0.&&x<=65000.)?min(x,hi):0.;}vec3 cleanRgb(vec3 c,float hi){return vec3(finite(c.r,hi),finite(c.g,hi),finite(c.b,hi));}';
+  const extract=pass({image:{value:sceneTarget.texture}},`uniform sampler2D image;${cleanGlsl}void main(){vec3 c=cleanRgb(texture2D(image,vUv).rgb,16.);float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(.85,1.6,l),1.);}`);
   const blur=pass({image:{value:null},direction:{value:new T.Vector2()}},`uniform sampler2D image;uniform vec2 direction;void main(){vec3 c=texture2D(image,vUv).rgb*.227027;c+=texture2D(image,vUv+direction*1.384615).rgb*.316216;c+=texture2D(image,vUv-direction*1.384615).rgb*.316216;c+=texture2D(image,vUv+direction*3.230769).rgb*.070270;c+=texture2D(image,vUv-direction*3.230769).rgb*.070270;gl_FragColor=vec4(c,1.);}`);
   const compose=pass({image:{value:sceneTarget.texture},depth:{value:sceneTarget.depthTexture},inverseProjection:{value:new T.Matrix4()},projectionScale:{value:new T.Vector2()},perspective:{value:0},
     fine:{value:levels[0].a.texture},soft:{value:levels[1].b.texture},wide:{value:levels[2]?.b.texture},breath:{value:levels[3]?.b.texture},spread:{value:new T.Vector4()},
@@ -180,16 +182,17 @@ export function createPresentation(renderer,{map=false}={}) {
     uniform sampler2D image;uniform sampler2D depth;uniform mat4 inverseProjection;uniform vec2 projectionScale;uniform float perspective;
     uniform sampler2D fine;uniform sampler2D soft;uniform sampler2D wide;uniform sampler2D breath;uniform vec4 spread;uniform float exposure;uniform float saturation;
     uniform vec2 hazeRange;uniform float hazeStrength;uniform vec3 hazeColor;uniform float open;
+    ${cleanGlsl}
     vec3 viewPosition(vec2 uv){float z=texture2D(depth,uv).r;vec4 p=inverseProjection*vec4(uv*2.-1.,z*2.-1.,1.);return p.xyz/p.w;}
     vec3 film(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-    void main(){vec3 p=viewPosition(vUv);vec3 n=normalize(cross(dFdx(p),dFdy(p)));float occlusion=0.;
+    void main(){vec3 p=viewPosition(vUv);vec3 rawN=cross(dFdx(p),dFdy(p));float nLen=length(rawN);vec3 n=nLen>1e-6?rawN/nLen:vec3(0.,0.,1.);float occlusion=0.;
       vec2 radius=projectionScale*.18/mix(1.,max(.1,-p.z),perspective);
       for(int i=0;i<12;i++){float a=float(i)*2.399963;float r=sqrt((float(i)+.5)/12.);
         vec3 d=viewPosition(vUv+vec2(cos(a),sin(a))*radius*r)-p;float len=length(d);
         occlusion+=max(0.,dot(n,d/max(len,.001))-.13)*(1.-smoothstep(.04,.55,len));}
-      vec3 light=texture2D(fine,vUv).rgb*spread.x+texture2D(soft,vUv).rgb*spread.y;
-      ${map?'':'light+=texture2D(wide,vUv).rgb*spread.z+texture2D(breath,vUv).rgb*spread.w;'}
-      vec4 picture=texture2D(image,vUv);float solid=mix(1.,clamp(picture.a,0.,1.),open);
+      vec3 light=cleanRgb(texture2D(fine,vUv).rgb,16.)*spread.x+cleanRgb(texture2D(soft,vUv).rgb,16.)*spread.y;
+      ${map?'':'light+=cleanRgb(texture2D(wide,vUv).rgb,16.)*spread.z+cleanRgb(texture2D(breath,vUv).rgb,16.)*spread.w;'}
+      vec4 rawPic=texture2D(image,vUv);vec4 picture=vec4(cleanRgb(rawPic.rgb,32.),finite(rawPic.a,1.));float solid=mix(1.,picture.a,open);
       vec3 c=picture.rgb*(1.-min(${map?'.18,occlusion*.08':'.2,occlusion*.08'}))+light;
       #ifdef HUD_GLASS
       // Resolve brightness separately from coverage. Tone mapping premultiplied
@@ -301,8 +304,9 @@ export function addFloorReflection(material,reflection) {
       reflected+=texture2D(floorReflection,reflectedUv+vec2(0.,.0015)).rgb*.15;
       reflected+=texture2D(floorReflection,reflectedUv-vec2(0.,.0015)).rgb*.15;
       float facing=abs(dot(normal,normalize(vViewPosition)));
+      float f=clamp(1.-facing,0.,1.);
       // Polished enough to hold what stands on it: the light of a lamp, the line of a chair leg.
-      float reflectionStrength=floorStrength*(1.+pow(1.-facing,2.));
+      float reflectionStrength=floorStrength*(1.+f*f);
       outgoingLight=mix(outgoingLight,reflected,reflectionStrength);
       #include <opaque_fragment>
     `);

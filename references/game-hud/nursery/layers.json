@@ -1,0 +1,84 @@
+{
+  "schema": "nursery-layers/v1",
+  "coordinateSpace": "normalized-uv",
+  "notes": [
+    "All coordinates, boxes, and radii are normalized to [0..1] of the shared plate coordinate space.",
+    "Do NOT hardcode source pixel dimensions or absolute px offsets in JS/CSS; read naturalWidth/naturalHeight at runtime and project via a shared cover transform.",
+    "Visual grading & lighting reference: refs/in-game/nursery/master-target-look.png and refs/in-game/nursery/ref-l1-single-room.jpg."
+  ],
+  "references": {
+    "masterLook": "refs/in-game/nursery/master-target-look.png",
+    "cleanRoomLight": "refs/in-game/nursery/ref-l1-single-room.jpg",
+    "conceptMaster": "refs/in-game/nursery/concept-master.png"
+  },
+  "shoal": { "file": "shoal.webp", "rows": 6 },
+  "layers": [
+    {
+      "id": "l1a-sea",
+      "file": "l1a-sea.webp",
+      "group": "far",
+      "parallax": 0.2,
+      "alpha": false,
+      "role": "Deep-sea exterior vista behind the arched window"
+    },
+    {
+      "id": "l1b-wall",
+      "file": "l1b-wall.webp",
+      "group": "mid",
+      "parallax": 0.55,
+      "alpha": true,
+      "role": "Interior stone arch wall, left wall lamp, and handrail (requires subtle adaptive DoF blur, cool atmospheric haze lift, and restored warm lamp bloom)"
+    },
+    {
+      "id": "l1c-desk",
+      "file": "l1c-desk.webp",
+      "group": "near",
+      "parallax": 1.0,
+      "alpha": true,
+      "role": "Foreground wooden workbench locked to the tank plane (requires cool slate-ocean surface tint, contact shadow, warm left-lamp bounce, and dynamic caustics)"
+    },
+    {
+      "id": "l4-brass",
+      "file": "l4-brass.webp",
+      "group": "near",
+      "parallax": 1.0,
+      "alpha": true,
+      "role": "Top brass collar and stepped brass base with blank dark faceplate — MUST render BELOW l2-water and l3-front-glass; tint slightly cooler/muted satin bronze to match masterLook"
+    },
+    {
+      "id": "l2-water",
+      "file": "l2-water.webp",
+      "group": "near",
+      "parallax": 1.0,
+      "alpha": true,
+      "role": "Rear tank cylinder wall and clear water base — sits immediately behind dynamic tank Canvas"
+    },
+    {
+      "id": "l3-front-glass",
+      "file": "l3-front-glass.webp",
+      "group": "near",
+      "parallax": 1.0,
+      "alpha": true,
+      "blend": "source-over",
+      "role": "Native translucent front glass specular and front meniscus — sits directly above dynamic tank Canvas"
+    }
+  ],
+  "anchors": {
+    "archWindow": { "x0": 0.0435, "y0": 0.0, "x1": 0.7061, "y1": 0.7155 },
+    "wallLamp": { "cx": 0.041, "cy": 0.397, "glowRadiusY": 0.16 },
+    "deskHorizon": { "yLeft": 0.734, "yCenter": 0.7402, "yRight": 0.7617 },
+    "deskLip": { "yLeft": 0.875, "yRight": 0.944 },
+    "tankGlass": { "x0": 0.186, "y0": 0.133, "x1": 0.642, "y1": 0.676, "cx": 0.414 },
+    "bakedWaterline": { "y0": 0.194, "y1": 0.316 },
+    "waterSurface": { "y0": 0.187, "y1": 0.235, "insetX": 0.005 },
+    "sandBed": { "x0": 0.189, "y0": 0.618, "x1": 0.639, "y1": 0.674 },
+    "orbCenter": { "cx": 0.414, "cy": 0.438, "radiusY": 0.103 },
+    "topRingInnerTrim": { "x0": 0.186, "y0": 0.159, "x1": 0.642, "y1": 0.280 },
+    "baseContactShadow": { "cx": 0.4143, "cy": 0.828, "rx": 0.268, "ry": 0.026 },
+    "faceplate": { "x0": 0.2164, "y0": 0.6777, "x1": 0.6172, "y1": 0.8197 },
+    "dialFlow": { "cx": 0.3046, "cy": 0.746, "radiusY": 0.032, "arcRadiusY": 0.041 },
+    "dialLumen": { "cx": 0.5290, "cy": 0.746, "radiusY": 0.032, "arcRadiusY": 0.041 },
+    "pilotLamp": { "cx": 0.4168, "cy": 0.7454, "width": 0.028, "height": 0.0055 },
+    "rightPanel": { "x0": 0.700, "y0": 0.156, "x1": 0.958, "y1": 0.872 }
+  }
+}

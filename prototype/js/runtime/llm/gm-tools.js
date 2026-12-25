@@ -1,5 +1,5 @@
 import { searchHistory } from "./recall.js";
-import { liveEdges } from "../game/concept-graph.js";
+import { currentName, liveEdges } from "../game/concept-graph.js";
 import { resolveLive } from "../game/growth.js";
 import { readStar } from "../game/view-v3.js";
 function starIds(run, names) {
@@ -11,7 +11,7 @@ function starIds(run, names) {
         }))];
 }
 export function inspect_stars(run, names) {
-    const nodeName = (id) => run.web.nodes[id]?.name ?? id;
+    const nodeName = (id) => currentName(run.web.nodes[id]?.name ?? id);
     return starIds(run, names).map(id => {
         const node = run.web.nodes[id];
         const view = readStar(run.web, node);
@@ -52,7 +52,7 @@ export function trace_links(run, names, depth = 1) {
         for (const id of frontier)
             seen.add(id);
     }
-    return { stars: [...seen].map(id => ({ id, name: run.web.nodes[id].name })), edges: edges.filter(e => e.ends.every(id => seen.has(id))) };
+    return { stars: [...seen].map(id => ({ id, name: currentName(run.web.nodes[id].name) })), edges: edges.filter(e => e.ends.every(id => seen.has(id))) };
 }
 export function recall_snapshots(run, query, slices) {
     const snapshots = run.snapshots.filter(m => !Array.isArray(slices) || slices.includes(m.slice));

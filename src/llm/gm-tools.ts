@@ -1,6 +1,6 @@
 import { searchHistory } from './recall.ts';
 import type { RunV3 } from '../game/core-types.ts';
-import { liveEdges } from '../game/concept-graph.ts';
+import { currentName, liveEdges } from '../game/concept-graph.ts';
 import { resolveLive } from '../game/growth.ts';
 import { readStar } from '../game/view-v3.ts';
 
@@ -13,7 +13,7 @@ function starIds(run: RunV3, names: unknown) {
   }))];
 }
 export function inspect_stars(run: RunV3, names: unknown) {
-  const nodeName = (id: string) => run.web.nodes[id]?.name ?? id;
+  const nodeName = (id: string) => currentName(run.web.nodes[id]?.name ?? id);
   return starIds(run, names).map(id => {
     const node = run.web.nodes[id];
     const view = readStar(run.web, node);
@@ -51,7 +51,7 @@ export function trace_links(run: RunV3, names: unknown, depth: unknown = 1) {
     const next=new Set(edges.filter(e=>e.ends.some(id=>frontier.includes(id))).flatMap(e=>e.ends).filter(id=>!seen.has(id)));
     frontier=[...next]; for (const id of frontier) seen.add(id);
   }
-  return {stars:[...seen].map(id=>({id,name:run.web.nodes[id].name})), edges:edges.filter(e=>e.ends.every(id=>seen.has(id)))};
+  return {stars:[...seen].map(id=>({id,name:currentName(run.web.nodes[id].name)})), edges:edges.filter(e=>e.ends.every(id=>seen.has(id)))};
 }
 export function recall_snapshots(run: RunV3, query?: unknown, slices?: unknown) {
   const snapshots=run.snapshots.filter(m=>!Array.isArray(slices) || slices.includes(m.slice));

@@ -1,4 +1,5 @@
 import {twoBeat} from './runtime/game/endings.js';
+import {currentName} from './runtime/game/concept-graph.js';
 import {showExposure, exposureMoment, glimmer} from './ending-exhibit.js';
 import {choiceKnot, choiceKnotStage, currentKnot} from './runtime/game/waning.js';
 import { choiceHint, bindForecastIntent, tendencyPreview } from './forecast-display.js';
@@ -706,7 +707,7 @@ export function installTheatre(L, game, {
     const knot = id ? currentKnot(run) : null;
     if (!id || knot?.nodeId !== id) return null;
     const raw = run?.web?.nodes?.[id]?.name || '';
-    return { nodeId: id, name: raw === '我是谁' ? '自我' : raw, ...(knot.special && { special: true }) };
+    return { nodeId: id, name: currentName(raw), ...(knot.special && { special: true }) };
   }
 
   function knotExplain(kind, stage, meta) {
@@ -1016,7 +1017,7 @@ export function installTheatre(L, game, {
       if (run.inspiration > 0) {
         const kept = carryForward?.(run) ?? 0;
         const reading = kept === 0 ? '季末消散' : kept < run.inspiration ? '部分留存' : '留至下季';
-        const note = kept === 0 ? '星图上还有可以牵起的线。结束观测后，本季灵感将不再保留。'
+        const note = kept === 0 ? '结束观测后，本季灵感将不再保留。'
           : kept < run.inspiration ? '一些灵感会留到下季，多出的余光将在季末散去。' : '尚未牵线的灵感，会留到下一季。';
         const ok = await L.Confirm.ask({ title: '完成本季观测？', en: 'SEASON CLOSURE', icon: 'cognition',
           note, rows: [{ label: '本季剩余灵感', icon: 'satellites', reading }],

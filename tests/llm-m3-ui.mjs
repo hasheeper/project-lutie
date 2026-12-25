@@ -19,7 +19,8 @@ function lastSeason() {
   // A late, nearly bare graph leaves enough tide to hit water after the ordinary stars.
   const web = reinforce(newWeb(),'water');
   web.nodes.glass = {...web.nodes.glass,alive:false,bodyShield:0};
-  return {...state,run:{...state.run,web,inspirationBonus:3,inspiration:3}};
+  // This fixture exercises the legacy two-satellite review, before anchor-based tides.
+  return {...state,run:{...state.run,web,tides:undefined,knots:undefined,inspirationBonus:3,inspiration:3}};
 }
 
 test('official star chart, last season, interactive sealing and offline replay', async t => {
@@ -38,7 +39,7 @@ test('official star chart, last season, interactive sealing and offline replay',
       localStorage.setItem('lutie.llm.config.v1',JSON.stringify(cfg));
     }
   },{cfg,seed:lastSeason(),key:storageKey});
-  let edges=0, reviews=0, replies=0, endingBriefs=0, requests=0, releaseReview;
+  let edges=0, reviews=0, endingBriefs=0, requests=0, releaseReview;
   const reviewWaiting = new Promise(resolve=>{releaseReview=resolve;});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -57,9 +58,11 @@ test('official star chart, last season, interactive sealing and offline replay',
     } else if (sys.includes('<season_settlement>')) content='<season_settlement>{}</season_settlement>';
     else if (sys.includes('<scene_settle>')) content=sys.includes('归档批注') ?
       '<scene_settle>{"gmNote":"最后一页留下了水声。"}</scene_settle>' :
-      '<scene_settle>{"inspirationDelta":1,"satellites":[{"host":"水","name":"潮音","p":10,"k":1,"m":0}]}</scene_settle>';
+      '<scene_settle>{"satellites":[{"host":"水","name":"潮音","p":10,"k":1,"m":0}]}</scene_settle>';
+    else if (sys.includes('本轮指定 opening')) content='<beat speaker="inner">水面亮了。</beat><choices>[{"label":"留下","hint":"听水声"}]</choices>';
+    else if (sys.includes('本轮指定 close')) content='<beat speaker="inner">我又坐了一会儿。</beat><snapshot>水面</snapshot><journal>天亮了。</journal>';
     else if (sys.includes('开场必须')) content=fork;
-    else content=(++replies%2===1)?fork:close;
+    else content=close;
     await route.fulfill({json:{choices:[{message:{content}}]}});
   });
   const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),storageKey);
@@ -101,14 +104,11 @@ test('official star chart, last season, interactive sealing and offline replay',
   await page.locator('#consoleBack').click();
   await page.locator('#mapEntry').press('Enter'); await page.locator('.callout[data-zone="0"]').click();
   await page.locator('[data-map-action="enter-room"]').click(); await acceptConfirmation(page);
-  const lookback=page.locator('#sceneLookback');
-  await lookback.click(); await modal.locator('[data-answer="cancel"]').click(); await modal.waitFor({state:'hidden'});
+  await page.locator('#choices.is-open').waitFor();
+  assert.equal(await page.locator('#sceneLookback').isVisible(),false);
   assert.equal((await read()).run.caseRecalled,false);
-  await lookback.click(); await acceptConfirmation(page);
-  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('lutie.game.core.v3')).run.caseRecalled);
-  assert.equal(await lookback.isVisible(),false);
   await choice();
-  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('lutie.game.core.v3')).run.turn.settlement?.inspirationDelta===1);
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('lutie.game.core.v3')).run.turn.settlement?.satellites?.some(s=>s.concept.name==='潮音'));
   await page.locator('#dialog.is-ready').press('ArrowRight');
   const tide=page.locator('.ledger-gain').filter({hasText:/熄灭 \d+ 颗 · 断开 \d+ 条 · 消散 \d+ 颗/});
   await tide.click();
@@ -130,15 +130,17 @@ test('official star chart, last season, interactive sealing and offline replay',
   const summary=await read();
   assert.equal(summary.run.lastDecay.slice,42);
   assert.ok(Object.values(summary.run.web.satellites).some(s=>s.name==='潮音'));
-  await page.locator('#restartRun').click(); await field.fill('我把手贴上去。'); await field.press('Enter');
-  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('lutie.game.core.v3')).run.turn?.decisions?.length===1);
-  await choice();
+  const action=E.previewEnding(summary,{intent:'none',nodeIds:[]}).actions[0];
+  const finalChoice=page.locator('#choices.is-open .choice').filter({hasText:action});
+  await page.locator('#restartRun').click();
+  await finalChoice.click();
+  assert.equal(await field.isVisible(),false);
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('lutie.game.core.v3')).run.turn?.settlement?.gmNote);
   await page.locator('#dialog.is-ready').press('ArrowRight');
   await page.getByText('最后一页留下了水声。',{exact:true}).waitFor();
   assert.equal(endingBriefs,1);
   const ending=(await read()).run.ending;
-  assert.deepEqual(ending.decisions.map(d=>d.label),['我把手贴上去。','留下']);
+  assert.deepEqual(ending.decisions.map(d=>d.label),[action]);
   const count=requests;
   await page.getByRole('button',{name:'重温尾声'}).click();
   await page.locator('[data-memory-replay]').waitFor();
@@ -146,6 +148,11 @@ test('official star chart, last season, interactive sealing and offline replay',
     localStorage.setItem(key,JSON.stringify(summary)); localStorage.setItem('lutie.llm.config.v1',JSON.stringify({...cfg,mode:'offline'}));
   },{summary,cfg,key:storageKey});
   await page.reload(); await loaded(); await page.locator('#restartRun').click();
+  const turnPage=()=>page.locator('#dialog.is-ready').press('ArrowRight');
+  for (let i=0;i<3 && !await finalChoice.isVisible();i++) await turnPage();
+  await finalChoice.click();
+  for (let i=0;i<10 && !(await read()).run.ending;i++) await turnPage();
+  await page.getByRole('button',{name:'重温尾声'}).click();
   await page.locator('[data-memory-replay]').waitFor();
   assert.equal((await read()).run.ending.gmNote,undefined);
   assert.equal(requests,count); assert.deepEqual(errors,[]);

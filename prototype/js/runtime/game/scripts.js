@@ -55,7 +55,7 @@ const scripts = {
                         ],
                     },
                     {
-                        label: '轻轻敲两下，陪她静静待一会儿', hint: '鼓点 · 敲两下 · 压力 −6',
+                        label: '轻轻敲两下，陪她静静待一会儿', hint: '声音 · 敲两下 · 压力 −6',
                         nodeId: 'pulse', snapshotQuote: '……嗯，还在。那就好。',
                         press: -6,
                         effects: [

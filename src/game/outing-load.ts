@@ -35,6 +35,6 @@ export function outingArrival(run: RunV3, trip: Outing, item: PlacedItem, narrat
 }
 
 export function outingBase(run: RunV3, trip: Outing, narrative: boolean) {
-  const item = drawOutingItem(trip.dest, trip.mode, { slice: run.slice, heldItems: run.items });
+  const item = drawOutingItem(trip.dest, trip.mode, { runIndex: run.runIndex, slice: run.slice, heldItems: run.items });
   return basePressure(outingArrival(run, trip, item, narrative));
 }
