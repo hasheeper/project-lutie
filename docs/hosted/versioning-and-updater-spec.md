@@ -2,7 +2,7 @@
 
 > **2026-12-23 · `0.5.0` 首发实现已接通，macOS 本地往返演练通过，待双平台正式分发验收**
 >
-> [初版打包与发布计划](release-packaging-plan.md) · [二审实测](release-packaging-and-updater-review-2026-12-23.md) · [双仓集成路线图](integration-roadmap.md)
+> [初版打包与发布计划](release-packaging-plan.md) · [二审实测](../archive/release-packaging-and-updater-review-2026-12-23.md) · [双仓集成路线图](integration-roadmap.md)
 
 ## 一、首发要能修复首发版本
 
@@ -17,7 +17,7 @@
 
 ### 二审时的实际起点
 
-Lutie 的 `release` 固定为 `0.5.0`，两仓根清单均缺少 `version`。Stage 还没有更新接口、UI 和启动器。现有 `@koma/protocol 0.5.21` 解析器会丢弃新增字段。仅将作品版本改为 `0.5.1` 就会让大厅和目录隐藏旧会话，直接挂载返回 `409 MOUNT_STALE`。这些是二审时的基线。首版实现使用 `@koma/protocol 0.5.22`，实测入口见 [更新演练](../../tests/release-updater.mjs) 和 [宿主回归](../../../koma-stage/packages/server/src/updates.test.ts)。[作品构建](../../scripts/build-koma.ts#L8) · [协议定义](../../../koma-stage/packages/protocol/src/index.ts#L263) · [实测](release-packaging-and-updater-review-2026-12-23.md)
+Lutie 的 `release` 固定为 `0.5.0`，两仓根清单均缺少 `version`。Stage 还没有更新接口、UI 和启动器。现有 `@koma/protocol 0.5.21` 解析器会丢弃新增字段。仅将作品版本改为 `0.5.1` 就会让大厅和目录隐藏旧会话，直接挂载返回 `409 MOUNT_STALE`。这些是二审时的基线。首版实现使用 `@koma/protocol 0.5.22`，实测入口见 [更新演练](../../tests/release-updater.mjs) 和 [宿主回归](../../../koma-stage/packages/server/src/updates.test.ts)。[作品构建](../../scripts/build-koma.ts#L8) · [协议定义](../../../koma-stage/packages/protocol/src/index.ts#L263) · [实测](../archive/release-packaging-and-updater-review-2026-12-23.md)
 
 ## 二、双仓职责与目录归属
 

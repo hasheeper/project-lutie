@@ -4,7 +4,7 @@
 
 从本目录启动 `npm run serve`，打开 `http://127.0.0.1:8767/`。也可通过项目根目录的 HTTP 服务访问 `/design-studio/`。浏览器需要 WebGL；ES 模块需要 HTTP 服务，不能双击 HTML 直接运行。
 
-本文记录空间工作台的方案。游戏内 MAP 通过 `createOverview(canvas, { style: 'map' })` 选用游戏布局，材质和灯光与工作台共用。[MAP 基线](../docs/pre-llm-baseline.md#map-定案)
+本文记录空间工作台的方案。游戏内 MAP 通过 `createOverview(canvas, { style: 'map' })` 选用游戏布局，材质和灯光与工作台共用。[MAP 基线](../docs/archive/pre-llm-baseline.md#map-定案)
 
 ## 使用
 
@@ -95,7 +95,7 @@
 
 ## 设计咨询与采纳
 
-通过本机的 `model-consult` 技能咨询了配置中的 `proxy:claude-opus-5-5 [perplexity]`。原始答复见 [design-consult-v1.md](design-consult-v1.md)，版本与会话 ID 保留在文件中。渠道答复在 CSS 示例处被截断，原文保持原样。
+通过本机的 `model-consult` 技能咨询了配置中的 `proxy:claude-opus-5-5 [perplexity]`。原始答复见 [design-consult-v1.md](../docs/archive/design-consult-v1.md)，版本与会话 ID 保留在文件中。渠道答复在 CSS 示例处被截断，原文保持原样。
 
 初版采用了浅色建筑模型、模型优先、四种视角和可追溯参数的方向。后续根据用户参考图与反馈，改为上述半透明模型表现。尺寸模型、三维几何、可移动剖面、规则构件截面、下沉培育井与几何验证由本项目独立实现。咨询中的完整通用校验清单未被当作已完成结果。
 

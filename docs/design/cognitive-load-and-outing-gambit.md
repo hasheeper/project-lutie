@@ -1,8 +1,10 @@
-# 凝润与认知负荷压力系统 · 外出博弈重构设计方案（计划稿）
+# 凝润与认知负荷压力系统 · 外出博弈设计（现行实施基线）
 
-> **实施基线**　下文保留最初规划。现行规则见 [认知负荷](../../src/game/cognitive-load.ts)、[外出条件](../../src/game/outings.ts) 与 [长局回归](../../tests/cognitive-load.test.mjs)。
+> **实施基线（2026-12-26 同步）**　本系统已全部落码，现行规则以 [认知负荷](../../src/game/cognitive-load.ts)、[外出与信物](../../src/game/outings.ts)、[退潮心结](../../src/game/waning.ts) 与 [长局回归](../../tests/cognitive-load.test.mjs) 为唯一真相。
 >
-> 系统和周期自动解锁的节点只计入底压，只有当场互动产生的星图增量计入瞬时浮压。独行即时结算，首次归来后下一次进房必演重逢，跨季有效。向往小物在房内认出后才对后续独行减压。C3–6 完成重逢并认出至少一件外带信物后开放提箱同行。
+> **相对原初稿的关键定案变更**：
+> 1. **提箱同行（`carry`）与 3 件科研器具已停用**：新局仅开放「独行采买（`solo`）」，三地共 **18 件**精品固定信物采用确定性洗牌抽选（首次去法叶街保留焦糖布丁）；底层仅对旧档做只读兼容。
+> 2. **晚年压力与心结（`waning_knot`）**：退潮期底压上限与容量同步收敛，释怀晚年重星心结可叠加永久比例减压 Buff，挽留则并入常驻护持栏。
 >
 > **配套阅读**：[露缇认知阶位与安全人设涌现设计方案](persona-emergence-and-cognitive-tier.md) · [叙事驱动概念生态](llm-narrative-concept-ecology.md) · [三层事件导演系统](event-director-system.md) · [游戏全案设计总纲 v3.0](游戏全案设计总纲（v3.0）.md)
 
@@ -221,46 +223,16 @@ export type UnresolvedLoad = Readonly<{
 3. **C7～8 退潮期放开独行舱门**：
    - 取消现行 `checkOuting` 对 `solo` 的 `hydCap < 100` 硬锁；玩家可随时看到预报里受高 $M_{\text{surge}}$ 放大的惊人独行代价（无布丁 `+38 ～ +45`、有布丁 `+13 ～ +15`，撞上收缩至 `85 → 25` 的 `pressCap` 极易逼近过载），用真实数值张力替代冰冷弹窗。
 
-### 7.2 提箱远足（`carry` · `hyd: 0` · 道具 A 前置解锁）
-1. **前置解锁门槛（道具 A · 便携黄铜水箱）**：
-   - **在解锁道具 A（便携黄铜水箱）之前，外出菜单中不开放/隐藏「提箱远足」选项**（早年玩家只能使用「独行采买」）；
-   - 解锁道具 A 后正式开放「提箱远足」，C7～8 仍维持体力上限收缩封门（她虚弱得经不起提箱远途）。
-2. **纯压力博弈规格**：
-   - **凝润消耗恒为 `0`**（全程泡在水箱里）；
-   - **施加较高乘数认知压力**：基础外部感官冲击基数显著高于独行（如 `24 ～ 28`），完整乘以 $M_{\text{air}} \times M_{\text{surge}}$；首次携箱踏入某一新远方目的地（法叶街人潮 / 迷雾浅滩 / 研究所穹顶）时，还可在星图挂出一颗轻量未消化震撼概念（`source: 'first_carry'`），回屋聊透后消化转为稳固远方主星；
-   - **科研器具 `soundproof_carrier`（隔音手提罐）**：从旧版固定 `-8` 改为**提箱冲击乘数减免（如 `× 0.72`）**，全链路零魔数。
+### 7.2 提箱远足（已停用，保留旧档兼容）
+早期规划中的「提箱远足（`carry`）」与「隔音手提罐」等科研器具已从新局正式停用：前端移除入口，引擎 `checkOuting(s, 'carry')` 统一返回禁用；原提箱信物全部换血并入独行池（18 件），《放归》解锁改为浅滩独行认物，旧存档中的 `carry` 历史与物品保持只读兼容。
 
 ---
 
 ## 八、 GM 职责总规范（三合一精简定位）
 
 在 [SKILL.md](../../src/koma-app/SKILL.md) 与 [scene-settlement.ts](../../src/koma-app/scene-settlement.ts) 中，将 GM 对生命体征的权力清晰锁定为三件事：
-1. **正常陪伴保底减压（`pressureDelta` 负向保底）**：只要玩家正常认真接话、顺节奏安顿好眼前小事，给出稳定适度的浮压减免（建议 `-4 ～ -10`，受引擎硬钳位且永不穿透 `basePress`）；若玩家敷衍、冷落或吓唬，取消保底并如实记正向算术上压（`+4 ～ +12`）。
+1. **正常陪伴保底减压（`pressureDelta` 负向保底）**：常规认真陪伴可给 `-4 ～ -10`，紧绷/过载入场且明显安抚缓和时可达 `-12 ～ -18` / `-14 ～ -22`（受引擎硬钳位且永不穿透 `basePress`）；敷衍、冷落或吓唬时如实记正向算术上压（`+4 ～ +12`）。
 2. **物理凝润实证结算（`hydDelta`，硬钳位 `[-10, +10]`）**：仅依据对白里真实发生的喝温水/吃营养冻/局部湿雾（`+5 ～ +10`）或干区久聊发紧（`-4 ～ -8`）结算，无变化留空。
-3. **事件补救与高压标注（`resolveLoadIds` / `flagAcuteLoad`）**：紧盯 `compileDirectorContext` 里的当前「未消化高压概念」清单，确认本场已真正安抚消化后显式销项释放结构性底压；若场中确发生玩家冷落敷衍或未安抚的突发惊吓，按受限规格通过 `flagAcuteLoad` 如实挂载。
+3. **事件补救与高压标注（`resolveLoadIds` / `flagAcuteLoad`）**：确认本场已真正安抚消化普通未消化心事后显式销项（心结 `waning_knot` 由 `knotDecision` 单独结算，不可经 `resolveLoadIds` 绕过）；`flagAcuteLoad` 仅用于明确授权的物理惊吓，现有卡默认省略。
 
----
-
-## 九、 分阶段实施路线图与受影响验证面
-
-待作者确认开工后，按 5 步稳步实施（每步均可独立编译与回归）：
-
-| 阶段 | 改动范围 | 交付与验收点 |
-| :--- | :--- | :--- |
-| **Phase 1 · 引擎公式与状态结构** | `src/game/core-types.ts`、`src/game/state.ts`、`src/game/action-cost.ts`、`src/game/cognitive-load.ts`（新建）、`src/game/save-v3.ts` | 落地主星分级负荷、伴星继承、组块减负、双生命周期乘数、三工况全乘数、`UnresolvedLoad` 存档读写与旧档兼容 |
-| **Phase 2 · 外出博弈与必演绑定** | `src/game/outings.ts`、`src/game/engine-v3.ts`、`src/game/event-director.ts`、`events/fixed/`（初次独行必演卡 & 三工况首切卡） | 道具 A 解锁 `carry` 门控 + `carry` 0 凝润高压力乘数；`solo` C7–8 放开舱门；初次独行自动挂 `first_solo` 并强制当天必演《门重新打开的时候》；布丁等向往小物减压联动；`selectAir` 支持 `mist` / `tide` 首次切入与 `still` 首次切回的高优先级首见工况卡预告 |
-| **Phase 3 · GM 结算与上下文联动** | `src/koma-app/scene-settlement.ts`、`src/llm/cognition-guard.ts`、`src/llm/context.ts`、`src/koma-app/SKILL.md` | 接入 `hydDelta`、`pressureDelta`（保底/算术限幅）与 `resolveLoadIds`；`compileDirectorContext` 向 GM 暴露当前未消化高压概念与本场星图负荷摘要 |
-| **Phase 4 · 前端星图与预报可视化** | 星图渲染与 HUD/预报视图（严禁触碰 5 个锁定 `agent-presence` 前端文件） | 星图渲染 `unresolvedLoads` 脉动警示与悬停化解说明；外出面板按道具 A 显隐「提箱远足」并展示真实乘数压力预报 |
-| **Phase 5 · 平衡回归与单测迁移** | `tests/outings.test.mjs`、`tests/v3-engine.test.mjs`、`tests/event-director.test.mjs`、新增 `tests/cognitive-load.test.mjs` | 同步更新旧测试对 `pool -45` / `still -30` / C7 锁 `solo` 的过时断言；跑通 42 季 3 种玩家策略回归与全量构建打包验证 |
-
----
-
-## 十、 正式开工前待拍板的 3 个小细节
-
-1. **道具 A（便携黄铜水箱）的解锁条件**：你希望它如何解锁？
-   - 选项 1：推进到 **第 3 年初** 由研究所物资补给 / 专属固定事件送达解锁；
-   - 选项 2：在 **完成第 2 年初次独行 + 认出至少 1 件外带信物（或星图达到一定节点）** 后，由研究所批复送达解锁。
-2. **焦糖布丁等向往小物的独行减压生效时机**：
-   - 选项 A（推荐，更贴认知闭环）：带回后在房间里**让露缇尝过/认出**（记入 `recognitions`）后生效；
-   - 选项 B：买回持有（`run.items`）即生效。
-3. **GM 正常陪伴保底减压的精确建议区间**：初拟为每次正常互动 `R_gm ∈ [4, 10]`（浮压内生效、不穿底压），实机联调时可按 42 季手感上下微调 ±2。
+*(原 Phase 1–5 实施路线图与前期勘探记录均已落地，详见 [认知负荷回归测试](../../tests/cognitive-load.test.mjs) 与 [联合勘探归档](../archive/cognitive-load-and-outing-gambit-audit-2026-12-16.md)。)*

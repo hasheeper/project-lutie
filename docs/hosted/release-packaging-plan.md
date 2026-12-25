@@ -1,7 +1,7 @@
 # 《光与水的孩子 · Lutie》初版打包与发布计划
 
 > **2026-12-23 · 首发验收**　`0.5.0` 正式更新源已上线，双平台候选包均通过线上清单验签。macOS arm64 已完成模拟 `0.5.1` 更新、续玩、回退和同版本修复演练，以及正式源自动和手动检查。带隔离标记的副本已复现首次启动拦截，仍待确认放行后的启动流程和 Windows 实机体验。
-> [二审实测](release-packaging-and-updater-review-2026-12-23.md) · [版本管理与更新机制需求文档](versioning-and-updater-spec.md) · [双仓集成现状与路线图](integration-roadmap.md) · [项目文档索引](../README.md) · [提示词结构与调优边界](../design/lutie-prompt-craft.md)
+> [二审实测](../archive/release-packaging-and-updater-review-2026-12-23.md) · [版本管理与更新机制需求文档](versioning-and-updater-spec.md) · [双仓集成现状与路线图](integration-roadmap.md) · [项目文档索引](../README.md) · [提示词结构与调优边界](../design/lutie-prompt-craft.md)
 
 ---
 
@@ -92,7 +92,7 @@ pnpm verify:release
 
 脚本首版提供两种用法。首次发行构建全部产物。日常热修用 `--patch-only` 复用已发布的宿主信息，只生成作品 ZIP、清单和签名。两种用法共用打包与校验代码，普通修复省去重打 Windows、macOS 环境的步骤。
 
-1. 在独立装配目录放入 Stage 工作区描述、各包清单和锁文件，使用 `pnpm --filter @koma/server... --prod --frozen-lockfile --config.node-linker=hoisted install`。按服务端生产依赖复制所需包，实体化 `@koma/protocol` 的 `package.json` 和 `dist/`，并用包内 Node 实测 `import()` 验证 `hono`、`ai` 及 `@koma/protocol` 全部子入口可解。核对锁定版本，排除软链、原生二进制和带本机路径的包管理器元数据。[二审导出对比](release-packaging-and-updater-review-2026-12-23.md#3-文档的-deploy-命令会改变被测试的生产依赖)
+1. 在独立装配目录放入 Stage 工作区描述、各包清单和锁文件，使用 `pnpm --filter @koma/server... --prod --frozen-lockfile --config.node-linker=hoisted install`。按服务端生产依赖复制所需包，实体化 `@koma/protocol` 的 `package.json` 和 `dist/`，并用包内 Node 实测 `import()` 验证 `hono`、`ai` 及 `@koma/protocol` 全部子入口可解。核对锁定版本，排除软链、原生二进制和带本机路径的包管理器元数据。[二审导出对比](../archive/release-packaging-and-updater-review-2026-12-23.md#3-文档的-deploy-命令会改变被测试的生产依赖)
 2. 装入服务端、工作台、启动器、作品包及对应平台 Node。固定运行时精确版本并核对官方摘要，保留许可与音频署名。macOS 保留 `node` 和 `.command` 的执行位。Windows 使用 Go 交叉编译 x64 入口，附带 Go 许可。
 3. 打包前检查 `data/` 为空，排除 `.updates/`、`.stage/`、开发配置、玩家模型设置、签名私钥、账户密钥、测试存档、日志、草稿及仓库外部路径。检查文本中的本机路径、私钥标记和常见令牌格式。以最终 ZIP 的解压目录复验。
 

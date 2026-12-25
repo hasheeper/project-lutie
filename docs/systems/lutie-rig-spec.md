@@ -32,7 +32,7 @@
 | **`shock`** | 受惊圆睁 | `shock` | `high` | `gasp_o` | `0.10` | `0.00` | `bloom` | 惊退 + 珊瑚叹号 | 突然响动、意外惊吓 |
 | **`teary`** | 含泪委屈 | `teary` | `sad` | `sad` | `0.22` | `0.32` | `deep`（发抖） | 冷淡微颤 + 眼尾细泪珠 | 认同冲击、凝润过低疼痛 |
 | **`drowsy`** | 沉水困倦 | `drowsy` | `drowsy` | `drowsy_o` | `0.05` | `0.08` | `deep` | 轻困单点，叠加 `sleep` 连点两次，睡眠泡 `Zzz` | 静水回池、久置、刚醒 |
-| **`blank`** | 放空发呆 | `blank` | `flat` | `flat` | `0.00` | `0.18` | `deep` | 低稳荧光、视线漫游放缓 | 低刺激发呆、凝润偏低神游 |
+| **`blank`** | 无高光失魂空洞 | `blank` | `flat` | `flat` | `0.00` | `0.18` | `deep` | 眼底无高光、低稳荧光、视线漫游放缓 | 严重失神、凝润过低虚脱、退潮空白 |
 | **`overload`** | 压力过载 | `blank` / `worried` | `sad` | `flat` / `wavy` | `0.00` | `0.68` | `strained`（急颤） | 颊晕上限 0.12、荧光不稳、蓝紫应激线 | 压力逼近上限、强烈刺激 |
 | **`pout`** | 鼓腮吃醋 | `live` 斜睨 | `serious` | `pout_puff` | 0.30 | 0 | `bloom` | 桃粉气团 | 小别扭、争取关注 |
 | **`deadpan`** | 平涂盯 | `jitome_flat` | `flat` | `flat` | 0 | 0 | `drift` | 固定瞳色 | 平静点破矛盾 |
@@ -42,15 +42,15 @@
 | **`shy`** | 害羞慌乱 | `live` | `worried` | `awawa` | 0.90 | 0 | `bloom` | 双臂轻收，斜线腮红与桃粉水花 | 被夸、突然成为焦点 |
 | **`wink`** | 单眼俏皮眨眼 | `live` + 单侧笑弧 | `raised` | `laugh_soft` | 0.26 | 0 | `bloom` | 闭眼侧金色星芒 | 轻快打趣 |
 | **`humble`** | 虚心听取 | `live` 垂眼回望 | `soft_droop` | `smile_soft` | 0.28 | 0 | `drift` | 水珠与双层涟漪 | 听取建议、接受纠正 |
-| **`sheepish`** | 心虚躲闪 | `live` 侧看再偷瞄 | `worried` | `wavy` | 0.33 | 0.08 | `drift` | 两臂轻收，一侧更靠近裙边，鬓边冰蓝汗珠 | 偷吃被发现、想藏住小失误 |
-| **`stunned`** | 圆眼愣住 | `comic_circle` | `high` | `flat` | 0 | 0 | `bloom` | 短暂停住、叹号 | 被一句话噎住 |
-| **`cry_panic`** | 挤眼吃痛 | `squeeze_cry` | `sad` | `panic_open` | 0.16 | 0.18 | `strained` | 泪珠与水花 | 突然吃痛 |
+| **`sheepish`** | 心虚躲闪 | `live` 轻幅侧看微瞄 | `worried` | `wavy` | 0.33 | 0.08 | `drift` | 两臂轻收，一侧更靠近裙边，鬓边冰蓝汗珠 | 偷吃被发现、想藏住小失误 |
+| **`stunned`** | 圆白眼石化 | `comic_circle` | `high` | `flat` | 0 | 0 | `bloom` | 短暂僵住、叹号 | 被一句话噎住、傻眼呆住 |
+| **`cry_panic`** | 吃痛呜哇/慌张挤眼 | `squeeze_cry` | `sad` | `panic_open` | 0.24 | 0 | `strained` | 泪珠与水花 | 萌系吃痛、慌张呜哇手足无措 |
 
 ---
 
 ## 三、 `lutie-live.js` 动效控制接口契约
 
-- **`meta.states`** 展示上表 24 态。`wink`、`stunned`、`cry_panic` 是短暂反应，约 0.8～1.1 秒后回到上个持续神情。端内回放从原始拍序重建持续神情，直接跳转时忽略已过的瞬时反应。
+- **`meta.states`** 展示上表 24 态，24 种表情均为常规持续神情，保持至下一次切换或回到 `calm`（仅 `pulse` / `flicker` 光效与单次 `body` 动作自动回落）。端内回放从原始拍序重建持续神情与常驻光色。
 - **身体动作** 共 18 种。日常姿态有 `rest / open / peek / pause / nestle / hands_back / turn_away`，起伏和生理动作有 `bounce / double / droop / flinch / sway / sleep / brace / freeze`，回应有 `nod / agree / shake`。连续点头用 `agree`，双拍跃起用 `double`。鼓腮和吸气随 `pout` 保留，主动摇头接管转头方向。
 - **生物光** 常驻 `steady / warm / bright / soft` 分别对应常态、内暖、共鸣、淡透。短效 `pulse / flicker` 为心跳与颤光。Live 用 `glow_*` 按钮独立预览。柔暗只减淡伞、长翼和裙摆，退潮时缩小变化幅度。旧稿的 `pulse="true"` 与同幕短光合并一次。
 - **情绪漫符**随头部投影。问号、叹号、音符、星心、晕眩和睡意共用半透明泡膜与凝胶高光。汗滴、水花和星芒靠近对应五官，泪珠跟随含泪眼。三种思考态通过水珠的颜色和起伏节奏区分。关闭环境气泡时保留情绪漫符。

@@ -4,17 +4,17 @@
 
 **建议先修星位和点击，再让全景、追线、查证各自承担一种阅读任务。** 这份存档里，玩家看见了横跨半屏的旧虚线，却很难看出本季长出了「依恋—安稳」，也看不出「约定」星蕾正在等待倾听。即便从今天起停止所有新连线，读回 S27 时仍会发生星体叠放和点选冲突。
 
-本次沿分支 2 回放 S5～27 的 23 个季末检查点。原库只读，截图来自独立副本、当前作品前端和 Stage 宿主。下文两项试验仅在临时浏览器中改变布局候选或绘制透明度。正式代码与游戏状态沿用勘探起点。[前次 S15～19 的记录](event-director-system.md#L170) · [星线的双轨语义](llm-narrative-concept-ecology.md#L39) · [终端视觉约定](../systems/console-ui-design-system.md#L20)
+本次沿分支 2 回放 S5～27 的 23 个季末检查点。原库只读，截图来自独立副本、当前作品前端和 Stage 宿主。下文两项试验仅在临时浏览器中改变布局候选或绘制透明度。正式代码与游戏状态沿用勘探起点。[前次 S15～19 的记录](../design/event-director-system.md) · [星线的双轨语义](../design/llm-narrative-concept-ecology.md#L39) · [终端视觉约定](../systems/console-ui-design-system.md#L20)
 
 ## 一、先看玩家实际看到的画面
 
-![S27 实机全景，上方微风与水重叠，名字与触碰之间的虚线经过依恋](figures/observation-7-b2/s27.webp)
+![S27 实机全景，上方微风与水重叠，名字与触碰之间的虚线经过依恋](../design/figures/observation-7-b2/s27.webp)
 
-从左下角「名字」顺着虚线找「触碰」，线会经过「依恋」的内圈。从上方「水」找「微风」，两个点击区已有交集。从右下方「鼓点」向左看，多条实线在短距离内平行靠拢，再分别穿过暖意、安稳和边界周边。画面左右仍有大量可用空间。[全尺寸截图](figures/observation-7-b2/s27.webp) · [1280 × 800 复现](figures/observation-7-b2/s27-small.webp)
+从左下角「名字」顺着虚线找「触碰」，线会经过「依恋」的内圈。从上方「水」找「微风」，两个点击区已有交集。从右下方「鼓点」向左看，多条实线在短距离内平行靠拢，再分别穿过暖意、安稳和边界周边。画面左右仍有大量可用空间。[全尺寸截图](../design/figures/observation-7-b2/s27.webp) · [1280 × 800 复现](../design/figures/observation-7-b2/s27-small.webp)
 
 | 悬停「水」 | 点选「鼓点」 |
 | --- | --- |
-| ![水的 12 条邻边同时亮起](figures/observation-7-b2/s27-hover-water.webp) | ![鼓点放大后多条高亮线越过画面上缘](figures/observation-7-b2/s27-focus-pulse.webp) |
+| ![水的 12 条邻边同时亮起](../design/figures/observation-7-b2/s27-hover-water.webp) | ![鼓点放大后多条高亮线越过画面上缘](../design/figures/observation-7-b2/s27-focus-pulse.webp) |
 | 水、微风以及两簇小字挤在同一位置。 | 镜头放到 1.4 倍，右侧详情展开，水、光、远方等端点移出可视范围。 |
 
 前端已经做了一跳高亮。水与鼓点各有 12 条实线，悬停任一颗都会同时保留 13/20 颗亮星。非邻接实线变淡后，五条虚线的亮度依然相同。点选时镜头以主星为中心放大，右侧详情翼占用的空间和想追踪的另一端都没有参与取景。[悬停与绘制](../../prototype/js/web.js#L2925) · [聚焦镜头](../../prototype/js/web.js#L3117) · [详情中的关系](../../prototype/js/web-inspector.js#L387)
@@ -23,17 +23,17 @@
 
 | 最后一个季末检查点 | 主星 | 实线 | 待印证 | 附着伴星 | 实线交叉对 | 含虚线交叉对 | 最近两星中心距 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [S8 · 130b1bfa](figures/observation-7-b2/s08.webp) | 10 | 16 | 3 | 22 | 0 | 1 | 150 px |
-| [S15 · 4a291da5](figures/observation-7-b2/s15.webp) | 17 | 29 | 5 | 57 | 12 | 16 | 88 px |
-| [S19 · 6f1fa3af](figures/observation-7-b2/s19.webp) | 19 | 40 | 5 | 75 | 18 | 37 | 72 px |
-| [S26 · 7f2db7b4](figures/observation-7-b2/s26.webp) | 20 | 50 | 4 | 100 | 35 | 52 | 39 px |
-| [S27 · b3ab4e75](figures/observation-7-b2/s27.webp) | 20 | 51 | 5 | 104 | 37 | 57 | 35 px |
+| [S8 · 130b1bfa](../design/figures/observation-7-b2/s08.webp) | 10 | 16 | 3 | 22 | 0 | 1 | 150 px |
+| [S15 · 4a291da5](../design/figures/observation-7-b2/s15.webp) | 17 | 29 | 5 | 57 | 12 | 16 | 88 px |
+| [S19 · 6f1fa3af](../design/figures/observation-7-b2/s19.webp) | 19 | 40 | 5 | 75 | 18 | 37 | 72 px |
+| [S26 · 7f2db7b4](../design/figures/observation-7-b2/s26.webp) | 20 | 50 | 4 | 100 | 35 | 52 | 39 px |
+| [S27 · b3ab4e75](../design/figures/observation-7-b2/s27.webp) | 20 | 51 | 5 | 104 | 37 | 57 | 35 px |
 
 | S8，能顺着线找到另一端 | S15，四颗果实同场出现 |
 | --- | --- |
-| ![S8 星图](figures/observation-7-b2/s08.webp) | ![S15 星图](figures/observation-7-b2/s15.webp) |
+| ![S8 星图](../design/figures/observation-7-b2/s08.webp) | ![S15 星图](../design/figures/observation-7-b2/s15.webp) |
 | **S19，布丁到暖意的虚线串过三颗星** | **S26，水与玻璃挤在一起** |
-| ![S19 星图](figures/observation-7-b2/s19.webp) | ![S26 星图](figures/observation-7-b2/s26.webp) |
+| ![S19 星图](../design/figures/observation-7-b2/s19.webp) | ![S26 星图](../design/figures/observation-7-b2/s26.webp) |
 
 - **S11 已有必然交叉。** 水、鼓点、触碰、玻璃、隔窗回响两两相连，构成五点完全图。S27 有五组这样的结构。把度数低于 4 的点反复剥离后，剩下 12 颗星、39 条实线。简单平面图在 12 个顶点时至多容纳 30 条边。给全景设定「51 条实线同时清晰且零交叉」会使布局互相挤压。
 - **S15 四果齐熟加剧了排布压力。** 这一季新增边界、依恋、远方、自我，四颗都写入了亲星，诞生时都没有牵引线。全图当季有 5 颗零实线节点。S27 四果已分别有 2、6、4、3 条实线，仍按孤星处理会误判。另有「自我 / 我是谁」的前后端命名差异。[成熟与亲星](../../src/game/loops.ts#L142) · [显示名](../../src/game/catalog.ts#L164)
@@ -62,7 +62,7 @@ S27 的初始星位由星表、焦点与邻接关系给出。最小间距约 188
 
 ### 4. 「约定」星蕾混在远方的光环里
 
-![S27 点选远方，详情先显示远方、水、鼓点的闭环](figures/observation-7-b2/s27-focus-freedom.webp)
+![S27 点选远方，详情先显示远方、水、鼓点的闭环](../design/figures/observation-7-b2/s27-focus-freedom.webp)
 
 S22 起就有待倾听的星蕾「约定」，亲星为远方、触碰、布丁。S27 这三颗之间没有两两直连，当前酝酿池中也没有相同组合。在线星蕾允许由叙事建立。前端找不到对应环时统一走 `broken` 后备位置，把它摆到第一颗亲星旁边固定的 `(+42, −36)`。实测星蕾距远方中心约 34 px，远方内圈半径约 33 px，外圈约 49 px。
 
@@ -72,9 +72,9 @@ S22 起就有待倾听的星蕾「约定」，亲星为远方、触碰、布丁�
 
 | 试验 A · 限制两星最小间距 | 试验 B · 同样间距，按层展示 |
 | --- | --- |
-| ![只加间距的临时对照](figures/observation-7-b2/trial-spacing.webp) | ![只让 24 条实线承担总览的临时对照](figures/observation-7-b2/trial-overview.webp) |
+| ![只加间距的临时对照](../design/figures/observation-7-b2/trial-spacing.webp) | ![只让 24 条实线承担总览的临时对照](../design/figures/observation-7-b2/trial-overview.webp) |
 
-| 指标 | [原版](figures/observation-7-b2/s27.webp) | [试验 A](figures/observation-7-b2/trial-spacing.webp) | [试验 B](figures/observation-7-b2/trial-overview.webp) |
+| 指标 | [原版](../design/figures/observation-7-b2/s27.webp) | [试验 A](../design/figures/observation-7-b2/trial-spacing.webp) | [试验 B](../design/figures/observation-7-b2/trial-overview.webp) |
 | --- | ---: | ---: | ---: |
 | 参与演算的实线 | 51 | 51 | 51 |
 | 全景显示的实线 | 51 | 51 | 24 |

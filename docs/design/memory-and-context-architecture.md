@@ -1,16 +1,16 @@
 # 《光与水的孩子 · Lutie》记忆制度、State VFS 挂载与演进规范
 
-> **规格状态**　2026-12-13 二审定案。Hosted 接入切片 1～5 已收官。截至 2026-12-14，记忆工程已接入双模工具传输、State VFS、逐幕结算、因果账本和切片 3 的路径召回与调焦。[核心生理与八年成长稿](habitat-growth-draft.md)待审。
+> **规格状态（2026-12-26 同步）**　记忆微内核切片 0～4 及 2026-12-19 第一批增强（**GM 增量目录、中文 BM25 按需旧事召回、Writer `<ask_gm>` 单轮上行求证、`/promises/*` 约定账本、相对时间体感与前世纪事隔离**）均已全部落码。核心生理与八年成长世界书已审定合入 `lorebooks/habitat/`（原审校稿与 12-19 实施细节见 [归档索引](../archive/README.md)）。
 >
 > **引擎契约**　[统一变量、因果记忆与双向调焦微内核 RFC](../../../koma-stage/docs/memory-microkernel-rfc.md)。
 >
-> **执行边界**　先交付 Stage 双模传输，再直接用 State VFS 接管记忆投影。GM 采用 Strict Append-Only 持久流保护 Prefix Cache。Writer 无工具，V1 排除 `<ask_gm>`。
+> **执行边界**　State VFS 负责统一投影与认知脱敏；GM 采用 Strict Append-Only 持久流保护 Prefix Cache；Writer 保持无工具，仅在规划阶段发现关键往事缺失时可发一次 `<ask_gm>` 纸条由只读 GM 补全证据后重新交稿。
 
 ---
 
 ## 一、工程基线与「观测 4」只读核查
 
-记忆工程动工前，Lutie `0.5.0` 与 `@koma/protocol 0.5.8` 已接通七房、三地独行与提箱同行、晚年十潮、星蕾与重逢、终局尾声、摇篮、两周目与共用六槽。接入基线通过 Lutie **232/232 单测、19/19 Smoke**，Stage **70/70 单测**及 Mock 浏览器回归。[接入收官记录](../hosted/rooms-to-next-run-plan.md)
+记忆工程动工前，Lutie `0.5.0` 与 `@koma/protocol 0.5.8` 已接通七房、外出、晚年十潮、星蕾与重逢、终局尾声、摇篮、两周目与共用六槽。[原接入收官记录](../archive/rooms-to-next-run-plan.md)
 
 ### 1. 从检查点到实发请求（改造前基线）
 
@@ -205,7 +205,15 @@ Hosted 普通场的 `commit_scene_settlement` 按幕接收 `reinforce / satellit
 - **切片 3**　验证跨路径重复命中、单路径和全局上限、钩子三态、四档 Lens 及 GM 下钻。第 5 轮分叉，双方只召回可达记忆。Cycle 7～8 召回旧幕时重算失词，二周目重逢只投影合法既视感。
 - **切片 4**　重放第 126→127 层等价的新夹具，断言散场覆盖的 5,091 字符同场数据在季末新增部分为 0。核对前缀哈希、压缩前分叉、软阈值等待、硬上限现场保留、摘要失败独立重试和全套工具可用性。
 
-每片以隔离 SQLite 与 Mock 自动化核对真实编译消息和落库结果。双仓全量门禁沿用[原接入计划](../hosted/rooms-to-next-run-plan.md)，含 Lutie 构建与 Manifest SHA-256、单测、Smoke，以及 Stage 类型检查、构建、单测和浏览器回归。
+每片以隔离 SQLite 与 Mock 自动化核对真实编译消息和落库结果。双仓全量门禁沿用[原接入计划](../archive/rooms-to-next-run-plan.md)，含 Lutie 构建与 Manifest SHA-256、单测、Smoke，以及 Stage 类型检查、构建、单测和浏览器回归。
+
+### 后续演进落盘（2026-12-19 ～ 2026-12-26）
+
+- **GM 增量瘦身、按需旧事召回与 Writer `<ask_gm>` 上行求证**（原详细方案已归档至 [memory-recall-and-writer-ask-gm-plan.md](../archive/memory-recall-and-writer-ask-gm-plan.md)）：
+  - **同源按需检索**（[recall.ts](../../src/llm/recall.ts)）：使用中文 BM25 + 停用词过滤，仅在开场或自由输入真正命中线索时按需召回 Top 1～2 段旧事，避免普通按钮与合书轮强捞旧账；
+  - **Writer 单轮 `<ask_gm>` 上行求证**：房间演出与观察窗玩家低语开放；每轮最多 1 次只读 GM 补全证据，原输入重新出稿，玩家只看到最终一轮正文；
+  - **约定账本 `/promises/*`**：仅收录有后续跟进价值的真实承诺与心愿（`open / echoed / fulfilled / cancelled`），逐字抄录实选或实演原句；
+  - **相对时间体感与前世隔离**：`/memories/*` 投影自然相对跨度（`前阵子 / 大半年前 / 一两年前`），不在场旧信物不硬塞前景；二周目起 GM 可读 `周目档案` 与历世 `RunChronicle`，Writer 侧严格零泄漏前世后台词。
 
 ### 记忆切片 1 实测 · 2026-12-13
 
@@ -213,7 +221,7 @@ Lutie `a8bd5d6+` 与 Stage `79a7c9e+`，作品包 `0.5.0`，协议 `0.5.9`。双
 
 - 隔离 SQLite 从上季留影进入本季低语与餐厨。GM 实收 6 颗活星、3 条酝酿、备忘与待印证星线。双端各收到一次上季留影、本季低语、玻璃与水的连接词和邻星伴星。第二跳与导演待办从 Writer 正文排除。检查点仍只保存作品状态。[实发测试](../../../koma-stage/tests/state-vfs.test.ts)
 - 另用 7 星夹具核对目录突破六节点局部截取。按 `readStar` 的既有读数，心智星优先归入「心智觉醒」，其余 `hollow` 归入「初生朦胧」，剩余归入「熟悉渐丰」。当季低语换季清空，退潮后的禁说词单列，当前玩家原话逐字保留。[分档](../../src/llm/state-vfs.ts#L22) · [作品测试](../../tests/koma-lorebook.test.mjs#L20)
-- 七房、观察窗、星蕾、重逢与尾声逐页对照 GM 和 Writer 生效的主书正文。八年按现行书页核对，扩写候选见[独立审校稿](habitat-growth-draft.md)。[特殊事件测试](../../tests/koma-tides.test.mjs#L98) · [尾声测试](../../tests/koma-ending.test.mjs#L24)
+- 七房、观察窗、星蕾、重逢与尾声逐页对照 GM 和 Writer 生效的主书正文。八年按现行书页核对，原审校稿已归档见[独立审校稿](../archive/habitat-growth-draft.md)。[特殊事件测试](../../tests/koma-tides.test.mjs#L98) · [尾声测试](../../tests/koma-ending.test.mjs#L24)
 - Stage 全量 Mock 浏览器回归通过，覆盖七房、三地外出、晚年十潮、四种尾声镜头、六槽存读和二周目重逢。餐厨抓包的 4 次 Writer 请求均包含 6 颗活星、本季低语及各一次的三条主书正文。在 Stage 执行 `STAGE_SHOTS_DIR=test-results/memory-slice1-20261213 pnpm test:browser` 可复现 `mock-requests.json` 与场景记录。[浏览器入口](../../../koma-stage/tests/dining-ui.ts#L500)
 
 ### 记忆切片 2、3 联合验收 · 2026-12-14

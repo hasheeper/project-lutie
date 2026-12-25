@@ -285,3 +285,10 @@ tests/
 | **M1 · 双焦距物理合成 + 独立调音台** | `fluidic-ui.ts`、`sonar-bio.ts`、`ambience.ts`、`lutie.v1.json`、`/design-studio/sound/`（**0 外部音频**） | 全部远焦流体派、近焦声纳/生物电派、连续拉线、Dead Ping、环境底噪与心跳；调音台含实时频谱/`1–4kHz` 红线仪、状态模拟器与一键离线体检 | 在 `/design-studio/sound/` 实机盲听验手感；`koma-sound-audit.mjs` 全套 UI 频段/削波/归零红线 PASS。 |
 | **M2 · 物理建模毛毡钢琴与音乐失忆症** | `felt-acoustic.ts`、`sampler.ts`、`generative-bgm.ts`（**0 外部音频**） | 物理建模毛毡钢琴/玻璃泛音/暖垫/Karplus-Strong 尼龙弦；40% 留白稀疏生成调度；Cycle 02→08 退化滑杆与音乐失忆症 | 60 秒离线体检验证留白 `≥ 40%`、Cycle 08 密度/泛音显著退化、连续播放 5 分钟零卡顿零内存上涨。 |
 | **M3 · 采样精修注入与游戏主线接线** | `lutie-bridge.ts` + 精选 CC0/CC-BY 稀疏采样（`.m4a/.webm`）+ 设置页音频恢复 | 8–12 点毛毡钢琴采样叠加、~10 条物理器物采样、12–15 条露缇情绪短音；接入观察窗/终端/客厅/VIEW 滤镜/Koma-Live 手势 | `npm test` + `npm run build` + `npm run smoke` 零回归，全流程实机听感验收。 |
+
+---
+
+## 九、后续扩展记录（2026-12-25）
+
+- **响应就绪与报错提示音**：在 `src/audio/dsp/sonar-bio.ts` 与 `src/audio/recipes/lutie.v1.json` 中新增 `ui.agent.ready`（`sonar.agentReady`，温和上行 `A4 → D5`，1–4kHz 能量占比 `0.23%`）与 `ui.agent.error`（`sonar.agentError`，阻尼下行 `D4 → Bb3`，1–4kHz 能量占比 `0.00%`），通过统一 `master × sfx_ui` 音量链路输出。
+- **后台切页保活旁路总线（`notifyBus`）**：在 `src/audio/core/engine.ts` 中新增与主 `master` 并列的 `notifyBus → notifyMaster → limiter` 旁路总线，并配引用计数的 `holdBackground()` / `wakeForAlert()`。玩家在场内等待 AI 响应期间切到其他标签页或软件时，BGM/环境底噪照常静音归零，仅保留单一 `AudioContext` 待命以便 `ready` / `error` 提示音清晰穿透，随后在 `850ms` 后自动挂起节能（主观察窗低语无弹窗，显式不触发报错提示音）。
