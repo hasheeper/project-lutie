@@ -22,7 +22,7 @@
   1. 启动时检测 `?hosted=1`，跳过预览参数分流，在创建本地 `GameStore` 前经 [bridge-client.ts](../../src/hosted/bridge-client.ts) 完成 `hello → init → ready` 握手并绑定唯一 `MessagePort`；
   2. 宿主独占完整 `GameV3`（`run + profile`）与检查点恢复，禁用带 `mergeProfile` 的本地 `restore()`；`iframe` 仅接收版本化只读投影视图；
   3. `manualSaves: true` 开启六个手动槽，大厅和游戏内留影簿共享检查点，读历史点时分叉。宿主管理模型，`aiSettings: false`，音量、字体与视觉偏好在作品端保存。
-  4. 标题与周期生命周期动作映射为 `continue`、`newObservation`、`resetRun`（工作台触发，分叉回本轮起点）、`nextRun`（携带 `coreIds` 进入下周目）。
+  4. 标题与周期生命周期动作映射为 `continue`、`newObservation`、`resetRun`（工作台触发，分叉回本轮起点）、`nextRun`（跳过/直接携带 `coreIds` 进入下周目）、`openNursery`（C1 完整塑形建局，含单步感官初始化）与 `answerWindow`（C2 观察窗隔窗手势回应）。
 
 ### 2. 工作台快捷键与焦点恢复
 
@@ -34,10 +34,10 @@
 
 | 资产分类 | 源码入口 | `.koma-app` 角色与处置 |
 | --- | --- | --- |
-| **作品扩展入口** | [server-entry.ts](../../src/koma-app/server-entry.ts)、[director.ts](../../src/koma-app/director.ts)、[game-actions.ts](../../src/koma-app/game-actions.ts)、[inspector.ts](../../src/koma-app/inspector.ts)、[SKILL.md](../../src/koma-app/SKILL.md) | 导出 `extension = defineKomaApp(...)`，构建为包内 `server/index.mjs` 并写 SHA-256 至 Manifest；全量推进仅由 `dispatch` 选车道 |
-| **共享确定性引擎** | `src/game/**` + 纯解析 [codec.ts](../../src/llm/codec.ts)（共 36 个无 DOM ESM） | 静态页、Vite 发行页与包内服务端共享同一编译字节，列入 Manifest `entries.shared` 逐文件验哈希 |
+| **作品扩展入口** | [server-entry.ts](../../src/koma-app/server-entry.ts)、[director.ts](../../src/koma-app/director.ts)、[game-actions.ts](../../src/koma-app/game-actions.ts)、[nursery.ts](../../src/koma-app/nursery.ts)、[inspector.ts](../../src/koma-app/inspector.ts)、[SKILL.md](../../src/koma-app/SKILL.md) | 导出 `extension = defineKomaApp(...)`，构建为包内 `server/index.mjs` 并写 SHA-256 至 Manifest；全量推进仅由 `dispatch` 选车道 |
+| **共享确定性引擎** | `src/game/**` + 纯解析 [codec.ts](../../src/llm/codec.ts)（Manifest `entries.shared` 共 49 份无 DOM ESM） | 静态页、Vite 发行页与包内服务端共享同一编译字节，列入 Manifest `entries.shared` 逐文件验哈希 |
 | **守门与投影器** | [cognition-guard.ts](../../src/llm/cognition-guard.ts)、[gm-tools.ts](../../src/llm/gm-tools.ts)、[context.ts](../../src/llm/context.ts) | Tool 参数守门、查阅工具与 Writer 受限视角投影（禁 `fallback-rendered` 泄漏未脱敏原文） |
-| **预设与世界书** | [text-pipeline.ts](../../src/koma-app/text-pipeline.ts)、[preset.ts](../../src/llm/preset.ts)、[prompts.ts](../../src/llm/prompts.ts)、[lorebooks.ts](../../src/koma-app/lorebooks.ts)、[lorebooks/](../../lorebooks/README.md) | 原生 `sequence[]`、双轨纯数据规则与三本 Markdown 世界书目录 |
+| **预设与世界书** | [text-pipeline.ts](../../src/koma-app/text-pipeline.ts)、[preset.ts](../../src/llm/preset.ts)、[prompts.ts](../../src/llm/prompts.ts)、[lorebooks.ts](../../src/koma-app/lorebooks.ts)、[lorebooks/](../../lorebooks/README.md) | 原生 `sequence[]`、双轨纯数据规则与四本 Markdown 世界书目录 |
 | **前端桥与观察舱** | [bridge-client.ts](../../src/hosted/bridge-client.ts)、[hosted-flow.js](../../prototype/js/hosted-flow.js)、`prototype/**`、Koma Rig、音频与 5 个锁定文件 | Hosted 桥接与全视口实机 Surface（发行包包含静态资源与 Live 运行时） |
 | **旧自研编排胶水** | `season-flow.js`、`star-words.js`、`gm-agent.ts`、`error-gate.ts` | 仅保留供 Standalone 运行，Hosted 彻底绕开，禁止将过程步骤搬入 `director.ts` |
 
@@ -73,6 +73,8 @@
 
 | 作品入口（[director.ts](../../src/koma-app/director.ts)） | 车道 | 职责与交付 |
 | --- | --- | --- |
+| `openNursery`（C1 完整塑形建局） | `agent` · `stopAfter: 'remember_first_sense'` · `maxSteps: 1` | 服务端按封存检查点解析旧物/晶核槽位，仅投递本局真实感官证据，单步选定初生感官词与触发条件（失败回退预设） |
+| `answerWindow`（C2 隔窗手势回应） | `reducer` | 观察窗接续 C1 最终手势并同步第 40 号事件预告，按水温节律记录回应归属 |
 | 入场 / 翻页 / 末页确认 | `reducer` | 入场扣消耗并开启唯一 `zone`；翻页仅改内存游标不增检查点；末页确认与后台提交汇合 |
 | `openScene`（场内开场） | `agent` · `stopAfter: 'run_writer'` · `maxSteps: 4` | GM 查阅星图/留影、按需点亮世界书与加场记，交回首轮完整多幕 |
 | `respondScene`（自由回应） | 同上 | GM 审阅玩家输入、按需追加场记/世界书并放行 Writer，可独立暗标 `gmSuggestClose`；与 Writer `suggestClose` 共振才亮书签 |
