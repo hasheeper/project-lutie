@@ -2,7 +2,7 @@ import { dialog, heading, folio, pages, mountGlass, scrollEdges, openSummaryDial
 import { coreCanvas, esc, glimmer, captionFor, playEnding, printCard, printCores, renderChronicle, stamp } from './ending-exhibit.js';
 import { beginEndingScene, finalizeRun, previewEnding } from './runtime/game/engine-v3.js';
 import { validSeal, localEndingOpening } from './runtime/game/endings.js';
-import { endingArt } from './scene-backgrounds.js';
+import { endingArt, preloadArt } from './scene-backgrounds.js';
 
 const intentions = {none:'让潮水自行落定', farewell:'与她道别', keep:'留一盏灯', release:'送她去海边'};
 const routes={farewell:'LETTING_GO',keep:'PRIVATE_GARDEN',release:'FOG_SEA'};
@@ -34,11 +34,12 @@ export function installFinale(game, { nursery, cradle = false, endingOpening, se
     const view = game.get(), ending = view.finale?.ending;
     if (!dialog.open) openSummaryDialog();
     folio.dataset.chapter = chapter;
+    primary.classList.toggle('title-btn', chapter === 'record');
+    primary.classList.toggle('title-btn--primary', chapter === 'record');
     pages.inert = !!(hostedFlow && game.chamber.pendingEnding);
-    register.textContent = stamp(view.runIndex)+'　·　观测 '+view.cycle+' 年　·　快照 '+view.snapshotCount+' 段';
+    register.textContent = stamp(view.runIndex)+'　·　观测 '+view.cycle+' 年　·　手记 '+view.snapshotCount+' 篇';
     back.hidden = chapter === 'seal';
     if (chapter === 'seal') {
-      dialog.style.removeProperty('background');
       heading.textContent = '清潮之后 · 凝晶';
       const candidates = view.finale.candidates.map(c => ({...c,spectrum:c.spectrum ?? view.nodes.find(n => n.id===c.id)?.spectrum}));
       const wild=chosen.length===1 && candidates.find(c=>c.id===chosen[0] && c.isWild);
@@ -50,7 +51,7 @@ export function installFinale(game, { nursery, cradle = false, endingOpening, se
         (candidates.length ? '<div class="folio-picks">'+candidates.map(c => {
           const on = chosen.includes(c.id);
           const locked = !on && (mind || chosen.length===3 || c.isMind && chosen.length>0);
-          return '<button type="button" class="folio-pick'+(c.isMind?' is-mind':'')+'" data-candidate="'+esc(c.id)+'" aria-pressed="'+on+'"'+(locked?' disabled':'')+'><i class="folio-pick__dot" aria-hidden="true"></i><span>'+esc(c.name)+'</span><small>'+(c.echo?'基底余韵':c.isMind?'心智':'主星')+'</small></button>';
+          return '<button type="button" class="folio-pick" data-candidate="'+esc(c.id)+'" aria-pressed="'+on+'"'+(locked?' disabled':'')+'>'+coreCanvas(c.id)+'<span>'+esc(c.name)+'</span><small>'+(c.echo?'基底余韵':c.isMind?'心智':'主星')+'</small></button>';
         }).join('')+'</div>' : '')+
         '<h2>最后的意向</h2><div class="folio-intents">'+view.finale.intents.map(id=>
           '<button type="button" class="folio-intent" data-intent="'+esc(id)+'" aria-pressed="'+(id===intent)+'"><i class="folio-intent__dot" aria-hidden="true"></i><span>'+esc(intentions[id])+
@@ -61,12 +62,8 @@ export function installFinale(game, { nursery, cradle = false, endingOpening, se
       key(pages.inert ? '继续尾声' : chosen.length ? '封存晶核' : '空封此轮',valid);
     } else if (chapter === 'record') {
       void nursery.prepare();
-      const plate = endingArt[ending.stage.visualTheme];
-      dialog.style.background = plate
-        ? `linear-gradient(90deg, #05223415, #041b2b85), url("${plate}") center / cover #041b2b`
-        : 'var(--abyss)';
       heading.textContent = ending.stage.title;
-      back.textContent = '重温尾声';
+      back.innerHTML = L.Icons.ui('back') + '重温尾声';
       const caption=captionFor(ending.stage.stageId);
       const quote = ending.snapshotQuote ?? ending.beats.at(-1)?.text;
       const quoted = ending.runChronicle?.entries.at(-1)?.story.includes(quote);
@@ -122,6 +119,7 @@ export function installFinale(game, { nursery, cradle = false, endingOpening, se
     nursery.open('ngplus', { onReady: closeSummaryDialog, onBack: record });
   }
   pages.addEventListener('click',e=>{
+    if (L.Passage.busy()) return;
     const btn=e.target.closest('button'); if (!btn || btn.disabled) return;
     const d=btn.dataset;
     if (d.candidate) {
@@ -140,13 +138,20 @@ export function installFinale(game, { nursery, cradle = false, endingOpening, se
         void seasonFlow.beginEnding(selection,createdAt);
         return;
       }
-      const view = game.update(s => endingOpening
-        ? beginEndingScene(s, selection, createdAt, endingOpening(previewEnding(s, selection)))
-        : seasonFlow ? beginEndingScene(s,selection,createdAt,localEndingOpening(previewEnding(s,selection)),{localEnding:true})
-          : finalizeRun(s, selection, createdAt));
-      const end = view.finale?.ending;
-      if (end) screenEnding(end, true);
-      else if (game.saveFailed) pages.querySelector('.folio-note').textContent='本机存储暂时无法写入。请检查存储空间后再次封存。';
+      if (endingOpening || seasonFlow) {
+        const epoch = game.sessionEpoch;
+        const sheet = game.select(s => previewEnding(s, selection));
+        await L.Passage.cross('slice', () => {
+          if (epoch !== game.sessionEpoch || chapter !== 'seal') return;
+          const opening = endingOpening ? endingOpening(sheet) : localEndingOpening(sheet);
+          game.update(s => beginEndingScene(s, selection, createdAt, opening, endingOpening ? undefined : { localEnding: true }));
+        }, { ready: preloadArt(endingArt[sheet?.visualTheme]), instant: L.reducedMotion });
+      } else {
+        // A direct seal hands off to the replay's own passage.
+        const view = game.update(s => finalizeRun(s, selection, createdAt));
+        if (view.finale?.ending) screenEnding(view.finale.ending, true);
+      }
+      if (game.saveFailed && chapter === 'seal') pages.querySelector('.folio-note').textContent='本机存储暂时无法写入。请检查存储空间后再次封存。';
     } else if (chapter === 'record') nextObservation();
   });
   back.addEventListener('click', () => {

@@ -1,3 +1,4 @@
+import { FIRST_MEETING } from './runtime/game/nursery-memory.js';
 import { forecastRows, bindForecastIntent } from './forecast-display.js';
 import { briefAtmosphere, seasonStamp } from './season-brief.js';
 import { vitalMetrics } from './confirm.js';
@@ -98,8 +99,11 @@ export function installRooms(L, game, { canVisit, chooseAction, commitAction, fo
     return ROOMS.map(room => !canVisit(game.get(), room.key));
   }
 
-  /** The room to begin from when none has been chosen: the observatory while it can be reached, else the pool. */
-  const suggest = () => (shut[1] ? 0 : 1);
+  function suggest() {
+    const run = game.get();
+    if (run.nurseryMemory && run.activeEventCue?.eventId === FIRST_MEETING) return 0;
+    return shut[1] ? 0 : 1;
+  }
 
   /** The room chosen for this quarter's slice, or null (theatre.js). */
   function picked() {

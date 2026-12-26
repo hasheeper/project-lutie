@@ -28,6 +28,7 @@ const whisperSample =
 
 export const modelSamples = {
   gm: {
+    openNursery: { tool: 'remember_first_sense', input: { word: '越来越慢', evidence: ['object'], trigger: 'object' } },
     openScene: opening,
     openEnding: opening,
     closeScene: {

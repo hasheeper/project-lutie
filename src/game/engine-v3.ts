@@ -1,3 +1,5 @@
+import { rememberEncounter } from './nursery-encounter.ts';
+import { FIRST_MEETING, freshMemory, inheritedItem } from './nursery-memory.ts';
 import { choiceKnot, choiceKnotStage, nextKnot, plannedRescue, resolveWaning } from './waning.ts';
 import { withKnotChoices } from './scenes-v3.ts';
 import { assessSceneItem, placeSceneItem } from './scene-items.ts';
@@ -48,12 +50,17 @@ function nurseryFields(nursery?: NurseryConfig) {
 
 function newRun(runIndex: number, profile: Profile, coreIds: readonly Id[], nursery?: NurseryConfig): RunV3 {
   const base = initialV2();
+  const web = newWeb(nursery);
+  const tank = nursery?.tank;
+  const origin = runIndex >= 2 && tank?.version === 2 ? nursery?.origin : undefined;
+  const item = origin && tank?.decorId ? inheritedItem(tank.decorId) : undefined;
   const run: RunV3 = {
     firstSolo: 'unseen', unresolvedLoads: [],
     runIndex, slice: DEMO_START_SLICE, cycle: cycleOfV3(DEMO_START_SLICE), phase: base.phase, vitals: base.vitals, air: base.air,
     seasonBrief: briefOf(DEMO_START_SLICE), inspiration: 0, inspirationSpent: 0, inspirationCarried: 0, inspirationBonus: 0, institute: base.institute,
     ...nurseryFields(nursery),
-    web: newWeb(nursery), turn: null, items: [], snapshots: [], history: [], peakNodes: base.peakNodes, caseRecalled: false,
+    ...(origin && tank?.sampleId && { nurseryMemory: freshMemory(origin, Object.keys(web.satellites)[0], tank.sampleId) }),
+    web, turn: null, items: item ? [item] : [], snapshots: [], history: [], peakNodes: base.peakNodes, caseRecalled: false,
     persona: { archetype: 'none' },
     companionship: DEFAULT_COMPANIONSHIP,
     cradle: coreIds.map(coreId => ({ coreId, status: 'submerged', usedAnchors: [] })),
@@ -101,7 +108,9 @@ export function restartObservation(state: GameV3): GameV3 {
   const archived = [...profile.cabinet, ...profile.wildArchive, ...Object.values(profile.canonArchive).flat()];
   const index = archived.reduce((next, entry) => Math.max(next, entry.runIndex + 1), run.runIndex);
   const tank = run.nurseryTank;
-  const nursery = tank ? compileNurseryConfig(tank.skipped ? { skipped: true } : tank) : undefined;
+  const memory = run.nurseryMemory;
+  const nursery = tank ? compileNurseryConfig(tank.skipped ? { skipped: true } : tank,
+    memory?.trace ?? null, memory?.impression) : undefined;
   const opening = newRun(index, profile, run.cradle.map(slot => slot.coreId), nursery);
   // Discoveries made in this run only become available after sealing it.
   const eligible = index === run.runIndex ? run.research.eligible : opening.research.eligible;
@@ -160,6 +169,11 @@ function carryTuning(run: RunV3, key: 'hydration' | 'stimulus', remainder?: numb
   return { tuningRemainders: { ...run.tuningRemainders, [key]: remainder } };
 }
 
+function spendSample(run: RunV3, used?: number) {
+  const memory = run.nurseryMemory;
+  return memory && used ? { nurseryMemory: { ...memory, reserve: memory.reserve - used } } : {};
+}
+
 export function soloOuting(state: GameV3, dest: Destination, rules?: 'narrative'): GameV3 {
   const { run } = state;
   const action: Action = { kind: 'outing', dest, mode: 'solo' };
@@ -167,10 +181,11 @@ export function soloOuting(state: GameV3, dest: Destination, rules?: 'narrative'
   const item = drawOutingItem(dest, 'solo', { runIndex: run.runIndex, slice: run.slice, heldItems: run.items });
   const returned = outingArrival(run, action, item, rules === 'narrative');
   const arrived = withWeb({ ...state, run: returned }, returned.web);
-  const cost = floatingCost(loadPlan(run, 'outing', action));
+  const cost = floatingCost(loadPlan(run, 'outing', action), 0, 0, 0,
+    arrived.run.vitals.pressCap - arrived.run.vitals.basePress);
   let next = changeVitals(arrived, { press: cost.amount - floating(arrived.run.vitals) }, false);
   next = updateRun(next, {
-    ...carryTuning(run, 'stimulus', cost.remainder),
+    ...carryTuning(run, 'stimulus', cost.remainder), ...spendSample(run, cost.used),
     companionship: clampCompanionship(companionshipOf(next.run) + 10),
   });
   if (next.run.firstSolo === 'pending') return withSliceCue(next);
@@ -186,9 +201,9 @@ export function commitAction(state: GameV3, action: Action, rules?: 'narrative')
   if (!action || actionProblem(run, action)) return state;
   const target = action.kind === 'room' ? action.room : 'outing';
   const anchor = action.kind==='room' && entryAnchor(run,action);
-  const eventId = (rules === 'narrative' || run.firstSolo === 'pending') && action.kind === 'room'
-    ? resolveRoomEvent(state, action.room, action.itemId)
-    : undefined;
+  const cue = action.kind === 'room' ? resolveRoomEvent(state, action.room, action.itemId) : undefined;
+  const eventId = rules === 'narrative' || cue === RETURN_EVENT || (run.nurseryMemory && cue === FIRST_MEETING)
+    ? cue : undefined;
   const turn: NonNullable<RunV3['turn']> = {
     voice: sceneVoice(run), loadPlan: loadPlan(run, target, action.kind === 'outing' ? action : undefined),
     ...(rules && {rules}), ...(eventId && {eventId}), ...(anchor && {anchor}), ...(action.kind === 'room' && {presentedItemId:run.cycle < 7 || anchor ? action.itemId ?? null : null}),
@@ -197,7 +212,7 @@ export function commitAction(state: GameV3, action: Action, rules?: 'narrative')
     ...(action.kind === 'outing' ? { outing: { dest: action.dest, mode: action.mode } } : {}),
   };
   const entry = entryDelta(run, action);
-  return changeVitals(updateRun(state, { phase: 'prelude', turn, ...carryTuning(run, 'hydration', entry.remainder) }), entry);
+  return changeVitals(updateRun(state, { phase: 'prelude', turn, ...carryTuning(run, 'hydration', entry.remainder), ...spendSample(run, entry.used) }), entry);
 }
 
 // At the last slice even a special reservation has no later room to return to.
@@ -639,8 +654,10 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
         !run.history.some(h => h.lost?.some(id=>!run.knots?.some(k=>k.nodeId===id && k.outcome==='release')))) {
       next = { ...next, run: addConcern(next.run, concern('life_shock', run.slice)) };
     }
-    const cost = floatingCost({...turn.loadPlan,reliefFactor:reliefFactor(next.run)}, turn.choicePressure, settlement?.pressureDelta ?? turn.choiceAdjustment, surge);
     const vitals = rebase(next.run, 0);
+    const cost = floatingCost({...turn.loadPlan,reliefFactor:reliefFactor(next.run)}, turn.choicePressure,
+      settlement?.pressureDelta ?? turn.choiceAdjustment, surge, vitals.pressCap - vitals.basePress);
+    if (cost.used) next = updateRun(next, spendSample(next.run, cost.used));
     next = changeVitals(updateRun(next, { vitals, ...carryTuning(next.run, 'stimulus', cost.remainder) }), { press: cost.amount });
     web = next.run.web;
     if (recognizedNowForLoad(run, next.run)) changes.push('认出了信物 · 今后独行等待更轻松');
@@ -678,7 +695,7 @@ export function settleSlice(state: GameV3, growth?: readonly GrowthProposal[], f
       choice: sceneRecordTitle(choice.label, turn.decisions, episodes), gained, lost, changes,
       ...(item ? { itemId: item.id } : {}) }],
   });
-  return recordConsumedEvent(settled, turn.eventId);
+  return recordConsumedEvent(rememberEncounter(settled, replay, memoryId), turn.eventId);
 }
 
 export function enterWebStep(state: GameV3): GameV3 {
@@ -869,7 +886,7 @@ function seasonSettlement(state: GameV3, settlement: SeasonSettlement): GameV3 {
   for (const rename of Array.isArray(settlement.rename) ? settlement.rename : []) {
     const sat = web.satellites[rename?.satelliteId], label = nodeWord(rename?.name);
     if (sat?.status !== 'attached' || sat.attachment.kind !== 'star' || !liveStar(web,sat.attachment.starId) ||
-        sat.catalyst || !['review','old_dream','event'].includes(sat.source) || !label) {
+        sat.id === run.nurseryMemory?.satelliteId || sat.catalyst || !['review','old_dream','event'].includes(sat.source) || !label) {
       auditSettlement('rename', 'invalid satellite or name');
       continue;
     }
@@ -967,6 +984,7 @@ export function advanceSlice(state: GameV3, input?: readonly LoopVerdict[] | Sea
   const tideBalance = inspirationSupply({ cycle, air: 'tide', inspirationCarried, inspirationBonus: 0 }) - inspirationSpent;
   const supply = { cycle, air: run.air, inspirationCarried, inspirationBonus: Number(earned && tideBalance < 4) };
   return withSliceCue(updateRun(next, { slice, ...supply, phase: 'brief', turn: null, review: null, vitals,
+    ...(slice === 15 && next.run.nurseryMemory && { nurseryMemory: { ...next.run.nurseryMemory, reserve: 0 } }),
     ...(slice === 33 && { tides: startTides(next.run.web) }),
     companionship: clampCompanionship(Math.round(companionshipOf(next.run) * 0.65 + 10)),
     ...(run.whispersThisSlice ? {whispersThisSlice:[]} : {}),

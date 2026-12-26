@@ -1,3 +1,4 @@
+import { durableItems, validNurseryMemory } from "./nursery-memory.js";
 import { oldItem } from "./waning.js";
 import { validChronicleProposal, validRunChronicle } from "./chronicle.js";
 import { itemTarget } from "./outings.js";
@@ -459,6 +460,11 @@ function validTurn(turn, phase) {
         turn.beat < count + picked.then.length + script.close.length;
 }
 function validEnd(end, stageId) {
+    if (record(end) && end.heirlooms !== undefined && (!Array.isArray(end.heirlooms) ||
+        !end.heirlooms.every(item => record(item) && item.templateVersion === 2 &&
+            durableItems.some(entry => entry.templateId === item.templateId)) ||
+        !unique(end.heirlooms.map(item => item.templateId))))
+        return false;
     return record(end) && integer(end.runIndex, 1) && Number.isFinite(end.completedAt) && strings(end.coreIds) &&
         record(end.stage) && typeof end.stage.stageId === 'string' &&
         [...stages, 'UNCLASSIFIED'].includes(end.stage.stageId) && (!stageId || end.stage.stageId === stageId) &&
@@ -607,6 +613,18 @@ function validSave(input) {
     }
     const carry = run.tuningRemainders;
     const plan = record(run.turn) && record(run.turn.loadPlan) ? run.turn.loadPlan : undefined;
+    if (plan?.sample !== undefined) {
+        const sample = plan.sample;
+        if (!record(sample) || !record(run.nurseryMemory) || !record(run.nurseryTank) ||
+            !record(run.turn) || Number(run.slice) > 14 || !integer(sample.available, 1) || sample.available > 4 ||
+            Number(run.nurseryMemory.reserve) > sample.available ||
+            (run.turn.target === 'outing' && (!record(run.turn.outing) || run.turn.outing.mode !== 'solo')) ||
+            sample.source !== run.nurseryTank.sampleId ||
+            (sample.source === 'bay' ? !['pool', 'wetdeck'].includes(String(run.turn.target))
+                : sample.source !== 'tide' || !['office', 'support', 'outing'].includes(String(run.turn.target))) ||
+            ((run.phase === 'prelude' || run.phase === 'theatre') && sample.available !== run.nurseryMemory.reserve))
+            return false;
+    }
     if (record(run.nurseryTank) && run.nurseryTank.version === 2) {
         if (!record(carry) || Object.keys(carry).length !== 2 || !validRemainder(carry.hydration) || !validRemainder(carry.stimulus))
             return false;
@@ -663,10 +681,11 @@ function validSave(input) {
         !run.items.every(item => record(item) && safeId(item.id) && knownKey(item.room, ROOMS) && strings(item.tags) &&
             (item.source === 'scene' ? item.templateVersion === undefined :
                 item.source === undefined ? item.templateVersion === undefined :
-                    item.source === 'outing' && item.templateVersion === 2 && item.mode === 'solo' &&
-                        knownKey(item.kind, SENSE_GLYPHS) && text(item.name) &&
-                        integer(item.slice, DEMO_START_SLICE) && item.slice <= Number(run.slice) && knownKey(item.dest, soloStock) &&
-                        soloStock[item.dest].some(t => t.templateId === item.templateId)) &&
+                    item.source === 'nursery' ? item.templateVersion === 2 :
+                        item.source === 'outing' && item.templateVersion === 2 && item.mode === 'solo' &&
+                            knownKey(item.kind, SENSE_GLYPHS) && text(item.name) &&
+                            integer(item.slice, DEMO_START_SLICE) && item.slice <= Number(run.slice) && knownKey(item.dest, soloStock) &&
+                            soloStock[item.dest].some(t => t.templateId === item.templateId)) &&
             Array.isArray(item.at) && item.at.length === 3 && item.at.every(Number.isFinite)))
         return false;
     if (run.tides !== undefined) {
@@ -690,7 +709,7 @@ function validSave(input) {
     if (run.promises !== undefined && !validPromises(run.promises, memories))
         return false;
     const itemById = (id) => items.find(i => i.id === id);
-    if (!unique(items.map(i => i.id)) || !validSceneItems(run))
+    if (!unique(items.map(i => i.id)) || !validSceneItems(run) || !validNurseryMemory(run))
         return false;
     if (!history.every(h => h.presentedItemId == null || h.anchor || (safeId(h.presentedItemId) && canCarryItem(itemById(h.presentedItemId), h.room))))
         return false;

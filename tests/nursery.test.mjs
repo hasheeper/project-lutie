@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyChoice, chooseAction, commitAction, DEMO_START_SLICE, forecastAction,
+  applyChoice, finalizeRun, chooseAction, commitAction, DEMO_START_SLICE, forecastAction,
   playScene, readGame, restartObservation, settleSlice, startNewRun, startNextRun,
   advanceSlice, enterWebStep, selectAir, soloOuting,
 } from '../src/game/engine-v3.ts';
@@ -9,20 +9,23 @@ import {
   compileNurseryConfig, defaultSkippedNursery, deriveConstitution, firstGestures,
   nurseryDecor, nurseryDecorIds, substrates, waterSamples, tuningAt,
 } from '../src/game/nursery.ts';
+import { FIRST_MEETING, rhythms, sensoryPrompt } from '../src/game/nursery-memory.ts';
+import { answerWindow, canAnswerWindow } from '../src/game/nursery-encounter.ts';
+import { soloStock } from '../src/game/outings.ts';
 import { newWeb } from '../src/game/concept-graph.ts';
 import { entryDelta } from '../src/game/action-cost.ts';
 import { interactionSurge, loadPlan, remainingFloating, roomLoad } from '../src/game/cognitive-load.ts';
 import { AIR } from '../src/game/state.ts';
 import { parseGame, serializeGame } from '../src/game/save-v3.ts';
 import { createGame, keys, parseBackup } from '../src/browser/store-v3.ts';
-import { compileDirectorContext, compileRoomSceneContext } from '../src/llm/context.ts';
+import { compileDirectorContext, compileRoomSceneContext, compileWhisperContext, compileEventChronicle, compileSeasonIncrement } from '../src/llm/context.ts';
 import { soundSpace } from '../src/audio/lutie-bridge.ts';
 import { resolveMusicSlot } from '../src/audio/dsp/music-deck.ts';
 import { fluidic } from '../src/audio/dsp/fluidic-ui.ts';
 import { VoicePool } from '../src/audio/core/voices.ts';
 import pack from '../src/audio/recipes/lutie.v1.json' with { type: 'json' };
 import manifest from '../dist-koma/lutie.koma-app/manifest.json' with { type: 'json' };
-import { extension as app } from '../dist-koma/lutie.koma-app/server/index.mjs';
+import { extension as app, modelSamples } from '../dist-koma/lutie.koma-app/server/index.mjs';
 import { playSample } from '../prototype/js/v3-play-samples.js';
 
 const draft = {
@@ -156,19 +159,24 @@ test('each old object creates one pre-conscious satellite on a live host, gestur
   }
 });
 
-test('archived quotes and core anchors unlock at most two distinct recent keepsakes per profile', () => {
+function legacyArchive(profile) {
+  for (const ending of [...profile.wildArchive, ...Object.values(profile.canonArchive).flat()]) delete ending.heirlooms;
+}
+
+test('legacy archive fallback unlocks all durable keepsakes in stable order and ignores pudding', () => {
   const { profile } = sealed().game;
+  legacyArchive(profile);
   const base = nurseryDecorIds();
   assert.deepEqual(nurseryDecorIds(profile), base);
   profile.cabinet[0].name = '焦糖布丁';
   profile.cabinet[1].snapshot.quote = '银勺';
-  assert.deepEqual(nurseryDecorIds(profile), [...base, 'caramel-cup', 'silver-spoon']);
+  assert.deepEqual(nurseryDecorIds(profile), [...base, 'silver-spoon']);
   profile.cabinet.at(-1).parentAnchors[0] = '八音盒';
   profile.canonArchive.LETTING_GO.at(-1).snapshotQuote = '海螺';
   profile.wildArchive.at(-1).snapshotQuote = '木壳发条八音盒';
-  assert.deepEqual(nurseryDecorIds(profile), [...base, 'music-box', 'ocean-shell']);
+  assert.deepEqual(nurseryDecorIds(profile), [...base, 'music-box', 'ocean-shell', 'silver-spoon']);
   profile.cabinet.reverse();
-  assert.deepEqual(nurseryDecorIds(profile), [...base, 'music-box', 'ocean-shell']);
+  assert.deepEqual(nurseryDecorIds(profile), [...base, 'music-box', 'ocean-shell', 'silver-spoon']);
   assert.deepEqual(nurseryDecorIds(sealed().game.profile), base);
 });
 
@@ -367,6 +375,7 @@ test('nextRun rejects forged effects, partial drafts, invalid dials, foreign obj
 test('nextRun accepts legacy, skipped and shaped starts, preserving ordered cores and historical choices on restart', () => {
   const end = sealed();
   const { profile } = end.game;
+  legacyArchive(profile);
   profile.cabinet[0].name = '小棱镜';
   profile.wildArchive.at(-1).snapshotQuote = '海螺';
   const coreIds = profile.cabinet.slice(-3).map(core => core.id).reverse();
@@ -391,6 +400,270 @@ test('nextRun accepts legacy, skipped and shaped starts, preserving ordered core
     assert.equal(reset.kind, 'reset');
     assert.deepEqual(app.state.parse(reset.state).game.run, run);
   }
+});
+
+const fullArchive = () => playSample('nursery').initial;
+const sculpt = (end, overrides = {}) => startNextRun(end, [], compileNurseryConfig({
+  ...shaped(50), decorId: 'music-box', sampleId: 'tide', firstGesture: 'knock', ...overrides,
+}));
+const finish = (game, action = room('pool'), choice = 0) =>
+  settleSlice(applyChoice(playScene(commitAction(game, action)), choice));
+const following = done => advanceSlice(enterWebStep(done));
+
+test('water temperature changes the encounter rhythm while retaining the same growth and costs', () => {
+  const end = fullArchive();
+  const old = sculpt(end);
+  assert.equal(roundTrip(old).run.nurseryTank.temperature, undefined);
+  for (const temperature of [19, 20, 21]) {
+    const next = roundTrip(sculpt(end, { temperature }));
+    assert.equal(next.run.nurseryTank.temperature, temperature);
+    assert.deepEqual(next.run.web, old.run.web);
+    assert.deepEqual(next.run.vitals, old.run.vitals);
+    assert.deepEqual(forecastAction(next, room('office')).impact, forecastAction(old, room('office')).impact);
+    const opening = playScene(commitAction(next, room('pool'))).run.turn.script.beats[1].text;
+    assert.equal(opening.includes('等了一拍'), temperature === 19);
+    assert.equal(opening.includes('多停了好一会儿'), temperature === 21);
+    assert.ok(sensoryPrompt(next.run.nurseryTank, next.run.nurseryMemory.trace).facts.gesture.includes(rhythms[temperature].sensation));
+  }
+  const state = sealed();
+  for (const temperature of [18, 19.5, 22, '20', null]) {
+    const nursery = { ...shaped(50), temperature };
+    assert.throws(() => compileNurseryConfig(nursery));
+    assert.throws(() => command(state, 'nextRun', { coreIds: [], nursery }));
+  }
+});
+
+test('a return to soft light and a followed palm survive both Hosted paths and replay only when witnessed', () => {
+  const state = sealed();
+  const nursery = { ...shaped(30), firstGesture:'palm', temperature:21 };
+  const trace = { touched:true, absorbed:true, answered:true, lightReturn:true, followed:true };
+  const direct = command(state, 'nextRun', { coreIds:[], nursery, trace }).state.game;
+  assert.deepEqual(roundTrip(direct).run.nurseryMemory.trace, trace);
+  const { substrate, sampleId, firstGesture, temperature, flow, lumen } = nursery;
+  const payload = { substrate, sampleId, firstGesture, temperature, flow, lumen, coreSlots:[], decorSlot:1, trace };
+  const event = { action:'openNursery', payload };
+  const facts = app.agent.projectContext(state, event).facts;
+  assert.match(facts.light, /探出/);
+  assert.match(facts.gesture, /贴着游/);
+  const plain = sensoryPrompt(nursery, { touched:true, absorbed:true, answered:false }).facts;
+  assert.equal(plain.light, undefined);
+  assert.doesNotMatch(plain.gesture, /贴着游/);
+  for (const trigger of ['gesture', 'light']) {
+    const proposal = { word:'碎亮', evidence:[trigger], trigger };
+    const game = app.apply(state, event.action, payload, undefined, proposal, 'request').state.game;
+    const local = startNextRun(state.game, [], compileNurseryConfig(nursery, trace, proposal));
+    assert.deepEqual(roundTrip(game), roundTrip(local));
+    assert.equal(game.run.nurseryMemory.impression.trigger, trigger);
+    const replay = roundTrip(finish(game)).run.snapshots.at(-1).replay;
+    assert.equal(JSON.stringify(replay).includes('紧跟着滑过来'), trigger === 'gesture');
+  }
+  for (const invalid of [{temperature:22}, {flow:.2,lumen:.8}, {firstGesture:'knock'},
+    {trace:{...trace, answered:false}}, {trace:{...trace, lightReturn:false}}]) {
+    assert.throws(() => app.agent.dispatch(state, {...event,payload:{...payload,...invalid}}));
+    assert.throws(() => command(state, 'nextRun', {
+      coreIds:[], nursery:invalid.trace ? nursery : {...nursery, ...invalid}, trace:invalid.trace ?? trace,
+    }));
+  }
+});
+
+test('sealing carries actual recognitions across manual slots, excludes food and ignores incidental dialogue', () => {
+  let game = startNewRun();
+  for (let slice = 5; slice <= 42; slice++) {
+    const before = game;
+    if (slice <= 32 && slice % 2) game = soloOuting(game, 'street');
+    const item = game !== before && game.run.items.at(-1);
+    const act = item ? { ...room(item.room), itemId: item.id } : room('pool');
+    const scene = playScene(commitAction(game, act));
+    const options = scene.run.turn.script.beats.at(-1).choices;
+    const index = options.findIndex(c => c.id === 'welcome-both' || c.id === 'notice-item');
+    game = following(settleSlice(applyChoice(scene, Math.max(0, index))));
+  }
+  const recognized = game.run.recognitions.map(r => r.templateId);
+  assert.equal(new Set(recognized).size, 6);
+  const end = roundTrip(finalizeRun(game, { intent: 'none', nodeIds: [] }, 1));
+  const expected = recognized.filter(id => id !== 'caramel-cup').sort();
+  assert.deepEqual(end.run.ending.heirlooms.map(i => i.templateId).sort(), expected);
+  const record = [...end.profile.wildArchive, ...Object.values(end.profile.canonArchive).flat()].at(-1);
+  record.snapshotQuote = '在书里读过海螺。';
+  assert.deepEqual(nurseryDecorIds(end.profile).slice(3).sort(), expected);
+  const store = createGame({initial:game});
+  assert.ok(store.saveSlot('slot-1'));
+  store.update(() => end);
+  assert.ok(store.load('slot-1'));
+  assert.deepEqual(store.select(s => nurseryDecorIds(s.profile)).slice(3).sort(), expected);
+});
+
+test('all 20 options start with one sensory satellite and 17 heirlooms can be taught without disclosing their names', () => {
+  const end = fullArchive();
+  const ids = nurseryDecorIds(end.profile);
+  assert.equal(new Set(ids).size, 20);
+  assert.ok(!ids.includes('caramel-cup'));
+  const oldPudding = { ...shaped(50), decorId:'caramel-cup' };
+  assert.throws(() => compileNurseryConfig(oldPudding), RangeError);
+  const restored = startNewRun(compileNurseryConfig(oldPudding, null));
+  assert.ok(roundTrip(restartObservation(restored)));
+  for (const decorId of ids) {
+    const initial = roundTrip(sculpt(end, { decorId }));
+    const {run} = initial;
+    const sat = run.web.satellites[run.nurseryMemory.satelliteId];
+    assert.equal(Object.keys(run.web.satellites).length, 1);
+    assert.deepEqual(sat.contribution, {p:10, k:0, m:0});
+    assert.equal(sat.name, run.nurseryMemory.impression.word);
+    assert.equal(run.activeEventCue.eventId, FIRST_MEETING);
+    const def = Object.values(soloStock).flat().find(item => item.templateId === decorId);
+    if (!def) {
+      assert.equal(run.items.length, 0);
+      assert.equal(sat.attachment.starId, { pebble:'touch', shard:'light', ring:'water' }[decorId]);
+      continue;
+    }
+    const [item] = run.items;
+    assert.equal(item.room, def.room);
+    assert.equal(item.source, 'nursery');
+    assert.equal(item.mode, undefined);
+    assert.equal(item.dest, undefined);
+    const action = { ...room(def.room), itemId:item.id };
+    const entering = commitAction(initial, action, 'narrative');
+    assert.notEqual(entering.run.turn.eventId, FIRST_MEETING);
+    const plan = structuredClone(modelSamples.gm.openScene.input);
+    plan.brief.direction = '拿出' + item.name;
+    const scene = command({game:initial, prologueSeen:true}, 'enterScene', {room:item.room, itemId:item.id}).state;
+    const writer = app.agent.projectWriter(scene, {action:'openScene',payload:{}}, plan);
+    const projection = JSON.stringify([writer.slots, compileRoomSceneContext(entering.run),
+      compileWhisperContext(run, 'pool', ''), compileEventChronicle(run), compileSeasonIncrement(run)]);
+    for (const name of [def.name, ...def.aliases, decorId]) assert.ok(!projection.includes(name), name);
+    const shown = roundTrip(finish(initial, action));
+    assert.equal(shown.run.recognitions[0].itemId, item.id);
+    assert.equal(shown.run.nurseryMemory.confirmedAt, 5);
+    const later = commitAction(following(shown), action);
+    assert.ok(JSON.stringify(compileRoomSceneContext(later.run)).includes(item.name));
+  }
+});
+
+test('all water and gesture pairs share a single performed response with the window and preserve the chosen replay', () => {
+  const end = fullArchive();
+  const cues = new Set();
+  for (const water of waterSamples) for (const {id} of firstGestures) {
+    const start = sculpt(end, { sampleId:water.id, firstGesture:id });
+    const cue = start.run.activeEventCue;
+    assert.equal(cue.room, 'pool');
+    cues.add(cue.teaser);
+    const echo = id === 'watch' ? 'lutie' : 'player';
+    const window = roundTrip(answerWindow(start, id, echo));
+    assert.notEqual(window.run.activeEventCue.teaser, cue.teaser);
+    assert.equal(answerWindow(window, id, echo), window);
+    const first = roundTrip(finish(start, room('pool'), 1));
+    const second = roundTrip(finish(window));
+    const replay = second.run.snapshots.at(-1).replay;
+    assert.notEqual(first.run.snapshots.at(-1).replay.choice.label, replay.choice.label);
+    assert.equal(second.run.nurseryMemory.echo, echo);
+    assert.equal(second.run.nurseryMemory.confirmedAt, id === 'knock' ? 5 : undefined);
+    assert.deepEqual(second.run.seenRunEventIds, [FIRST_MEETING]);
+    assert.ok(!second.run.recognitions?.length);
+    assert.doesNotMatch(JSON.stringify(replay), /八音盒/);
+    assert.equal(settleSlice(second), second);
+    assert.equal(canAnswerWindow(following(second).run), false);
+    assert.deepEqual(roundTrip(restartObservation(second)), roundTrip(start));
+  }
+  assert.equal(cues.size, 16);
+  const skip = startNextRun(end, [], defaultSkippedNursery());
+  assert.equal(skip.run.nurseryMemory, undefined);
+  assert.equal(canAnswerWindow(skip.run), false);
+  const ring = roundTrip(finish(sculpt(end, {decorId:'ring'})));
+  assert.equal(ring.run.nurseryMemory.confirmedAt, 5);
+  assert.match(ring.run.snapshots[0].replay.beats.at(-1).text, /低颤/);
+});
+
+test('quiet companionship and missed cues cannot name or promote an object, and the first solo return takes priority', () => {
+  const end = fullArchive();
+  const quiet = sculpt(end, { firstGesture:'watch' });
+  const later = roundTrip(following(finish(following(finish(quiet)))));
+  const memory = later.run.nurseryMemory;
+  assert.equal(memory.confirmedAt, undefined);
+  assert.equal(later.run.web.satellites[memory.satelliteId].status, 'attached');
+  assert.doesNotMatch(JSON.stringify(compileSeasonIncrement(later.run)), /八音盒|越来越慢/);
+  assert.doesNotMatch(JSON.stringify(compileRoomSceneContext(commitAction(later, room('pool')).run)), /八音盒|越来越慢/);
+  const start = sculpt(end);
+  let missed = following(finish(start, room('support')));
+  assert.equal(missed.run.nurseryMemory.reserve, 0);
+  while (missed.run.slice < 14 && missed.run.activeEventCue?.eventId !== FIRST_MEETING) {
+    missed = following(finish(missed, room('wetdeck')));
+  }
+  assert.equal(missed.run.activeEventCue?.eventId, FIRST_MEETING);
+  assert.equal(roundTrip(finish(missed)).run.nurseryMemory.confirmedAt, missed.run.slice);
+  const trip = roundTrip(soloOuting(start, 'street'));
+  assert.equal(trip.run.firstSolo, 'pending');
+  assert.notEqual(trip.run.items.at(-1).templateId, 'music-box');
+  assert.equal(trip.run.activeEventCue.eventId, 'fixed-first-solo-return');
+  assert.equal(trip.run.nurseryMemory.reserve, 0);
+  assert.equal(canAnswerWindow(trip.run), false);
+  assert.ok(trip.run.unresolvedLoads.some(load => load.source === 'first_solo'));
+  assert.equal(soloOuting(trip,'street'), trip);
+  assert.notEqual(selectAir(start,'mist').run.activeEventCue?.eventId, FIRST_MEETING);
+});
+
+test('supplement forecasts charge only the effective difference, once at entry or once at settlement', () => {
+  const end = fullArchive();
+  for (const [sampleId, target, hyd, floating, used] of [
+    ['bay','pool',70,18,4], ['bay','pool',100,0,0], ['shoal','wetdeck',64,0,6],
+    ['shoal','wetdeck',71,0,5], ['shoal','wetdeck',80,0,0], ['shoal','dining',55,0,6],
+    ['well','support',100,0,4], ['well','support',77,0,0], ['tide','office',89,0,4],
+    ['tide','support',80,0,4], ['tide','pool',100,0,0],
+  ]) {
+    const start = sculpt(end, {sampleId, flow:.65, lumen:.35});
+    const {run} = start;
+    run.vitals = {...run.vitals, hyd, press:run.vitals.basePress + floating};
+    const before = run.nurseryMemory.reserve;
+    const plain = {...start, run:{...run, nurseryMemory:{...run.nurseryMemory, reserve:0}}};
+    const action = room(target);
+    const preview = forecastAction(start, action);
+    assert.equal(Boolean(preview.impact.sampleHint), used > 0);
+    assert.deepEqual(forecastAction(start, action), preview);
+    assert.equal(run.nurseryMemory.reserve, before);
+    const entering = roundTrip(commitAction(start, action));
+    const wet = sampleId === 'shoal' || sampleId === 'well';
+    assert.equal(entering.run.nurseryMemory.reserve, wet ? before - used : before);
+    assert.equal(commitAction(entering, action), entering);
+    const done = roundTrip(settleSlice(applyChoice(playScene(entering), 0)));
+    const baseline = finish(plain, action);
+    const diff = wet ? done.run.vitals.hyd - baseline.run.vitals.hyd : baseline.run.vitals.press - done.run.vitals.press;
+    assert.equal(diff, used);
+    assert.equal(done.run.nurseryMemory.reserve, before - used);
+    assert.equal(settleSlice(done), done);
+    assert.equal(roundTrip(following(done)).run.nurseryMemory.reserve, before - used);
+    assert.equal(forecastAction({run:{...run, slice:15}}, action).impact.sampleHint, undefined);
+  }
+});
+
+test('Hosted nursery selects only supplied sensations and persists the same start on reset or fallback', () => {
+  const state = app.state.parse({game:fullArchive(), prologueSeen:true});
+  const trace = { touched:false, absorbed:true, answered:true };
+  const payload = {decorSlot:6,coreSlots:[],firstGesture:'knock',sampleId:'tide',substrate:'white',flow:.5,lumen:.5,trace};
+  const event = {action:'openNursery',payload};
+  const policy = app.agent.dispatch(state,event);
+  assert.equal(policy.maxSteps, 1);
+  assert.deepEqual(policy.tools, ['remember_first_sense']);
+  const prompt = app.agent.projectContext(state, event);
+  assert.deepEqual(Object.keys(prompt.facts).sort(), ['gesture','object','water']);
+  assert.doesNotMatch(JSON.stringify([prompt,event]), /八音盒|music-box|余温/);
+  const proposal = {word:'渐慢的颤', evidence:['water','gesture'], trigger:'water'};
+  const {mutation} = app.agent.tools.remember_first_sense.execute(state, proposal, event);
+  const result = app.apply(state, mutation.action, mutation.payload, undefined, mutation.prepared, 'request');
+  assert.equal(result.runStart, true);
+  const current = app.state.parse(result.state);
+  assert.deepEqual(current.game.run.nurseryMemory.impression, proposal);
+  const amount = forecastAction({run:app.projectView(current).chamber}, room('office'));
+  assert.match(amount.impact.sampleHint, /远海/);
+  const answered = command(current, 'answerWindow', {gesture:'knock', echo:'lutie'}).state;
+  assert.match(answered.game.run.activeEventCue.teaser, /一长一短/);
+  assert.deepEqual(command(answered, 'newObservation').state.game.run, current.game.run);
+  assert.throws(() => command(current, event.action, payload));
+  assert.throws(() => app.agent.dispatch(state, {...event, payload:{...payload, decorSlot:20}}));
+  const invalid = {...proposal, evidence:['sand'], trigger:'sand'};
+  const fallback = app.apply(state,event.action,payload,undefined,invalid,'request').state;
+  assert.equal(fallback.game.run.nurseryMemory.impression.word, '越来越慢');
+  assert.deepEqual(fallback.game, startNextRun(state.game, [], compileNurseryConfig({
+    ...shaped(50), decorId:'music-box', sampleId:'tide', firstGesture:'knock',
+  }, trace)));
 });
 
 test('nursery sound spaces override rooms and terminal focus, with a quiet last-tide bed on return', () => {

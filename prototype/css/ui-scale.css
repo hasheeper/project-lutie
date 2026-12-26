@@ -69,11 +69,14 @@
   .confirm-layer[data-placement="wing"] .confirm-print {
     zoom: var(--ui-compact-scale);
   }
-  .console-wing--left .cwing__body { padding: 50px 52px 44px 36px; }
+  .console-wing--left .cwing__body { padding: 51px 62px 73px 35px; }
   .cslot-zone--left { gap: 16px; }
-  .cslot-brief-thumb { height: 96px; }
-  #consoleMapRightSlot, .confirm-layer[data-placement="wing"] .confirm-print {
+  .cslot-section--brief { gap: 10px; }
+  .cslot-telem { height: 96px; }
+  .cslot-brief-copy { padding: 0 16px 10px; }
+  #consoleMapRightSlot { padding: 62px 36px 78px 62px; }
+  .cslot-section--detail { gap: 13px; }
+  .confirm-layer[data-placement="wing"] .confirm-print {
     padding: 48px 38px 56px 54px;
   }
-  .cslot-section--detail .cslot-thumb { max-height: 154px; }
 }

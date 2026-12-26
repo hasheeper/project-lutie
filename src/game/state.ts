@@ -89,7 +89,7 @@ export interface WebState {
   mindLimit: number;
 }
 export interface PlacedItem {
-  source?: 'outing' | 'scene';
+  source?: 'outing' | 'scene' | 'nursery';
   templateVersion?: 2;
   sensory?: string;
   originLabel?: string;

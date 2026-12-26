@@ -1,3 +1,4 @@
+import { lockedImpression } from './nursery-memory.ts';
 import { NODES } from './catalog.ts';
 import { addSatellite, findConcept, validName, liveStar, narrativeLink, validRatio, nodeWord, promoteSatellite, reinforce, starMetrics } from './concept-graph.ts';
 import { isFruitName } from './fruits.ts';
@@ -141,6 +142,10 @@ export function applyGrowth(state: Pick<GameV3, 'run'>, web: WebV3, place: Place
     } else if (proposal.kind === 'promote' && !quota.promoted && proposal.concept) {
       if (state.run.cycle >= 7) {
         audit('promote', 'promotion is closed during waning');
+        continue;
+      }
+      if (lockedImpression(state.run, proposal.satelliteId)) {
+        audit('promote', 'satellite not eligible for promotion');
         continue;
       }
       const name = source === 'external' ? nodeWord(proposal.concept.name) : proposal.concept.name;

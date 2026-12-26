@@ -8,16 +8,36 @@ export type Points = Readonly<{ p: number; k: number; m: number }>;
 export type Spectrum = Readonly<Points & { empty: number }>;
 export type SoilGene = Readonly<{ boundary: number; attachment: number; self: number; horizon: number }>;
 export type NurseryConstitution = 'balanced' | 'dense' | 'delicate';
+export type NurseryTemperature = 19 | 20 | 21;
 export type NurserySelection = Readonly<{
   version?: 2;
+  temperature?: NurseryTemperature;
   substrate: Id; decorId: Id; sampleId: Id; firstGesture: Id;
   flow: number; lumen: number; skipped?: never;
 }>;
 export type NurseryTankRecord = NurserySelection | Readonly<{
   substrate: 'white'; decorId: null; sampleId: null; firstGesture: 'watch';
-  flow: 0.5; lumen: 0.5; skipped: true; version?: never;
+  flow: 0.5; lumen: 0.5; skipped: true; version?: never; temperature?: never;
+}>;
+export type NurseryEvidence = 'object' | 'sand' | 'water' | 'gesture' | 'light';
+export type NurseryTrace = Readonly<{
+  touched: boolean; absorbed: boolean; answered: boolean;
+  lightReturn?: true; followed?: true;
+}>;
+export type FirstImpression = Readonly<{
+  word: string;
+  evidence: readonly NurseryEvidence[];
+  trigger: NurseryEvidence;
+}>;
+export type NurseryOrigin = Readonly<{ trace: NurseryTrace; impression: FirstImpression }>;
+export type NurseryMemory = NurseryOrigin & Readonly<{
+  satelliteId: Id;
+  reserve: number;
+  echo?: 'player' | 'lutie';
+  confirmedAt?: number;
 }>;
 export type NurseryConfig = Readonly<{
+  origin?: NurseryOrigin;
   constitution?: NurseryConstitution;
   tank?: NurseryTankRecord;
   soilBias?: Partial<SoilGene>;
@@ -152,6 +172,7 @@ export type EndingRecord = Readonly<{
   decisions?: readonly SceneDecision[]; snapshotQuote?: string; journal?: Frozen<NonNullable<SliceScript['journal']>>;
   gmNote?: string;
   runChronicle?: RunChronicle;
+  heirlooms?: readonly { templateId: string; templateVersion: 2 }[];
   coreIds: readonly Id[]; completedAt: number;
 }>;
 export type EndingArchiveView = EndingRecord & Readonly<{ id?: Id; replaySummary?: true }>;
@@ -201,6 +222,7 @@ export type UnresolvedLoad = Readonly<{
   label: string; weight: number; anchorNodeId?: Id; reliefHint: string; createdSlice: number;
 }>;
 export type LoadPlan = Readonly<{
+  sample?: { source: 'bay' | 'tide'; available: number };
   tuning?: { flow: number; remainder: number };
   floating: number; digestion: number; stimulus: number; multiplier: number; seasonal: number; reliefCap?: number;
   capacityScale?: number; reliefFactor?: number;
@@ -301,6 +323,7 @@ export type RunV3 = Frozen<Omit<RunState,
   'version' | 'web' | 'turn' | 'snapshots' | 'history'> & {
   constitution?: NurseryConstitution;
   nurseryTank?: NurseryTankRecord;
+  nurseryMemory?: NurseryMemory;
   tuningRemainders?: { hydration: number; stimulus: number };
   brewingPool?: readonly BrewingEntry[]; nextSeasonMemo?: string; directorSeeds?: readonly string[]; whispersThisSlice?: readonly WhisperEntry[];
   persona: PersonaState;
@@ -351,6 +374,7 @@ export type Action = Readonly<{ kind: 'room'; room: RoomId; itemId?: Id; anchorN
   | { kind: 'outing'; dest: Destination; mode: OutingMode }>;
 export type Impact = Readonly<{
   constitutionHint?: string;
+  sampleHint?: string;
   hydration: Reading<'gain' | 'still' | 'cost'>; pressure: Reading<'gain' | 'still' | 'cost'>;
   hydrationFill: number; pressureFill: number;
   hydrationMagnitude: 0 | 1 | 2 | 3; pressureMagnitude: 0 | 1 | 2 | 3;

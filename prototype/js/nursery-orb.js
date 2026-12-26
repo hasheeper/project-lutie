@@ -1,5 +1,5 @@
 import { bloom, clipTankFloor, surface, withHighlights } from './nursery-stage.js';
-import { spectrumColour } from './spectrum-ink.js';
+import { paintSpecimen } from './ending-exhibit.js';
 import { noise, seeded } from './nursery-noise.js';
 import { makeArms } from './nursery-hatch.js';
 import { makeBell, makeMembrane } from './nursery-bell.js';
@@ -12,22 +12,6 @@ function ellipse(ctx, x, y, rx, ry, color, rotation = 0) {
   ctx.ellipse(x, y, rx, ry, rotation, 0, tau);
   ctx.fillStyle = color;
   ctx.fill();
-}
-
-function glimmer(ctx, x, y, radius, strength) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(radius, radius);
-  ctx.globalAlpha = strength;
-  ctx.globalCompositeOperation = 'lighter';
-  bloom(ctx, 0, 0, .89, .89, '#74fff855');
-  for (let i = 0; i < 6; i++) {
-    ctx.rotate(tau / 12);
-    const span = i % 3 === 2 ? 1 : .54;
-    bloom(ctx, 0, 0, span, .024, '#fffdf3dd');
-  }
-  bloom(ctx, 0, 0, .38, .38, '#ffffffd7');
-  ctx.restore();
 }
 
 const unit = x => Math.max(0, Math.min(1, x));
@@ -176,10 +160,9 @@ export function makeJelly(scene, { dormant = false } = {}) {
       ctx.restore();
     }
     const lift = .16 * (lumen - .5) + .085 * reaction.pulse;
-    const opacity = body.step === 0 ? 0 : 1 - released;
-    const reach = body.step === 1 ? .44 : 1;
+    const opacity = body.reach ? 1 - released : 0;
     for (let i = 0; opacity && i < threads.length; i++) {
-      filament(ctx, brush, i, current, stroke, flow, lift, bell, lookX, lookY, opacity, reach, body);
+      filament(ctx, brush, i, current, stroke, flow, lift, bell, lookX, lookY, opacity, body.reach, body);
     }
     const head = { centreX, centreY, size, angle, width, height };
     trailArms(ctx, brush, spread, state, body, head, dt, still);
@@ -431,80 +414,11 @@ export function makeSand(scene, sand, front) {
   return { canvas: withHighlights(ctx), left: x0, top, width: x1 - x0, height: y1 - top };
 }
 
-// On the shelf the optical tube is slender. Below the waterline its facets
-// spread out over the sand; both exposures contain the archive's same core.
-export function paintCrystal(ctx, core, submerged) {
-  const { width, height } = ctx.canvas;
-  const tone = spectrumColour(core.spectrum) ?? [140, 208, 255];
-  const specimen = document.createElement('canvas');
-  specimen.width = specimen.height = height;
-  window.Lutie.Web.paintCore(specimen, { ...core, tone });
-  const warm = tone[0] > tone[2];
-  const hue = warm ? '#ffca86' : core.isMind ? '#b9d7f7' : submerged ? '#54e5df' : '#62cdee';
-  ctx.canvas.dataset.tint = hue;
-  ctx.save();
-  ctx.scale(width, height);
-  bloom(ctx, .5, .52, .56, .62, hue + '49');
-  ctx.translate(.5, .5);
-  ctx.scale(submerged ? .41 : .22, .42);
-  const top = [0, -1], tip = [0, 1];
-  const left = [-.94, -.48], right = [.94, -.46], low = [-1, .51], high = [.98, .53];
-  const a = [-.51, -.35], btm = [-.46, .42], c = [.36, -.34], d = [.46, .44];
-  if (submerged) {
-    top[0] = -.14;
-    left[1] = -.31;
-    right[1] = -.12;
-    low[0] = -1.2;
-    high[0] = 1.15;
-    high[1] = .78;
-    c[0] = .15;
-    c[1] = -.24;
-    d[0] = .68;
-  }
-  const facet = (pts, fill) => {
-    ctx.beginPath();
-    for (const [x, y] of pts) ctx.lineTo(x, y);
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.fill();
-  };
-  const contour = [top, right, high, tip, low, left];
-  const face = ctx.createLinearGradient(-.65, -.9, .4, 1);
-  face.addColorStop(0, '#eefdfbeb');
-  face.addColorStop(.25, hue);
-  face.addColorStop(.49, warm ? '#a47447ad' : core.isMind ? '#485c819e' : '#136389ad');
-  face.addColorStop(.87, hue);
-  face.addColorStop(1, '#fffee9');
-  facet(contour, face);
-  ctx.clip();
-  // Faces meet by differences in transmission. Only the bevel facing the
-  // window reflects a bright sliver, broken up by mineral inclusions.
-  facet([left, top, a], '#ffffff69');
-  facet([top, c, a], '#11435c42');
-  facet([top, right, c], '#ffffff5b');
-  facet([left, a, btm, low], '#b7ffff46');
-  facet([c, right, high, d], '#162d4f53');
-  facet([a, c, d, btm], hue + '51');
-  facet([low, btm, tip], '#ffffff88');
-  facet([btm, d, tip], hue + '63');
-  facet([d, high, tip], '#ffffff73');
-  facet([left, top, [a[0], a[1] - .22]], '#ffffffe0');
-  facet([c, top, [.26, -.49]], '#ffffff9b');
-  facet([right, high, [.77, .27]], '#cfffff88');
-  const random = seeded(core.id.charCodeAt(0) * 47);
-  for (let i = 0; i < (submerged ? 125 : 26); i++) {
-    const x = 2 * random() - 1, y = 1.85 * random() - .86;
-    const size = .04 + .38 * random() ** 2;
-    facet([[x, y], [x + size * .49, y - size], [x + size * random(), y + size * .53]],
-      ['#ffffff37', hue + '61', '#1440621c'][i % 3]);
-  }
-  ctx.globalCompositeOperation = 'screen';
-  ctx.globalAlpha = submerged ? .38 : .28;
-  ctx.drawImage(specimen, -1.12, -1.1, 2.24, 2.44);
-  ctx.globalAlpha = 1;
-  bloom(ctx, -.1, .28, .72, .56, hue + 'a4');
-  bloom(ctx, -.13, .45, .68, .44, '#fff9df96');
-  glimmer(ctx, a[0], a[1], submerged ? .24 : .33, submerged ? .42 : .57);
-  ctx.restore();
+// Release the same star from its optical well. The sand and constellation
+// use the star's spectrum for their reflected light.
+export function submergedCore(size, core) {
+  const { canvas } = surface(size, size);
+  const tone = paintSpecimen(canvas, core);
+  canvas.dataset.tint = '#' + tone.map(channel => Math.round(channel).toString(16).padStart(2, '0')).join('');
+  return canvas;
 }
-

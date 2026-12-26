@@ -1,3 +1,4 @@
+import { FIRST_MEETING } from '../game/nursery-memory.ts';
 import type { ArchiveEpisode, LensEntry, LoreCatalog, MemoryEvidence } from '@koma/protocol';
 import type { Memory, Profile, RunV3, Star } from '../game/core-types.ts';
 import { currentName, liveStars } from '../game/concept-graph.ts';
@@ -160,6 +161,12 @@ function rank(docs:Document[],input:string,titles:string[],topic?:Star,requireTo
   });
 }
 
+function openingCard(run:RunV3) {
+  const card = eventById(run.turn?.eventId);
+  if (!card || !run.nurseryMemory || card.id !== FIRST_MEETING) return card;
+  return { ...card, teaser: run.activeEventCue?.teaser ?? card.teaser, writerContext: eventPremise(run) };
+}
+
 function openingItems(run:RunV3) {
   const presented = run.items.find(item=>item.id===run.turn?.presentedItemId);
   return [...new Set([presented, eventBoundItem(run)].flatMap(item=>item ? [item.name] : []))];
@@ -167,7 +174,7 @@ function openingItems(run:RunV3) {
 
 export function openingQuery(run:RunV3) {
   const scene=sceneSetting(run);
-  const event=eventById(run.turn?.eventId);
+  const event=openingCard(run);
   return [...openingItems(run),event?.title,event?.teaser,eventPremise(run),scene.顿悟?.念头,scene.顿悟?.主题].filter(Boolean).join(' ');
 }
 
@@ -175,7 +182,7 @@ export function openingQuery(run:RunV3) {
 // require a distinctive phrase rather than a single shared room or action word.
 function openingEvidence(run:RunV3, input:string) {
   const items = openingItems(run);
-  const card = eventById(run.turn?.eventId);
+  const card = openingCard(run);
   const phrases = new Set<string>();
   if (card) {
     const headline = (card.title+' '+card.teaser).replace(/露缇/g,' ').replace(stagecraft,' ');

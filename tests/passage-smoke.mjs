@@ -329,7 +329,7 @@ for (const dest of ['shoal', 'institute']) {
 }
 
 test('a staged finale goes from the sealing folio through two choices into a replayable archive', async t => {
-  const page = await browser.newPage({ viewport: { width:1440, height:900 }, reducedMotion:'reduce' });
+  const page = await browser.newPage({ viewport: { width:1440, height:900 }, reducedMotion:'no-preference' });
   t.after(() => page.close());
   // Supply only the content adapter. The real folio, theatre, store and archive handle the entire visit.
   await page.route('**/assets/v3-play-samples-*.js', route => route.fulfill({
@@ -350,7 +350,16 @@ test('a staged finale goes from the sealing folio through two choices into a rep
   }));
   await page.goto(url + '?preview=v3-play&scenario=finale', {waitUntil:'domcontentloaded'});
   await page.locator('[data-intent="keep"]').click();
+  await page.evaluate(() => {
+    window.finaleEntrances = [];
+    document.addEventListener('animationstart', event => {
+      if (event.target.id === 'endingPlates') window.finaleEntrances.push('scene');
+      if (event.target.dataset.chapter === 'record') window.finaleEntrances.push('record');
+    });
+  });
   await page.locator('#restartRun').click();
+  await page.waitForFunction(() => document.querySelector('#stage').dataset.endingCg === 'on' && !Lutie.Passage.busy());
+  const shot = await page.locator('#endingPlate').evaluateHandle(el => el.getAnimations()[0]);
   await page.locator('#choices.is-open button').filter({hasText:'在这里'}).click();
   await page.locator('#choices.is-open button').filter({hasText:'雨'}).click();
   await page.waitForFunction(() => Lutie.V3Preview.inspect().view.scene?.beat === 2 &&
@@ -359,6 +368,13 @@ test('a staged finale goes from the sealing folio through two choices into a rep
   assert.deepEqual(await performance(), ['teary', 'warm']);
   await page.locator('#dialog').press('ArrowRight');
   await page.waitForFunction(() => !!Lutie.V3Preview.inspect().view.finale?.ending);
+  await page.locator('[data-chapter="record"]').waitFor();
+  // Replacing the live background with another cover image resets the framing.
+  assert.ok(await page.locator('#endingPlate').evaluate((el, shot) =>
+    !!shot && el.getAnimations().includes(shot) && getComputedStyle(el.parentElement).visibility === 'visible', shot));
+  assert.doesNotMatch(await page.locator('#runSummary').evaluate(el => getComputedStyle(el).backgroundImage), /url\(/);
+  await page.waitForFunction(() => window.finaleEntrances.includes('record'));
+  assert.deepEqual(await page.evaluate(() => window.finaleEntrances), ['scene', 'record']);
   const ending = await page.evaluate(() => Lutie.V3Preview.inspect().view.finale.ending);
   assert.deepEqual(ending.decisions.map(d => [d.afterBeat, d.label]), [[0,'在这里'], [1,'雨']]);
   await page.getByRole('button', {name:'重温尾声'}).click();

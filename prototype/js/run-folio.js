@@ -27,8 +27,15 @@ export function closeSummaryDialog() {
 // Bake at the displayed size so the bevel also keeps its thickness on a narrow pane.
 let plateWidth = 0, plateHeight = 0;
 export function mountGlass() {
+  if (!dialog.open) return;
+  const previous = folio.querySelector(':scope > .optics-canvas');
+  // The final record is printed directly over the last shot.
+  if (folio.dataset.chapter === 'record') {
+    previous?.remove();
+    return;
+  }
   const w = folio.offsetWidth, h = folio.offsetHeight;
-  if (!dialog.open || !w || !h || (w === plateWidth && h === plateHeight)) return;
+  if (!w || !h || (previous && w === plateWidth && h === plateHeight)) return;
   const outer = `M 61 12 C ${w*.34} 3 ${w*.63} 9 ${w-98} 12
     Q ${w-24} 14 ${w-14} 66 C ${w-1} ${h*.32} ${w-11} ${h*.71} ${w-30} ${h-73}
     Q ${w-40} ${h-24} ${w-91} ${h-17} C ${w*.64} ${h-5} ${w*.29} ${h-7} 64 ${h-15}
@@ -61,7 +68,7 @@ export function mountGlass() {
   });
   plate.className = 'optics-canvas';
   plate.setAttribute('aria-hidden', 'true');
-  folio.querySelector(':scope > canvas')?.remove();
+  previous?.remove();
   folio.prepend(plate);
   plateWidth = w;
   plateHeight = h;

@@ -28,6 +28,7 @@
   let webEntry = null;
   let archiveEntry = null;
   const wingCache = new Map();
+  const wingContours = new WeakMap();
   let platePort, retirePlates;
   const preparedPlates = new Set();
 
@@ -248,9 +249,20 @@
     return entry;
   }
 
+  function sampleWing(outer) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', outer);
+    const length = path.getTotalLength();
+    const points = [];
+    for (let distance = 0; distance < length; distance += 8) {
+      points.push(path.getPointAtLength(distance));
+    }
+    return points;
+  }
+
   // Project the glass perimeter onto the fixed stage once, before the page slides in.
   // A mask leaves the bevel's own clip-path intact and lets the water show through.
-  function wingSilhouette(wing, outer) {
+  function wingSilhouette(wing, contour) {
     const cockpit = getComputedStyle(wing.parentElement);
     const depth = parseFloat(cockpit.perspective);
     const [cx, cy] = cockpit.perspectiveOrigin.split(' ').map(parseFloat);
@@ -259,17 +271,90 @@
     const rotation = new DOMMatrixReadOnly(style.transform);
     const left = wing.offsetLeft + ox;
     const top = wing.offsetTop + oy;
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', outer);
-    const length = path.getTotalLength();
-    const points = [];
-    for (let distance = 0; distance < length; distance += 8) {
-      const p = path.getPointAtLength(distance);
+    const points = contour.map(p => {
       const q = rotation.transformPoint({ x: p.x - ox, y: p.y - oy });
       const scale = depth / (depth - q.z);
-      points.push({ x: cx + (left + q.x - cx) * scale, y: cy + (top + q.y - cy) * scale });
-    }
+      return { x: cx + (left + q.x - cx) * scale, y: cy + (top + q.y - cy) * scale };
+    });
     return L.geometry.toPath(points);
+  }
+
+  // Photos share the unprojected rim. The wing's perspective then moves both together.
+  function edgesAt(contour, y) {
+    const crossings = [];
+    let a = contour.at(-1);
+    for (const b of contour) {
+      if ((a.y > y) !== (b.y > y)) {
+        crossings.push(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y));
+      }
+      a = b;
+    }
+    return [Math.min(...crossings), Math.max(...crossings)];
+  }
+
+  function fitWingPhoto(frame) {
+    const body = frame.closest('.cwing__body');
+    const wing = body?.parentElement;
+    const contour = wingContours.get(wing);
+    if (!contour || !frame.offsetHeight) return;
+    const zoom = wing.offsetWidth / body.offsetWidth;
+    let x = 0, y = 0;
+    for (let el = frame; el && el !== body; el = el.offsetParent) {
+      x += el.offsetLeft;
+      y += el.offsetTop;
+    }
+
+    const h = frame.offsetHeight;
+    const inset = 28 / zoom;
+    const span = dy => {
+      const [left, right] = edgesAt(contour, (y + dy) * zoom);
+      return [left / zoom + inset, right / zoom - inset];
+    };
+    const radius = Math.min(26, h * .21);
+    const rise = Math.min(10, h * .06);
+    const [topLeft, topRight] = span(radius);
+    const [midLeft, midRight] = span(h / 2);
+    const [bottomLeft, bottomRight] = span(h - radius);
+    const start = Math.min(topLeft, midLeft, bottomLeft);
+    const end = Math.max(topRight, midRight, bottomRight);
+    const photo = frame.querySelector('wing-photo');
+    photo.style.left = (start - x) + 'px';
+    photo.style.width = (end - start) + 'px';
+    const local = u => L.geometry.fix(u - start);
+    const cut = [
+      `M${local(topLeft + radius)} ${rise}`,
+      `C${local(midLeft + 4 * radius)} ${rise} ${local(midRight - 4 * radius)} 0 ${local(topRight - radius)} 0`,
+      `Q${local(topRight)} 0 ${local(topRight)} ${radius}`,
+      `Q${local(midRight)} ${h / 2} ${local(bottomRight)} ${h - radius}`,
+      `Q${local(bottomRight)} ${h} ${local(bottomRight - radius)} ${h}`,
+      `H${local(bottomLeft + radius)}`,
+      `Q${local(bottomLeft)} ${h} ${local(bottomLeft)} ${h - radius}`,
+      `Q${local(midLeft)} ${h / 2} ${local(topLeft)} ${radius + rise}`,
+      `Q${local(topLeft)} ${rise} ${local(topLeft + radius)} ${rise}Z`,
+    ];
+    photo.style.clipPath = `path('${cut.join(' ')}')`;
+  }
+
+  const photoSizes = new ResizeObserver(entries => {
+    for (const { target } of entries) fitWingPhoto(target);
+  });
+  customElements.define('wing-photo', class extends HTMLElement {
+    connectedCallback() {
+      this.frame = this.parentElement;
+      photoSizes.observe(this.frame);
+    }
+    disconnectedCallback() {
+      photoSizes.unobserve(this.frame);
+    }
+  });
+
+  function mountWing(wing, side, { w, h, sillInset }, mode) {
+    const { canvas, outer } = getWingCanvas(side, w, h, sillInset, mode);
+    wing.style.width = w + 'px';
+    wing.style.height = h + 'px';
+    wing.style.setProperty('--wing-outline', `path('${outer}')`);
+    wing.prepend(canvas);
+    return outer;
   }
 
   function layoutWings(mode) {
@@ -278,13 +363,13 @@
     const cutouts = [];
     for (const wing of pages[mode].querySelectorAll('.console-wing')) {
       const left = wing.classList.contains('console-wing--left');
-      const { w, h, sillInset } = left ? { w: 398, h: 704 } : rightWingSizes[wing.dataset.wingMode];
-      const { canvas, outer } = getWingCanvas(left ? 'left' : 'right', w, h, sillInset, wing.dataset.wingMode);
-      wing.style.width = w + 'px';
-      wing.style.height = h + 'px';
-      wing.style.setProperty('--wing-outline', `path('${outer}')`);
-      wing.prepend(canvas);
-      if (needMask) cutouts.push(wingSilhouette(wing, outer));
+      const size = left ? { w: 398, h: 704 } : rightWingSizes[wing.dataset.wingMode];
+      const outer = mountWing(wing, left ? 'left' : 'right', size, wing.dataset.wingMode);
+      if (needMask) {
+        const contour = sampleWing(outer);
+        wingContours.set(wing, contour);
+        cutouts.push(wingSilhouette(wing, contour));
+      }
     }
     if (cutouts.length) {
       const { width, height } = platePort;
@@ -581,6 +666,7 @@
   L.Console = {
     init,
     fit,
+    mountWing,
     open,
     close,
     toggle,

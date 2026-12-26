@@ -4,7 +4,8 @@ import { follow, growthPose, drawStimulus } from './nursery-growth.js';
 import { makeJelly, makeSand } from './nursery-orb.js';
 import { createLens, createWaterline } from './nursery-water.js';
 import { createCurrent } from './nursery-current.js';
-import { installDials } from './nursery-dials.js';
+import { installDials, installTemperature } from './nursery-dials.js';
+import { rhythms } from './runtime/game/nursery-memory.js';
 import { createSeascape } from './nursery-sea.js';
 import { createImpressions } from './nursery-impressions.js';
 
@@ -35,8 +36,12 @@ export function mountNursery(root, scene, L, options = {}) {
   const { dormant = false, initial, onDials, onCore } = options;
   const { width, height, parallax, anchors: { tankGlass, orbCenter } } = scene;
   const guided = !!options.onGesture && !dormant;
+  let arriving = options.arriving;
   const body = { x: 0, y: 0, speed: { x: 0, y: 0 }, turn: 0, scale: guided ? .64 : 1, step: guided ? 0 : 4 };
-  let sample, meal, test, bed, stimulus, hatch;
+  let sample, meal, test, bed, stimulus, hatch, handoff;
+  let temperature = initial?.temperature ?? 20;
+  let temperatureTrial, glareSince, peek, afterglow;
+  let sheltered = false;
   let watching = false;
   let idleSince = performance.now();
   let touch, firstTap;
@@ -80,15 +85,15 @@ export function mountNursery(root, scene, L, options = {}) {
   const lamp = scene.anchors.wallLamp;
   const lampButton = document.createElement('button');
   lampButton.className = 'nursery__lamp';
-  lampButton.hidden = true;
+  lampButton.hidden = !dormant;
   lampButton.type = 'button';
   lampButton.setAttribute('aria-label', '拧暖左侧灯');
   Object.assign(lampButton.style, {
     left: percent(lamp.cx), top: percent(lamp.cy),
     width: percent(lamp.glowRadiusY * height / width), height: percent(lamp.glowRadiusY),
   });
-  lampButton.onclick = () => options.onGesture('lamp');
-  if (guided) world.append(lampButton);
+  lampButton.onclick = () => dormant ? leaveWarmth('lamp', lamp) : options.onGesture('lamp');
+  if (guided || dormant) world.append(lampButton);
 
   const speed = { x: 0, y: 0 };
   const target = { x: 0, y: 0 };
@@ -122,7 +127,7 @@ export function mountNursery(root, scene, L, options = {}) {
     move(glint, -.42 * x, -.34 * y, tankWidth, tankHeight);
     current.view.x = -.1 * x;
     current.view.y = -.14 * y;
-    if (guided) lampButton.style.translate = percent(x * parallax.mid * width / (lamp.glowRadiusY * height)) + " " + percent(y * parallax.mid / lamp.glowRadiusY);
+    if (guided || dormant) lampButton.style.translate = percent(x * parallax.mid * width / (lamp.glowRadiusY * height)) + " " + percent(y * parallax.mid / lamp.glowRadiusY);
     water.setView(eye.y);
     lensX = x;
     lensY = y;
@@ -141,11 +146,32 @@ export function mountNursery(root, scene, L, options = {}) {
   let dirty = false;
   const dials = installDials(near, scene, (values, key, x, sound) => {
     dirty = true;
-    test = null;
+    test = temperatureTrial = null;
+    if (values.lumen > .72 && peek) {
+      peek = null;
+      options.onLightReturn(false);
+    }
     if (sound) L.Audio?.nurseryDial(x, values[key]);
     onDials?.(values);
   }, signal, initial, guided);
-  controls.draw(dials.values);
+  const setTemperature = guided && installTemperature(near, scene.anchors.pilotLamp, value => {
+    if (body.step !== 3 || handoff) return;
+    temperature = value;
+    test = null;
+    temperatureTrial = { start: current.state.time, ...rhythms[value] };
+    dirty = true;
+    options.onTemperature(value);
+    L.Audio?.nurseryDial(scene.anchors.pilotLamp.cx, (value - 19) / 2);
+  });
+  function drawControls() {
+    const showTemperature = dormant || guided && body.step >= 3;
+    controls.draw(dials.values, showTemperature ? temperature : undefined);
+    if (guided || dormant) {
+      const reading = showTemperature ? ' · 水温' + rhythms[temperature].name : '';
+      viewport.setAttribute('aria-label', '生态缸与黄铜旋钮' + reading);
+    }
+  }
+  drawControls();
   let returning = false;
   let gain = L.store.get('parallax');
   const contact = { x: 4, y: 0, pressed: false };
@@ -226,44 +252,101 @@ export function mountNursery(root, scene, L, options = {}) {
     const point = position(event);
     return inGlass(point) && Math.hypot(point.x - touch.x, (point.y - touch.y) * height / width) < .014;
   }
+  function warmLamp() {
+    const glow = document.createElement('div');
+    glow.className = 'nursery__lamplight';
+    glow.style.background = 'radial-gradient(ellipse at ' + percent(lamp.cx) + ' ' + percent(lamp.cy)
+      + ', #ffbd6390, #ffc77b38 33%, transparent 70%)';
+    world.append(glow);
+    return glow;
+  }
+  // The empty tank retains heat in the glass. It never runs the hatching clock.
+  function leaveWarmth(gesture, point) {
+    afterglow?.glow?.remove();
+    afterglow = { gesture, point, start: current.state.time, glow: gesture === 'lamp' ? warmLamp() : null };
+    fade = rhythms[temperature].linger + .6;
+  }
+  function palm(point) {
+    if (dormant) leaveWarmth('palm', point);
+    else options.onGesture('palm', point);
+  }
   function startTouch(event) {
-    if (hatch) return;
+    if (hatch && !['palm', 'lamp'].includes(hatch.gesture)) return;
     const point = position(event);
     if (!inGlass(point)) return;
     wakeUp();
     const id = event.pointerId;
     viewport.setPointerCapture(id);
     touch = { ...point, id, start: event.timeStamp };
+    if (hatch) {
+      touch.drag = true;
+      return;
+    }
     touch.hold = setTimeout(() => {
       if (!touch || touch.id !== id) return;
-      cancelTouch();
-      options.onGesture('palm', point);
+      touch.drag = true;
+      firstTap = null;
+      palm(point);
     }, 500);
   }
+  function shiftLight(point, origin) {
+    hatch.point = point;
+    if (hatch.time >= hatch.arriveAt) {
+      hatch.glideAt = hatch.time + rhythms[temperature].linger;
+      if (body.cruise) body.cruise.stroke = null;
+      const travel = point.x - origin.x;
+      hatch.track = null;
+      if (hatch.gesture === 'palm' && !hatch.followed && Math.abs(travel) >= .024) {
+        hatch.track = { bodyX: origin.bodyX, dir: Math.sign(travel) };
+      }
+    }
+    fade = .3;
+  }
+  function dragLight(event) {
+    const point = position(event);
+    if (!inGlass(point)) return;
+    if (dormant) return leaveWarmth('palm', point);
+    if (!hatch || hatch.departure || handoff) return;
+    const dx = point.x - touch.x;
+    if (Math.abs(dx) < .002 && Math.abs(point.y - touch.y) < .003) return;
+    if (!touch.origin || hatch.time < hatch.arriveAt) touch.origin = { x: touch.x, bodyX: body.x };
+    Object.assign(touch, point);
+    shiftLight(point, touch.origin);
+  }
   function endTouch(event) {
+    if (touch.drag) return cancelTouch();
     if (!validTouch(event)) return cancelTouch();
     const point = position(event);
     const elapsed = event.timeStamp - touch.start;
     clearTimeout(touch.hold);
     touch = null;
-    if (elapsed >= 500) return options.onGesture('palm', point);
+    if (elapsed >= 500) return palm(point);
     if (elapsed > 240) return cancelTouch();
     const second = firstTap && event.timeStamp - firstTap.time <= 600 &&
       Math.hypot((point.x - firstTap.x) * width / height, point.y - firstTap.y) < .062;
     knock(point.x, point.y, !!second);
     if (second) {
       firstTap = null;
-      options.onGesture('knock', point);
+      if (!dormant) options.onGesture('knock', point);
     } else {
       firstTap = { ...point, time: event.timeStamp };
     }
   }
   root.addEventListener('pointermove', event => {
     if (guided && body.step === 4 && !hatch) wakeUp();
+    if (touch?.drag && touch.id === event.pointerId) return dragLight(event);
     if (touch && !validTouch(event)) cancelTouch();
     trackPointer(event);
   }, { signal });
-  root.addEventListener('keydown', wakeUp, { signal });
+  root.addEventListener('keydown', event => {
+    wakeUp();
+    if (!hatch || hatch.done || hatch.departure || handoff || !['palm', 'lamp'].includes(hatch.gesture)) return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const next = hatch.point.x + (event.key === 'ArrowRight' ? .046 : -.046);
+    const x = Math.max(water.left, Math.min(water.left + water.width, next));
+    shiftLight({ x, y: hatch.point.y }, { x: hatch.point.x, bodyX: body.x });
+  }, { signal });
   root.addEventListener('pointerdown', wakeUp, { signal });
   window.addEventListener('blur', cancelTouch, { signal });
   viewport.addEventListener('pointercancel', cancelTouch, { signal });
@@ -273,7 +356,7 @@ export function mountNursery(root, scene, L, options = {}) {
   viewport.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0) return;
     stroked = false;
-    if (guided && body.step === 4 && event.target === viewport) return startTouch(event);
+    if ((guided || dormant) && body.step === 4 && event.target === viewport) return startTouch(event);
     if (dormant || event.target !== viewport || jelly.canvas.hidden || world.hidden || reduced()) return;
     trackPointer(event);
     locateContact();
@@ -308,6 +391,8 @@ export function mountNursery(root, scene, L, options = {}) {
     if (dormant) return;
     if (item) {
       sample = item;
+      options.onDrop?.();
+      if (reduced()) options.onAbsorb?.();
       meal = { ...item, x, start: current.state.time, level: water.level(x) };
       current.clearSample();
     }
@@ -316,7 +401,7 @@ export function mountNursery(root, scene, L, options = {}) {
   }
 
   function imprint(item, colour) {
-    stimulus = { start: current.state.time, kind: item.kind, colour };
+    stimulus = { start: current.state.time, kind: item.kind, id: item.id, colour };
     fade = .3;
     L.Audio?.nurserySubmerge(impressions.decor.x, 'decor');
   }
@@ -329,7 +414,7 @@ export function mountNursery(root, scene, L, options = {}) {
 
   viewport.addEventListener('click', event => {
     if (event.target !== viewport || world.hidden || stroked) return;
-    if (guided && body.step === 4) return;
+    if (dormant || guided && body.step === 4) return;
     const { x, y } = position(event);
     if (!inGlass({ x, y })) return;
     const crystal = !dormant && current.coreAt(x, y);
@@ -344,15 +429,43 @@ export function mountNursery(root, scene, L, options = {}) {
 
   function pressBed(x) {
     fade = .3;
-    if (!guided || reduced()) return current.touchBed(x, reduced());
+    if (!guided || reduced()) {
+      if (guided) options.onContact();
+      return current.touchBed(x, reduced());
+    }
     bed = { x, start: current.state.time, sand: lastSand };
   }
 
+  function arrive() {
+    arriving = false;
+    pressBed(orbCenter.cx);
+  }
+
   function trial() {
+    temperatureTrial = null;
     test = { start: current.state.time, ...tuningAt(dials.values.flow) };
     if (!reduced()) current.displaceSurface(.4);
     L.Audio?.nurserySubmerge(orbCenter.cx, 'decor');
     fade = 2.1;
+  }
+
+  // Finish the selected action before replacing it. A quick advance can
+  // shorten its tail without speeding up the camera, sea or idle breathing.
+  function settle(target, done) {
+    cancelTouch();
+    recentre();
+    const forward = target > body.step;
+    const now = current.state.time;
+    let end = now + .2;
+    if (forward) {
+      end = now + (body.step === 3 ? .62 : .38);
+      if (bed) end = Math.max(end, bed.start + 2.42);
+      if (stimulus) end = Math.max(end, stimulus.start + 1.43);
+      if (meal) end = Math.max(end, meal.start + 2.32);
+      if (test) end = Math.max(end, test.start + 2);
+      if (dials.values.lumen <= .72 && (sheltered || peek && !peek.done)) end = Math.max(end, now + 1.25);
+    }
+    handoff = { forward, end, pace: Math.max(1, (end - now) / 1.08), done };
   }
 
   function stageStep(step, draft, replay) {
@@ -360,25 +473,30 @@ export function mountNursery(root, scene, L, options = {}) {
     recentre();
     hatch?.glow?.remove();
     hatch = null;
+    body.arrivedAt = current.state.time;
+    body.startSize = body.scale;
+    body.startReach = body.reach ?? 0;
     body.step = step;
     body.replay = replay;
     lampButton.hidden = step !== 4;
+    const previous = sample;
     sample = step >= 2 ? waterSamples.find(item => item.id === draft.sampleId) : undefined;
-    current.clearSample(sample?.tint);
-    meal = test = bed = stimulus = null;
+    if (sample !== previous) current.clearSample(sample?.tint);
+    meal = test = bed = stimulus = temperatureTrial = peek = null;
+    glareSince = undefined;
+    sheltered = false;
     dials.lock(step !== 3, step < 3 ? { flow: .5, lumen: .5 } : draft);
-    current.state.flow = dials.values.flow;
-    current.state.lumen = dials.values.lumen;
-    controls.draw(dials.values);
+    setTemperature(step, temperature);
+    drawControls();
     fade = .35;
-    if (step === 0) pressBed(orbCenter.cx);
+    if (step === 0 && !arriving) arrive();
     if (step === 3) trial();
     draw(0);
   }
 
   function hatchBell(gesture, done, point) {
     if (dormant || hatch) return;
-    cancelTouch();
+    if (!touch?.drag) cancelTouch();
     recentre();
     lampButton.hidden = true;
     const target = {
@@ -387,16 +505,13 @@ export function mountNursery(root, scene, L, options = {}) {
       knock: { x: orbCenter.cx + .09, y: orbCenter.cy - .032 },
       watch: { x: orbCenter.cx, y: orbCenter.cy + .022 },
     };
+    const rhythm = rhythms[temperature];
+    const moveAt = 2.6 + rhythm.wait;
+    const arriveAt = moveAt + 1.2;
     hatch = { gesture, done, point: point ?? target[gesture], elapsed: 0, time: body.replay ? 2.6 : 0, open: body.replay ? 1 : 0, warmth: 0,
+      moveAt, arriveAt, glideAt: arriveAt + rhythm.linger, temperature,
       replay: body.replay, secondTap: gesture === 'knock' && !point, last: performance.now() };
-    if (gesture === 'lamp') {
-      const glow = document.createElement('div');
-      glow.className = 'nursery__lamplight';
-      glow.style.background = 'radial-gradient(ellipse at ' + percent(lamp.cx) + ' ' + percent(lamp.cy)
-        + ', #ffbd6390, #ffc77b38 33%, transparent 70%)';
-      world.append(glow);
-      hatch.glow = glow;
-    }
+    if (gesture === 'lamp') hatch.glow = warmLamp();
     if (hatch.secondTap) knock(hatch.point.x, hatch.point.y, false);
   }
   document.addEventListener('visibilitychange', () => {
@@ -422,7 +537,21 @@ export function mountNursery(root, scene, L, options = {}) {
       hatch.sounded = true;
       L.Audio?.nurseryHatch();
     }
-    return t >= (hatch.replay ? 1.65 : 4.25) && !hatch.secondTap;
+    return hatch.time >= hatch.arriveAt && !hatch.secondTap;
+  }
+
+  function checkLight() {
+    const { time, lumen } = current.state;
+    if (dials.values.lumen > .9 && lumen > .9) {
+      glareSince ??= time;
+      if (time - glareSince >= .3) sheltered = true;
+    } else {
+      glareSince = undefined;
+    }
+    if (sheltered && dials.values.lumen <= .72) {
+      sheltered = false;
+      peek = { start: time, done: false };
+    }
   }
 
   function draw(dt) {
@@ -431,14 +560,41 @@ export function mountNursery(root, scene, L, options = {}) {
       lensDirty = false;
     }
     const exposure = ocean.daylight.sample(orbCenter.cx);
-    current.step(dt, dials.values, paused, exposure, hatch);
+    if (afterglow) {
+      const age = current.state.time - afterglow.start;
+      afterglow.opacity = Math.min(1, (rhythms[temperature].linger + .45 - age) / .45);
+      if (afterglow.glow) afterglow.glow.style.opacity = Math.max(0, afterglow.opacity);
+      if (afterglow.opacity <= 0) {
+        afterglow.glow?.remove();
+        afterglow = null;
+      }
+    }
+    current.step(dt, dials.values, paused, exposure, hatch ?? afterglow, dt * (handoff?.pace ?? 1));
     impressions.draw(current, body, dt, paused);
     if (!dormant && !jelly.canvas.hidden) {
-      if (bed && !bed.touched && current.state.time - bed.start >= 1.18) {
+      if (bed && !bed.touched && (paused || current.state.time - bed.start >= 1.18)) {
         bed.touched = true;
+        options.onContact?.();
         current.touchBed(bed.x, paused);
       }
-      const input = { meal, test, bed, stimulus, memory: impressions.decor, hatch, watching, touch, sample, guided };
+      if (meal && !meal.absorbed && (paused || current.state.time - meal.start >= 2.05)) {
+        meal.absorbed = true;
+        options.onAbsorb?.();
+      }
+      if (test) {
+        const elapsed = current.state.time - test.start;
+        const phase = elapsed < 1.05 ? 'hydration' : elapsed < 2 ? 'stimulus' : '';
+        if (phase !== test.phase) options.onTrial?.(phase);
+        test.phase = phase;
+        if (!phase) test = null;
+      }
+      if (guided && body.step === 3) checkLight();
+      if (temperatureTrial && current.state.time - temperatureTrial.start > temperatureTrial.wait + temperatureTrial.linger + .8) {
+        temperatureTrial = null;
+        options.onTrial('');
+      }
+      const input = { meal, test, bed, stimulus, memory: impressions.decor, hatch, watching, touch, sample, guided, handoff,
+        temperatureTrial, peek };
       const previousRim = body.rim;
       growthPose(body, scene, current.state, input, paused, dt);
       if (previousRim < .7 && body.rim >= .7) current.displaceSurface(.72);
@@ -446,8 +602,39 @@ export function mountNursery(root, scene, L, options = {}) {
       drawStimulus(current, scene, input, body, paused);
       locateContact();
       jelly.draw({ state: current.state, exposure, eye, contact, dt, still: paused, hatch, body });
+      if (peek && !peek.done && (paused || current.state.time - peek.start >= .84 && current.state.lumen <= .735)) {
+        peek.done = true;
+        options.onLightReturn(true);
+      }
+      if (hatch?.track && hatch.replyAt === undefined && !hatch.departure && hatch.time < hatch.glideAt &&
+          (body.x - hatch.track.bodyX) * hatch.track.dir >= .014) {
+        hatch.track = null;
+        hatch.followed = true;
+        options.onFollow();
+      }
+      if (hatch?.onReply && (paused || hatch.time - hatch.replyAt >= 1.15)) {
+        hatch.onReply();
+        hatch.onReply = null;
+      }
     }
   }
+  function reply(onReply) {
+    if (!hatch || hatch.done) return;
+    hatch.replyAt = hatch.time;
+    hatch.onReply = onReply;
+    knock(hatch.point.x, hatch.point.y);
+    draw(0);
+  }
+
+  function depart() {
+    if (!hatch) return;
+    recentre();
+    // Let the next contraction carry her into the chamber, from wherever
+    // the player caught her in the open-water glide.
+    const { x, y, turn, squeeze, rim } = body;
+    hatch.departure = { start: hatch.time, x, y, turn, squeeze, rim };
+  }
+
   function toggleSea(key) {
     ocean.toggle(key);
     draw(0);
@@ -464,9 +651,9 @@ export function mountNursery(root, scene, L, options = {}) {
       fade = .25;
     }
     if (dirty) {
-      controls.draw(dials.values);
+      drawControls();
       dirty = false;
-      fade = .25;
+      fade = Math.max(fade, .42);
     }
     if (guided && body.step === 4 && !hatch && !watching && !touch && performance.now() - idleSince >= 3000) {
       watching = true;
@@ -474,7 +661,7 @@ export function mountNursery(root, scene, L, options = {}) {
       fade = .3;
     }
     const finished = hatch && unfold() ? hatch.done : null;
-    if (paused && fade <= 0 && !lensDirty && !hatch?.done) return;
+    if (paused && fade <= 0 && !lensDirty && !hatch?.done && !handoff && !afterglow && !temperatureTrial) return;
     fade -= dt;
     if (dials.dragging) {
       target.x = eye.x;
@@ -489,9 +676,29 @@ export function mountNursery(root, scene, L, options = {}) {
     draw(dt);
     if (finished) {
       hatch.done = null;
-      finished();
+      finished(jelly.canvas);
+    }
+    if (handoff && (paused || current.state.time >= handoff.end)) {
+      const { done } = handoff;
+      handoff = null;
+      done();
     }
   });
+
+  const banks = new Map();
+  function frontBank(sand) {
+    if (!banks.has(sand)) banks.set(sand, makeSand(scene, sand, true));
+    return banks.get(sand);
+  }
+
+  // Show a magnified cut from the actual bank through each specimen lens.
+  function sandSample(index) {
+    const { canvas } = frontBank(index);
+    const ctx = surface(96, 96);
+    const size = canvas.height * .79;
+    ctx.drawImage(canvas, canvas.width * .43, canvas.height * .18, size, size, 0, 0, 96, 96);
+    return ctx.canvas;
+  }
 
   function show(view, sand, cores) {
     world.hidden = view === 'raw';
@@ -515,7 +722,7 @@ export function mountNursery(root, scene, L, options = {}) {
       rear.replaceChildren();
       lip.replaceChildren();
       place(rear, makeSand(scene, sand, false));
-      place(lip, makeSand(scene, sand, true));
+      place(lip, frontBank(sand));
       const changed = lastSand !== undefined;
       lastSand = sand;
       if (changed && guided) pressBed(orbCenter.cx);
@@ -539,5 +746,5 @@ export function mountNursery(root, scene, L, options = {}) {
     fade = .35;
     impressions.draw(current, body, 0, paused);
   }
-  return { show, dispose, resize, drop, toggleSea, reflect, imprint, hatchBell, stage: stageStep, tune: dials.tune, trial };
+  return { show, sandSample, dispose, resize, drop, reply, arrive, depart, toggleSea, reflect, imprint, hatchBell, settle, stage: stageStep, tune: dials.tune, trial };
 }

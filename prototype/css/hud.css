@@ -1209,6 +1209,7 @@
   color: #e1f4f5;
   transition: transform .32s var(--ease-pop);
 }
+.stage[data-nursery-reply] .whisper-dock,
 .hud .whisper-dock[hidden] { display: none; }
 .whisper-dock .glass__body {
   background:

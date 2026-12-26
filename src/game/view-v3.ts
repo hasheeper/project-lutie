@@ -1,3 +1,4 @@
+import { lockedImpression } from './nursery-memory.ts';
 import { anchorFor, choiceKnot, choiceKnotStage, currentKnot, oldItem, riskRank } from './waning.ts';
 import { endingRecordId, summarizeEndingRecord } from './chronicle.ts';
 import { computeCognitiveTier } from './cognitive-tier.ts';
@@ -41,7 +42,7 @@ export function contextForGrowth(state: GameV3, seasonFallback = false): GrowthC
   const ids = [...new Set([selected, ...ctx.focus1HopSubgraph.nodes])].filter(id => id && run.web.nodes[id]?.alive && !run.web.nodes[id].frozenSlice).slice(0, 6);
   const focus = ids.map(id => readStar(run.web, run.web.nodes[id!]));
   const satelliteIds = new Set(focus.flatMap(node => node.satelliteIds));
-  const satellites = Object.values(run.web.satellites).filter(sat => satelliteIds.has(sat.id));
+  const satellites = Object.values(run.web.satellites).filter(sat => satelliteIds.has(sat.id) && !lockedImpression(run, sat.id));
   return { slice: run.slice, cycle: run.cycle, place: placeOf(turn.target), branch: turn.choice,
     script: structuredClone(turn.script), focus, satellites: structuredClone(satellites) };
 }

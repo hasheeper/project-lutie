@@ -1,3 +1,4 @@
+import { FIRST_MEETING } from "../game/nursery-memory.js";
 import { currentName, liveStars } from "../game/concept-graph.js";
 import { EVENT_CARDS, eventBoundItem, eventById, eventPremise } from "../game/event-director.js";
 import { elapsedLabel } from "../game/season-v3.js";
@@ -175,20 +176,26 @@ function rank(docs, input, titles, topic, requireTopic = false) {
         return { doc, lines, reasons: reasons.map(t => (original.has(t) ? '原词:' : '近义:') + t) };
     });
 }
+function openingCard(run) {
+    const card = eventById(run.turn?.eventId);
+    if (!card || !run.nurseryMemory || card.id !== FIRST_MEETING)
+        return card;
+    return { ...card, teaser: run.activeEventCue?.teaser ?? card.teaser, writerContext: eventPremise(run) };
+}
 function openingItems(run) {
     const presented = run.items.find(item => item.id === run.turn?.presentedItemId);
     return [...new Set([presented, eventBoundItem(run)].flatMap(item => item ? [item.name] : []))];
 }
 export function openingQuery(run) {
     const scene = sceneSetting(run);
-    const event = eventById(run.turn?.eventId);
+    const event = openingCard(run);
     return [...openingItems(run), event?.title, event?.teaser, eventPremise(run), scene.顿悟?.念头, scene.顿悟?.主题].filter(Boolean).join(' ');
 }
 // A prop must be the one actually presented or bound to the scene. For a card,
 // require a distinctive phrase rather than a single shared room or action word.
 function openingEvidence(run, input) {
     const items = openingItems(run);
-    const card = eventById(run.turn?.eventId);
+    const card = openingCard(run);
     const phrases = new Set();
     if (card) {
         const headline = (card.title + ' ' + card.teaser).replace(/露缇/g, ' ').replace(stagecraft, ' ');

@@ -1,3 +1,5 @@
+import { nurseryDirection } from '../game/nursery-memory.ts'
+import { nurseryLaunch } from './nursery.ts'
 import { guardPrompt, priorRunFilter, yumaPerspectiveText } from '../llm/perception.ts'
 import {twoBeat,directedStage} from '../game/endings.ts'
 import {suggestClose as maySuggestClose} from '@koma/protocol/zone'
@@ -325,6 +327,16 @@ export const director: AgentExtension<WorkState> = {
   writerSchema,
   displayReading,
   tools: {
+    remember_first_sense: {
+      description: nurseryDirection,
+      schema: z.strictObject({
+        word: z.string(), evidence: z.array(z.string()).min(1).max(2), trigger: z.string(),
+      }),
+      execute(s, input, event) {
+        if (event.action !== 'openNursery') return invalid()
+        return { value: null, mutation: { action: event.action, payload: event.payload, prepared: wire(input) } }
+      },
+    },
     activate_lore_entry: {
       description:'按需点亮任务 loreCandidates 中的一条世界书设定，整场对 Writer 生效。',
       schema:loreRef.strict(),
@@ -365,6 +377,10 @@ export const director: AgentExtension<WorkState> = {
   },
   dispatch(s, event) {
     switch (sceneAction(event.action)) {
+      case 'openNursery':
+        nurseryLaunch(s.game, event.payload)
+        return { lane: 'agent', task: nurseryDirection, tools: ['remember_first_sense'],
+          stopAfter: 'remember_first_sense', maxSteps: 1 }
       case 'lingerReview':
         return reviewTarget(s.game,event.payload).kind === 'grow_shield' ? fast('review') : {lane:'reducer'}
       case 'openEnding': {
@@ -483,6 +499,7 @@ export const director: AgentExtension<WorkState> = {
         已认识的信物:场景.已认识的信物}, 现场:zone ?? undefined})
   },
   projectContext(state, event, catalog = [], recent = [], coveredScenePaths, incremental = false) {
+    if (event.action === 'openNursery') return wire(nurseryLaunch(state.game, event.payload).prompt)
     const {run,scope} = projection(state,event)
     const turn = run.turn
     const context = compileDirectorContext({...state.game,run},{...scope,recent,coveredScenePaths})

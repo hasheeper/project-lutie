@@ -1,3 +1,5 @@
+import { itemTemplate } from "./outings.js";
+import { durableItems } from "./nursery-memory.js";
 import { computeCognitiveTier } from "./cognitive-tier.js";
 import { buildRunChronicle } from "./chronicle.js";
 import { recognitionEvidence } from "./event-director.js";
@@ -371,8 +373,10 @@ function archiveEnding(state, choice, createdAt, renderedBeats, interaction) {
         return state;
     const { runChronicle: chronicleProposal, ...details } = interaction ?? {};
     const runChronicle = buildRunChronicle(run, stage, chronicleProposal, details.gmNote, details.snapshotQuote);
+    const heirlooms = durableItems.filter(item => run.recognitions?.some(r => r.templateId === item.templateId && recognitionEvidence(state, r) &&
+        run.items.some(held => held.id === r.itemId && itemTemplate(held)?.target === item.target))).map(({ templateId }) => ({ templateId, templateVersion: 2 }));
     const ending = {
-        runIndex: run.runIndex, stage, beats: renderedBeats ? structuredClone(renderedBeats) : stage.fallbackBeats,
+        heirlooms, runIndex: run.runIndex, stage, beats: renderedBeats ? structuredClone(renderedBeats) : stage.fallbackBeats,
         ...details, runChronicle, coreIds: cores.map(core => core.id), completedAt: createdAt,
     };
     const profile = { ...state.profile, cabinet: [...state.profile.cabinet, ...cores.filter(core => !state.profile.cabinet.some(entry => entry.id === core.id))] };

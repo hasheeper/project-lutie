@@ -1,3 +1,5 @@
+import { FIRST_MEETING } from './runtime/game/nursery-memory.js';
+import { installNurseryWindow } from './nursery-window.js';
 import './core.js';
 import './icons.js';
 import './geometry.js';
@@ -371,7 +373,8 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
   for (const [key,name] of Object.entries(placeNames)) if (key!=='pool') L.Shore.register(key,name,sceneArt[key]);
   installWeb(L,{catalog:chart.catalog,game:chart,ink:spectrumInk(chart),spacing:1.075,actions,makeTopology:createTopology});
   installInspector(chart,chart.catalog.NODES,review,listen,actions);
-  const showEventCue = () => game.hosted || game.config?.mode === 'online' || getRun().firstSolo === 'pending';
+  const showEventCue = () => game.hosted || game.config?.mode === 'online' || getRun().firstSolo === 'pending'
+    || (getRun().nurseryMemory && getRun().activeEventCue?.eventId === FIRST_MEETING);
   const mapPorts={forecast,outingForecast,canVisit,checkOuting,changeAir,selectAir:E.selectAir,sceneArt,showEventCue,
     previewAir:(_,air)=>game.hosted ? {...getRun(), air} : game.select(s=>E.selectAir(s,air).run),
     lookbackAvailable:()=>false, instruments:()=>game.get().instruments, claimInstrument};
@@ -491,6 +494,7 @@ export async function mountChamber(L, { stage, params, game, runPort, sample, pr
   L.onHoverGlassTouch = () => { void L.requestProactiveWhisper?.('hover_glass'); };
   if(!preview) installSeason(readingPort, { beforeReveal:hostedFlow?.revealSeason ?? showcaseFlow?.revealSeason });
   const nursery = installNursery(L, stage, game);
+  installNurseryWindow(L, stage, game, getRun);
   installOpening(L, { stage, preview, showcase, hosted:game.hosted && game, storage: game.hosted || params.has('preview') ? undefined : localStorage });
   if (game.hosted) game.onSessionReset(() => {
     L.Opening.abort(); L.Hud.stopSpeech?.(); L.Passage.clear(); L.Console.close(); L.Shore.restore('');

@@ -1,3 +1,4 @@
+import { durableItems } from './runtime/game/nursery-memory.js';
 // Only the isolated acceptance route imports these saves. Actions after entry use the live engine.
 import * as E from './runtime/game/engine-v3.js';
 import { addSatellite, connect, reinforce, playerLink, semanticKey } from './runtime/game/concept-graph.js';
@@ -109,6 +110,11 @@ function archiveSample(scenario) {
   return {initial:s,tab:'archive',shelf:scenario==='archive'?undefined:scenario};
 }
 export function playSample(scenario) {
+  if (scenario === 'nursery') {
+    const initial = E.finalizeRun(lastSeason('still'), {intent:'none', nodeIds:['ember']}, 1);
+    initial.run.ending.heirlooms = durableItems.map(({templateId}) => ({templateId, templateVersion:2}));
+    return {initial, cradle:true};
+  }
   if (['finale','finale-wild','finale-still'].includes(scenario)) return {initial:lastSeason(scenario.split('-')[1])};
   if (['archive','cabinet','canon','wild','cradle','submerged','reunion'].includes(scenario)) return archiveSample(scenario);
   if (scenario === 'carrier') return {initial:carrierSample()};

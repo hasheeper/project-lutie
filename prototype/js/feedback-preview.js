@@ -7,7 +7,7 @@ import { decayWeb } from './runtime/game/decay.js';
 import { previewSummary, previewWeb } from './runtime/game/web-preview.js';
 
 const shoreRooms = { 'feedback-shore': 'living', 'feedback-shore-dining': 'dining', 'feedback-shore-support': 'support' };
-const archiveTabs = { 'archive-empty': 'relics', 'archive-relics': 'relics', 'archive-memory': 'snapshots', 'archive-log': 'log' };
+const archiveTabs = { 'archive-empty': 'relics', 'archive-relics': 'relics', 'archive-memory': 'log', 'archive-log': 'log' };
 export const feedbackPreviews = [...Object.keys(shoreRooms), ...Object.keys(archiveTabs), 'settle-ledger', 'settle-shore', 'settle-web', 'web-knowledge', 'web-inspector', 'web-touch', 'feedback-vitals', 'feedback-banners', 'feedback-climate', 'feedback-charge', 'feedback-loss', 'confirm-outing', 'confirm-risk', 'confirm-season', 'confirm-lookback', 'confirm-restart'];
 function press(selector) {
   const el = document.querySelector(selector);
@@ -91,7 +91,7 @@ export async function reviewFeedback(key) {
   if (key in archiveTabs) {
     L.Console.open('archive');
     const sheet = new URLSearchParams(location.search).get('sheet');
-    const tab = ['relics', 'snapshots', 'log'].includes(sheet) ? sheet : archiveTabs[key];
+    const tab = sheet === 'snapshots' ? 'log' : ['relics', 'log'].includes(sheet) ? sheet : archiveTabs[key];
     press(`[data-arch-tab="${tab}"]`);
   } else if (['settle-ledger', 'settle-shore', 'settle-web'].includes(key)) {
     const room = key === 'settle-ledger' ? 'office' : 'living';

@@ -274,7 +274,7 @@ export function guardSeasonSettlement(game: GameV3, raw: Raw) {
   list('rename', v=>{
     if (!isObject(v)) return false;
     const sat = satellite(web,v.satellite ?? v.satelliteId,v.host), label = nodeWord(v.name);
-    if (!label || isJargonConcept(label) || !sat || sat.catalyst || sat.attachment.kind!=='star' || !['event','review','old_dream'].includes(sat.source)) return false;
+    if (!label || isJargonConcept(label) || !sat || sat.id === run.nurseryMemory?.satelliteId || sat.catalyst || sat.attachment.kind!=='star' || !['event','review','old_dream'].includes(sat.source)) return false;
     if (sat.source === 'review' && !reviewWord(run, label)) return false;
     rename.push({satelliteId:sat.id,name:label}); return true;
   });

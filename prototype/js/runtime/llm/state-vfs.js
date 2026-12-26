@@ -1,3 +1,4 @@
+import { familiarSense, lockedImpression } from "../game/nursery-memory.js";
 import { activeStar, activeSatellite, PENDING_LINK_LIMIT } from "../game/concept-graph.js";
 import { allEndingRecords, chronicleOfRecord, compileLineage } from "../game/chronicle.js";
 import { currentCore } from "../game/profile-v3.js";
@@ -163,7 +164,7 @@ function* graphNodes(run, scope, clean) {
         const eligible = sat.status === 'attached' && (at.kind === 'star' ? activeStar(web.nodes[at.starId]) :
             edges.has(web.edges[at.edgeId]) && web.edges[at.edgeId].bridgeZh !== sat.name);
         const visible = () => {
-            if (!activeSatellite(web, sat))
+            if (!activeSatellite(web, sat) || lockedImpression(run, sat.id))
                 return;
             if (at.kind === 'star') {
                 const host = web.nodes[at.starId];
@@ -224,7 +225,7 @@ function* experiences(run, scope, clean) {
                 return;
             const facts = [];
             if (outing?.mode === 'solo') {
-                const item = run.items.find(i => i.source !== 'scene' && (entry?.itemId ? i.id === entry.itemId : i.slice === slice && i.mode !== 'carry'));
+                const item = run.items.find(i => i.source !== 'scene' && i.source !== 'nursery' && (entry?.itemId ? i.id === entry.itemId : i.slice === slice && i.mode !== 'carry'));
                 facts.push('露缇在观察窗等 Yuma 回来');
                 if (item)
                     facts.push('Yuma 带回了' + (writer ? compileItemSensory(item, run) : item.name));
@@ -321,6 +322,8 @@ export function* lutieState(run, scope = {}) {
         const familiarNote = familiar
             ? (knownWord ? `（露缇早已认识并熟悉的旧物，已懂「${knownWord}」）` : '（露缇早已认识并熟悉的旧物）')
             : '';
+        const sense = !scope.whisper && !known && (presented === item.id || eventBoundItem(run)?.id === item.id)
+            ? familiarSense(run, item.id) : undefined;
         const summary = () => here || known ? { present: here, knownItem: known && !dormant ? clean(item.name) : undefined } : undefined;
         yield { path, tier: 'persistent', visibility: 'masked', focusable: item.id !== presented && (here || known),
             touched: here || selected || (!!known && !!scope.input?.includes(item.name)),
@@ -328,7 +331,7 @@ export function* lutieState(run, scope = {}) {
             read: { 0: summary, 1: () => here || item.id === run.turn?.itemId ? { item: itemEvidence(run, item) } : undefined,
                 2: () => ({ item, ...itemEvidence(run, item), 展示切面: run.history.filter(h => h.presentedItemId === item.id).map(h => h.slice) }) },
             writer: background ? {} : { 0: summary, 1: () => here ? { sensation: clean((item.id === presented ? 'Yuma 递到面前的东西：' : '') +
-                        compileItemSensory(item, run) + familiarNote) } : selected && known ? { impression: clean(compileItemSensory(item, run) + familiarNote) } : undefined } };
+                        compileItemSensory(item, run) + familiarNote + (sense ? ' 熟悉的感觉：' + sense : '')) } : selected && known ? { impression: clean(compileItemSensory(item, run) + familiarNote) } : undefined } };
     }
     const last = run.lastDecay;
     const latest = last && last.slice >= run.slice - 1 ? last : undefined;

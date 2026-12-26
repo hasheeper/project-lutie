@@ -54,6 +54,21 @@ function planStroke(cruise, startX, startY, bounds, flow, beat) {
 }
 
 function swimResponse(body, hatch, scene, state, still) {
+  if (hatch.departure) {
+    const from = hatch.departure;
+    const age = hatch.time - from.start;
+    const settle = 1 - ease(age / .32);
+    const coast = ease((age - .26) / 1.06);
+    const dip = sin(PI * unit(age / .58));
+    body.squeeze = from.squeeze * settle + contraction(age);
+    body.rim = from.rim * settle + contraction(age - .155);
+    body.lean = from.turn * settle - .42 * Math.tanh(from.x / .04) * (1 - settle) * (1 - coast);
+    return {
+      x: from.x * (1 - coast),
+      y: from.y * (1 - coast) + .008 * dip - .018 * coast,
+      near: false, arrived: 1,
+    };
+  }
   const { orbCenter: orb, tankGlass, waterSurface, sandBed } = scene.anchors;
   const { flow } = state;
   const t = hatch.time ?? 0;
@@ -72,22 +87,17 @@ function swimResponse(body, hatch, scene, state, still) {
   const minY = Math.max(-.052, waterSurface.y1 + .034 + orb.radiusY * .95 - orb.cy);
   const maxY = Math.min(.022, sandBed.y0 - .014 - orb.radiusY * 1.38 - orb.cy);
   const bounds = { minX, maxX, minY, maxY };
-  const respX = Math.max(minX, Math.min(maxX, dx));
-  const respY = Math.max(minY + .014, Math.min(maxY, dy));
+  const shade = unit((state.lumen - .9) * 20);
+  const respX = Math.max(minX, Math.min(maxX, dx * (1 - .4 * shade) - .026 * shade));
+  const respY = Math.max(minY + .014, Math.min(maxY, dy + .022 * shade));
 
   if (still) {
-    const arrived = Number(t > 2.6);
+    const arrived = Number(t >= hatch.moveAt);
     body.lean = respTurn * .48 * arrived;
     return { x: respX * arrived, y: respY * arrived, near, arrived };
   }
 
-  const moveStart = hatch.replay ? 2.6 : 2.34;
-  // Give the player time to read the first response (palm rest, knock bubbles,
-  // warm lamp edge, or watch approach) before turning out into open water.
-  const responseDur = hatch.gesture === 'palm' ? 2.15
-    : hatch.gesture === 'lamp' ? 2.02
-    : hatch.gesture === 'watch' ? 1.98 : 1.84;
-  const glideStart = moveStart + responseDur;
+  const { moveAt: moveStart, glideAt: glideStart } = hatch;
   const age = Math.max(0, t - moveStart);
 
   if (body.cruise?.hatch !== hatch) {
@@ -97,18 +107,18 @@ function swimResponse(body, hatch, scene, state, still) {
     body.cruise = {
       hatch,
       dir: openDir,
-      startX: hatch.replay ? body.x : 0,
-      startY: hatch.replay ? body.y : 0,
+      startX: body.x,
+      startY: body.y,
       stroke: null,
     };
   }
   const cruise = body.cruise;
 
   if (t < glideStart) {
-    const period = responseDur;
-    const u = Math.min(t - moveStart, period);
+    const period = glideStart - moveStart;
     const active = age > 0;
-    body.squeeze = active ? contraction(age) : 0;
+    const tuck = hatch.temperature === 19 ? sin(PI * unit((t - 2.6) / .9)) : 0;
+    body.squeeze = active ? contraction(age) : .64 * tuck;
     body.rim = active ? contraction(age - .155) : 0;
     const dip = active ? ease(age / .31) * (1 - ease((age - .31) / .34)) : 0;
     const coast = active ? 1 - (1 - ease((age - .34) / .92)) ** 2 : 0;
@@ -118,15 +128,14 @@ function swimResponse(body, hatch, scene, state, still) {
     const headroom = unit((respY - minY) / .046);
     const riseAmp = .008 + .014 * headroom;
     let x = cruise.startX + (respX - cruise.startX) * approach + respTurn * (.007 * lift - .003 * dip);
-    let y = cruise.startY + (respY - cruise.startY) * approach + .009 * dip - riseAmp * lift;
+    let y = cruise.startY + (respY - cruise.startY) * approach + .009 * dip - riseAmp * lift + .014 * tuck;
     if (!hatch.replay) y -= .022 * sin(PI * unit((t - .82) / 1.83));
     // Begin tilting the bell toward open water near the end of the response
     // so the next contraction launches naturally out of the landing spot.
-    const preTurn = ease((u - (period - .48)) / .48);
-    const baseLean = respTurn * (1 - .42 * ease((age - .75) / .95)) * (1 + .18 * dip - .14 * lift);
+    const preTurn = ease((t - glideStart + .48) / .48);
+    const baseLean = respTurn * ease(age / .34) * (1 - .42 * ease((age - .75) / .95)) * (1 + .18 * dip - .14 * lift);
     const nextLean = cruise.dir * .52;
     body.lean = baseLean * (1 - preTurn) + nextLean * preTurn;
-    if (!hatch.replay) body.lean *= ease((t - 1.35) / 1.27);
     cruise.landX = x;
     cruise.landY = y;
     return { x, y, near, arrived: approach };
@@ -162,26 +171,80 @@ function swimResponse(body, hatch, scene, state, still) {
 
 // Track velocity through direction changes. The film and the suspended
 // nucleus both need the speed relative to the water, in body radii/s.
-function drift(body, x, y, radius, aspect, dt, still) {
+function drift(body, x, y, radius, aspect, dt, still, rate) {
   if (still) {
     body.x = x;
     body.y = y;
     body.speed.x = body.speed.y = body.dragX = body.dragY = 0;
     return;
   }
-  follow(body, body.speed, 'x', x, 12, dt);
-  follow(body, body.speed, 'y', y, 12, dt);
+  follow(body, body.speed, 'x', x, rate, dt);
+  follow(body, body.speed, 'y', y, rate, dt);
   body.dragX = Math.tanh(body.speed.x * .62 / (radius * aspect));
   body.dragY = Math.tanh(body.speed.y * .62 / radius);
+}
+
+// Touch travels through the film, sound mainly displaces the suspended core.
+function receiveObject(body, stimulus, age, still) {
+  const t = still ? .5 : unit((age - .18) / 1.45);
+  const reach = sin(PI * t);
+  let x = -.012 * reach, y = 0;
+  body.lean = -reach;
+  body.light = reach;
+  if (stimulus.kind === 'touch') {
+    y = .015 * reach;
+    body.squash = .064 * reach;
+  }
+  switch (stimulus.id) {
+    case 'pebble':
+      x -= .014 * sin(2 * PI * t);
+      break;
+    case 'glass-float':
+      y = .032 * sin(2 * PI * t);
+      body.squash = 2.8 * y;
+      break;
+    case 'moisture-blanket':
+      body.drops = ease(t * 3) * (1 - ease((t - .8) * 5));
+      break;
+    case 'picture-leaf':
+      body.squash *= .55 + .55 * cos(6 * PI * t);
+      break;
+    case 'herbarium-press':
+      body.tremor = .068 * sin(38 * t) * sin(PI * unit((t - .26) / .24));
+      break;
+    case 'drift-bottle':
+      y *= 1.9;
+      body.light *= .42;
+      break;
+    case 'ring':
+      body.tremor = .046 * reach * sin(18 * t);
+      break;
+    case 'music-box':
+      body.tremor = .048 * reach * sin(36 * t - 16 * t * t);
+      break;
+    case 'ocean-shell':
+      body.lean *= cos(2 * PI * t);
+      x *= 1.6 * cos(2 * PI * t);
+      break;
+    case 'sound-box':
+      body.tremor = .044 * sin(10 * t) * (1 - t);
+      body.squash = .044 * reach;
+      break;
+    case 'ether-sand':
+      body.light *= .64 - .36 * cos(5 * PI * t);
+      y = .018 * reach;
+      break;
+  }
+  return { x, y };
 }
 
 // The sprite and contact inverse both consume this pose in full-plate UV.
 export function growthPose(body, scene, state, input, still, dt) {
   const { orbCenter: orb, sandBed, tankGlass } = scene.anchors;
-  const { meal, test, bed, stimulus, hatch, watching, sample, guided } = input;
+  const { meal, test, bed, stimulus, hatch, watching, sample, guided, handoff, temperatureTrial, peek } = input;
   const { time, flow, lumen } = state;
   const stage = body.step;
-  let size = growth[stage];
+  let size = stage === 2 && !sample ? .82 : growth[stage];
   let x = 0, y = 0;
   body.squash = body.tremor = body.light = body.lean = body.squeeze = body.rim = 0;
   body.drops = body.reference = body.echo = 0;
@@ -199,17 +262,7 @@ export function growthPose(body, scene, state, input, still, dt) {
     body.light = sin(PI * unit((t - 1.11) / .97));
   }
   if (stage === 1 && stimulus) {
-    const age = time - stimulus.start;
-    const reach = still ? 1 : sin(PI * unit((age - .18) / 1.45));
-    body.lean = -reach;
-    body.light = reach;
-    x = -.012 * reach;
-    if (stimulus.kind === 'touch') {
-      y = .015 * reach;
-      body.squash = .064 * reach;
-    } else if (stimulus.kind === 'sound' && !still) {
-      body.tremor = .037 * reach * sin(age * 13);
-    }
+    ({ x, y } = receiveObject(body, stimulus, time - stimulus.start, still));
   }
   if (meal && !still) {
     const t = time - meal.start;
@@ -237,13 +290,23 @@ export function growthPose(body, scene, state, input, still, dt) {
   }
   if (stage >= 3) {
     size *= 1 + (guided ? .027 : .075) * (lumen - flow);
-    if (lumen > .9 && !hatch) x -= .035 * (lumen - .9) * 10;
+    if (guided && !hatch) {
+      const shade = ease((lumen - .9) / .04);
+      const dim = ease((.2 - lumen) / .2);
+      const edge = ease((lumen - .72) / .18) * (1 - shade);
+      x += .014 * edge - .042 * shade;
+      y += .013 * dim + .019 * shade;
+      size *= 1 - .09 * shade;
+      body.lean = .63 * edge - .86 * shade;
+      body.squash += .058 * shade;
+      body.light = dim * .52;
+    }
   }
   if (test && time - test.start < 2) {
     const t = time - test.start;
     const lift = ease(t / .86) * (1 - ease((t - .93) / 1.04));
     const hanging = 1.13 + (1 - test.hydration) * 2.5;
-    if (!still) y = -.43 * orb.radiusY * lift;
+    if (!still) y -= .43 * orb.radiusY * lift;
     const check = still ? (t < 1 ? .74 : 1.38) : t;
     body.drops = ease((check - .36) / .24) * (1 - ease((check - hanging) / .25));
     body.reference = ease((check - .36) / .24) * (1 - ease((check - 1.13) / .25));
@@ -252,7 +315,42 @@ export function growthPose(body, scene, state, input, still, dt) {
     body.echo = wave * .06;
     body.light = Math.abs(wave) * .68;
   }
+  if (temperatureTrial) {
+    const t = time - temperatureTrial.start;
+    const age = t - temperatureTrial.wait;
+    const tuck = still ? 0 : sin(PI * unit(t / temperatureTrial.wait));
+    const lean = still ? Number(age >= 0 && age < temperatureTrial.linger)
+      : ease(age / .38) * (1 - ease((age - temperatureTrial.linger - .38) / .42));
+    body.squash += .065 * tuck;
+    body.light += .63 * lean;
+    y += .009 * tuck - .012 * lean;
+    body.lean -= .52 * lean;
+  }
+  if (peek) {
+    const reach = still ? 1 : sin(PI * unit((time - peek.start - .15) / 1.3));
+    x += .024 * reach;
+    y -= .014 * reach;
+    body.lean += .84 * reach;
+    body.light += .66 * reach;
+  }
   if (stage === 4 && !hatch) size *= 1 - state.reaction.pulse * .07;
+  // The membrane gathers before a change, releases into the new size,
+  // then the threads unfurl behind it. Keep the hit area on the same pose.
+  const arrival = time - body.arrivedAt;
+  const reach = stage === 0 ? 0 : stage === 1 ? .44 : 1;
+  body.reach = reach;
+  if (guided && body.arrivedAt !== undefined && !still && !hatch) {
+    const gather = handoff?.forward ? ease(1 - (handoff.end - time) / .38) : 0;
+    const release = stage ? 1 - ease(arrival / .64) : 0;
+    const pulse = Math.max(gather, release);
+    const unfurl = ease((arrival - .12) / .72);
+    body.reach = body.startReach + (reach - body.startReach) * unfurl;
+    size += (body.startSize - size) * (1 - ease(arrival / .58));
+    size *= 1 - .035 * gather;
+    body.squash += pulse * .042;
+    body.light = Math.max(body.light, pulse * .78);
+    y += .008 * pulse;
+  }
   if (watching) {
     size *= 1.035;
     body.light = .56;
@@ -262,7 +360,12 @@ export function growthPose(body, scene, state, input, still, dt) {
     x += motion.x;
     y += motion.y;
     size *= 1 + motion.arrived * (motion.near ? .05 : .01);
-    body.light = hatch.warmth;
+    body.light = hatch.departure ? ease((hatch.time - hatch.departure.start - .45) / .96) : hatch.warmth;
+    if (hatch.replyAt !== undefined) {
+      const answer = still ? .4 : sin(PI * unit((hatch.time - hatch.replyAt) / 1.15));
+      body.lean += .24 * answer * Math.tanh((hatch.point.x - orb.cx - body.x) / .04);
+      body.light += .64 * answer;
+    }
   } else {
     body.cruise = null;
   }
@@ -274,7 +377,49 @@ export function growthPose(body, scene, state, input, still, dt) {
   const response = still ? 1 : 1 - Math.exp(-dt * 8);
   body.scale += (size - body.scale) * response;
   body.turn += (body.lean - body.turn) * response;
-  drift(body, x, y, orb.radiusY * body.scale, scene.height / scene.width, dt, still);
+  const lingering = hatch?.temperature === 21 && !hatch.departure && hatch.time > hatch.arriveAt && hatch.time < hatch.glideAt;
+  drift(body, x, y, orb.radiusY * body.scale, scene.height / scene.width, dt, still, lingering ? 7 : 12);
+}
+
+// Keep refractions and contact marks local to the side facing the keepsake.
+function scatter(ctx, stimulus, t, u, v) {
+  const { id, colour } = stimulus;
+  const spread = sin(PI * t);
+  ctx.save();
+  ctx.translate(u, v);
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = spread * .75;
+  if (id === 'shard' || id === 'lamp-prism') {
+    const colours = id === 'shard' ? [colour, colour, colour] : ['#ffa577', '#9fffdc', '#a2bcff'];
+    colours.forEach((tint, i) => {
+      const phase = t * 3 + i * 2.1;
+      bloom(ctx, .33 * cos(phase), .42 * sin(phase), .14, .24, tint);
+    });
+  } else if (id === 'ether-sand' || id === 'storm-glass') {
+    const snow = id === 'storm-glass';
+    for (let i = 0; i < 12; i++) {
+      const dx = .32 * sin(i * 3.7 + t);
+      const dy = .82 * (t - .55) + .21 * cos(i * 7);
+      bloom(ctx, dx, dy, .055, snow ? .13 : .055, snow ? '#edfaff' : colour);
+    }
+  } else if (id === 'silver-spoon' || id === 'thermo-card') {
+    bloom(ctx, 0, 0, .34, .56, '#84dfff');
+    ctx.globalAlpha = spread * ease((t - .28) / .38);
+    const radius = id === 'thermo-card' ? .52 * t : .21;
+    bloom(ctx, 0, 0, radius, .54, '#ffb765');
+  } else if (id === 'nacre-shell') {
+    bloom(ctx, .28 * spread, .48 * cos(PI * t), .22, .69, '#88eaff');
+  } else if (id === 'magnifying-glass' || id === 'field-scope') {
+    const size = .58 - .47 * ease(t * 1.6);
+    bloom(ctx, 0, 0, size, size, id === 'field-scope' ? '#aff6ff' : '#ffbb6c');
+    if (id === 'field-scope') bloom(ctx, .19, -.09, size * .64, size * .64, '#ccfaff');
+  } else if (id === 'waterproof-marker') {
+    bloom(ctx, 0, .38 * cos(PI * t), .037, .46, '#83ebff');
+  } else {
+    ctx.globalAlpha *= .58;
+    bloom(ctx, 0, 0, .28, .53, colour);
+  }
+  ctx.restore();
 }
 
 // Reuse the water's scattering brush and bubble reflections for close
@@ -288,14 +433,14 @@ export function drawStimulus(current, scene, input, body, still) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(rx, r);
-  if (touch) {
+  if (touch && !touch.drag) {
     const progress = unit((performance.now() - touch.start) / 500);
     bloom(ctx, (touch.x - x) / rx, (touch.y - y) / r, .66 + progress, .89 + progress, '#ffdaa855');
   }
   if (body.step === 1 && memory) {
     const source = (memory.sourceX - x) / rx;
     const level = (memory.sourceY - y) / r;
-    const t = still || !stimulus ? 1 : unit((state.time - stimulus.start) / 1.18);
+    const t = !stimulus ? 1 : still ? .64 : unit((state.time - stimulus.start) / 1.46);
     for (const [distance, radius] of [[.62, .11], [.825, .062]]) {
       const u = source + distance;
       const v = level + distance * (.5 + .064 * sin(state.current - distance));
@@ -303,10 +448,10 @@ export function drawStimulus(current, scene, input, body, still) {
       ctx.drawImage(memory.film, u - size, v - size, 2 * size, 2 * size);
     }
     if (t < 1) {
-      const u = source + (-.65 - source) * ease(t);
-      const v = level * (1 - ease(t)) - (stimulus.kind === 'light' ? .22 * sin(PI * t) : 0);
-      ctx.globalAlpha = sin(PI * t) * .44;
-      bloom(ctx, u, v, .28, .53, stimulus.colour);
+      const arrival = ease(t * 1.45);
+      const u = source + (-.65 - source) * arrival;
+      const v = level * (1 - arrival) - (stimulus.kind === 'light' ? .22 * sin(PI * t) : 0);
+      scatter(ctx, stimulus, t, u, v);
     }
   }
   if (!still && meal) {
@@ -351,7 +496,7 @@ export function drawStimulus(current, scene, input, body, still) {
   if (hatch?.gesture === 'knock') {
     const side = hatch.point.x < orbCenter.cx ? -1 : 1;
     for (let i = 0; i < 2; i++) {
-      const t = still ? .41 : (hatch.time - 3.07 - i * .27) / 1.98;
+      const t = still ? .41 : (hatch.time - hatch.moveAt - .64 - i * .27) / 1.98;
       if (t < 0 || t >= 1) continue;
       const dx = side * (.82 + .42 * t + .13 * i);
       const dy = .16 - t * 1.65 - i * .21;

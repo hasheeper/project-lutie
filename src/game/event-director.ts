@@ -1,3 +1,5 @@
+import { FIRST_MEETING } from './nursery-memory.ts';
+import { meetingCue, meetingPremise } from './nursery-encounter.ts';
 import { liveStar } from './concept-graph.ts';
 import type { EventCue, GameV3, Id, RunV3 } from './core-types.ts';
 import { EVENT_CARDS, type EventCard } from './event-catalog.ts';
@@ -142,6 +144,7 @@ export const RETURN_EVENT = 'fixed-first-solo-return';
 
 export function eventPremise(run: RunV3) {
   const card = eventById(run.turn?.eventId);
+  if (card?.id === FIRST_MEETING && run.nurseryMemory) return meetingPremise(run);
   if (card?.trigger !== 'first_solo') return card?.writerContext;
   const sameDay = run.items.find(item => item.mode === 'solo')?.slice === run.slice;
   const time = sameDay ? '今天刚回来。' : '这次是听到脚步，想起上回等门的情形。';
@@ -248,6 +251,7 @@ export function rollSliceCue(state: GameV3): EventCue | undefined {
   const rawFixed = canFixed
     ? EVENT_CARDS.filter((card) => card.kind === 'fixed' && card.id !== creaseCard && matchesEventCard(state, card))
     : [];
+  if (run.slice === 5 && run.nurseryMemory && rawFixed.some(card => card.id === FIRST_MEETING)) return meetingCue(run);
   const fixedEligible = preferFreshCards(run, rawFixed);
   const incidentEligible = canIncident
     ? preferFreshCards(run, EVENT_CARDS.filter((card) => card.kind === 'incident' && matchesEventCard(state, card)))
@@ -284,6 +288,7 @@ export function rollSliceCue(state: GameV3): EventCue | undefined {
     chosen = incidentEligible[seed % incidentEligible.length];
   }
   if (!chosen) return undefined;
+  if (chosen.id === FIRST_MEETING && run.nurseryMemory) return meetingCue(run);
   const room = pickCardRoom(run, chosen, seed >>> 4);
   if (!room) return;
   // Choose the variant after room selection so the other late cards keep their windows.

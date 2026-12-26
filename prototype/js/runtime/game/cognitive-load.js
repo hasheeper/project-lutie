@@ -1,3 +1,4 @@
+import { sampleReserve } from "./nursery-memory.js";
 import { lightSeed, liveEdges, liveStars, starMetrics } from "./concept-graph.js";
 import { placeOf } from "./growth.js";
 import { readyLoop, scanLoops } from "./loops.js";
@@ -112,6 +113,15 @@ export function gmReliefLimit(vitals) {
     return 10;
 }
 export function loadPlan(run, target, outing) {
+    const available = sampleReserve(run);
+    const sampleId = run.nurseryTank?.sampleId;
+    let sample;
+    if (available && sampleId === 'bay' && (target === 'pool' || target === 'wetdeck')) {
+        sample = { source: 'bay', available };
+    }
+    if (available && sampleId === 'tide' && (target === 'office' || target === 'support' || outing?.mode === 'solo')) {
+        sample = { source: 'tide', available };
+    }
     if (target === 'bud_insight' || target === 'core_reunion')
         target = 'pool';
     const air = climate[run.air];
@@ -144,14 +154,14 @@ export function loadPlan(run, target, outing) {
     const seasonal = outing?.mode === 'solo' ? 0 : run.seasonBrief.modifiers.pressDelta ?? 0;
     const reliefCap = gmReliefLimit(run.vitals);
     return { floating: floating(run.vitals), digestion, stimulus, multiplier, seasonal,
-        ...(tuning && { tuning }),
+        ...(tuning && { tuning }), ...(sample && { sample }),
         ...(run.waningReliefStacks && { reliefFactor: reliefFactor(run) }),
         ...(run.cycle >= 7 && { capacityScale: run.vitals.pressCap / 100 }), ...(reliefCap > 10 && { reliefCap }) };
 }
 export function remainingFloating(plan, choicePressure = 0, adjustment = 0, interaction = 0) {
     return floatingCost(plan, choicePressure, adjustment, interaction).amount;
 }
-export function floatingCost(plan, choicePressure = 0, adjustment = 0, interaction = 0) {
+export function floatingCost(plan, choicePressure = 0, adjustment = 0, interaction = 0, capacity = Infinity) {
     const maxRelief = plan.reliefCap ?? 10;
     const gm = clamp(adjustment, -maxRelief, 12);
     const old = plan.floating * (1 - plan.digestion);
@@ -163,12 +173,20 @@ export function floatingCost(plan, choicePressure = 0, adjustment = 0, interacti
     const factor = plan.reliefFactor ?? 1;
     const scaled = (value) => value > 0 ? value * factor : value;
     const base = Math.round(old + scaled(surge) + scaled(plan.seasonal * c) + relief);
-    if (!plan.tuning || !plan.stimulus)
-        return { amount: Math.max(0, base) };
-    const { flow, remainder } = plan.tuning;
     const raw = scaled(plan.stimulus * plan.multiplier * c);
-    const change = tuningDelta(raw, tuningAt(flow).stimulus, remainder);
-    return { amount: Math.max(0, base + change.whole), remainder: change.remainder };
+    const change = plan.tuning && plan.stimulus
+        ? tuningDelta(raw, tuningAt(plan.tuning.flow).stimulus, plan.tuning.remainder) : undefined;
+    const correction = change?.whole ?? 0;
+    const amount = Math.max(0, base + correction);
+    const result = { amount, ...(change && { remainder: change.remainder }) };
+    if (!plan.sample)
+        return result;
+    const source = plan.sample.source === 'bay' ? old : raw + correction;
+    const reduction = Math.min(plan.sample.available, Math.max(0, Math.round(source)), amount);
+    const reduced = amount - reduction;
+    // Above the pressure cap a partially hidden reduction only spends the visible difference.
+    const used = Math.min(capacity, amount) - Math.min(capacity, reduced);
+    return { ...result, amount: reduced, used };
 }
 const concerns = {
     first_solo: ['门外的空荡', 'pulse', 16, '说说离开时去了哪里，陪她认一认归来的脚步。'],

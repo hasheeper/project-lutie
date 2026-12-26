@@ -1,3 +1,4 @@
+import { FIRST_MEETING } from './runtime/game/nursery-memory.js';
 import {twoBeat} from './runtime/game/endings.js';
 import {currentName} from './runtime/game/concept-graph.js';
 import {showExposure, exposureMoment, glimmer} from './ending-exhibit.js';
@@ -584,6 +585,10 @@ export function installTheatre(L, game, {
     const outing = game.get().turn?.outing;
     let intro = L.Shore.place() ? '我把东西放好，在房间里坐下。轻点画面，开始这一季的相处。'
       : '先敲一敲观察窗，或者拨亮一点光吧——她听见动静就会游过来。';
+    const run = game.get();
+    if (run.nurseryMemory && run.turn?.eventId === FIRST_MEETING) {
+      intro = run.nurseryMemory.echo ? '她还没游远。我在窗边坐了下来。' : '我挨着观察窗坐下，等水里的光慢慢靠近。';
+    }
     if (outing) intro = outing.mode === 'solo' ? '我带好采买单，轻轻掩上舱门。露缇隔着玻璃望过来。'
       : '便携水箱稳稳落在脚边。我检查了一遍箱扣，等她在水里安顿好。';
     say(intro,false);
@@ -1086,7 +1091,16 @@ export function installTheatre(L, game, {
     'wild-memory': 'water',
   };
 
+  // The last shot continues behind the archive, including after a replay or reload.
+  function endingTheme(run) {
+    if (run.phase !== 'summary') return run.turn?.finale?.visualTheme;
+    const ending = hosted ? hosted.get().finale?.ending : run.ending;
+    return ending?.stage.visualTheme;
+  }
+
   function syncEndingPlate(theme) {
+    if (theme) stage.dataset.endingTheme = theme;
+    else delete stage.dataset.endingTheme;
     const url = theme ? endingArt[theme] : '';
     const chrome = theme ? ENDING_CHROME[theme] : '';
     if (url && endingPlateEl) {
@@ -1122,7 +1136,6 @@ export function installTheatre(L, game, {
       L.$('#memoryReplayWhere', replayHead).textContent = memory.where.replace(/^\d+\s*/, '');
       L.Console.close();
       L.Shore.restore(memory.room);
-      if (memory.ending) stage.dataset.endingTheme = memory.ending;
       syncEndingPlate(memory.ending);
       setPhase('act');
       setSpeaker('inner', '', { clearTag: true });
@@ -1135,8 +1148,7 @@ export function installTheatre(L, game, {
   function resetReplay() {
     replay.onClear?.();
     replay = null;
-    delete stage.dataset.endingTheme;
-    syncEndingPlate(null);
+    syncEndingPlate(endingTheme(game.get()));
     stage.removeAttribute('data-memory-replay');
     replayDecision.hidden = true;
     setGuest('', false);
@@ -1188,12 +1200,8 @@ export function installTheatre(L, game, {
     }
     syncJournal(turn);
     if (!replay) {
-      if (turn?.finale) {
-        stage.dataset.endingTheme = turn.finale.visualTheme;
-        syncEndingPlate(turn.finale.visualTheme);
-      } else {
-        delete stage.dataset.endingTheme;
-        syncEndingPlate(null);
+      syncEndingPlate(endingTheme(run));
+      if (!turn?.finale) {
         showExposure(null);
         clearGlimmer?.();
         clearGlimmer=undefined;

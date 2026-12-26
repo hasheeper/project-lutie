@@ -95,7 +95,8 @@ function mergeProfile(current: Profile, saved: Profile): Profile {
   for (const stage of Object.keys(canonArchive) as CanonStage[]) {
     canonArchive[stage] = union(current.canonArchive[stage], saved.canonArchive[stage], v => v.runIndex + '/' + v.completedAt);
   }
-  return { canonArchive, wildArchive: union(current.wildArchive, saved.wildArchive, v => v.runIndex + '/' + v.completedAt),
+  const seenEventIds = union(current.seenEventIds ?? [], saved.seenEventIds ?? [], v => v);
+  return { canonArchive, ...(seenEventIds.length && { seenEventIds }), wildArchive: union(current.wildArchive, saved.wildArchive, v => v.runIndex + '/' + v.completedAt),
     cabinet: union(current.cabinet, saved.cabinet, v => v.id), researchFacts: union(current.researchFacts, saved.researchFacts, v => v) };
 }
 export function createGame({ initial, storage, onError = () => {} }: {

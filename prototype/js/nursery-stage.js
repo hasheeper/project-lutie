@@ -1,4 +1,5 @@
 import { removePaintedSurface } from './nursery-water.js';
+import { rhythms } from './runtime/game/nursery-memory.js';
 
 // All plates use the same UV coordinates. Keep their native aspect until the
 // last draw, so that the glass, dial centres and reflected light crop together.
@@ -545,18 +546,33 @@ export function makeInstruments(scene) {
   ctx.setTransform(width, 0, 0, height, -left * width, -top * height);
   const radius = dialFlow.arcRadiusY * 1.35 * height;
   const patch = surface(radius * .78, radius);
-  function draw({ flow, lumen }) {
+  function draw({ flow, lumen }, temperature) {
     ctx.clearRect(0, 0, 1, 1);
     dial(ctx, dialFlow, height / width, flow, -1, '流度  FLOW');
     dial(ctx, dialLumen, height / width, lumen, 1, '照度  LUMEN');
     const { cx, cy, width: w, height: h } = pilotLamp;
-    bloom(ctx, cx, cy, w, h * 5, '#ff944e78');
-    bloom(ctx, cx, cy, w * .68, h * 2.3, '#ffba59f0');
-    ctx.beginPath();
-    ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2);
-    ctx.fillStyle = '#fff1c9';
-    ctx.fill();
-    engraved(ctx, 'NORRENS · 01', cx, cy + h * 4.4, h * 2.41);
+    if (temperature) {
+      engraved(ctx, '水温', cx, cy - h * 4.8, h * 2.55);
+      for (const [key, rhythm] of Object.entries(rhythms)) {
+        const x = cx + (Number(key) - 20) * w * 1.5;
+        const lit = temperature === Number(key);
+        const colour = {19:'#8fe3fc', 20:'#a9f4da', 21:'#ffc176'}[key];
+        if (lit) bloom(ctx, x, cy, w, h * 4.2, colour + 'ab');
+        ctx.beginPath();
+        ctx.roundRect(x - w / 2, cy - h / 2, w, h, h / 2);
+        ctx.fillStyle = lit ? colour : '#1e2223';
+        ctx.fill();
+        engraved(ctx, rhythm.name, x, cy + h * 4.4, h * (lit ? 3.1 : 2.65));
+      }
+    } else {
+      bloom(ctx, cx, cy, w, h * 5, '#ff944e78');
+      bloom(ctx, cx, cy, w * .68, h * 2.3, '#ffba59f0');
+      ctx.beginPath();
+      ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2);
+      ctx.fillStyle = '#fff1c9';
+      ctx.fill();
+      engraved(ctx, 'NORRENS · 01', cx, cy + h * 4.4, h * 2.41);
+    }
     reflectInstruments(ctx, anchors, patch);
   }
   return { canvas: ctx.canvas, left, top, width: span, height: depth, draw };

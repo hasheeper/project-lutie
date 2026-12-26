@@ -235,7 +235,9 @@ export function writerAssembly(mode:Mode,run:RunV3,context:Record<string,unknown
         id: 'yuma-presented-item',
         title: 'Yuma 带进房的物件',
         role: 'user',
-        text: `这次 Yuma 亲手带进房递到露缇面前的是「${presented.name}」。Yuma 知道它的名字；露缇此刻尚未认识，她只察觉到：${sensory}。在 Yuma 亲口说出名称前，露缇只凭感官或自己的说法回应；Yuma 何时顺势告诉她名字，或沿用她的称呼，随互动自然决定。`,
+        text: presented.source === 'nursery'
+          ? 'Yuma 递过一件尚未教过名字的旧物。' + sensory + ' 露缇可以试着回应这种熟悉的感觉，等玩家亲自教她。'
+          : `这次 Yuma 亲手带进房递到露缇面前的是「${presented.name}」。Yuma 知道它的名字；露缇此刻尚未认识，她只察觉到：${sensory}。在 Yuma 亲口说出名称前，露缇只凭感官或自己的说法回应；Yuma 何时顺势告诉她名字，或沿用她的称呼，随互动自然决定。`,
       })
     }
     const premise = eventPremise(run)

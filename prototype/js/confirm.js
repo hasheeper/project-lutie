@@ -362,7 +362,7 @@ window.addEventListener('keydown', e => {
 }, true);
 function restart(cancel, demoStart = false) {
   return ask({ title: '重新开始一轮？', en: 'NEW OBSERVATION', caption: '重新开始观测', icon: 'archive',
-    note: demoStart ? '回到第二年搬入观察舱的那天，重新记录本轮。' : '从本轮的起点重新开始，本轮的进度与快照会被新记录替换。',
+    note: demoStart ? '回到第二年搬入观察舱的那天，重新记录本轮。' : '从本轮的起点重新开始，本轮的进度与相处手记会被新记录替换。',
     accept: '重新开始', cancel, warning: true });
 }
 function lookback(cancel) {

@@ -280,7 +280,6 @@ function tickWells(now) {
   wellRaf = 0;
   const reduced = window.Lutie?.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const t = now * 0.001;
-  let anyActive = false;
   for (const entry of [...liveWells]) {
     if (!entry.canvas.isConnected) {
       liveWells.delete(entry);
@@ -288,40 +287,33 @@ function tickWells(now) {
     }
     if (entry.canvas.offsetParent !== null) {
       drawWellFx(entry, reduced ? 0.6 : t);
-      anyActive = true;
     }
   }
-  if (!reduced && liveWells.size > 0) {
-    wellRaf = requestAnimationFrame(tickWells);
-  } else if (anyActive) {
-    // Reduced motion: single crisp static frame already rendered
-  }
+  if (reduced) liveWells.clear();
+  else if (liveWells.size > 0) wellRaf = requestAnimationFrame(tickWells);
+}
+
+export function mountWellPlate(canvas, size, active = false) {
+  const plate = wellPlateBitmap(size, active);
+  if (!canvas || !plate) return;
+  const pad = window.Lutie?.ConsoleOptics?.PAD ?? 28;
+  canvas.style.left = canvas.style.top = `${-pad}px`;
+  canvas.style.width = canvas.style.height = `${size + pad * 2}px`;
+  stampBitmap(canvas, plate);
 }
 
 function mountOpticalWells(root, cores) {
-  const pad = window.Lutie?.ConsoleOptics?.PAD ?? 28;
+  const reduced = window.Lutie?.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   for (const host of root.querySelectorAll('.ether-well[data-well-core]')) {
     const core = cores.find(c => c.id === host.dataset.wellCore);
     if (!core) continue;
-    const size = host.closest('.folio-tubes') ? 76 : 138;
-    const restPlate = wellPlateBitmap(size, false);
-    const litPlate = wellPlateBitmap(size, true);
+    const size = host.offsetWidth || (host.closest('.folio-tubes') ? 76 : 138);
     const dome = wellDomeBitmap(size);
-
-    const restEl = host.querySelector('.ether-well__plate--rest');
-    const litEl = host.querySelector('.ether-well__plate--lit');
     const domeEl = host.querySelector('.ether-well__dome');
     const fxEl = host.querySelector('.ether-well__fx');
-
-    for (const [el, bmp] of [[restEl, restPlate], [litEl, litPlate]]) {
-      if (!el || !bmp) continue;
-      el.style.left = `${-pad}px`;
-      el.style.top = `${-pad}px`;
-      el.style.width = `${size + pad * 2}px`;
-      el.style.height = `${size + pad * 2}px`;
-      stampBitmap(el, bmp);
-    }
+    mountWellPlate(host.querySelector('.ether-well__plate--rest'), size);
+    mountWellPlate(host.querySelector('.ether-well__plate--lit'), size, true);
     if (domeEl && dome) stampBitmap(domeEl, dome);
     if (fxEl) {
       fxEl.width = size * 2;
@@ -336,26 +328,27 @@ function mountOpticalWells(root, cores) {
         motes: seedMotes(String(core.id), size >= 100 ? 7 : 4),
         isMind: Boolean(core.isMind),
       };
-      liveWells.add(entry);
+      if (!reduced) liveWells.add(entry);
       drawWellFx(entry, 0.6);
     }
   }
-  const reduced = window.Lutie?.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!reduced && liveWells.size > 0 && !wellRaf) {
     wellRaf = requestAnimationFrame(tickWells);
   }
 }
 
+export function paintSpecimen(canvas, core) {
+  const tone = spectrumColour(core.spectrum) ?? [166, 202, 209];
+  window.Lutie.Web.paintCore(canvas, {
+    id: core.id, seed: core.id, isMind: core.isMind, spectrum: core.spectrum, tone,
+  });
+  return tone;
+}
+
 export function printCores(root, cores) {
   for (const canvas of root.querySelectorAll('[data-specimen]')) {
     const core = cores.find(c => c.id === canvas.dataset.specimen);
-    if (core) window.Lutie.Web.paintCore(canvas, {
-      id: core.id,
-      seed: core.id,
-      isMind: core.isMind,
-      spectrum: core.spectrum,
-      tone: spectrumColour(core.spectrum),
-    });
+    if (core) paintSpecimen(canvas, core);
   }
   mountOpticalWells(root, cores);
 }

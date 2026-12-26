@@ -494,7 +494,7 @@ test('ConsoleMap renders cleanly during web_step without throwing on false wanin
   const right = stubSlot()
   const L = {
     store: { get: k => (k === 'mode' ? 'map' : ''), on() {} },
-    Icons: { ui: () => '', forItem: () => '' },
+    Icons: { ui: () => '', sense: () => '', forItem: () => '' },
     Rooms: {
       ROOMS: [],
       shut: () => [false, false, false, false],

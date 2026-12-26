@@ -1,3 +1,4 @@
+import { chooseImpression, durableItems, emptyTrace, sensoryPrompt, validTrace } from "./nursery-memory.js";
 import { soloStock } from "./outings.js";
 export const substrates = [
     { id: 'white', name: '细白海砂', axis: 'attachment' },
@@ -11,10 +12,10 @@ export const waterSamples = [
     { id: 'tide', name: '远海潮汐样', axis: 'horizon', tint: '#627bbc' },
 ];
 export const firstGestures = [
-    { id: 'palm', name: '把掌心贴在缸壁外' },
-    { id: 'knock', name: '隔玻璃轻敲两下' },
-    { id: 'lamp', name: '把桌灯拧暖一格' },
-    { id: 'watch', name: '什么也不做，静静看着' },
+    { id: 'palm', name: '把手贴在玻璃上' },
+    { id: 'knock', name: '轻敲两下玻璃' },
+    { id: 'lamp', name: '调暖灯光' },
+    { id: 'watch', name: '静静看着她' },
 ];
 const basicDecor = [
     { id: 'pebble', name: '磨圆浅滩砾', kind: 'touch', hostId: 'touch', p: 8 },
@@ -48,17 +49,25 @@ export function nurseryDecorIds(profile) {
             }
         }
     }
+    const archives = [profile.wildArchive, ...Object.values(profile.canonArchive)].flat();
+    const recorded = new Set(archives.filter(a => a.heirlooms !== undefined).map(a => a.runIndex));
     for (const core of profile.cabinet) {
+        if (recorded.has(core.runIndex))
+            continue;
         inspect(core.runIndex, [core.name, ...core.parentAnchors, core.snapshot.quote].join('\n'));
     }
-    for (const archive of [profile.wildArchive, ...Object.values(profile.canonArchive)]) {
-        for (const entry of archive) {
+    for (const entry of archives) {
+        if (entry.heirlooms === undefined) {
             inspect(entry.runIndex, [entry.snapshotQuote, ...entry.stage.keySnapshots.map(s => s.quote)].join('\n'));
+            continue;
+        }
+        for (const item of entry.heirlooms) {
+            lastSeen.set(item.templateId, Math.max(entry.runIndex, lastSeen.get(item.templateId) ?? 0));
         }
     }
-    const unlocked = keepsakes.filter(item => lastSeen.has(item.templateId));
+    const unlocked = durableItems.filter(item => lastSeen.has(item.templateId));
     unlocked.sort((a, b) => lastSeen.get(b.templateId) - lastSeen.get(a.templateId));
-    return ids.concat(unlocked.slice(0, 2).map(item => item.templateId));
+    return ids.concat(unlocked.map(item => item.templateId));
 }
 export const constitutionFactors = {
     balanced: { hydration: 1, stimulus: 1 },
@@ -101,7 +110,10 @@ function selectionParts(value) {
         return;
     if (Object.hasOwn(value, 'version')) {
         const tick = Math.round(value.flow * 100);
-        if (value.version !== 2 || Object.keys(value).length !== 7 ||
+        const hasTemperature = Object.hasOwn(value, 'temperature');
+        if (hasTemperature && value.temperature !== 19 && value.temperature !== 20 && value.temperature !== 21)
+            return;
+        if (value.version !== 2 || Object.keys(value).length !== (hasTemperature ? 8 : 7) ||
             value.flow !== tick / 100 || value.lumen !== (100 - tick) / 100)
             return;
     }
@@ -123,23 +135,29 @@ export function validNurseryTank(value) {
     }
     return !!selectionParts(tank);
 }
-export function compileNurseryConfig(draft) {
+export function compileNurseryConfig(draft, trace = emptyTrace, proposal) {
     if (draft.skipped === true) {
         if (Object.keys(draft).length !== 1)
             throw new RangeError('跳过塑形时无法指定选项');
         return defaultSkippedNursery();
     }
     const parts = selectionParts(draft);
-    if (!parts)
+    if (!parts || (draft.version === 2 && trace && (draft.decorId === 'caramel-cup' || !validTrace(draft, trace)))) {
         throw new RangeError('生态缸选择无效');
+    }
     const { substrate, sample, decor } = parts;
+    const origin = draft.version === 2 && trace
+        ? { trace, impression: chooseImpression(sensoryPrompt(draft, trace), proposal) } : undefined;
     const soilBias = { [substrate.axis]: .06 };
     soilBias[sample.axis] = (soilBias[sample.axis] ?? 0) + .22;
     return {
         tank: { ...draft },
         constitution: deriveConstitution(draft.flow, draft.lumen, draft.version),
         soilBias,
-        bonusSatellites: [{
+        ...(origin && { origin }),
+        bonusSatellites: origin ? [{
+                hostId: decor.id === 'shard' ? 'light' : decor.hostId, name: origin.impression.word, points: { p: 10, k: 0, m: 0 },
+            }] : [{
                 hostId: decor.hostId, name: decor.name, points: { p: decor.p, k: 10 - decor.p, m: 0 },
             }],
     };

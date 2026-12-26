@@ -204,7 +204,7 @@ function hiddenWords(run: RunV3, allowPresentedItemId?: string,negative=false) {
       continue;
     }
     const template = itemTemplate(item);
-    const keepDisplayName = allowPresentedItemId !== undefined && item.id === allowPresentedItemId;
+    const keepDisplayName = item.source !== 'nursery' && allowPresentedItemId !== undefined && item.id === allowPresentedItemId;
     if (keepDisplayName) {
       for (const internal of [item.templateId, item.id]) if (internal) concealed.add(internal);
       if (template && !activeStar(run.web.nodes[template.target]) && !run.recognitions?.some(r=>itemTemplate(run.items.find(i=>i.id===r.itemId))?.target===template.target)) {
@@ -223,6 +223,11 @@ function hiddenWords(run: RunV3, allowPresentedItemId?: string,negative=false) {
         if (concept && [...concept].length >= 2) concealed.add(concept);
       }
     }
+  }
+  const tank = run.nurseryTank;
+  if (tank?.decorId && run.nurseryMemory && !run.nurseryMemory.confirmedAt) {
+    const name = { pebble:'磨圆浅滩砾', shard:'折光旧玻璃片', ring:'低鸣小铜环' }[tank.decorId];
+    if (name) concealed.add(name);
   }
   return [...concealed].sort((a,b)=>b.length-a.length);
 }

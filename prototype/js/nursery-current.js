@@ -602,11 +602,11 @@ export function createCurrent(scene, water, audio, { dormant, initial, tint, bod
       bloom(front, cx, sandBed.y0 + .015, .18, .035, '#e8f4e85c');
       front.restore();
     }
-    if (hatch?.gesture === 'palm') {
+    if (hatch?.gesture === 'palm' || hatch?.gesture === 'lamp' && !dormant) {
       front.save();
       clipWater(front);
       const { x, y } = hatch.point;
-      front.globalAlpha = .19 + .49 * hatch.warmth;
+      front.globalAlpha = dormant ? hatch.opacity * .56 : .21 + .49 * hatch.warmth;
       bloom(front, x, y, .104, .18, '#fcbc7690');
       front.restore();
     }
@@ -620,11 +620,11 @@ export function createCurrent(scene, water, audio, { dormant, initial, tint, bod
     }
   }
 
-  function step(dt, knobs, still, exposure, hatch) {
+  function step(dt, knobs, still, exposure, hatch, actionDt = dt) {
     const follow = still ? 1 : 1 - exp(-dt * 4);
     state.flow += (knobs.flow - state.flow) * follow;
     state.lumen += (knobs.lumen - state.lumen) * follow;
-    state.time += dt;
+    state.time += actionDt;
     if (!still) {
       state.breath += dt;
       state.current += dt * (.31 + state.flow * 1.38);
@@ -634,7 +634,7 @@ export function createCurrent(scene, water, audio, { dormant, initial, tint, bod
       }
       const beat = state.pose.beat;
       state.pose = swimPose(state.breath);
-      if (hatch) state.pose.rise *= 1 - .74 * hatch.open;
+      if (hatch && !dormant) state.pose.rise *= 1 - .74 * hatch.open;
       if (furnished && !dormant) {
         if (!hatch && (beat !== state.pose.beat || state.breath === 0)) displaceSurface(1);
         react(dt);

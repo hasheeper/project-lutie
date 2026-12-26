@@ -342,7 +342,7 @@ export function guardSeasonSettlement(game, raw) {
         if (!isObject(v))
             return false;
         const sat = satellite(web, v.satellite ?? v.satelliteId, v.host), label = nodeWord(v.name);
-        if (!label || isJargonConcept(label) || !sat || sat.catalyst || sat.attachment.kind !== 'star' || !['event', 'review', 'old_dream'].includes(sat.source))
+        if (!label || isJargonConcept(label) || !sat || sat.id === run.nurseryMemory?.satelliteId || sat.catalyst || sat.attachment.kind !== 'star' || !['event', 'review', 'old_dream'].includes(sat.source))
             return false;
         if (sat.source === 'review' && !reviewWord(run, label))
             return false;

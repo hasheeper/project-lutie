@@ -6,9 +6,11 @@ import { bindForecastIntent, forecastRows } from './forecast-display.js';
 import { AIRS, briefAtmosphere, stageOf } from './season-brief.js';
 import { canCarryItem, hasUncollectedOutingItem, DESTINATIONS, OUTING_MODES } from './runtime/game/outings.js';
 
-/* LUTIE OS — Live MAP Wings Controller.
-   Left Wing: Editorial Season Briefing (atmospheric thumb + lead copy + 3 telemetry rows) + 3 stacked horizontal Climate Capsules.
-   Right Wing: Unobstructed 16:9 Room Artwork + Editorial Title & Poetic Quote + Iconic 2-Row Forecast Box + Sculpted Pill CTAs / Inline Outing Drawer. */
+// Five major marks, centred on the ordinary seasonal reading.
+const gaugeTicks = [-90, -45, 0, 45, 90].map(angle =>
+  `<path transform="rotate(${angle})" d="M0 -32v-3"/>`
+).join('');
+
 export function installConsoleMap(L, game, {
   canVisit, forecast, changeAir, selectAir, previewAir = selectAir, checkOuting, outingForecast, sceneArt = defaultArt, instruments, claimInstrument,
   showEventCue = () => false,
@@ -83,6 +85,16 @@ export function installConsoleMap(L, game, {
   const pad2 = (n) => String(n ?? 0).padStart(2, '0');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  function eventNote(cue) {
+    const kind = cue.kind === 'fixed' ? '记事' : '微澜';
+    const split = cue.teaser.indexOf(' · ');
+    const title = split < 0 ? kind : cue.teaser.slice(0, split);
+    const action = split < 0 ? cue.teaser : cue.teaser.slice(split + 3);
+    return `<p class="console-note cslot-room-cue cslot-room-cue--${cue.kind}" role="note" aria-label="${esc(title)}" title="${esc(title)}">
+      ${L.Icons.sense('ether')}<span>${esc(action)}</span>
+    </p>`;
+  }
+
   let leftSlot = null;
   let rightSlot = null;
   let roomsBound = false;
@@ -105,32 +117,50 @@ export function installConsoleMap(L, game, {
     }
   }
 
-  function buildBriefRows(run, brief) {
-    const m = brief.modifiers || {};
-    const vis = BRIEF_VISUALS[brief.id] || BRIEF_VISUALS['warm-current'];
+  function gauge(icon, label, reading, level = 0, tone = '') {
+    const symbol = icon === 'ether' ? L.Icons.sense(icon) : L.Icons.ui(icon);
+    return `<div class="cslot-gauge ${tone}" role="img" tabindex="0" aria-label="${label}，${reading}">
+      <div class="cslot-gauge__face">
+        <svg viewBox="-40 -40 80 60" fill="none" stroke="currentColor" aria-hidden="true">
+          <g class="cslot-gauge__scale">
+            <path d="M-28 0a28 28 0 0 1 56 0M-31 10h6M25 10h6m-3-3v6"/>
+            ${gaugeTicks}
+          </g>
+          <g class="cslot-gauge__light">
+            <path d="M0 -28a28 28 0 0 1 28 28" pathLength="2" stroke-width="2"
+              transform="scale(${level < 0 ? -1 : 1} 1)" stroke-dasharray="${Math.abs(level)} 2"/>
+            <circle transform="rotate(${level * 45})" cy="-28" r="2.6" fill="currentColor"/>
+          </g>
+        </svg>
+        ${symbol}<span>${reading}</span>
+      </div>
+      ${label}
+    </div>`;
+  }
 
-    const row = (icon, label, value, arrow = '', cls = '') => ({ icon, label, value, arrow, cls });
+  function briefGauges(run, brief, vis) {
+    const m = brief.modifiers || {};
     const pressure = m.pressDelta;
     const water = pressure
-      ? row('pressure', '基础静压', pressure > 0 ? '升高' : '缓和', pressure > 0 ? '↑' : '↓', pressure > 0 ? 'is-warn' : 'is-good')
-      : row('still', '浅层水温', vis.temp, { up: '↑', down: '↓' }[vis.tempDir] || '', vis.tempCls);
+      ? gauge('pressure', '基础静压', pressure > 0 ? '升高' : '缓和', Math.sign(pressure), pressure > 0 ? 'is-warn' : 'is-good')
+      : gauge('still', '浅层水温', vis.temp, { up: 1, down: -1 }[vis.tempDir] || 0, vis.tempCls);
     const loss = m.shoreHydMul ?? 1;
     const shore = m.poolRefillBonus
-      ? row('drop', '回池凝润', '充沛', '↑', 'is-good')
-      : loss > 1 ? row('drop', '岸上耗水', '加剧', '↑↑', 'is-warn')
-      : loss < 1 ? row('drop', '岸上耗水', '放缓', loss <= .7 ? '↓↓' : '↓', 'is-good')
-      : row('drop', '岸上耗水', '如常');
+      ? gauge('drop', '回池凝润', '充沛', 1, 'is-good')
+      : loss > 1 ? gauge('drop', '岸上耗水', '加剧', 2, 'is-warn')
+      : loss < 1 ? gauge('drop', '岸上耗水', '放缓', loss <= .7 ? -2 : -1, 'is-good')
+      : gauge('drop', '岸上耗水', '如常');
     const ether = m.budChargeBonus || run.air === 'tide'
-      ? row('cognition', '以太活性', '活跃', '↑', 'is-good')
-      : row('cognition', '以太活性', '平稳');
-    return { vis, rows: [water, shore, ether] };
+      ? gauge('ether', '以太活性', '活跃', 1, 'is-good')
+      : gauge('ether', '以太活性', '平稳');
+    return water + shore + ether;
   }
 
   function renderLeft(run) {
     if (!leftSlot) return;
     const selecting = ['brief', 'choose'].includes(run.phase);
     const brief = run.seasonBrief || { id: 'warm-current', title: '暖流经过', summary: '南侧浅层水温回升，岸上耗水降低一成。', modifiers: {} };
-    const { vis, rows } = buildBriefRows(run, brief);
+    const vis = BRIEF_VISUALS[brief.id] || BRIEF_VISUALS['warm-current'];
 
     const shut = L.Rooms?.shut?.() || [false, false, false, false];
     const openCodes = (L.Rooms?.ROOMS || []).filter((_, i) => !shut[i]).map((r) => r.where.slice(0, 2));
@@ -152,7 +182,7 @@ export function installConsoleMap(L, game, {
           : openCodes.length === 1
             ? '仅余 01 水域可活动'
             : `可活动 ${openCodes.join(' · ')}`;
-      footHtml = `<span class="cslot-brief-link is-amber">${L.Icons.ui('pressure')}<span>${esc(warnText)}</span></span>`;
+      footHtml = `<p class="console-note console-note--warm">${L.Icons.ui('pressure')}<span>${esc(warnText)}</span></p>`;
     }
 
     const leftSig = [run.slice, run.cycle, run.phase, brief.id, run.air, run.vitals.hydCap, openCodes.join(',')].join('|');
@@ -166,21 +196,14 @@ export function installConsoleMap(L, game, {
             '<b>当季简报</b>' +
             `<span>CYCLE ${pad2(run.cycle)} · ${stageOf(run.cycle)}</span>` +
           '</div>' +
-          '<div class="cslot-brief-card">' +
-            `<div class="cslot-brief-thumb cslot-brief-thumb--${vis.tone}"><img src="${vis.art}" data-src-key="${vis.art}" decoding="async" alt="" draggable="false"></div>` +
+          `<div class="cslot-brief-thumb cslot-brief-thumb--${vis.tone}">` +
+            `<wing-photo><img src="${vis.art}" data-src-key="${vis.art}" decoding="async" alt="" draggable="false"></wing-photo>` +
             '<div class="cslot-brief-copy">' +
               `<b>${esc(brief.title)}</b>` +
               `<p>${esc(briefAtmosphere(brief))}</p>` +
             '</div>' +
           '</div>' +
-          '<div class="cslot-telem">' +
-            rows.map((r) =>
-              '<div class="cslot-telem__row">' +
-                `<span class="cslot-telem__label">${L.Icons.ui(r.icon)}<span>${esc(r.label)}</span></span>` +
-                `<span class="cslot-telem__val ${r.cls}">${esc(r.value)}${r.arrow ? `<em>${r.arrow}</em>` : ''}</span>` +
-              '</div>'
-            ).join('') +
-          '</div>' +
+          `<div class="cslot-telem">${briefGauges(run, brief, vis)}</div>` +
           (footHtml ? `<div class="cslot-brief-foot">${footHtml}</div>` : '') +
         '</div>' +
         '<div class="cslot-section cslot-section--climate">' +
@@ -235,7 +258,7 @@ export function installConsoleMap(L, game, {
             <div class="cslot-dests" role="group" aria-label="外出目的地">
               ${Object.entries(DESTINATIONS).map(([id, label]) => `
                 <button type="button" class="cslot-dest" data-outing-dest="${id}">
-                  <img decoding="async" src="${esc(sceneArt[id])}" alt="" draggable="false">
+                  <wing-photo><img decoding="async" src="${esc(sceneArt[id])}" alt="" draggable="false"></wing-photo>
                   <span class="cslot-dest__copy"><b>${esc(label)}</b>${esc(DEST_NOTES[id])}</span>
                   <span class="cslot-climate-pill__dot" aria-hidden="true"></span>
                 </button>`).join('')}
@@ -269,8 +292,8 @@ export function installConsoleMap(L, game, {
       if (mode === 'solo') button.disabled = !solo.allowed;
     }
     const note = rightSlot.querySelector('.cslot-outing-desc');
-    note.classList.toggle('cslot-outing-warn', total.allowed === false || !currentGate.allowed || (!current && outingMode === 'solo' && !carry.allowed));
-    note.textContent = current ? total.reason || outingNote(run) : !currentGate.allowed
+    const warn = total.allowed === false || !currentGate.allowed || (!current && outingMode === 'solo' && !carry.allowed);
+    const description = current ? total.reason || outingNote(run) : !currentGate.allowed
       ? (outingMode === 'solo' ? '暂不能独行 · ' + solo.reason : '暂不能提箱 · ' + carry.reason)
       : outingMode === 'solo'
         ? (!carry.allowed
@@ -279,6 +302,10 @@ export function installConsoleMap(L, game, {
         : (!solo.allowed
           ? '带上便携水箱与露缇同行，每年限一次。暂不能独行 · ' + solo.reason
           : '便携黄铜水箱全程保湿。留意心绪，每年限一次。');
+    note.classList.toggle('cslot-outing-warn', warn);
+    note.innerHTML = warn
+      ? `<span class="console-note console-note--warm">${L.Icons.sense('ether')}<span>${esc(description)}</span></span>`
+      : esc(description);
     rightSlot.querySelector('.cslot-fbox').innerHTML = forecastRows(run.vitals, total);
     rightSlot.querySelector('.cslot-cta__label').textContent = (outingMode === 'solo' ? '顺路前往 · ' : '前往 · ') + DESTINATIONS[outingDest];
     rightSlot.querySelector('[data-map-action="depart-outing"]').disabled = !currentGate.allowed || total.allowed === false;
@@ -341,11 +368,11 @@ export function installConsoleMap(L, game, {
     }
 
     const risk = est.impact?.risk;
-    const constitution = est.impact?.constitutionHint;
+    const constitution = [est.impact?.constitutionHint, est.impact?.sampleHint].filter(Boolean).join('　');
     const riskText = !accessible || !selecting || !risk ? ''
-      : risk === 'both' ? '预计进入后凝润将干涸且心绪过载'
-      : risk === 'critical' ? (est.hydAt <= 0 ? '预计进入后凝润将见底' : '预计进入后凝润将干涸')
-      : '预计进入后心绪将过载';
+      : risk === 'both' ? '凝润将近干涸，心绪也会过载'
+      : risk === 'critical' ? (est.hydAt <= 0 ? '凝润将见底' : '凝润将近干涸')
+      : '心绪将过载';
 
     const trayCount = tools.length + roomItems.length;
     const trayTitle = tools.length && roomItems.length ? '器具与携行'
@@ -354,7 +381,7 @@ export function installConsoleMap(L, game, {
 
     const rightSig = [
       'room', roomKey, tideOpen, target?.id, activeTideTab, JSON.stringify(waning), run.review?.nodeId, ...tools.map(tool => tool.id + tool.canClaim + tool.claimed), run.phase, run.slice, run.air, run.vitals.press, accessible, risk || '', est.hydAt <= 0, constitution,
-      selectedItemId || '', roomItems.map(i => [i.id,i.name,i.iconHint,i.templateVersion].join('/')).join(','), showLookback, activeCue ? activeCue.eventId + ':' + activeCue.room : '',
+      selectedItemId || '', roomItems.map(i => [i.id,i.name,i.iconHint,i.templateVersion].join('/')).join(','), showLookback, activeCue ? [activeCue.eventId, activeCue.room, activeCue.teaser].join(':') : '',
     ].join('|');
     if (rightSig === lastRightSig && rightSlot.childElementCount) return;
     lastRightSig = rightSig;
@@ -374,7 +401,7 @@ export function installConsoleMap(L, game, {
               `<button type="button" class="tide-link" data-map-action="close-tide" aria-label="返回${esc(meta.name)}详情">${L.Icons.ui('back')}${esc(meta.name)}</button>` +
               `<button type="button" class="tide-link" data-map-action="goto-web">${L.Icons.ui('cognition')}星图</button>` +
             '</div>' +
-            `<div class="cslot-thumb"><img src="${shownArt}" alt="" decoding="async" draggable="false"></div>` +
+            `<div class="cslot-thumb"><wing-photo><img src="${shownArt}" alt="" decoding="async" draggable="false"></wing-photo></div>` +
             tideTray(waning, target, run.items, roomKey, { tab: activeTideTab, selectedItemId }) +
           '</div>' +
           (showEntry ? '<div class="cslot-cta-stack">' +
@@ -406,7 +433,7 @@ export function installConsoleMap(L, game, {
     }
     rightSlot.innerHTML =
       '<div class="cslot-zone cslot-zone--right">' +
-        `<div class="cslot-section cslot-section--detail${trayCount || waning ? ' has-tray' : ''}">` +
+        '<div class="cslot-section cslot-section--detail">' +
           (siblings.length > 1
             ? '<div class="cslot-index cslot-index--ctrl">' +
                 '<b>区域详情</b>' +
@@ -425,20 +452,18 @@ export function installConsoleMap(L, game, {
                 `<span>HABITAT ${meta.code}</span>` +
               '</div>') +
           `<div class="cslot-thumb${accessible ? '' : ' is-shut'}">` +
-            `<img src="${shownArt}" data-src-key="${shownArt}" decoding="async" alt="${esc(meta.name)}" draggable="false">` +
+            `<wing-photo><img src="${shownArt}" data-src-key="${shownArt}" decoding="async" alt="" draggable="false"></wing-photo>` +
+            `<h3 class="cslot-room-title">${siblings.length > 1 ? `<em>${meta.code}</em>` : ''}${esc(meta.name)}</h3>` +
           '</div>' +
           '<div class="cslot-room-editorial">' +
-            `<h3 class="cslot-room-title"><em>${meta.code}</em>${esc(meta.name)}</h3>` +
-            `<p class="cslot-room-poem">${esc(meta.poem).replace(/\n/g, '<br>')}</p>` +
-            (constitution ? `<p class="forecast-constitution">${esc(constitution)}</p>` : '') +
-            (roomCue
-              ? `<p class="cslot-room-cue cslot-room-cue--${roomCue.kind}"><i class="cslot-room-cue__dot" aria-hidden="true"></i><em>${roomCue.kind === 'fixed' ? '记事' : '微澜'}</em><span>${esc(roomCue.teaser)}</span></p>`
-              : '') +
-            (riskText ? `<p class="cslot-room-risk">${L.Icons.ui(risk === 'overload' ? 'pressure' : 'drop')}<span>${riskText}</span></p>` : '') +
+            (roomCue ? eventNote(roomCue) : !constitution && !riskText
+              ? `<p class="cslot-room-poem">${esc(meta.poem).replace(/\n/g, '<br>')}</p>` : '') +
+            (constitution ? `<p class="console-note forecast-constitution">${L.Icons.ui('still')}<span>${esc(constitution)}</span></p>` : '') +
+            (riskText ? `<p class="console-note console-note--warm cslot-room-risk">${L.Icons.ui(risk === 'overload' ? 'pressure' : 'drop')}<span>${riskText}</span></p>` : '') +
           '</div>' +
           (waning ? tideDock(waning, target, run.items, roomKey, { selectedItemId }) : trayCount
-            ? '<div class="cslot-tray" aria-label="室内事项与携行">' +
-                `<div class="cslot-tray__head"><span>${trayTitle}</span><em>${trayMeta}</em></div>` +
+            ? `<div class="cslot-tray" role="group" aria-label="${trayTitle}">` +
+                (tools.length || trayCount > 1 ? `<div class="cslot-tray__head"><span>${trayTitle}</span><em>${trayMeta}</em></div>` : '') +
                 '<div class="cslot-tray__list">' +
                   tools.map((tool) => {
                     const stateText = tool.claimed ? '已申领' : tool.canClaim ? '可申领' : '暂不可领';

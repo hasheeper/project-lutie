@@ -8,8 +8,9 @@ import { compileNurseryConfig, substrates } from './runtime/game/nursery.js';
 import * as catalog from './runtime/game/catalog.js';
 import { installWeb } from './web.js';
 import { fitStage } from './stage-layout.js';
-import { surface, loadNursery } from './nursery-stage.js';
-import { paintCrystal } from './nursery-orb.js';
+import { loadNursery } from './nursery-stage.js';
+import { submergedCore } from './nursery-orb.js';
+import { printCores, tube } from './ending-exhibit.js';
 import { mountNursery } from './nursery-motion.js';
 import { mountNurseryFlow } from './nursery-flow.js';
 
@@ -57,9 +58,10 @@ async function showFlow(stage, scene, L, mode, params) {
     const prism = { ...cabinet[0], id: 'preview-prism', name: '小棱镜' };
     delete prism.spectrum;
     cabinet.push(prism, { ...cabinet[1], id: 'preview-box', name: '八音盒' });
+    initial.profile.wildArchive.at(-1).heirlooms = ['lamp-prism', 'music-box'].map(templateId => ({templateId, templateVersion:2}));
     if (mode === 'dormant') {
       initial = startNextRun(initial, [prism.id, cabinet[1].id], compileNurseryConfig({
-        substrate: 'basalt', decorId: 'ring', sampleId: 'bay', firstGesture: 'watch', flow: .68, lumen: .37,
+        version: 2, substrate: 'basalt', decorId: 'ring', sampleId: 'bay', firstGesture: 'watch', flow: .68, lumen: .32, temperature: 21,
       }));
     }
   }
@@ -82,7 +84,7 @@ async function showFlow(stage, scene, L, mode, params) {
           menu('归档', '再次回望', () => enter('dormant'));
           return;
         }
-        const config = compileNurseryConfig(payload.draft);
+        const config = compileNurseryConfig(payload.draft, payload.trace);
         const result = game.update(state => startNextRun(state, payload.coreIds, config));
         if (!result.nurseryTank) throw new Error('未能完成塑形');
         menu('', '回望生态缸', () => enter('dormant'));
@@ -118,7 +120,7 @@ function showArt(stage, scene, L, params) {
     <div class="nursery__actions">
       <button class="nursery__drop" type="button" aria-label="滴入水样" title="滴入水样">${L.Icons.ui('drop')}</button>
       <button type="button" aria-label="切换界面缩放" title="切换界面缩放">${L.Icons.ui('settings')}</button>
-      <a href="?preview=v3-play">跳过</a>
+      <a class="nursery__skip" href="?preview=v3-play" aria-label="跳过" title="跳过">${L.Icons.ui('skip')}</a>
     </div>
     <div class="nursery__panel">
       <div class="nursery__steps" aria-label="第一步，共四步">
@@ -143,24 +145,21 @@ function showArt(stage, scene, L, params) {
   const { rightPanel } = scene.anchors;
   root.style.setProperty('--panel-edge', (1 - rightPanel.x1) * 100 + '%');
   root.style.setProperty('--panel-width', (rightPanel.x1 - rightPanel.x0) * 72 + '%');
-  const crystals = samples.map(core => {
+  const crystals = samples.map((core, slot) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-label', core.name);
     button.setAttribute('aria-pressed', String(core.id !== 'moon'));
     const size = scene.height * core.height;
-    const specimen = surface(size, size);
-    paintCrystal(specimen, core, true);
-    const icon = surface(scene.height * .064, scene.height * .11);
-    paintCrystal(icon, core, false);
-    button.append(icon.canvas);
+    button.innerHTML = tube(core, slot);
     shelf.append(button);
     button.addEventListener('click', () => {
       button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
       render();
     });
-    return { ...core, image: specimen.canvas, button };
+    return { ...core, image: submergedCore(size, core), button };
   });
+  printCores(shelf, samples);
 
   let view = views.includes(params.get('view')) ? params.get('view') : 'cores';
   let lastScene = view === 'first' ? 'first' : 'cores';

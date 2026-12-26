@@ -1,3 +1,4 @@
+import { FIRST_MEETING, lockedImpression } from "../game/nursery-memory.js";
 import { compileEndingNotebook, compileRunFactSummary, compileStarGroundTruth } from "../game/chronicle.js";
 import { currentKnot, isMature, knotCandidates } from "../game/waning.js";
 import { sceneItemBudget } from "../game/scene-items.js";
@@ -175,9 +176,10 @@ export function writerSceneBrief(run, value, profile, drafts) {
         return;
     if (run.turn?.special?.kind !== 'reunion') {
         const clean = profile ? priorRunFilter(run, profile, drafts) : (s) => s;
-        return {
+        const result = {
             focus: clean(brief.focus ?? ''), direction: clean(brief.direction ?? ''), tone: clean(brief.tone ?? ''), relatedStars: brief.relatedStars,
         };
+        return run.nurseryMemory ? writerFields(run, result) : result;
     }
     const live = liveStars(run.web).map(star => currentName(star.name));
     const clean = profile ? reunionFilter(run, profile, drafts) : () => '';
@@ -337,7 +339,11 @@ export function compileDirectorContext({ run, profile }, scope = {}) {
     const core = special?.kind === 'reunion' ? memory.cores.find(c => c.id === special.coreId) : undefined;
     const scene = scope.stage ? endingSetting(run, scope.stage) : { ...sceneSetting(run), 起手: publicBrief(run.turn?.sceneBrief) };
     const soloThisSlice = run.items.find(i => i.mode === 'solo' && i.slice === run.slice);
-    const activeEvent = !scope.season ? eventById(run.turn?.eventId) : undefined;
+    const card = !scope.season ? eventById(run.turn?.eventId) : undefined;
+    const activeEvent = card?.id === FIRST_MEETING && run.nurseryMemory
+        ? { ...card, teaser: run.activeEventCue?.teaser, writerContext: eventPremise(run),
+            brief: '用眼前的水与动作接住这一次相处。停在玩家能接手的地方，露缇只依感官回应。' }
+        : card;
     const pBand = pressBand(run.vitals);
     const reliefCap = run.turn?.loadPlan?.reliefCap ?? gmReliefLimit(run.vitals);
     const pressureStatus = `${pressLabels[pBand]}（${run.vitals.press}/${run.vitals.pressCap}，底压 ${run.vitals.basePress} + 浮压 ${run.vitals.press - run.vitals.basePress}${pBand === 'strained' || pBand === 'overload' ? `；高压显著安抚上限 -${reliefCap}` : ''}）`;
@@ -414,7 +420,7 @@ export function compileSeasonIncrement(run, whispers = run.whispersThisSlice ?? 
     const scoredCandidates = [];
     if (run.cycle < 7 && !alreadyPromoted) {
         for (const sat of Object.values(run.web.satellites)) {
-            if (!activeSatellite(run.web, sat) || sat.catalyst || sat.source === 'distillation')
+            if (!activeSatellite(run.web, sat) || lockedImpression(run, sat.id) || sat.catalyst || sat.source === 'distillation')
                 continue;
             const pts = sat.contribution.p + sat.contribution.k + sat.contribution.m;
             if (sat.attachment.kind === 'edge') {

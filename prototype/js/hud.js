@@ -253,6 +253,7 @@ import { hydBand } from './runtime/game/readings.js';
       clearTimeout(moodTimer);
       if (!L.Theatre || L.Theatre.phase() === 'idle') L.store.set('mood', mood);
       cueReaction(line);
+      L.onNurseryLight?.();
     }
 
     dial.addEventListener('pointerdown', (e) => {

@@ -83,13 +83,6 @@ function relicSeat(ctx, lens) {
     parseFloat(glass.style.width), parseFloat(glass.style.height));
 }
 
-function researchSeat(ctx, lens) {
-  const box = { x: lens.x - 10, y: lens.y - 10, w: lens.w + 20, h: lens.h + 20 };
-  const rim = new Path2D();
-  rim.ellipse(box.x + box.w / 2, box.y + box.h / 2, box.w / 2, box.h / 2, 0, 0, Math.PI * 2);
-  cutRecess(ctx, rim, box, 8);
-}
-
 function readoutCut(ctx, box, width, height) {
   const left = Math.max(7, box.x - 13);
   const right = Math.min(width - 7, box.x + box.w + 11);
@@ -111,26 +104,21 @@ function readoutCut(ctx, box, width, height) {
   cutRecess(ctx, cut, { x: left, y: top, w, h }, 6);
 }
 
-function paintSurface(canvas, width, height, lens, relic) {
+function paintSurface(canvas, width, height, lens) {
   const ratio = Math.min(2, 2600 / height);
   canvas.width = Math.max(1, Math.round(width * ratio));
   canvas.height = Math.max(1, Math.round(height * ratio));
   canvas.style.height = height + 'px';
   const ctx = canvas.getContext('2d');
   ctx.scale(canvas.width / width, canvas.height / height);
-  if (lens) {
-    if (relic) relicSeat(ctx, lens);
-    else researchSeat(ctx, lens);
-  }
+  relicSeat(ctx, lens);
 }
 
 export function mountArchiveRelief(detail) {
   if (!detail) return null;
-  const relic = detail.matches('.relic-file[data-state="recorded"]');
-  const shelf = detail.matches('.shelf-detail');
-  if (!relic && !shelf && !detail.matches('.archive-research')) return null;
+  if (!detail.matches('.relic-file[data-state="recorded"], .shelf-detail')) return null;
   const sheet = detail.querySelector('.relic-file__body, .archive-sheet__body');
-  const lens = detail.querySelector(relic || shelf ? '.relic-lens .console-reticle' : '.research-object__lens');
+  const lens = detail.querySelector('.relic-lens .console-reticle');
   if (!lens) return null;
 
   const canvas = document.createElement('canvas');
@@ -149,7 +137,7 @@ export function mountArchiveRelief(detail) {
     const key = JSON.stringify([width, height, lensBox]);
     if (key === previous) return;
     previous = key;
-    paintSurface(canvas, width, height, lensBox, relic || shelf);
+    paintSurface(canvas, width, height, lensBox);
   }
   const observer = new ResizeObserver(redraw);
   for (const element of [sheet, sheet.lastElementChild, lens]) if (element) observer.observe(element);

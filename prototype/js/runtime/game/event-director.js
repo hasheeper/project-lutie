@@ -1,3 +1,5 @@
+import { FIRST_MEETING } from "./nursery-memory.js";
+import { meetingCue, meetingPremise } from "./nursery-encounter.js";
 import { liveStar } from "./concept-graph.js";
 import { EVENT_CARDS } from "./event-catalog.js";
 import { canCarryItem } from "./outings.js";
@@ -148,6 +150,8 @@ function preferFreshCards(run, cards) {
 export const RETURN_EVENT = 'fixed-first-solo-return';
 export function eventPremise(run) {
     const card = eventById(run.turn?.eventId);
+    if (card?.id === FIRST_MEETING && run.nurseryMemory)
+        return meetingPremise(run);
     if (card?.trigger !== 'first_solo')
         return card?.writerContext;
     const sameDay = run.items.find(item => item.mode === 'solo')?.slice === run.slice;
@@ -252,6 +256,8 @@ export function rollSliceCue(state) {
     const rawFixed = canFixed
         ? EVENT_CARDS.filter((card) => card.kind === 'fixed' && card.id !== creaseCard && matchesEventCard(state, card))
         : [];
+    if (run.slice === 5 && run.nurseryMemory && rawFixed.some(card => card.id === FIRST_MEETING))
+        return meetingCue(run);
     const fixedEligible = preferFreshCards(run, rawFixed);
     const incidentEligible = canIncident
         ? preferFreshCards(run, EVENT_CARDS.filter((card) => card.kind === 'incident' && matchesEventCard(state, card)))
@@ -290,6 +296,8 @@ export function rollSliceCue(state) {
     }
     if (!chosen)
         return undefined;
+    if (chosen.id === FIRST_MEETING && run.nurseryMemory)
+        return meetingCue(run);
     const room = pickCardRoom(run, chosen, seed >>> 4);
     if (!room)
         return;

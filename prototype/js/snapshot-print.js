@@ -1,5 +1,5 @@
 import { yearStamp } from './season-brief.js';
-export function snapshotPrint(memory, { bySentence = false, captionLabel = '快照记忆' } = {}) {
+export function snapshotPrint(memory, { bySentence = false, captionLabel = '相处手记' } = {}) {
   const L = window.Lutie;
   const figure = document.createElement('figure');
   figure.className = 'snapshot-print';

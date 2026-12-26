@@ -19,6 +19,8 @@ import { relicKey, RELIC_PATHS } from './relic-match.js';
   const UI_PATHS = {
     back: '<path d="M15.4 5.4L8.6 12l6.8 6.6"/>',
     next: '<path d="M8.6 5.4L15.4 12l-6.8 6.6"/>',
+    return: '<path d="M9.5 3.8 3.6 9.5l5.9 5.7M4 9.5h10.2a6.2 6.2 0 0 1 6.2 6.2v3.6"/>',
+    skip: '<path d="m3.5 5.6 6.3 6.4-6.3 6.4M10.5 5.6l6.3 6.4-6.3 6.4M20 5.6v12.8"/>',
     play: '<path d="M8 5.8L18.4 12 8 18.2z"/>',
     enter:
       '<path d="M5.2 2.8h9v18.4h-9z" opacity=".52"/>' +

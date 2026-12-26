@@ -1,3 +1,4 @@
+import { lockedImpression } from "./nursery-memory.js";
 import { NODES } from "./catalog.js";
 import { addSatellite, findConcept, validName, liveStar, narrativeLink, validRatio, nodeWord, promoteSatellite, reinforce, starMetrics } from "./concept-graph.js";
 import { isFruitName } from "./fruits.js";
@@ -143,6 +144,10 @@ export function applyGrowth(state, web, place, proposals, quota, source = 'exter
         else if (proposal.kind === 'promote' && !quota.promoted && proposal.concept) {
             if (state.run.cycle >= 7) {
                 audit('promote', 'promotion is closed during waning');
+                continue;
+            }
+            if (lockedImpression(state.run, proposal.satelliteId)) {
+                audit('promote', 'satellite not eligible for promotion');
                 continue;
             }
             const name = source === 'external' ? nodeWord(proposal.concept.name) : proposal.concept.name;

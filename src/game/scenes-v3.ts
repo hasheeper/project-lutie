@@ -1,3 +1,5 @@
+import { FIRST_MEETING, familiarSense } from './nursery-memory.ts';
+import { meetingScript } from './nursery-encounter.ts';
 import { choiceKnot, currentKnot, decisionKnot, nextKnotStage } from './waning.ts';
 import { liveAnchors } from './profile-v3.ts';
 import { currentName, liveEdges, liveStar, liveStars, starMetrics } from './concept-graph.ts';
@@ -219,8 +221,10 @@ function welcomeScene(run: RunV3, ctx: SliceContext): AuthoredScript {
   const first = run.turn?.eventId === RETURN_EVENT;
   const item = run.items.find(entry => entry.id === run.turn?.presentedItemId);
   const sameDay = run.items.find(entry => entry.mode === 'solo')?.slice === run.slice;
+  const sense = familiarSense(run, item?.id);
   const opening = first
     ? (sameDay ? '门锁轻响。她朝着我的脚步靠过来，身上的光一闪一闪。' : '脚步声停下来。她朝我靠了靠，像上次等我回来时那样。')
+    : sense ? '我把缸边的旧物递到她面前。' + sense + '她的指尖动了动，像是早就碰见过。'
     : item?.source === 'scene' ? '我把那天留下的「' + item.name + '」取了出来。' + item.sensory
     : '我拿出了带回来的小物件。她转过头，等我把它挪近。';
   const nodeId = first && liveStar(run.web, 'pulse') ? 'pulse' : ctx.focus1HopSubgraph.focus || 'water';
@@ -232,8 +236,9 @@ function welcomeScene(run: RunV3, ctx: SliceContext): AuthoredScript {
   if (item && (item.source === 'scene' || run.recognitions?.some(r=>r.itemId === item.id))) {
     option('revisit', '和她再看看「' + item.name + '」', '她轻轻碰了碰「' + item.name + '」。' + (item.sensory ?? ''));
   } else if (item) {
-    const show = '陪她认一认「' + item.name + '」';
-    const noticed = '我说出名字。她又辨认了一遍，轻轻点头。';
+    const show = item.source === 'nursery' ? '告诉她这件东西的名字' : '陪她认一认「' + item.name + '」';
+    const noticed = item.source === 'nursery' ? '我在她手边说出「' + item.name + '」。她低头摸了摸，又慢慢念了一遍。'
+      : '我说出名字。她又辨认了一遍，轻轻点头。';
     if (first) option('welcome-both', '告诉她我会回来，再' + show, '等她的光稳下来，' + noticed);
     option('notice-item', show, noticed);
   }
@@ -342,7 +347,9 @@ export function prepareScene(state: GameV3): AuthoredScript | null {
       text:'门重新打开的时候，她朝脚步声靠了过来。我在她身边停了一会儿。' }, ...scene.beats] };
   }
   const { run } = state;
-  if (run.turn?.eventId === RETURN_EVENT || (!run.turn?.rules && run.turn?.presentedItemId && !ctx.catalyst)) {
+  if (run.nurseryMemory && run.turn?.eventId === FIRST_MEETING) return meetingScript(run);
+  const inherited = run.items.some(item => item.source === 'nursery' && item.id === run.turn?.presentedItemId);
+  if (run.turn?.eventId === RETURN_EVENT || (!run.turn?.rules && run.turn?.presentedItemId && (!ctx.catalyst || inherited))) {
     const scene = welcomeScene(run, ctx);
     return run.cycle >= 7 ? latePresentation(scene, ctx) : scene;
   }

@@ -130,6 +130,7 @@ export function startStage(L, consoleSignals, { deferLoop = false } = {}) {
     }
     if (!e.button && e.isPrimary) L.Audio?.paneContact(rigTouch === 'pat_bell' || rigTouch === 'poke_cheek');
     if (rigTouch === 'pat_bell' || rigTouch === 'poke_cheek') return;
+    if (!rigTouch && !e.button && e.isPrimary) L.onNurseryGlass?.(e);
     L.Web.light(reaction.discovery);
     const p = toStage(e);
     const tap = document.createElement('div');

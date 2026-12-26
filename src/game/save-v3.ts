@@ -1,3 +1,4 @@
+import { durableItems, validNurseryMemory } from './nursery-memory.ts';
 import { oldItem } from './waning.ts';
 import { validChronicleProposal, validRunChronicle } from './chronicle.ts';
 import { itemTarget } from './outings.ts';
@@ -422,6 +423,10 @@ function validTurn(turn: unknown, phase: unknown): boolean {
 }
 
 function validEnd(end: unknown, stageId?: string): boolean {
+  if (record(end) && end.heirlooms !== undefined && (!Array.isArray(end.heirlooms) ||
+      !end.heirlooms.every(item => record(item) && item.templateVersion === 2 &&
+        durableItems.some(entry => entry.templateId === item.templateId)) ||
+      !unique(end.heirlooms.map(item => item.templateId)))) return false;
   return record(end) && integer(end.runIndex, 1) && Number.isFinite(end.completedAt) && strings(end.coreIds) &&
     record(end.stage) && typeof end.stage.stageId === 'string' &&
     [...stages, 'UNCLASSIFIED'].includes(end.stage.stageId) && (!stageId || end.stage.stageId === stageId) &&
@@ -543,6 +548,17 @@ function validSave(input: unknown): input is GameV3 {
   }
   const carry = run.tuningRemainders;
   const plan = record(run.turn) && record(run.turn.loadPlan) ? run.turn.loadPlan : undefined;
+  if (plan?.sample !== undefined) {
+    const sample = plan.sample;
+    if (!record(sample) || !record(run.nurseryMemory) || !record(run.nurseryTank) ||
+        !record(run.turn) || Number(run.slice) > 14 || !integer(sample.available,1) || sample.available > 4 ||
+        Number(run.nurseryMemory.reserve) > sample.available ||
+        (run.turn.target === 'outing' && (!record(run.turn.outing) || run.turn.outing.mode !== 'solo')) ||
+        sample.source !== run.nurseryTank.sampleId ||
+        (sample.source === 'bay' ? !['pool','wetdeck'].includes(String(run.turn.target))
+          : sample.source !== 'tide' || !['office','support','outing'].includes(String(run.turn.target))) ||
+        ((run.phase === 'prelude' || run.phase === 'theatre') && sample.available !== run.nurseryMemory.reserve)) return false;
+  }
   if (record(run.nurseryTank) && run.nurseryTank.version === 2) {
     if (!record(carry) || Object.keys(carry).length !== 2 || !validRemainder(carry.hydration) || !validRemainder(carry.stimulus)) return false;
     if (plan && (!record(plan.tuning) || plan.tuning.flow !== run.nurseryTank.flow ||
@@ -590,6 +606,7 @@ function validSave(input: unknown): input is GameV3 {
       !run.items.every(item => record(item) && safeId(item.id) && knownKey(item.room, ROOMS) && strings(item.tags) &&
         (item.source === 'scene' ? item.templateVersion === undefined :
          item.source === undefined ? item.templateVersion === undefined :
+         item.source === 'nursery' ? item.templateVersion === 2 :
          item.source === 'outing' && item.templateVersion === 2 && item.mode === 'solo' &&
          knownKey(item.kind,SENSE_GLYPHS) && text(item.name) &&
          integer(item.slice,DEMO_START_SLICE) && item.slice <= Number(run.slice) && knownKey(item.dest,soloStock) &&
@@ -612,7 +629,7 @@ function validSave(input: unknown): input is GameV3 {
   const items = run.items, memories = run.snapshots, history = run.history;
   if (run.promises!==undefined && !validPromises(run.promises,memories)) return false;
   const itemById = (id: unknown) => items.find(i => i.id === id);
-  if (!unique(items.map(i=>i.id)) || !validSceneItems(run as GameV3['run'])) return false;
+  if (!unique(items.map(i=>i.id)) || !validSceneItems(run as GameV3['run']) || !validNurseryMemory(run as GameV3['run'])) return false;
   if (!history.every(h => h.presentedItemId == null || h.anchor || (safeId(h.presentedItemId) && canCarryItem(itemById(h.presentedItemId), h.room)))) return false;
   if (record(run.turn) && run.turn.presentedItemId != null && !run.turn.anchor && !canCarryItem(itemById(run.turn.presentedItemId), run.turn.target)) return false;
   if (run.recognitions !== undefined && (!Array.isArray(run.recognitions) ||

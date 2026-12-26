@@ -1,3 +1,5 @@
+import { nurseryLaunch, temperature, traceSchema } from './nursery.ts'
+import { answerWindow } from '../game/nursery-encounter.ts'
 export { modelSamples } from './model-samples.ts'
 export { inspector } from './inspector.ts'
 import { activateLore, addNote, enterZone, advanceZone, leaveZone } from '@koma/protocol/zone'
@@ -59,9 +61,11 @@ function project(state: State) {
     prologueSeen,
     chamber: {
       nurseryTank: run.nurseryTank,
+      nurseryMemory: run.nurseryMemory,
       tuningRemainders: run.tuningRemainders,
       constitution: run.constitution,
       firstSolo: run.firstSolo,
+      seenRunEventIds: run.seenRunEventIds,
       recognitions: run.recognitions ?? [],
       unresolvedLoads: run.unresolvedLoads,
       // The location of the thirst star affects inheritance, not its weight.
@@ -127,12 +131,12 @@ const nurseryDraft = z.union([
   z.strictObject({ skipped: z.literal(true) }),
   z.strictObject({
     substrate: z.string(), decorId: z.string(), sampleId: z.string(), firstGesture: z.string(),
-    flow: dial, lumen: dial, version: z.literal(2).optional(),
+    flow: dial, lumen: dial, temperature, version: z.literal(2).optional(),
   }).refine(validNurseryTank),
 ])
 const nextRunPayload = z.strictObject({
   coreIds: z.array(z.string().min(1)).max(3),
-  nursery: nurseryDraft.optional(),
+  nursery: nurseryDraft.optional(), trace: traceSchema.optional(),
 })
 export const extension = defineKomaApp<State>({
   appId: 'lutie',
@@ -172,7 +176,7 @@ export const extension = defineKomaApp<State>({
   settlement,
   actionPolicies,
   stateOnlyActions: ['prologueSeen','completeScene','openSceneWeb','claimInstrument','lingerReview',
-    'departOuting','chooseOuting','addLink','withdrawLink','selectAir','advanceSeason','nextRun',
+    'departOuting','chooseOuting','addLink','withdrawLink','selectAir','advanceSeason','nextRun','openNursery','answerWindow',
     'activateLoreEntry','appendZoneNote','curateSceneContext'],
   floorActions: ['reserveEnding','enterScene','settleScene','commit_scene_settlement','finishSceneNotesLocally','completeOuting'],
   internalActions: ['settleScene','advanceSeason','commit_scene_settlement','appendZoneNote','activateLoreEntry','curateSceneContext'],
@@ -341,9 +345,17 @@ export const extension = defineKomaApp<State>({
       return {state:{...s,game,...(action==='settleScene'||action==='advanceSeason'?{zone:null}:{})},result:null,display:{label},
         source:action==='advanceSeason'?'season':action==='settleScene'?'scene':'action'}
     }
-    if (action === 'nextRun') {
-      const { coreIds, nursery } = nextRunPayload.parse(payload)
-      const game = startNextRun(s.game, coreIds, nursery && compileNurseryConfig(nursery))
+    if (action === 'answerWindow') {
+      const {gesture, echo} = z.strictObject({gesture:z.string(), echo:z.enum(['player','lutie'])}).parse(payload)
+      const game = answerWindow(s.game, gesture, echo)
+      if (game === s.game) return invalid()
+      return {state:{...s,game},result:null,display:{label:'隔窗回应'}}
+    }
+    if (action === 'nextRun' || action === 'openNursery') {
+      const launch = action === 'openNursery' ? nurseryLaunch(s.game, payload) : undefined
+      const { coreIds, nursery, trace } = launch ? { ...launch, nursery: launch.draft } : nextRunPayload.parse(payload)
+      if (trace && (!nursery || !('version' in nursery) || nursery.version !== 2)) return invalid()
+      const game = startNextRun(s.game, coreIds, nursery && compileNurseryConfig(nursery, trace, prepared))
       if (game === s.game) return invalid('封存后可从静置柜选择至多三枚不同的晶核')
       return { state: { ...s, game, zone:null }, runStart: true, result: null, display: { label: '下一次观察' } }
     }

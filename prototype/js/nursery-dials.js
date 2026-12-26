@@ -1,3 +1,149 @@
+import { mountWellPlate } from './ending-exhibit.js';
+import { rhythms } from './runtime/game/nursery-memory.js';
+
+// The three contacts travel with the brass faceplate under parallax.
+export function installTemperature(parent, lamp, change) {
+  const strip = document.createElement('div');
+  strip.className = 'nursery__temperatures';
+  strip.setAttribute('role', 'radiogroup');
+  strip.setAttribute('aria-label', '水温');
+  Object.assign(strip.style, {
+    left: lamp.cx * 100 + '%', top: lamp.cy * 100 + '%',
+    width: lamp.width * 4.5 * 100 + '%', height: lamp.height * 14 * 100 + '%',
+  });
+  for (const [key, rhythm] of Object.entries(rhythms)) {
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'nursery-temperature';
+    input.value = key;
+    input.setAttribute('aria-label', rhythm.name);
+    input.onchange = () => change(Number(key));
+    strip.append(input);
+  }
+  parent.append(strip);
+  return (step, temperature) => {
+    strip.hidden = step !== 3;
+    for (const input of strip.children) input.checked = Number(input.value) === temperature;
+  };
+}
+
+// The marks, shortcuts and drag surface share one semicircle.
+const sweep = Math.PI;
+const centreX = 180;
+const centreY = 164;
+const radius = 138;
+const angleAt = flow => (.5 - flow / 100) * sweep;
+
+// A recessed channel runs just inside the graduations. Its light travels
+// from the neutral notch to the pointer, toward either water or lamplight.
+function paintScale(ctx, flow) {
+  ctx.clearRect(-centreX, -centreY, 360, 196);
+  const angle = angleAt(flow);
+  const rim = ctx.createLinearGradient(-radius, 0, radius, 0);
+  rim.addColorStop(0, '#83dcea');
+  rim.addColorStop(.43, '#d9f5f7');
+  rim.addColorStop(1, '#f4c585');
+  function arc(r, width, ink, start = -sweep, end = 0) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r, start, end);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = ink;
+    ctx.stroke();
+  }
+  const channel = ctx.createRadialGradient(0, 0, 106, 0, 0, 151);
+  channel.addColorStop(0, '#05172300');
+  channel.addColorStop(.24, '#041522ad');
+  channel.addColorStop(.85, '#0c283760');
+  channel.addColorStop(1, '#04182700');
+  arc(128, 44, channel);
+  arc(148, 1, '#c5ebe93d');
+  arc(114, 6, '#05141fd9');
+  arc(111, 1, '#c6faff45');
+  ctx.fillStyle = rim;
+  for (let i = 1; i < 100; i++) {
+    if (i % 25 === 0) continue;
+    ctx.save();
+    ctx.rotate(angleAt(i));
+    const major = i % 5 === 0;
+    ctx.globalAlpha = major ? .88 : .52;
+    ctx.fillRect(-.8, -radius - 2, major ? 1.6 : 1.1, major ? 13 : 6);
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.rotate(-sweep / 2);
+  const light = flow > 50 ? '#89effa' : '#ffda9d';
+  ctx.shadowColor = light;
+  ctx.shadowBlur = 9;
+  if (angle) arc(114, 2.5, light, Math.min(0, angle), Math.max(0, angle));
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(114, 0);
+  ctx.lineTo(80, -5);
+  ctx.lineTo(73, 0);
+  ctx.lineTo(80, 5);
+  ctx.closePath();
+  ctx.fillStyle = flow === 50 ? '#dcffff' : light;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#25425680';
+  ctx.beginPath();
+  ctx.moveTo(114, 0);
+  ctx.lineTo(80, 5);
+  ctx.lineTo(73, 0);
+  ctx.fill();
+  ctx.restore();
+}
+
+export function installBalance(instrument, tune) {
+  const scale = instrument.querySelector('input');
+  const ctx = instrument.querySelector(':scope > canvas').getContext('2d');
+  ctx.scale(2, 2);
+  ctx.translate(centreX, centreY);
+  const trial = instrument.querySelector('.nursery__trial');
+  trial.style.top = centreY + 'px';
+  mountWellPlate(trial.querySelector('canvas'), trial.offsetWidth);
+  const stops = instrument.querySelectorAll('[data-stop]');
+  const label = trial.querySelector('b');
+  stops.forEach(button => {
+    const flow = Number(button.dataset.stop);
+    const angle = angleAt(flow);
+    button.style.left = centreX + radius * Math.sin(angle) + 'px';
+    button.style.top = centreY - radius * Math.cos(angle) + 'px';
+    button.style.rotate = angle + 'rad';
+    button.onclick = () => tune(flow / 100);
+  });
+  scale.oninput = () => tune((100 - scale.valueAsNumber) / 100);
+  function rotate(event) {
+    const box = scale.getBoundingClientRect();
+    const x = (event.clientX - box.left) * scale.offsetWidth / box.width - centreX;
+    const y = (event.clientY - box.top) * scale.offsetHeight / box.height - centreY;
+    if (Math.hypot(x, y) < 74 || y > 32) return;
+    const lumen = .5 + Math.atan2(x, -y) / sweep;
+    tune(1 - Math.min(1, Math.max(0, lumen)));
+  }
+  instrument.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0 || event.target.closest('.nursery__trial')) return;
+    event.preventDefault();
+    scale.focus({ preventScroll: true });
+    scale.setPointerCapture(event.pointerId);
+    const stop = event.target.closest('[data-stop]');
+    if (stop) tune(Number(stop.dataset.stop) / 100);
+    else rotate(event);
+  };
+  scale.onpointermove = event => {
+    if (scale.hasPointerCapture(event.pointerId)) rotate(event);
+  };
+  return (flow, lumen, name) => {
+    scale.value = lumen;
+    scale.setAttribute('aria-valuetext', `流度 ${flow}，照度 ${lumen}，${name}`);
+    paintScale(ctx, flow);
+    label.textContent = name;
+    stops.forEach(button => {
+      button.setAttribute('aria-pressed', String(Number(button.dataset.stop) === flow));
+    });
+  };
+}
+
 // Keep the input surface in the same near-plane coordinates as the engraved
 // scale. A drag that starts on the cap is linear, the outer scale is angular.
 export function installDials(parent, scene, change, signal, initial, linked = false) {
